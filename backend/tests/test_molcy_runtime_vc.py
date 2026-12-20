@@ -257,6 +257,8 @@ def test_un_catalogo_sin_sincronizar_se_dice_como_tal(aislado, monkeypatch):
     llamadas = []
 
     def run(cmd, **kwargs):
+        from services.molcy import process
+        assert process.turno_blender.locked()
         llamadas.append(cmd)
         if "repo-list" in cmd:
             return subprocess.CompletedProcess(cmd, 0, repos, "")

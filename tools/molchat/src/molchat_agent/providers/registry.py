@@ -442,6 +442,7 @@ def clave_de_entorno(config: MolChatConfig, proveedor: str) -> str | None:
     """La clave que este proceso recibió en su entorno para un proveedor del catálogo."""
     return {
         "openai": config.openai_api_key,
+        "opencode-go": config.opencode_api_key,
         "deepseek": config.deepseek_api_key,
         "nvidia": config.nvidia_api_key,
         "anthropic": config.anthropic_api_key,

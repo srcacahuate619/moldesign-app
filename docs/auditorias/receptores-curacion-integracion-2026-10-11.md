@@ -12,7 +12,7 @@ con la medida que lo decide.
   porque los manifiestos de la evidencia hashean los bytes con CRLF; para recuperarlos, checkout con
   `core.autocrlf=false`). No se empuja al repositorio público.
 - **Cápsulas de medida** (`output/` del worktree, ignorado por git): copiadas a
-  `F:\Backups\moldesign-evidencia\2026-10-11-receptores-20261008-output`, 5 879 ficheros y 3 076 477 316 bytes,
+  `<archivo de evidencia>\2026-10-11-receptores-20261008-output`, 5 879 ficheros y 3 076 477 316 bytes,
   comparados fichero a fichero por SHA-256 (0 distintos). Las 182 junctions de pytest no se copian (`/XJ`).
 
 ## Lo que entra en 1.0.2

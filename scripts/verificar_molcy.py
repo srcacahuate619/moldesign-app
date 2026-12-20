@@ -1,9 +1,9 @@
 """Puertas locales de Molcy: sin build, red, instalación ni videos completos.
 
 Ejemplo (PowerShell):
-  & D:/moldesign-build/python-embed/python.exe scripts/verificar_molcy.py \
-      --node C:/nvm4w/nodejs/node.exe --motor E:/proyect3d-worktrees/molcy \
-      --salida D:/moldesign-build/dist/molcy-devops-20260929
+  & python-embed/python.exe scripts/verificar_molcy.py \
+      --node <node.exe> --motor <copia del repositorio moldesign-molcy> \
+      --salida dist/molcy-devops-20260929
 
 La salida queda en una subcarpeta nueva UUID con logs e informe JSON. Código 1
 si falla una puerta, 2 si faltan dependencias existentes. No descarga paquetes.

@@ -64,7 +64,7 @@ los iones se miden aparte, geométricamente.
 
 La primera inspección de máscaras omitió redirigir TEMP antes de llamar al
 conversor. Creó un archivo propio fuera de scripts/docs:
-`C:/Users/Johan Amezcua/AppData/Local/Temp/rec_pb_wrets9bt.pdb` (198405 bytes).
+`%USERPROFILE%/AppData/Local/Temp/rec_pb_wrets9bt.pdb` (198405 bytes).
 El conversor mantiene abierto el descriptor de `mkstemp`; su borrado falló en
 ese proceso de Windows. Tras terminar el proceso se retiró exclusivamente ese
 archivo. Se repitió la inspección dentro de TEMP y perfil de la cápsula, fijando
@@ -270,7 +270,7 @@ y 626 s; el cierre está en `9e698c1d`. Con el Python embebido 3.11.9,
 169 experimentos sellados, cero distintos y cero ausentes.
 
 Se crea el clon local limpio de ese cierre en
-`D:/moldesign-build/scripts/tmp/met01-clon`, sin hardlinks ni perfiles privados.
+`scripts/tmp/met01-clon`, sin hardlinks ni perfiles privados.
 Ejecuta el mismo Python embebido aprovisionado fuera del clon. Pasa el
 guardián global antes y después de reconstruir: 169 sellos, cero distintos,
 cero ausentes; 15 referencias a binarios ausentes se reconocen como RUNTIME

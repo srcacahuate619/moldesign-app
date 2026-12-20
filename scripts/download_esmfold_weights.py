@@ -1,7 +1,7 @@
 """
 Script para descargar de forma robusta los pesos de ESMFold v1 (8.44 GB)
 con soporte de reanudación (Range requests), verificación de SHA-256
-y colocación en D:\\moldesign-build\\esmfold\\models\\pytorch_model.bin.
+y colocación en esmfold\\models\\pytorch_model.bin (relativo a la raíz del repositorio).
 """
 
 import hashlib

@@ -80,7 +80,7 @@ Un complejo nuevo entra al pool SOLO si tiene, en este orden:
 
 ```powershell
 # 0. Verificación previa (no ejecuta nada)
-cd D:\moldesign-build
+cd la raíz del repositorio
 python scripts/fase_b_expand_dataset.py --dry-run
 
 # 1. Etiquetas (requiere internet; httpx instalado)

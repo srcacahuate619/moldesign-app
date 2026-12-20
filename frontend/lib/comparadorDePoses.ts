@@ -72,8 +72,19 @@ export function fuentesDelCaso(
  * Las poses de una corrida a partir de su resultado y del SDF. El SDF manda en cuántas hay (cada rango tiene que
  * poder extraerse); el resultado pone la energía y los controles físicos cuando los conserva.
  */
+function registrosDePose(sdf: string): string[] {
+  return sdf.split(/^\$\$\$\$[ \t]*(?:\r?\n|$)/m);
+}
+
+/** Rangos 1-indexados en el archivo de la corrida. */
+export function extractPoseFromSdf(sdf: string, rank: number): string | null {
+  if (!Number.isInteger(rank) || rank < 1) return null;
+  const record = registrosDePose(sdf)[rank - 1]?.replace(/\s+$/, "");
+  return record?.includes("M  END") ? `${record}\n$$$$\n` : null;
+}
+
 export function posesDeLaCorrida(sdf: string, resultado: unknown | null): PoseDeLaLista[] {
-  const enElSdf = sdf.split(/\$\$\$\$\s*/).filter((registro) => registro.includes("M  END")).length;
+  const rangos = registrosDePose(sdf).flatMap((record, i) => record.includes("M  END") ? [i + 1] : []);
   const filas = new Map<number, PoseDeLaLista>();
   if (resultado) {
     const evidencia = deriveStructuralEvidence(resultado as Parameters<typeof deriveStructuralEvidence>[0]);
@@ -86,7 +97,7 @@ export function posesDeLaCorrida(sdf: string, resultado: unknown | null): PoseDe
       });
     }
   }
-  return Array.from({ length: enElSdf }, (_, i) => i + 1).map(
+  return rangos.map(
     (rank) => filas.get(rank) ?? { rank, affinity: null, physicalStatus: null, physicallyValid: false },
   );
 }

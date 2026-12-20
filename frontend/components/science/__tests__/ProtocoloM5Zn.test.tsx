@@ -15,7 +15,14 @@
 //      cerrado por defecto, igual que en el servidor.
 
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+const localeM5 = vi.hoisted(() => ({ language: "es" as "es" | "en" }));
+vi.mock("../../../context/LanguageContext", async load => {
+  const real = await load<typeof import("../../../context/LanguageContext")>();
+  const t = (key: string, values?: Readonly<Record<string, string | number>>) =>
+    real.interpolar(real.TRANSLATIONS[localeM5.language][key] ?? key, values);
+  return { ...real, useLanguage: () => ({ t, locale: localeM5.language }) };
+});
 
 import { ProtocoloM5Zn } from "../ProtocoloM5Zn";
 import type { EvaluationResult } from "../../../lib/types";
@@ -45,6 +52,27 @@ const NO_VALIDADOS = [
   "BLOCKED_PROTOCOL_NOT_AVAILABLE",
   "UN_ESTADO_QUE_TODAVIA_NO_EXISTE",
 ];
+
+it.each([
+  ["VALIDATED", "Validated profile"],
+  ["NOT_EVALUATED_MISSING_COMPONENT", "Not evaluated · missing component"],
+  ["NOT_EVALUATED_PROTOCOL_NOT_EXECUTED", "Not evaluated · the protocol was not run"],
+  ["REVIEW_OUT_OF_VALIDATED_TARGET", "Review · outside the validated targets"],
+  ["REVIEW_OUT_OF_VALIDATED_STRUCTURE", "Review · another structure of the same protein"],
+  ["REVIEW_INVALID_BENCHMARK_SITE", "Review · the benchmark evaluated the wrong site"],
+  ["REVIEW_BENCHMARK_PROVENANCE_INCOMPLETE", "Review · incomplete benchmark provenance"],
+  ["REVIEW_BENCHMARK_TOP1_NOT_METAL_COORDINATING", "Review · the scored pose does not coordinate the metal"],
+  ["BLOCKED_PROTOCOL_NOT_AVAILABLE", "Blocked · no protocol for this metal"],
+  ["UNKNOWN_QA_STATUS", "Review · UNKNOWN_QA_STATUS"],
+])("localiza el estado %s sin reinterpretarlo", async (status, title) => {
+  localeM5.language = "en";
+  try {
+    render(<ProtocoloM5Zn resultado={resultado({ m5_scientific_status: status })} />);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+  } finally {
+    localeM5.language = "es";
+  }
+});
 
 describe("ProtocoloM5Zn — el estado persistido se pinta tal cual", () => {
   it.each(NO_VALIDADOS)(

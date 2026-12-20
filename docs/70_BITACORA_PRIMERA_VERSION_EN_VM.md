@@ -29,7 +29,7 @@ mismo error repetido**:
 | Qué tenía la máquina de desarrollo | Qué faltaba en la VM |
 |---|---|
 | Visual Studio → DLLs de MSVC en `System32` | el runtime de VC++ |
-| `D:\moldesign-build\python-embed\python.exe` | la ruta que los lanzadores de pip llevan dentro |
+| `python-embed\python.exe` | la ruta que los lanzadores de pip llevan dentro |
 | `~/MolDesign/data/` lleno tras meses de uso | las estructuras de los receptores |
 | GPU con WebGL | aceleración 3D |
 | `tauri dev` sirviendo desde `devUrl` | la CSP reescrita del empaquetado |
@@ -309,7 +309,7 @@ elegido **1TW7**.
 intérprete con el que se instalaron:
 
 ```
-#!D:\moldesign-build\python-embed\python.exe
+#!python-embed\python.exe
 ```
 
 En el equipo del usuario esa ruta no existe. Un barrido de los 16.139 archivos

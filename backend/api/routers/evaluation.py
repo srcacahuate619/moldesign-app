@@ -38,8 +38,10 @@ router.include_router(evaluation_reports_router)
 # El dossier vive bajo /evaluation/dossier: depende del CASO, no del sello en
 # cadena. Las rutas /blockchain/certificate se conservan como legado.
 router.include_router(evaluation_dossier_router)
-# La cohorte vive bajo /evaluation/cohorts. NO sustituye a /evaluation/batch en
-# este sprint: el Batch histórico sigue publicado y la interfaz actual lo usa.
+# La cohorte vive bajo /evaluation/cohorts y sus corridas bajo
+# /evaluation/cohort-runs (es la superficie que usa la interfaz actual). El
+# Batch histórico (/evaluation/batch*) sigue publicado sólo como legado marcado
+# deprecated=True en OpenAPI.
 router.include_router(evaluation_cohorts_router)
 # La EJECUCIÓN de una cohorte cuelga aparte: abrir una corrida es una acción
 # sobre la cohorte (/cohorts/{id}/runs), pero consultarla, reanudarla o

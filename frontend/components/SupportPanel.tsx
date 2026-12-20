@@ -144,11 +144,12 @@ export function SupportContent() {
             type="button"
             onClick={handleCopyAddress}
             className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] active:bg-[var(--bg-secondary)] ${copied ? "text-emerald-400" : "text-[var(--text-dim)] hover:bg-[var(--bg-alt)] hover:text-[var(--text)]"}`}
-            aria-label={copied ? t("auto_c4cc601ffb8c") : t("auto_f1037aec2a80")}
+            aria-label={copied ? t("pn_direccion_copiada") : t("auto_f1037aec2a80")}
           >
             {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
           </button>
         </div>
+        <span role="status" className="sr-only">{copied ? t("pn_direccion_copiada") : ""}</span>
         <p className="mt-1.5 text-[11px] leading-4 text-[var(--text-dim)]">
           {t("pn_solana_opcional")}
         </p>

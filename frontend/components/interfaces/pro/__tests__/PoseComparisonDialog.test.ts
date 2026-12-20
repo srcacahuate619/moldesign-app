@@ -1,9 +1,22 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { render } from "@testing-library/react";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
 
-import { extractPoseFromSdf } from "../PoseComparisonDialog";
+import { extractPoseFromSdf, PoseComparisonDialog } from "../PoseComparisonDialog";
+
+vi.mock("../../../../lib/api", () => ({
+  getPoseFile: async () => "",
+  getProteinFile: async () => "",
+  getEvaluationResult: async () => null,
+}));
+vi.mock("../../../../lib/proApi", () => ({
+  getSameRunPoseComparison: async () => null,
+  getRunPoseComparison: async () => null,
+  getAnalogPoseComparison: async () => null,
+}));
 
 const TWO_POSE_SDF = `Pose one
   MolDesign
@@ -20,6 +33,11 @@ $$$$
 `;
 
 describe("extractPoseFromSdf", () => {
+  it("conserva el rango cuando un registro intermedio es inválido", () => {
+    const sdf = "Pose 1\n\n\nM  END\n$$$$\nInválida\n$$$$\n\n\n\nM  END\n$$$$\n";
+    expect(extractPoseFromSdf(sdf, 2)).toBeNull();
+    expect(extractPoseFromSdf(sdf, 3)).toBe("\n\n\nM  END\n$$$$\n");
+  });
   it("extrae una sola pose por rango sin reordenar ni fabricar coordenadas", () => {
     expect(extractPoseFromSdf(TWO_POSE_SDF, 1)).toContain("Pose one");
     expect(extractPoseFromSdf(TWO_POSE_SDF, 1)).not.toContain("Pose two");
@@ -74,7 +92,13 @@ describe("el modal no dibuja una segunda barra de la pagina", () => {
     expect(fuente).toContain("flex max-h-full w-full max-w-6xl flex-col overflow-hidden");
   });
 
-  it("sigue bloqueando la pagina de detras", () => {
-    expect(fuente).toContain("useScrollLock(true)");
+  it("bloquea el desplazamiento de la página y lo restaura al cerrar", () => {
+    const previous = document.body.style.overflow;
+    const { unmount } = render(createElement(PoseComparisonDialog, {
+      moleculeId: "muestra", taskId: "corrida", leftRank: 1, rightRank: 2, onClose() {},
+    }));
+    expect(document.body.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.body.style.overflow).toBe(previous);
   });
 });

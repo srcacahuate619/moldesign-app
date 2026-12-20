@@ -85,8 +85,8 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
       pipelineConfig?: CasePipelineConfig;
     };
     onRunConfigurationChange?: (config: {
-      center: [number, number, number];
-      size: [number, number, number];
+      center?: [number, number, number];
+      size?: [number, number, number];
       customHotspots: string[];
       dockingEngine: string;
       exhaustiveness: number;
@@ -110,10 +110,10 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
         data-testid="aplicar-opciones"
         // El payload que el onApply REAL construye tras la corrección: el
         // anidado sale del K que el componente recibió como vigente.
-        onClick={() =>
+        onClick={(event) =>
           onRunConfigurationChange?.({
-            center: [43.21, 2.19, 46.19],
-            size: [25.4, 25.4, 25.4],
+            center: event.altKey ? undefined : [43.21, 2.19, 46.19],
+            size: event.altKey ? undefined : [25.4, 25.4, 25.4],
             customHotspots: [],
             dockingEngine: "vina",
             exhaustiveness: 8,
@@ -223,7 +223,7 @@ describe("ProEvaluation: el onApply no puede reconstruir K desde el sistema cong
   });
 
   it("el runner pasa el K vigente de los inputs del caso", () => {
-    expect(runnerSource).toContain("activeConformers={inputs?.conformers ?? 1}");
+    expect(runnerSource).toContain("activeConformers={historicalDraft?.conformers ?? inputs?.conformers ?? 1}");
   });
 });
 
@@ -259,6 +259,13 @@ const SISTEMA_K1: CaseStructuralSystem = {
     stage_params: { conformer: { conformers: 1 } },
   },
 };
+
+it("EC-03 aplicar Opciones sin centro declarado no guarda una caja", async () => {
+  const onInputsChange = vi.fn();
+  render(<CaseEvaluationRunner caseId="caso-sin-centro" onInputsChange={onInputsChange} />);
+  fireEvent.click(await screen.findByTestId("aplicar-opciones"), { altKey: true });
+  expect(onInputsChange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ grid: undefined, exhaustiveness: 8 }));
+});
 
 describe("CAS-05: aplicar Opciones tras pasar a ensemble, con sistema sellado", () => {
   it("el modal recibe el K vigente (30) aunque el congelado diga 1", async () => {

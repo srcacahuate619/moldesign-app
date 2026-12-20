@@ -118,7 +118,7 @@ describe("el libro se lee sin backend", () => {
   it("enseña afinidad y protocolo de cada fila sin pedir nada", () => {
     renderModal([COMPLETED]);
     expect(screen.getByText(/-7\.42 kcal\/mol/)).toBeInTheDocument();
-    expect(screen.getByText(/vina · exh 8 · 9 poses/)).toBeInTheDocument();
+    expect(screen.getByText(/vina · exh 8 · máx\. 9 poses/)).toBeInTheDocument();
   });
 
   it("una fila migrada de v6 dice que no sabe, no inventa", () => {
@@ -146,10 +146,24 @@ describe("comparabilidad visible", () => {
     expect(screen.queryByText(/Otro protocolo/i)).not.toBeInTheDocument();
   });
 
-  it("marca una corrida lanzada con otra hipótesis", () => {
+  it("marca una corrida lanzada con otra hipótesis como Otra hipótesis (no falta de integridad)", () => {
     render(
       <CaseRunHistoryModal
         runs={[{ ...COMPLETED, inputFingerprint: "fp-vieja" }]}
+        structuralSystem={SYSTEM}
+        currentFingerprint="fp-1"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/Otra hipótesis/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Correspondencia no confirmada/i)).not.toBeInTheDocument();
+  });
+
+  it("reserva Correspondencia no confirmada para corridas heredadas sin huella", () => {
+    const sinHuella: CaseRun = { ...COMPLETED, inputFingerprint: undefined };
+    render(
+      <CaseRunHistoryModal
+        runs={[sinHuella]}
         structuralSystem={SYSTEM}
         currentFingerprint="fp-1"
         onClose={vi.fn()}
@@ -460,4 +474,58 @@ it("la solicitud de Actividad se consume una vez y no deshace una selección man
   rerender(<CaseRunHistoryModal {...props} runs={[{ ...COMPLETED }, { ...RERUN_DEEPER }]} />);
   const row = document.querySelector(`[data-case-run-task="${RERUN_DEEPER.taskId}"]`) as HTMLElement;
   expect(within(row).getByRole("button", { name: /ocultar/i })).toHaveAttribute("aria-expanded", "true");
+});
+
+describe("abrir una evaluación anterior completa en Evaluación (Opción B)", () => {
+  it("ofrece «Abrir en Evaluación» en corridas terminadas fuera de pantalla y cierra el modal al pulsar", () => {
+    const onOpenInEvaluation = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <CaseRunHistoryModal
+        runs={[COMPLETED, RERUN_DEEPER, FAILED]}
+        structuralSystem={SYSTEM}
+        currentFingerprint="fp-1"
+        activeTaskId={RERUN_DEEPER.taskId}
+        onOpenInEvaluation={onOpenInEvaluation}
+        onClose={onClose}
+      />,
+    );
+
+    const rowCompleted = document.querySelector(`[data-case-run-task="${COMPLETED.taskId}"]`) as HTMLElement;
+    const rowOnScreen = document.querySelector(`[data-case-run-task="${RERUN_DEEPER.taskId}"]`) as HTMLElement;
+    const rowFailed = document.querySelector(`[data-case-run-task="${FAILED.taskId}"]`) as HTMLElement;
+
+    // La corrida en pantalla y la fallida no ofrecen el botón.
+    expect(within(rowOnScreen).queryByRole("button", { name: /abrir en evaluación/i })).not.toBeInTheDocument();
+    expect(within(rowFailed).queryByRole("button", { name: /abrir en evaluación/i })).not.toBeInTheDocument();
+
+    const openBtn = within(rowCompleted).getByRole("button", { name: /abrir en evaluación/i });
+    expect(openBtn).not.toBeDisabled();
+    fireEvent.click(openBtn);
+
+    expect(onOpenInEvaluation).toHaveBeenCalledWith(COMPLETED);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("deshabilita «Abrir en Evaluación» con motivo cuando hay trabajo vivo en curso", () => {
+    const onOpenInEvaluation = vi.fn();
+    render(
+      <CaseRunHistoryModal
+        runs={[COMPLETED, RERUN_DEEPER]}
+        structuralSystem={SYSTEM}
+        currentFingerprint="fp-1"
+        activeTaskId={RERUN_DEEPER.taskId}
+        onOpenInEvaluation={onOpenInEvaluation}
+        liveWorkActive
+        onClose={vi.fn()}
+      />,
+    );
+
+    const rowCompleted = document.querySelector(`[data-case-run-task="${COMPLETED.taskId}"]`) as HTMLElement;
+    const openBtn = within(rowCompleted).getByRole("button", { name: /abrir en evaluación/i });
+    expect(openBtn).toBeDisabled();
+    expect(openBtn).toHaveAttribute("title", expect.stringMatching(/evaluación en curso/i));
+    fireEvent.click(openBtn);
+    expect(onOpenInEvaluation).not.toHaveBeenCalled();
+  });
 });

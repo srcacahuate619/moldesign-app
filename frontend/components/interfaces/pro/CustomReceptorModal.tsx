@@ -4,6 +4,7 @@ import { presentError } from "../../../lib/frontendError";
 
 import React, { useState, useRef, useEffect } from "react";
 import { useLanguage } from "../../../context/LanguageContext";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { X, Upload, Info, FileText, CheckCircle2, Zap, Layers, Package } from "lucide-react";
 import { inspeccionarReceptor, uploadCustomTarget } from "../../../lib/api";
 import { invalidarCatalogo } from "../../../lib/catalogoDeReceptores";
@@ -119,16 +120,8 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
     });
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !loading) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [loading, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalFocus(panelRef, { onClose, canClose: !loading });
 
   const elegirCamino = (nuevo: Camino) => {
     setCamino(nuevo);
@@ -169,6 +162,8 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
     setOrigen(selected);
     inspeccionar(selected);
   };
+
+  const centroCompleto = [gridX, gridY, gridZ].every((valor) => valor !== "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -244,34 +239,34 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
   };
 
   const tarjetas: { id: Camino; icono: React.ReactNode; titulo: string; desc: string }[] = [
-    { id: "A", icono: <Zap className="w-4 h-4 text-purple-400/80" />, titulo: t("pr_rp_a_titulo"), desc: t("pr_rp_a_desc") },
-    { id: "B", icono: <Layers className="w-4 h-4 text-purple-400/80" />, titulo: t("pr_rp_b_titulo"), desc: t("pr_rp_b_desc") },
-    { id: "C", icono: <Package className="w-4 h-4 text-purple-400/80" />, titulo: t("pr_rp_c_titulo"), desc: t("pr_rp_c_desc") },
+    { id: "A", icono: <Zap className="w-4 h-4 text-[var(--accent-strong)]" />, titulo: t("pr_rp_a_titulo"), desc: t("pr_rp_a_desc") },
+    { id: "B", icono: <Layers className="w-4 h-4 text-[var(--accent-strong)]" />, titulo: t("pr_rp_b_titulo"), desc: t("pr_rp_b_desc") },
+    { id: "C", icono: <Package className="w-4 h-4 text-[var(--accent-strong)]" />, titulo: t("pr_rp_c_titulo"), desc: t("pr_rp_c_desc") },
   ];
   const puntos: Record<Camino, string[]> = {
     A: [t("pr_rp_a_punto1"), t("pr_rp_a_punto2"), t("pr_rp_a_punto3")],
     B: [t("pr_rp_b_punto1"), t("pr_rp_b_punto2"), t("pr_rp_b_punto3")],
     C: [t("pr_rp_c_punto1"), t("pr_rp_c_punto2")],
   };
-  const clasesCampoCaja = "bg-black border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs text-center outline-none focus:border-purple-500/40";
+  const clasesCampoCaja = "bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl px-3 py-2 text-[var(--text)] text-xs text-center outline-none focus:border-[var(--border-light)]";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-xl animate-in fade-in duration-300 overflow-hidden" role="presentation">
 
       {/* Modal Window con Soft Glassglow Shadow */}
-      <div className="relative w-full max-w-3xl bg-zinc-950/95 border border-purple-500/20 rounded-2xl shadow-[0_0_40px_-15px_rgba(168,85,247,0.18)] backdrop-blur-2xl flex flex-col max-h-[88vh] overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="custom-receptor-title">
+      <div ref={panelRef} tabIndex={-1} className="relative w-full max-w-3xl bg-[var(--surface-panel)] border border-[var(--border-light)] rounded-2xl shadow-[0_0_40px_-15px_rgba(168,85,247,0.18)] backdrop-blur-2xl flex flex-col max-h-[88vh] overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="custom-receptor-title">
 
         {/* Header */}
-        <div className="relative flex items-center justify-between p-5 border-b border-zinc-800 bg-black/60">
+        <div className="relative flex items-center justify-between p-5 border-b border-[var(--border)] bg-[var(--surface-raised)]">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-300">
+            <div className="h-9 w-9 rounded-xl bg-[var(--surface-raised)] border border-[var(--border-light)] flex items-center justify-center text-[var(--accent-strong)]">
               <Upload size={18} />
             </div>
             <div>
-              <h2 id="custom-receptor-title" className="text-base font-mono font-bold text-white uppercase tracking-wider">
+              <h2 id="custom-receptor-title" className="text-base font-mono font-bold text-[var(--text)] uppercase tracking-wider">
                 {t(antiDiana ? "cat_anti_subir" : "pr_custom_receptor_title")}
               </h2>
-              <p className="text-xs font-mono text-zinc-400 mt-0.5">
+              <p className="text-xs font-mono text-[var(--text-secondary)] mt-0.5">
                 {t("pr_receptor_intro")}
               </p>
             </div>
@@ -280,7 +275,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
             type="button"
             onClick={onClose}
             aria-label={t("pr_cerrar_subida")}
-            className="p-2 text-zinc-400 hover:text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl border border-zinc-800 transition-colors cursor-pointer"
+            className="p-2 text-[var(--text-secondary)] hover:text-[var(--text)] bg-[var(--surface-raised)] hover:bg-[var(--surface-panel)] rounded-xl border border-[var(--border)] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -291,7 +286,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
 
           {/* Camino */}
           <div>
-            <p id="rp-camino-etiqueta" className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
+            <p id="rp-camino-etiqueta" className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">
               {t("pr_rp_camino_titulo")}
             </p>
             <div role="radiogroup" aria-labelledby="rp-camino-etiqueta" className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -305,8 +300,8 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                   onClick={() => elegirCamino(tarjeta.id)}
                   className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex flex-col gap-1.5 ${
                     camino === tarjeta.id
-                      ? "bg-zinc-900 border-purple-500/40 text-purple-200 shadow-sm"
-                      : "bg-black border-zinc-800 text-zinc-400 hover:text-white"
+                      ? "bg-[var(--surface-raised)] border-[var(--border-light)] text-[var(--accent-strong)] shadow-sm"
+                      : "bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]"
                   }`}
                 >
                   <span className="flex items-center gap-2 font-mono text-xs font-bold uppercase">
@@ -314,15 +309,15 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                     {tarjeta.titulo}
                   </span>
                   <span className="text-[11px] leading-relaxed font-normal normal-case">{tarjeta.desc}</span>
-                  <span className="text-[11px] text-zinc-500 normal-case">{CAMINOS[tarjeta.id].extensiones.join(" ")}</span>
+                  <span className="text-[11px] text-[var(--text-secondary)] normal-case">{CAMINOS[tarjeta.id].extensiones.join(" ")}</span>
                 </button>
               ))}
             </div>
           </div>
 
           {/* Qué hace este camino */}
-          <div className="bg-purple-950/20 border border-purple-500/20 p-4 rounded-xl flex gap-3 text-purple-300/90 text-xs leading-relaxed">
-            <Info className="w-4 h-4 shrink-0 mt-0.5 text-purple-400" />
+          <div className="bg-[var(--surface-raised)] border border-[var(--border-light)] p-4 rounded-xl flex gap-3 text-[var(--accent-strong)] text-xs leading-relaxed">
+            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[var(--accent-strong)]" />
             <ul className="list-disc pl-4 space-y-1" data-testid="rp-puntos">
               {puntos[camino].map((punto) => (
                 <li key={punto}>{punto}</li>
@@ -335,7 +330,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
             {/* General Settings */}
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
+                <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">
                   {t("pr_nombre_receptor")}
                 </label>
                 <input
@@ -343,15 +338,15 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                   value={name}
                   onChange={e => setName(e.target.value)}
                   placeholder={t("pr_custom_name_placeholder")}
-                  className="w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:border-purple-500/40 transition-all"
+                  className="w-full bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-[var(--text)] font-mono text-xs focus:outline-none focus:border-[var(--border-light)] transition-all"
                 />
               </div>
 
               <div>
-                <label htmlFor="rp-cadena" className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
+                <label htmlFor="rp-cadena" className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">
                   {t("pr_custom_chain_to_evaluate")}
                 </label>
-                <div className="flex gap-1 bg-black p-1 rounded-xl border border-zinc-800">
+                <div className="flex gap-1 bg-[var(--surface-raised)] p-1 rounded-xl border border-[var(--border)]">
                   {["A", "B", "C", "D"].map((chain) => (
                     <button
                       key={chain}
@@ -359,8 +354,8 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                       onClick={() => setChainId(chain)}
                       className={`flex-1 py-1.5 font-mono text-xs font-bold rounded transition-colors cursor-pointer ${
                         chainId === chain
-                          ? "bg-zinc-900 border border-purple-500/30 text-purple-300"
-                          : "text-zinc-400 hover:text-white"
+                          ? "bg-[var(--surface-raised)] border border-[var(--border-light)] text-[var(--accent-strong)]"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text)]"
                       }`}
                     >
                       {chain}
@@ -374,14 +369,14 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                   maxLength={8}
                   onChange={e => setChainId(e.target.value)}
                   placeholder={t("pr_rp_cadena_otra")}
-                  className="mt-2 w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2 text-white font-mono text-xs focus:outline-none focus:border-purple-500/40 transition-all"
+                  className="mt-2 w-full bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl px-3.5 py-2 text-[var(--text)] font-mono text-xs focus:outline-none focus:border-[var(--border-light)] transition-all"
                 />
-                <p className="mt-1 text-[11px] text-zinc-500 leading-relaxed">{t("pr_rp_cadena_nota")}</p>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)] leading-relaxed">{t("pr_rp_cadena_nota")}</p>
               </div>
 
               {camino === "A" && (
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
+                  <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">
                     {t("pr_custom_cofactors_optional")}
                   </label>
                   <input
@@ -389,7 +384,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                     value={cofactors}
                     onChange={e => setCofactors(e.target.value)}
                     placeholder={t("auto_4dfb289b81ba")}
-                    className="w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2.5 text-white font-mono text-xs focus:outline-none focus:border-purple-500/40 transition-all"
+                    className="w-full bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 text-[var(--text)] font-mono text-xs focus:outline-none focus:border-[var(--border-light)] transition-all"
                   />
                 </div>
               )}
@@ -398,7 +393,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
             {/* Archivos y caja */}
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">{t("pr_rp_archivo")}</label>
+                <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">{t("pr_rp_archivo")}</label>
                 <input
                   type="file"
                   ref={fileInputRef}
@@ -409,20 +404,20 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-zinc-800 bg-black text-xs text-zinc-300 hover:text-white hover:border-purple-500/30 transition-colors cursor-pointer text-left"
+                  className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] text-xs text-[var(--text)] hover:text-[var(--text)] hover:border-[var(--accent-strong)] transition-colors cursor-pointer text-left"
                 >
-                  <FileText className="w-4 h-4 shrink-0 text-purple-400" />
+                  <FileText className="w-4 h-4 shrink-0 text-[var(--accent-strong)]" />
                   <span className="truncate">{file ? file.name : t("pr_rp_sin_archivo")}</span>
-                  <span className="ml-auto shrink-0 text-purple-300">{t("pr_rp_elegir_archivo")}</span>
+                  <span className="ml-auto shrink-0 text-[var(--accent-strong)]">{t("pr_rp_elegir_archivo")}</span>
                 </button>
-                <p className="mt-1 text-[11px] text-zinc-500 leading-relaxed">
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)] leading-relaxed">
                   {t("pr_rp_extensiones", { ext: config.extensiones.join(" ") })} · {t("pr_rp_tambien_gz")}
                 </p>
               </div>
 
               {camino === "C" && (
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">{t("pr_rp_origen")}</label>
+                  <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">{t("pr_rp_origen")}</label>
                   <input
                     type="file"
                     ref={origenInputRef}
@@ -435,35 +430,35 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                     <button
                       type="button"
                       onClick={() => origenInputRef.current?.click()}
-                      className="flex-1 flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-zinc-800 bg-black text-xs text-zinc-300 hover:text-white hover:border-purple-500/30 transition-colors cursor-pointer text-left"
+                      className="flex-1 flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] text-xs text-[var(--text)] hover:text-[var(--text)] hover:border-[var(--accent-strong)] transition-colors cursor-pointer text-left"
                     >
-                      <FileText className="w-4 h-4 shrink-0 text-purple-400" />
+                      <FileText className="w-4 h-4 shrink-0 text-[var(--accent-strong)]" />
                       <span className="truncate">{origen ? origen.name : t("pr_rp_sin_archivo")}</span>
                     </button>
                     {origen && (
                       <button
                         type="button"
                         onClick={() => { setOrigen(null); inspeccionar(null); if (origenInputRef.current) origenInputRef.current.value = ""; }}
-                        className="px-3 rounded-xl border border-zinc-800 text-xs text-zinc-400 hover:text-white cursor-pointer"
+                        className="px-3 rounded-xl border border-[var(--border)] text-xs text-[var(--text-secondary)] hover:text-[var(--text)] cursor-pointer"
                       >
                         {t("pr_rp_origen_quitar")}
                       </button>
                     )}
                   </div>
-                  <p className="mt-1 text-[11px] text-zinc-500 leading-relaxed">
+                  <p className="mt-1 text-[11px] text-[var(--text-secondary)] leading-relaxed">
                     {t("pr_rp_origen_nota")} {t("pr_rp_extensiones", { ext: EXTENSIONES_ORIGEN.join(" ") })}
                   </p>
                 </div>
               )}
 
               {inspeccionando && (
-                <p className="text-[11px] text-zinc-500" data-testid="rp-fuente-leyendo">{t("pr_rp_fuente_leyendo")}</p>
+                <p className="text-[11px] text-[var(--text-secondary)]" data-testid="rp-fuente-leyendo">{t("pr_rp_fuente_leyendo")}</p>
               )}
 
               {preguntaFuente && (
-                <fieldset data-testid="rp-fuente" className="border border-amber-500/30 bg-amber-950/10 rounded-xl p-3">
-                  <legend className="px-1 text-xs font-bold uppercase text-amber-200/90">{t("pr_rp_fuente_titulo")}</legend>
-                  <p className="text-[11px] text-zinc-400 leading-relaxed mb-2">{t("pr_rp_fuente_explica")}</p>
+                <fieldset data-testid="rp-fuente" className="border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] rounded-xl p-3">
+                  <legend className="px-1 text-xs font-bold uppercase text-[var(--status-warning-text)]">{t("pr_rp_fuente_titulo")}</legend>
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed mb-2">{t("pr_rp_fuente_explica")}</p>
                   <div className="space-y-1.5">
                     {FUENTES_DECLARABLES.map((id) => (
                       <label key={id} className="flex items-start gap-2 cursor-pointer">
@@ -473,11 +468,11 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                           value={id}
                           checked={fuente === id}
                           onChange={() => { setFuente(id); setError(null); }}
-                          className="mt-0.5 accent-purple-500 cursor-pointer"
+                          className="mt-0.5 accent-[var(--accent-strong)] cursor-pointer"
                         />
-                        <span className="text-xs text-zinc-200 normal-case">
+                        <span className="text-xs text-[var(--text)] normal-case">
                           {t(TEXTOS_FUENTE[id][0])}
-                          <span className="block text-[11px] text-zinc-500">{t(TEXTOS_FUENTE[id][1])}</span>
+                          <span className="block text-[11px] text-[var(--text-secondary)]">{t(TEXTOS_FUENTE[id][1])}</span>
                         </span>
                       </label>
                     ))}
@@ -490,33 +485,34 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                       onChange={(e) => setHerramienta(e.target.value)}
                       placeholder={t("pr_rp_fuente_herramienta")}
                       aria-label={t("pr_rp_fuente_herramienta")}
-                      className="mt-2 w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2 text-white font-mono text-xs focus:outline-none focus:border-purple-500/40 transition-all"
+                      className="mt-2 w-full bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl px-3.5 py-2 text-[var(--text)] font-mono text-xs focus:outline-none focus:border-[var(--border-light)] transition-all"
                     />
                   )}
                 </fieldset>
               )}
 
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mb-1.5">
+                <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mb-1.5">
                   {camino === "C" ? t("pr_rp_caja_obligatoria") : t("pr_rp_caja_opcional")}
                 </label>
+                <p id="upload-box-limits" className="mb-2 text-xs text-[var(--text-secondary)]">{t("pr_rp_limites_caja")}</p>
                 <div className="grid grid-cols-3 gap-2">
-                  <input type="number" step="0.1" placeholder="X" aria-label="X" value={gridX} onChange={e => setGridX(e.target.value)} className={clasesCampoCaja} />
-                  <input type="number" step="0.1" placeholder="Y" aria-label="Y" value={gridY} onChange={e => setGridY(e.target.value)} className={clasesCampoCaja} />
-                  <input type="number" step="0.1" placeholder="Z" aria-label="Z" value={gridZ} onChange={e => setGridZ(e.target.value)} className={clasesCampoCaja} />
+                  <input type="number" step="any" min={-10000} max={10000} placeholder="X" aria-label="X" aria-describedby="upload-box-limits" value={gridX} onChange={e => setGridX(e.target.value)} className={clasesCampoCaja} />
+                  <input type="number" step="any" min={-10000} max={10000} placeholder="Y" aria-label="Y" aria-describedby="upload-box-limits" value={gridY} onChange={e => setGridY(e.target.value)} className={clasesCampoCaja} />
+                  <input type="number" step="any" min={-10000} max={10000} placeholder="Z" aria-label="Z" aria-describedby="upload-box-limits" value={gridZ} onChange={e => setGridZ(e.target.value)} className={clasesCampoCaja} />
                 </div>
-                <label className="block text-xs font-bold uppercase text-zinc-400 mt-3 mb-1.5">
+                <label className="block text-xs font-bold uppercase text-[var(--text-secondary)] mt-3 mb-1.5">
                   {t("pr_tamano_caja")}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  <input type="number" step="0.1" placeholder={t("pr_custom_grid_size_x")} value={gridSizeX} onChange={e => setGridSizeX(e.target.value)} className={clasesCampoCaja} />
-                  <input type="number" step="0.1" placeholder={t("pr_custom_grid_size_y")} value={gridSizeY} onChange={e => setGridSizeY(e.target.value)} className={clasesCampoCaja} />
-                  <input type="number" step="0.1" placeholder={t("pr_custom_grid_size_z")} value={gridSizeZ} onChange={e => setGridSizeZ(e.target.value)} className={clasesCampoCaja} />
+                  <input type="number" step="any" min={5} max={80} disabled={!centroCompleto} required={centroCompleto} aria-label={t("pr_custom_grid_size_x")} aria-describedby="upload-box-limits" placeholder={t("pr_custom_grid_size_x")} value={gridSizeX} onChange={e => setGridSizeX(e.target.value)} className={clasesCampoCaja} />
+                  <input type="number" step="any" min={5} max={80} disabled={!centroCompleto} required={centroCompleto} aria-label={t("pr_custom_grid_size_y")} aria-describedby="upload-box-limits" placeholder={t("pr_custom_grid_size_y")} value={gridSizeY} onChange={e => setGridSizeY(e.target.value)} className={clasesCampoCaja} />
+                  <input type="number" step="any" min={5} max={80} disabled={!centroCompleto} required={centroCompleto} aria-label={t("pr_custom_grid_size_z")} aria-describedby="upload-box-limits" placeholder={t("pr_custom_grid_size_z")} value={gridSizeZ} onChange={e => setGridSizeZ(e.target.value)} className={clasesCampoCaja} />
                 </div>
               </div>
 
               {error && (
-                <div role="alert" className="bg-red-950/40 border border-red-500/30 text-red-300 p-3 rounded-xl text-xs flex items-start gap-2">
+                <div role="alert" className="bg-[var(--status-error-bg)] border border-[var(--status-error-text)] text-[var(--status-error-text)] p-3 rounded-xl text-xs flex items-start gap-2">
                   <Info className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="leading-relaxed">{error}</span>
                 </div>
@@ -526,16 +522,16 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
           </div>
 
           {/* Unified Footer */}
-          <div className="pt-4 border-t border-zinc-800 flex flex-col sm:flex-row justify-between items-center gap-4">
+          <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"
                 id="share_community"
                 checked={isCommunity}
                 onChange={e => setIsCommunity(e.target.checked)}
-                className="w-4 h-4 accent-purple-500 rounded cursor-pointer"
+                className="w-4 h-4 accent-[var(--accent-strong)] rounded cursor-pointer"
               />
-              <label htmlFor="share_community" className="text-xs font-bold uppercase text-zinc-300 cursor-pointer">
+              <label htmlFor="share_community" className="text-xs font-bold uppercase text-[var(--text)] cursor-pointer">
                 {t("pr_compartir_comunidad")}
               </label>
             </div>
@@ -545,20 +541,20 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                 type="button"
                 onClick={onClose}
                 disabled={loading}
-                className="px-5 py-2 rounded-xl text-xs font-bold uppercase border border-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                className="px-5 py-2 rounded-xl text-xs font-bold uppercase border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors cursor-pointer"
               >
                 {t("c_cancelar")}
               </button>
               <button
                 type="submit"
                 disabled={loading}
-                className="px-6 py-2.5 rounded-xl font-bold uppercase text-xs bg-zinc-900 hover:bg-zinc-800 text-purple-300 hover:text-white border border-purple-500/30 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="px-6 py-2.5 rounded-xl font-bold uppercase text-xs bg-[var(--surface-raised)] hover:bg-[var(--surface-panel)] text-[var(--accent-strong)] hover:text-[var(--text)] border border-[var(--border-light)] transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {loading ? (
                   <span>{t("pr_custom_processing")}</span>
                 ) : (
                   <>
-                    {file ? <CheckCircle2 className="w-4 h-4 text-purple-400" /> : <Upload className="w-4 h-4 text-purple-400" />}
+                    {file ? <CheckCircle2 className="w-4 h-4 text-[var(--accent-strong)]" /> : <Upload className="w-4 h-4 text-[var(--accent-strong)]" />}
                     {file ? t("pr_custom_process_file", { name: file.name.substring(0, 15) }) : t("pr_custom_select_file")}
                   </>
                 )}

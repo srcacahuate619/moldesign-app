@@ -51,12 +51,19 @@ def get_settings():
 
 # ── Versión del esquema ───────────────────────────────────────────────────────
 
-SCHEMA_VERSION = 30  # v30: tabla nueva idempotency_keys (CR-06, aditiva vía create_all)
+SCHEMA_VERSION = 31  # v31: columnas aditivas nullable cohort_run_rows.task_id y cohorts.summary_json (Fase 1 Batch)
+# v30: tabla nueva idempotency_keys (CR-06, aditiva vía create_all)
 # v29: evaluation_runs.saved_at/saved_name: Moldex guarda corridas
 """
 Versión del esquema SQLite. Es la plataforma de referencia (F-04): el ORM
 (core/models.py) ES la fuente de verdad del schema, y esta constante sella
 la versión "de facto" en la tabla schema_meta al arrancar.
+
+v31 (Fase 1 Batch): columnas aditivas nullable ``cohort_run_rows.task_id`` y
+``cohorts.summary_json`` (creadas por ``ALTER TABLE ADD COLUMN`` en DB v30).
+Desacoplan el sondeo ``GET /cohort-runs/{id}`` de ``evaluation_runs.snapshot_json``
+y el listado ``GET /cohorts`` de ``cohorts.preflight_snapshot_json``. Las filas
+históricas v30 las conservan a ``NULL`` y usan respaldo de sólo lectura.
 
 v29: ``evaluation_runs.saved_at`` y ``saved_name`` (aditivas, nullable). Guardar
 en Moldex pasa a ser un hecho de la CORRIDA: antes ``molecules.is_saved`` marcaba

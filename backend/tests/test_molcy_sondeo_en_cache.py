@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from api.dependencies import get_current_user
 from api.routers import molcy
-from services.molcy import installation, renderer
+from services.molcy import installation, process, renderer
 
 
 @pytest.fixture(autouse=True)
@@ -75,6 +75,32 @@ def test_un_resultado_negativo_no_se_guarda(monkeypatch):
     assert renderer.detectar()["disponible"] is True  # el arreglo se ve en el siguiente sondeo
     assert renderer.detectar()["disponible"] is True
     assert len(llamadas) == 2
+
+
+def test_el_sondeo_no_arranca_blender_durante_un_render(monkeypatch):
+    llamadas = _sondeo_falso(monkeypatch, [{"disponible": True}])
+    anterior = renderer.detectar()
+
+    def render(*args):
+        assert renderer.detectar() == anterior
+        ocupado = renderer.detectar(forzar=True)
+        assert not ocupado["disponible"] and "ocupado" in ocupado["motivo"]
+        assert renderer.capacidad_estimada() == anterior
+
+    monkeypatch.setattr(process, "_ejecutar", render)
+    process.run_owned([], env={}, stdout=None, cancel=threading.Event(), on_start=None,
+                      timeout=1, cwd=".")
+    assert len(llamadas) == 1
+    assert renderer.detectar(forzar=True)["disponible"]
+    assert len(llamadas) == 2
+
+
+def test_cancelar_mientras_otro_blender_ocupa_el_turno(monkeypatch):
+    cancelado = threading.Event()
+    cancelado.set()
+    monkeypatch.setattr(process, "_ejecutar", lambda *args: pytest.fail("Se lanzó el proceso cancelado"))
+    with process.turno_blender, pytest.raises(InterruptedError):
+        process.run_owned([], env={}, stdout=None, cancel=cancelado, on_start=None, timeout=1, cwd=".")
 
 
 def test_un_sondeo_bueno_caduca(monkeypatch):

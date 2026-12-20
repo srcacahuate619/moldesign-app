@@ -29,13 +29,13 @@ TARGETS = ["5ht1a", "ca2", "cdk2", "er_alpha", "factor_xa", "hiv_protease", "thr
 
 # Protein PDB paths
 PDB_PATHS = {
-    "5ht1a": "D:/moldesign-build/data/targets/7E2Y.pdb",
-    "ca2": "D:/moldesign-build/data/targets/3dc3.pdb",
-    "cdk2": "D:/moldesign-build/data/targets/3PP0.pdb",
-    "er_alpha": "D:/moldesign-build/data/targets/3ERT.pdb",
-    "factor_xa": "D:/moldesign-build/data/targets/3CYX.pdb",
-    "hiv_protease": "D:/moldesign-build/data/targets/1HSG.pdb",
-    "thrombin": "D:/moldesign-build/data/targets/1c4u.pdb",
+    "5ht1a": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "7E2Y.pdb"),
+    "ca2": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "3dc3.pdb"),
+    "cdk2": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "3PP0.pdb"),
+    "er_alpha": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "3ERT.pdb"),
+    "factor_xa": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "3CYX.pdb"),
+    "hiv_protease": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "1HSG.pdb"),
+    "thrombin": str(Path(__file__).resolve().parents[1] / "data" / "targets" / "1c4u.pdb"),
 }
 
 from gnn_v2.inference import GNNv2Predictor

@@ -1,0 +1,392 @@
+{
+  "experimento": "FEP-01-TAUT-MLIP-01",
+  "generado_utc": "2026-11-29T07:34:01.826587+00:00",
+  "duracion_reloj_s": 1813.0,
+  "completados": 302,
+  "solicitados": 302,
+  "errores": 0,
+  "decision_prerregistro": "GO",
+  "modelo_ganador": "xtb_gfn2_alpb_water",
+  "proton_transfer_tautomeros": {
+    "con_pt_total": 2,
+    "evaluados": 1518
+  },
+  "procedencia_colab": {
+    "registrado_utc": "2026-11-29T06:55:32.789013+00:00",
+    "gpu": "NVIDIA L4, 23034 MiB, 580.82.07",
+    "torch_gpu_name": "NVIDIA L4",
+    "torch_version": "2.14.1+cu130",
+    "cuda_version": "13.0",
+    "rdkit_version": "2026.09.2",
+    "ase_version": "3.30.0",
+    "aimnet_version": "0.2.6",
+    "aimnet_modelo": "aimnet2",
+    "xtb_bin": "/content/xtb_env/bin/xtb",
+    "xtb_version": "* xtb version 6.8.0 (103e542) compiled by 'conda@1c529e3309d2' on 2026-11-19",
+    "sonda_h2o_ev": -2081.0412461633277,
+    "sonda_acetato_ev": -6222.5237337506915
+  },
+  "metricas": {
+    "todos_completados": {
+      "subconjunto": "todos_completados",
+      "n": 302,
+      "modelos": {
+        "rdkit_canonico_baseline": {
+          "n_evaluables": 302,
+          "top1_aciertos": 240,
+          "top1_tasa": 0.7947,
+          "recall_2kcal": 0.7947,
+          "recall_3kcal": 0.7947,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 1.0,
+          "tasa_colapso_unico_3kcal": 1.0
+        },
+        "mmff94s_gas": {
+          "n_evaluables": 302,
+          "top1_aciertos": 69,
+          "top1_tasa": 0.2285,
+          "recall_2kcal": 0.2715,
+          "recall_3kcal": 0.2748,
+          "falso_descarte_3kcal": 0.7252,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.8344,
+          "tasa_colapso_unico_3kcal": 0.7881,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.1589
+        },
+        "aimnet2_wb97m_d3_gas": {
+          "n_evaluables": 302,
+          "top1_aciertos": 296,
+          "top1_tasa": 0.9801,
+          "recall_2kcal": 0.9901,
+          "recall_3kcal": 0.9934,
+          "falso_descarte_3kcal": 0.0066,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.9371,
+          "tasa_colapso_unico_3kcal": 0.9172,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.9106
+        },
+        "xtb_gfn2_alpb_water": {
+          "n_evaluables": 302,
+          "top1_aciertos": 297,
+          "top1_tasa": 0.9834,
+          "recall_2kcal": 1.0,
+          "recall_3kcal": 1.0,
+          "falso_descarte_3kcal": 0.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.9272,
+          "tasa_colapso_unico_3kcal": 0.8874,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.8874
+        },
+        "aimnet2_plus_xtb_alpb_water": {
+          "n_evaluables": 302,
+          "top1_aciertos": 297,
+          "top1_tasa": 0.9834,
+          "recall_2kcal": 0.9967,
+          "recall_3kcal": 0.9967,
+          "falso_descarte_3kcal": 0.0033,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.957,
+          "tasa_colapso_unico_3kcal": 0.9205,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.9172
+        }
+      }
+    },
+    "discrepantes": {
+      "subconjunto": "discrepantes",
+      "n": 62,
+      "modelos": {
+        "rdkit_canonico_baseline": {
+          "n_evaluables": 62,
+          "top1_aciertos": 0,
+          "top1_tasa": 0.0,
+          "recall_2kcal": 0.0,
+          "recall_3kcal": 0.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 1.0,
+          "tasa_colapso_unico_3kcal": 1.0
+        },
+        "mmff94s_gas": {
+          "n_evaluables": 62,
+          "top1_aciertos": 1,
+          "top1_tasa": 0.0161,
+          "recall_2kcal": 0.0161,
+          "recall_3kcal": 0.0161,
+          "falso_descarte_3kcal": 0.9839,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.8548,
+          "tasa_colapso_unico_3kcal": 0.8065,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.0161
+        },
+        "aimnet2_wb97m_d3_gas": {
+          "n_evaluables": 62,
+          "top1_aciertos": 58,
+          "top1_tasa": 0.9355,
+          "recall_2kcal": 0.9839,
+          "recall_3kcal": 1.0,
+          "falso_descarte_3kcal": 0.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.7742,
+          "tasa_colapso_unico_3kcal": 0.7097,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.7097
+        },
+        "xtb_gfn2_alpb_water": {
+          "n_evaluables": 62,
+          "top1_aciertos": 58,
+          "top1_tasa": 0.9355,
+          "recall_2kcal": 1.0,
+          "recall_3kcal": 1.0,
+          "falso_descarte_3kcal": 0.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.7258,
+          "tasa_colapso_unico_3kcal": 0.6613,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.6613
+        },
+        "aimnet2_plus_xtb_alpb_water": {
+          "n_evaluables": 62,
+          "top1_aciertos": 58,
+          "top1_tasa": 0.9355,
+          "recall_2kcal": 1.0,
+          "recall_3kcal": 1.0,
+          "falso_descarte_3kcal": 0.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.7903,
+          "tasa_colapso_unico_3kcal": 0.6935,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.6935
+        }
+      }
+    },
+    "coincidentes": {
+      "subconjunto": "coincidentes",
+      "n": 240,
+      "modelos": {
+        "rdkit_canonico_baseline": {
+          "n_evaluables": 240,
+          "top1_aciertos": 240,
+          "top1_tasa": 1.0,
+          "recall_2kcal": 1.0,
+          "recall_3kcal": 1.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 1.0,
+          "tasa_colapso_unico_3kcal": 1.0
+        },
+        "mmff94s_gas": {
+          "n_evaluables": 240,
+          "top1_aciertos": 68,
+          "top1_tasa": 0.2833,
+          "recall_2kcal": 0.3375,
+          "recall_3kcal": 0.3417,
+          "falso_descarte_3kcal": 0.6583,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.8292,
+          "tasa_colapso_unico_3kcal": 0.7833,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.1958
+        },
+        "aimnet2_wb97m_d3_gas": {
+          "n_evaluables": 240,
+          "top1_aciertos": 238,
+          "top1_tasa": 0.9917,
+          "recall_2kcal": 0.9917,
+          "recall_3kcal": 0.9917,
+          "falso_descarte_3kcal": 0.0083,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.9792,
+          "tasa_colapso_unico_3kcal": 0.9708,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.9625
+        },
+        "xtb_gfn2_alpb_water": {
+          "n_evaluables": 240,
+          "top1_aciertos": 239,
+          "top1_tasa": 0.9958,
+          "recall_2kcal": 1.0,
+          "recall_3kcal": 1.0,
+          "falso_descarte_3kcal": 0.0,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 0.9792,
+          "tasa_colapso_unico_3kcal": 0.9458,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.9458
+        },
+        "aimnet2_plus_xtb_alpb_water": {
+          "n_evaluables": 240,
+          "top1_aciertos": 239,
+          "top1_tasa": 0.9958,
+          "recall_2kcal": 0.9958,
+          "recall_3kcal": 0.9958,
+          "falso_descarte_3kcal": 0.0042,
+          "mediana_supervivientes_2kcal": 1.0,
+          "mediana_supervivientes_3kcal": 1.0,
+          "tasa_colapso_unico_2kcal": 1.0,
+          "tasa_colapso_unico_3kcal": 0.9792,
+          "tasa_resuelto_unico_y_correcto_3kcal": 0.975
+        }
+      }
+    }
+  },
+  "por_diana": {
+    "cdk2": {
+      "n": 10,
+      "n_discrepantes": 10,
+      "xtb_alpb_top1": 10,
+      "xtb_alpb_recall_3kcal": 10,
+      "xtb_alpb_unico_3kcal": 0,
+      "aimnet2_alpb_top1": 10,
+      "aimnet2_alpb_recall_3kcal": 10,
+      "aimnet2_alpb_unico_3kcal": 1
+    },
+    "cdk8": {
+      "n": 31,
+      "n_discrepantes": 19,
+      "xtb_alpb_top1": 31,
+      "xtb_alpb_recall_3kcal": 31,
+      "xtb_alpb_unico_3kcal": 30,
+      "aimnet2_alpb_top1": 31,
+      "aimnet2_alpb_recall_3kcal": 31,
+      "aimnet2_alpb_unico_3kcal": 31
+    },
+    "cmet": {
+      "n": 2,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 2,
+      "xtb_alpb_recall_3kcal": 2,
+      "xtb_alpb_unico_3kcal": 2,
+      "aimnet2_alpb_top1": 2,
+      "aimnet2_alpb_recall_3kcal": 2,
+      "aimnet2_alpb_unico_3kcal": 2
+    },
+    "eg5": {
+      "n": 8,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 8,
+      "xtb_alpb_recall_3kcal": 8,
+      "xtb_alpb_unico_3kcal": 8,
+      "aimnet2_alpb_top1": 8,
+      "aimnet2_alpb_recall_3kcal": 8,
+      "aimnet2_alpb_unico_3kcal": 8
+    },
+    "mcl1": {
+      "n": 18,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 18,
+      "xtb_alpb_recall_3kcal": 18,
+      "xtb_alpb_unico_3kcal": 18,
+      "aimnet2_alpb_top1": 18,
+      "aimnet2_alpb_recall_3kcal": 18,
+      "aimnet2_alpb_unico_3kcal": 18
+    },
+    "p38": {
+      "n": 29,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 29,
+      "xtb_alpb_recall_3kcal": 29,
+      "xtb_alpb_unico_3kcal": 29,
+      "aimnet2_alpb_top1": 29,
+      "aimnet2_alpb_recall_3kcal": 29,
+      "aimnet2_alpb_unico_3kcal": 29
+    },
+    "pde2": {
+      "n": 21,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 21,
+      "xtb_alpb_recall_3kcal": 21,
+      "xtb_alpb_unico_3kcal": 20,
+      "aimnet2_alpb_top1": 21,
+      "aimnet2_alpb_recall_3kcal": 21,
+      "aimnet2_alpb_unico_3kcal": 21
+    },
+    "pfkfb3": {
+      "n": 32,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 32,
+      "xtb_alpb_recall_3kcal": 32,
+      "xtb_alpb_unico_3kcal": 32,
+      "aimnet2_alpb_top1": 32,
+      "aimnet2_alpb_recall_3kcal": 32,
+      "aimnet2_alpb_unico_3kcal": 32
+    },
+    "ptp1b": {
+      "n": 22,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 22,
+      "xtb_alpb_recall_3kcal": 22,
+      "xtb_alpb_unico_3kcal": 22,
+      "aimnet2_alpb_top1": 22,
+      "aimnet2_alpb_recall_3kcal": 22,
+      "aimnet2_alpb_unico_3kcal": 21
+    },
+    "shp2": {
+      "n": 23,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 23,
+      "xtb_alpb_recall_3kcal": 23,
+      "xtb_alpb_unico_3kcal": 23,
+      "aimnet2_alpb_top1": 23,
+      "aimnet2_alpb_recall_3kcal": 23,
+      "aimnet2_alpb_unico_3kcal": 23
+    },
+    "syk": {
+      "n": 44,
+      "n_discrepantes": 15,
+      "xtb_alpb_top1": 40,
+      "xtb_alpb_recall_3kcal": 44,
+      "xtb_alpb_unico_3kcal": 37,
+      "aimnet2_alpb_top1": 39,
+      "aimnet2_alpb_recall_3kcal": 43,
+      "aimnet2_alpb_unico_3kcal": 35
+    },
+    "thrombin": {
+      "n": 22,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 22,
+      "xtb_alpb_recall_3kcal": 22,
+      "xtb_alpb_unico_3kcal": 22,
+      "aimnet2_alpb_top1": 22,
+      "aimnet2_alpb_recall_3kcal": 22,
+      "aimnet2_alpb_unico_3kcal": 22
+    },
+    "tnks2": {
+      "n": 27,
+      "n_discrepantes": 18,
+      "xtb_alpb_top1": 26,
+      "xtb_alpb_recall_3kcal": 27,
+      "xtb_alpb_unico_3kcal": 17,
+      "aimnet2_alpb_top1": 27,
+      "aimnet2_alpb_recall_3kcal": 27,
+      "aimnet2_alpb_unico_3kcal": 22
+    },
+    "tyk2": {
+      "n": 13,
+      "n_discrepantes": 0,
+      "xtb_alpb_top1": 13,
+      "xtb_alpb_recall_3kcal": 13,
+      "xtb_alpb_unico_3kcal": 8,
+      "aimnet2_alpb_top1": 13,
+      "aimnet2_alpb_recall_3kcal": 13,
+      "aimnet2_alpb_unico_3kcal": 13
+    }
+  },
+  "resolucion_fep08_369_ligandos_con_xtb_alpb": {
+    "base_resuelto_unico_fep08": 67,
+    "base_fraccion": 0.1816,
+    "con_poda_3kcal_unico_y_correcto": 335,
+    "fraccion_3kcal": 0.9079,
+    "falsos_descartes_3kcal": 0,
+    "con_poda_2kcal_unico_y_correcto": 347,
+    "fraccion_2kcal": 0.9404,
+    "falsos_descartes_2kcal": 0
+  },
+  "condicion_critica": "xTB 6.8.0 GFN2-ALPB(agua) se evaluó como punto único sobre geometrías optimizadas con AIMNet2. Antes de integrarlo en MolDesign con tools/xtb (6.7.1) sin AIMNet2, debe medirse directamente desde geometrías MMFF94s o con optimización xTB local.",
+  "archivo_bruto_sha256": "6149a3c2ac76f25f02e48495bce0e1d4a1e8acb82e95d2bdcf922fe825521f0c"
+}

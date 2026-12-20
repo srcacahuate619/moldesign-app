@@ -138,7 +138,7 @@ describe("legibilidad y lenguaje público del preflight", () => {
     // el valor traducido en lugar de por una cadena castellana fija —que es
     // justamente lo que se quitó—.
     const { pro } = await import("../../../context/traducciones/pro");
-    expect(screen.getByRole("heading", { name: pro.es.pr_preparacion_titulo })).toHaveClass("text-zinc-100");
+    expect(screen.getByRole("heading", { name: pro.es.pr_preparacion_titulo })).toHaveClass("text-[var(--text)]");
     expect(screen.queryByText(pro.es.pr_preparacion_explicacion)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Qué significa: Comprobación previa" }));
     expect(screen.getByText(pro.es.pr_preparacion_explicacion)).toBeInTheDocument();

@@ -47,13 +47,14 @@ vi.mock("../../../../components/interfaces/pro/TargetSelectorModal", () => ({
 
 // La estimación consulta su propio endpoint; aquí sólo importa QUÉ exhaustividad recibe.
 vi.mock("../../../../components/evaluation/EstimacionDeCorrida", () => ({
-  EstimacionDeCorrida: ({ exhaustiveness, ligandos }: { exhaustiveness: number; ligandos?: number }) => (
-    <div data-testid="estimacion" data-exhaustiveness={exhaustiveness} data-ligandos={ligandos} />
+  EstimacionDeCorrida: ({ exhaustiveness, ligandos, targetPdbId }: { exhaustiveness: number; ligandos?: number; targetPdbId?: string }) => (
+    <div data-testid="estimacion" data-exhaustiveness={exhaustiveness} data-ligandos={ligandos} data-target={targetPdbId} />
   ),
 }));
 
 import CohortesPage from "../page";
 import { AuthProvider } from "../../../../lib/auth";
+import { KeepAliveContext } from "../../../../context/KeepAliveContext";
 import { openNativeJobDestination } from "../../../../lib/nativeJobNotifications";
 import { LanguageProvider, useLanguage } from "../../../../context/LanguageContext";
 import { resetApiUrl, setApiUrlFromPort } from "../../../../lib/config";
@@ -297,6 +298,110 @@ describe("Cohortes", () => {
     expect(fetchMock.mock.calls.some(call => String(call[0]).endsWith("/resume"))).toBe(false);
   });
 
+  it("BA-05 retira la corrida, evidencia y definición al pasar a otra identidad en la misma pestaña", async () => {
+    window.localStorage.setItem("moldesign_cohort_run:user:test-user", "run-1");
+    enrutar([
+      [/cohort-runs\/run-1\/evidence/, () => json(EVIDENCIA)],
+      [/cohort-runs\/run-1$/, () => json(CORRIDA)],
+      [/cohorts\/coh-1$/, () => json(COHORTE)],
+      ...RUTAS_BASE,
+    ]);
+    render(<AuthProvider><CohortesPage /></AuthProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /ver evidencia/i }));
+    expect(await screen.findByTestId("evidencia")).toHaveTextContent("aspirina");
+    act(() => {
+      window.localStorage.setItem("moldesign_auth", JSON.stringify({ user: { user_id: "otra-cuenta" } }));
+      window.dispatchEvent(new Event("auth_session_changed"));
+    });
+    expect(screen.queryByTestId("evidencia")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("progreso")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Nombre de la cohorte")).toHaveValue("");
+    expect(window.localStorage.getItem("moldesign_cohort_run:user:test-user")).toBe("run-1");
+  });
+
+  it("BA-05 refresca el catálogo y las cohortes al volver a Lotes con KeepAlive", async () => {
+    let visibles: (typeof ITEM_QUICKVINA)[] = [];
+    let targets = TARGETS;
+    enrutar([
+      [CATALOGO, () => json(targets)],
+      [LISTA, "GET", () => json(visibles)],
+      ...RUTAS_BASE,
+    ]);
+    const vista = (activa: boolean) =>
+      <AuthProvider><KeepAliveContext.Provider value={activa}><CohortesPage /></KeepAliveContext.Provider></AuthProvider>;
+    const { rerender } = render(vista(true));
+    await waitFor(() => expect(urlsLlamadas().some(url => LISTA.test(url))).toBe(true));
+    rerender(vista(false));
+    invalidarCatalogo();
+    visibles = [ITEM_QUICKVINA];
+    targets = [...TARGETS, { ...TARGETS[0], pdb_id: "3XYZ", name: "Receptor añadido mientras Lotes estaba oculto" }];
+    rerender(vista(true));
+    expect(await screen.findByRole("button", { name: /Serie congelada/ })).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir catálogo de receptores" }));
+    expect(await screen.findByRole("button", { name: "Receptor añadido mientras Lotes estaba oculto" })).toBeVisible();
+  });
+
+  it("BA-01 conserva el archivo al cancelar y retira la comprobación y el lanzamiento al editar parámetros", async () => {
+    enrutar([
+      [/cohorts\/preflight$/, () => json(PREFLIGHT_OK)],
+      [LISTA, "POST", () => json(COHORTE)],
+      ...RUTAS_BASE,
+    ]);
+    render(<AuthProvider><CohortesPage /></AuthProvider>);
+    await definir();
+    fireEvent.click(screen.getByRole("button", { name: /comprobar cohorte/i }));
+    await screen.findByTestId("resumen-preflight");
+
+    // Volver a 01 y cancelar el diálogo de archivo conserva tanto el archivo como 02 Comprobar.
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    const entrada = screen.getByLabelText("Archivo de moléculas");
+    fireEvent(entrada, new Event("cancel", { bubbles: true }));
+    expect(entrada).toHaveAccessibleDescription("cohorte.csv");
+    expect(screen.getByTestId("paso-comprobar")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("paso-comprobar"));
+    expect(screen.getByTestId("resumen-preflight")).toBeVisible();
+
+    // Editar un borrador antes de guardar invalida 02 Comprobar de inmediato.
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    fireEvent.change(screen.getByLabelText("Exhaustividad"), { target: { value: "12" } });
+    expect(screen.getByTestId("paso-comprobar")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /comprobar cohorte/i })).toBeEnabled();
+
+    // Una vez guardada la cohorte, volver a 01 bloquea la edición hasta pulsar «Nueva cohorte».
+    fireEvent.click(screen.getByRole("button", { name: /comprobar cohorte/i }));
+    await screen.findByTestId("resumen-preflight");
+    fireEvent.click(screen.getByRole("button", { name: /guardar cohorte/i }));
+    await screen.findByTestId("cohorte-guardada");
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    expect(screen.getByLabelText("Exhaustividad")).toBeDisabled();
+    expect(screen.getByTestId("paso-guardar")).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: /^nueva cohorte$/i }));
+    expect(screen.getByTestId("paso-comprobar")).toBeDisabled();
+    expect(screen.getByTestId("paso-guardar")).toBeDisabled();
+    expect(screen.queryByTestId("resumen-preflight")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cohorte-guardada")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /ejecutar cohorte/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /comprobar cohorte/i })).toBeEnabled();
+  });
+
+  it("BA-01 descarta una comprobación pendiente si se cambia la definición", async () => {
+    let terminar!: (response: Response) => void;
+    const pendiente = new Promise<Response>(resolve => { terminar = resolve; });
+    enrutar([
+      [/cohorts\/preflight$/, () => pendiente],
+      ...RUTAS_BASE,
+    ]);
+    render(<AuthProvider><CohortesPage /></AuthProvider>);
+    await definir();
+    fireEvent.click(screen.getByRole("button", { name: /comprobar cohorte/i }));
+    await waitFor(() => expect(urlsLlamadas().some(url => url.endsWith("/cohorts/preflight"))).toBe(true));
+    fireEvent.change(screen.getByLabelText("Exhaustividad"), { target: { value: "12" } });
+    await act(async () => terminar(json(PREFLIGHT_OK)));
+    expect(screen.queryByTestId("resumen-preflight")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /guardar cohorte/i })).not.toBeInTheDocument();
+  });
+
   it("un job no accesible se abstiene sin escoger una cohorte alternativa", async () => {
     enrutar([[/cohort-runs\/missing$/, () => json({ detail: "Sin acceso" }, 403)], ...RUTAS_BASE]);
     render(<AuthProvider><CohortesPage /></AuthProvider>);
@@ -344,15 +449,8 @@ describe("Cohortes", () => {
       ".csv", ".xlsx", ".sdf", ".smi", ".txt",
     ]);
 
-    const vina = screen.getByRole("radio", { name: /AutoDock Vina/i });
-    const quickVina = screen.getByRole("radio", { name: /QuickVina 2.*Próximamente/i });
-    expect(vina).toBeChecked();
-    expect(quickVina).toBeDisabled();
-    expect(screen.getByText(/requiere un binario Windows validado.*ejecuta únicamente Vina/i)).toBeVisible();
-
-    fireEvent.click(quickVina);
-    expect(quickVina).not.toBeChecked();
-    expect(vina).toBeChecked();
+    expect(screen.getByText("AutoDock Vina")).toBeVisible();
+    expect(screen.queryByText(/QuickVina 2/i)).not.toBeInTheDocument();
   });
 
   // ── El flujo completo ───────────────────────────────────────────
@@ -652,10 +750,12 @@ describe("Cohortes", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Serie elegida/ }));
     await screen.findByRole("button", { name: /5 · Ver evidencia/ });
     await act(async () => { resolver(json(CORRIDA)); });
-    expect(screen.getByLabelText("Nombre de la cohorte")).toHaveValue("Serie elegida");
     expect(screen.getByTestId("progreso")).toHaveTextContent("run-2");
+    expect(screen.getByTestId("cohorte-guardada")).toHaveTextContent("Serie elegida");
     expect(urlsLlamadas().some(url => /cohorts\/coh-1$/.test(url))).toBe(false);
     expect(window.localStorage.getItem("moldesign_cohort_run:user:test-user")).toBe("run-2");
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    expect(screen.getByLabelText("Nombre de la cohorte")).toHaveValue("Serie elegida");
   });
 
   it("al recargar recupera la corrida preguntando al backend", async () => {
@@ -701,21 +801,23 @@ describe("Cohortes", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Serie congelada/ }));
 
     await screen.findByTestId("cohorte-guardada");
+    expect(screen.queryByText("AutoDock Vina")).not.toBeInTheDocument();
+    expect(screen.queryByText(/QuickVina 2/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId("progreso")).toHaveTextContent("Interrumpida");
+    expect(screen.getByRole("button", { name: /Ejecutar cohorte/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Reanudar/i })).toBeDisabled();
+    expect(window.localStorage.getItem("moldesign_cohort_run:user:test-user")).toBe("run-1");
+
+    fireEvent.click(screen.getByTestId("paso-definir"));
     expect(screen.getByLabelText("Nombre de la cohorte")).toHaveValue("Serie congelada");
     expect(screen.getByLabelText("Receptor PDB ID")).toHaveValue("2XYZ");
     expect(screen.getByLabelText("Cadena")).toHaveValue("B");
-    expect(screen.getByRole("radio", { name: /AutoDock Vina/i })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: /QuickVina 2.*Próximamente/i })).toBeChecked();
-    expect(screen.getAllByText("QuickVina 2 no está disponible en esta versión; la evidencia histórica sigue siendo legible.")).toHaveLength(2);
     expect(screen.getByLabelText("Exhaustividad")).toHaveValue(17);
     expect(screen.getByLabelText("Poses")).toHaveValue(9);
     expect(screen.getByLabelText("Semilla")).toHaveValue(73);
     // Congelada sin el campo: acopló el canónico de RDKit, no el defecto de hoy.
     expect(screen.getByLabelText("Tautómero del ligando")).toHaveValue("canonico");
-    expect(screen.getByTestId("progreso")).toHaveTextContent("Interrumpida");
-    expect(screen.getByRole("button", { name: /Ejecutar cohorte/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Reanudar/i })).toBeDisabled();
-    expect(window.localStorage.getItem("moldesign_cohort_run:user:test-user")).toBe("run-1");
+    expect(screen.getByLabelText("Nombre de la cohorte")).toBeDisabled();
   });
 
   it("un archivo nuevo abandona el contexto histórico QuickVina antes del preflight Vina", async () => {
@@ -730,14 +832,19 @@ describe("Cohortes", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Serie congelada/ }));
     await screen.findByTestId("cohorte-guardada");
-    expect(screen.getByRole("radio", { name: /QuickVina 2/i })).toBeChecked();
+    expect(screen.queryByText("AutoDock Vina")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    expect(screen.getByLabelText("Archivo de moléculas")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /^nueva cohorte$/i }));
 
     const entrada = screen.getByLabelText("Archivo de moléculas") as HTMLInputElement;
+    expect(entrada).toBeEnabled();
     Object.defineProperty(entrada, "files", { value: [archivo()], configurable: true });
     fireEvent.change(entrada);
 
-    expect(screen.getByRole("radio", { name: /AutoDock Vina/i })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /QuickVina 2/i })).not.toBeChecked();
+    expect(screen.getByText("AutoDock Vina")).toBeVisible();
+    expect(screen.queryByText(/QuickVina 2/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("cohorte-guardada")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /comprobar cohorte/i }));
@@ -997,8 +1104,9 @@ describe("Cohortes", () => {
   });
 
   // ── QA1-016 / QA1-017: idioma de los estados y numeración de filas ─────
-  async function llegarALaEvidencia(evidencia: unknown) {
+  async function llegarALaEvidencia(evidencia: unknown, ...reglas: Regla[]) {
     enrutar([
+      ...reglas,
       [/cohorts\/preflight$/, () => json(PREFLIGHT_OK)],
       [/cohort-runs\/run-1\/evidence/, () => json(evidencia)],
       [/cohort-runs\/run-1$/, () => json(CORRIDA)],
@@ -1017,6 +1125,28 @@ describe("Cohortes", () => {
     fireEvent.click(screen.getByRole("button", { name: /ver evidencia/i }));
     return screen.findByTestId("tabla-evidencia");
   }
+
+  it("BA-03 limita a cuatro lecturas simultáneas y comparte el snapshot exacto de las filas duplicadas", async () => {
+    const primera = EVIDENCIA.molecules[0];
+    const molecules = Array.from({ length: 10 }, (_, i) => ({
+      ...primera, source_row_index: i, molecule_id: "mol-" + (i % 8), task_id: "task-" + (i % 8),
+    }));
+    const pendientes: ((r: Response) => void)[] = [];
+    await llegarALaEvidencia(
+      { ...EVIDENCIA, receptor: { pdb_id: "7E2Y" }, molecules },
+      [CATALOGO, () => json([{ pdb_id: "7E2Y", seccion_catalogo: "verificado", verificacion: verificacionDePrueba }])],
+      [/\/evaluation\/result\//, () => new Promise(resolve => pendientes.push(resolve))],
+    );
+    await waitFor(() => expect(pendientes).toHaveLength(4));
+    await act(async () => {
+      for (const terminar of pendientes.slice()) terminar(json({}));
+    });
+    await waitFor(() => expect(pendientes).toHaveLength(8));
+    await act(async () => {
+      for (const terminar of pendientes.slice(4)) terminar(json({}));
+    });
+    expect(urlsLlamadas().filter(url => url.includes("/evaluation/result/"))).toHaveLength(8);
+  });
 
   it("la evidencia numera las filas como la comprobación: por ordinal, desde 1", async () => {
     // La comprobación decía «Fila 3 · etanol» (ordinal) y la tabla de evidencia «#3»
@@ -1104,5 +1234,184 @@ describe("Cohortes", () => {
     const estimacion = await screen.findByTestId("estimacion");
     expect(estimacion.dataset.exhaustiveness).toBe("17");
     expect(estimacion.dataset.ligandos).toBe(String(RESUMEN.eligible_rows));
+    // BA-06: la cohorte se congeló con 2XYZ aunque el formulario diga 7E2Y; la estimación mide la corrida que se va a lanzar.
+    expect(estimacion.dataset.target).toBe("2XYZ");
+  });
+
+  // ── Navegación por pasos, protección de cohorte congelada, rueda y ayuda ─
+  it("navega entre los pasos 01–06 mediante los botones y mantiene deshabilitados los no disponibles", async () => {
+    let estadoCorrida = "running";
+    let llamadasEvidencia = 0;
+    let llamadasPdf = 0;
+    enrutar([
+      [/cohorts\/preflight$/, () => json(PREFLIGHT_OK)],
+      [/cohort-runs\/run-1\/evidence/, () => { llamadasEvidencia += 1; return json(EVIDENCIA); }],
+      [/cohort-runs\/run-1\/dossier\/preview$/, () => {
+        llamadasPdf += 1;
+        return new Response("%PDF-1.4", { status: 200, headers: { "content-type": "application/pdf" } });
+      }],
+      [/cohort-runs\/run-1$/, () => json({ ...CORRIDA, status: estadoCorrida })],
+      [/cohorts\/coh-1\/runs/, () => json({ run_id: "run-1", cohort_id: "coh-1", status: "queued", run_fingerprint: "x", eligible_rows: 3, workers: 2 })],
+      [LISTA, "POST", () => json(COHORTE)],
+      ...RUTAS_BASE,
+    ]);
+    render(<AuthProvider><CohortesPage /></AuthProvider>);
+
+    // Paso 01: solo 01 está habilitado.
+    expect(screen.getByTestId("paso-definir")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByTestId("paso-definir")).toBeEnabled();
+    for (const id of ["comprobar", "guardar", "ejecutar", "evidencia", "informe"]) {
+      expect(screen.getByTestId(`paso-${id}`)).toBeDisabled();
+    }
+
+    // Paso 02: comprobar desbloquea 02 y oculta 01.
+    await definir();
+    fireEvent.click(screen.getByRole("button", { name: /comprobar cohorte/i }));
+    await screen.findByTestId("resumen-preflight");
+    expect(screen.getByTestId("paso-comprobar")).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByLabelText("Nombre de la cohorte")).not.toBeInTheDocument();
+    expect(screen.getByTestId("paso-definir")).toBeEnabled();
+    expect(screen.getByTestId("paso-guardar")).toBeDisabled();
+
+    // Paso 03: guardar desbloquea 03 con vista propia y mantiene 04–06 deshabilitados.
+    fireEvent.click(screen.getByRole("button", { name: /guardar cohorte/i }));
+    await screen.findByTestId("cohorte-guardada");
+    expect(screen.getByTestId("paso-guardar")).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByTestId("resumen-preflight")).not.toBeInTheDocument();
+    expect(screen.getByTestId("estimacion")).toBeVisible();
+    expect(screen.getByTestId("paso-ejecutar")).toBeDisabled();
+    expect(screen.getByTestId("paso-evidencia")).toBeDisabled();
+    expect(screen.getByTestId("paso-informe")).toBeDisabled();
+
+    // Paso 04 en ejecución: 05 y 06 siguen bloqueados mientras corre.
+    fireEvent.click(screen.getByRole("button", { name: /ejecutar cohorte/i }));
+    await screen.findByTestId("progreso");
+    expect(screen.getByTestId("paso-ejecutar")).toHaveAttribute("aria-current", "step");
+    expect(screen.getByTestId("paso-evidencia")).toBeDisabled();
+    expect(screen.getByTestId("paso-informe")).toBeDisabled();
+
+    // Completamos la corrida (simulada mediante cancelar → no activa) para desbloquear 05 y 06.
+    estadoCorrida = "completed";
+    fireEvent.click(screen.getByTestId("paso-guardar"));
+    expect(screen.getByTestId("paso-guardar")).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByTestId("estimacion")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /ir a 04 · ejecutar/i }));
+    expect(screen.getByTestId("paso-ejecutar")).toHaveAttribute("aria-current", "step");
+    // El sondeo activo recoge el estado completado.
+    await waitFor(() => expect(screen.getByTestId("paso-evidencia")).toBeEnabled(), { timeout: 5000 });
+    expect(screen.getByTestId("paso-informe")).toBeEnabled();
+
+    // Pulsar 05 Evidencia desde la barra carga la evidencia y cambia de paso.
+    fireEvent.click(screen.getByTestId("paso-evidencia"));
+    await screen.findByTestId("evidencia");
+    expect(screen.getByTestId("paso-evidencia")).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByTestId("progreso")).not.toBeInTheDocument();
+    expect(llamadasEvidencia).toBe(1);
+
+    // Pulsar 06 Informe desde la barra genera el PDF y cambia de paso.
+    fireEvent.click(screen.getByTestId("paso-informe"));
+    await screen.findByTitle("Dossier de cohorte");
+    expect(screen.getByTestId("paso-informe")).toHaveAttribute("aria-current", "step");
+    expect(llamadasPdf).toBe(1);
+
+    // Volver a 05 y regresar a 06 reutiliza lo cargado sin volver a pedir al backend.
+    fireEvent.click(screen.getByTestId("paso-evidencia"));
+    expect(screen.getByTestId("evidencia")).toBeVisible();
+    expect(llamadasEvidencia).toBe(1);
+    fireEvent.click(screen.getByTestId("paso-informe"));
+    expect(screen.getByTitle("Dossier de cohorte")).toBeVisible();
+    expect(llamadasPdf).toBe(1);
+  });
+
+  it("volver a 01 Definir con una cohorte guardada conserva los pasos 02–06 hasta pulsar Nueva cohorte", async () => {
+    await llegarALaEvidencia(EVIDENCIA);
+
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    expect(screen.getByTestId("aviso-cohorte-congelada")).toBeVisible();
+    expect(screen.getByLabelText("Nombre de la cohorte")).toBeDisabled();
+    expect(screen.getByLabelText("Archivo de moléculas")).toBeDisabled();
+    expect(screen.getByLabelText("Receptor PDB ID")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Abrir catálogo de receptores" })).toBeDisabled();
+    expect(screen.getByLabelText("Cadena")).toBeDisabled();
+    expect(screen.getByLabelText("Exhaustividad")).toBeDisabled();
+    expect(screen.getByLabelText("Poses")).toBeDisabled();
+    expect(screen.getByLabelText("Semilla")).toBeDisabled();
+    expect(screen.getByLabelText("Tautómero del ligando")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /comprobar cohorte/i })).toBeDisabled();
+
+    // Incluso un evento sintético no puede destruir los pasos 02–06 mientras está bloqueada.
+    fireEvent.change(screen.getByLabelText("Exhaustividad"), { target: { value: "32" } });
+    expect(screen.getByLabelText("Exhaustividad")).toHaveValue(8);
+    for (const id of ["comprobar", "guardar", "ejecutar", "evidencia", "informe"]) {
+      expect(screen.getByTestId(`paso-${id}`)).toBeEnabled();
+    }
+
+    // El botón de retorno vuelve directamente al paso más avanzado cargado.
+    fireEvent.click(screen.getByRole("button", { name: /volver a 05 · evidencia/i }));
+    expect(screen.getByTestId("evidencia")).toBeVisible();
+
+    // Al volver a 01 y pulsar «Nueva cohorte», se desbloquea el formulario y se reinician 02–06.
+    fireEvent.click(screen.getByTestId("paso-definir"));
+    fireEvent.click(screen.getByRole("button", { name: /^nueva cohorte$/i }));
+    expect(screen.queryByTestId("aviso-cohorte-congelada")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Nombre de la cohorte")).toBeEnabled();
+    expect(screen.getByLabelText("Nombre de la cohorte")).toHaveValue("Serie");
+    expect(screen.getByLabelText("Exhaustividad")).toBeEnabled();
+    for (const id of ["comprobar", "guardar", "ejecutar", "evidencia", "informe"]) {
+      expect(screen.getByTestId(`paso-${id}`)).toBeDisabled();
+    }
+    expect(window.localStorage.getItem("moldesign_cohort_run:user:test-user")).toBeNull();
+  });
+
+  it("la rueda del ratón sobre campos numéricos quita el foco sin cambiar valores ni borrar estado", async () => {
+    enrutar([
+      [/cohorts\/preflight$/, () => json(PREFLIGHT_OK)],
+      [LISTA, "POST", () => json(COHORTE)],
+      ...RUTAS_BASE,
+    ]);
+    render(<AuthProvider><CohortesPage /></AuthProvider>);
+    await definir();
+
+    for (const [etiqueta, esperado] of [["Exhaustividad", 8], ["Poses", 9], ["Semilla", 42]] as const) {
+      const campo = screen.getByLabelText(etiqueta) as HTMLInputElement;
+      campo.focus();
+      expect(document.activeElement).toBe(campo);
+      fireEvent.wheel(campo, { deltaY: 100 });
+      expect(document.activeElement).not.toBe(campo);
+      expect(campo).toHaveValue(esperado);
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /comprobar cohorte/i }));
+    await screen.findByTestId("resumen-preflight");
+    fireEvent.click(screen.getByRole("button", { name: /guardar cohorte/i }));
+    await screen.findByTestId("cohorte-guardada");
+
+    const paralelismo = screen.getByLabelText("Paralelismo") as HTMLInputElement;
+    paralelismo.focus();
+    expect(document.activeElement).toBe(paralelismo);
+    fireEvent.wheel(paralelismo, { deltaY: 100 });
+    expect(document.activeElement).not.toBe(paralelismo);
+    expect(paralelismo).toHaveValue(2);
+  });
+
+  it("el botón ? junto a Semilla abre DialogoDeAyuda con lo_seed_help y oculta el reinicio en el valor por defecto", async () => {
+    enrutar(RUTAS_BASE);
+    render(<AuthProvider><CohortesPage /></AuthProvider>);
+
+    expect(screen.queryByText(TRANSLATIONS.es.lo_seed_help)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /usar la semilla por defecto/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Semilla"), { target: { value: "73" } });
+    expect(screen.getByRole("button", { name: /usar la semilla por defecto/i })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /usar la semilla por defecto/i }));
+    expect(screen.getByLabelText("Semilla")).toHaveValue(42);
+    expect(screen.queryByRole("button", { name: /usar la semilla por defecto/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Más información sobre Semilla" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Semilla" });
+    expect(within(dialogo).getByText(TRANSLATIONS.es.lo_seed_help)).toBeVisible();
+
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cerrar ayuda" }));
+    expect(screen.queryByRole("dialog", { name: "Semilla" })).not.toBeInTheDocument();
   });
 });

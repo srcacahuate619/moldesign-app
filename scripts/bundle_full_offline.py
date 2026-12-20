@@ -27,7 +27,7 @@ else:
     print(f"  WARNING: Qwen weights not found at {QWEN_SRC}")
 
 # 3. Stage ESMFold weights (8.44 GB)
-ESMFOLD_WEIGHTS_SRC = Path("D:/moldesign-app/esmfold/models/pytorch_model.bin")
+ESMFOLD_WEIGHTS_SRC = Path(__file__).resolve().parents[1] / "esmfold" / "models" / "pytorch_model.bin"
 ESMFOLD_WEIGHTS_DST = RESOURCES / "esmfold" / "models" / "pytorch_model.bin"
 if ESMFOLD_WEIGHTS_SRC.exists():
     print(f">>> Copying ESMFold PyTorch weights (~8.4 GB)...")

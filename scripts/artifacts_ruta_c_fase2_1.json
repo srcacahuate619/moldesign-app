@@ -53,7 +53,7 @@
       "n_fallo": 0,
       "n_reutilizado": 4300,
       "t_s": 0.0,
-      "cache": "D:\\moldesign-build\\data\\pose_selector_dataset\\ecif_152_progress.jsonl"
+      "cache": "data\\pose_selector_dataset\\ecif_152_progress.jsonl"
     },
     "contexto": {
       "train": {

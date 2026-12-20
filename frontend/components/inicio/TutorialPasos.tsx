@@ -65,7 +65,7 @@ export function TutorialPasos({ tutorial }: { tutorial: DefinicionDeTutorial }) 
             return (
               <li key={p.id}>
                 <button type="button" onClick={() => setActivo(index)} aria-current={actual ? "step" : undefined}
-                  className={`flex w-full gap-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] ${actual ? "" : "opacity-70 hover:opacity-100"}`}>
+                  className="flex w-full gap-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
                   <span className={`shrink-0 font-mono text-[11px] ${actual ? "font-bold text-[var(--accent-strong)]" : "text-[var(--text-dim)]"}`}>{String(index + 1).padStart(2, "0")}</span>
                   <span className="min-w-0">
                     <span className={`block text-sm ${actual ? "font-bold text-[var(--text)]" : "text-[var(--text-secondary)]"}`}>{t(p.titulo)}</span>

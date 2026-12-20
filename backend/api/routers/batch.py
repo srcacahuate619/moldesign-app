@@ -30,7 +30,7 @@ from db.repository import Repository
 from utils.logger import get_logger
 
 log = get_logger(__name__)
-router = APIRouter(prefix="/evaluation", tags=["Batch Screening"])
+router = APIRouter(prefix="/evaluation", tags=["Batch Screening"], deprecated=True)
 settings = get_settings()
 MAX_BATCH_FILE_BYTES = 20 * 1024 * 1024
 

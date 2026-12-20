@@ -422,7 +422,7 @@ Cambios needed sobre el script actual (7578 bytes):
    $py = if ($env:PYTHON) { $env:PYTHON } elseif (Get-Command python -ErrorAction SilentlyContinue) { (Get-Command python).Source } else { 'python' }
    ```
 
-2. Reemplazar paths absolutos `D:\moldesign-build\...` con `$PSScriptRoot\..`:
+2. Reemplazar paths absolutos `...` con `$PSScriptRoot\..`:
    ```powershell
    $repo = Split-Path -Parent $PSScriptRoot
    Set-Location $repo

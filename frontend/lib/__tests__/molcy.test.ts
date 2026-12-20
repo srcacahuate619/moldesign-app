@@ -58,6 +58,12 @@ describe("Contrato local Molcy", () => {
     expect(() => validarMolcy("/molcy/trabajos/j/acceso",{ruta:"https://other.example/video.mp4"})).toThrow();
     expect(() => validarMolcy("/molcy/trabajos/j/acceso",{ruta:"/molcy/medios/"+"a".repeat(43)})).not.toThrow();
   });
+  it("un trabajo cuyo caso ya no está llega como no disponible y no tumba el archivo entero", () => {
+    // Antes el backend lo daba por «fallido»; si el contrato lo rechazara, se perdería la lista de todos los trabajos.
+    const noDisponible = {id:"j",estado:"no_disponible",causa:"caso",motivo:"El caso de este vídeo no está disponible."};
+    expect(() => validarMolcy("/molcy/trabajos/j",noDisponible)).not.toThrow();
+    expect(() => validarMolcy("/molcy/trabajos",{trabajos:[noDisponible,{id:"k",estado:"completo"}]})).not.toThrow();
+  });
   it("admite trabajos cancelados y rechaza procedencia sin acta", () => {
     expect(() => validarMolcy("/molcy/trabajos/j",{id:"j",estado:"cancelado"})).not.toThrow();
     expect(() => validarMolcy("/molcy/trabajos/j/procedencia",{schema:"molcy.procedencia/1"})).toThrow();

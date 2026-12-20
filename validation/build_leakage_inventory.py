@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Raiz de entrada: el arbol del producto, donde viven el bundle staged y data/.
 # Estan gitignorados, asi que no aparecen en un worktree limpio.
 PRODUCT_ROOT = Path(
-    os.environ.get("MOLDESIGN_PRODUCT_ROOT", r"D:/moldesign-build")
+    os.environ.get("MOLDESIGN_PRODUCT_ROOT", str(Path(__file__).resolve().parents[1]))
 ).resolve()
 
 

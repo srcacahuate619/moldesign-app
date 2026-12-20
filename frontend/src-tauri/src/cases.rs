@@ -2097,6 +2097,62 @@ pub fn case_forget(
     registry.forget(&case_id)
 }
 
+#[cfg(windows)]
+mod recycle;
+
+#[cfg(windows)]
+fn folder_for_recycling(
+    registry: &CaseRegistry,
+    case_id: &str,
+    owner: &str,
+) -> Result<PathBuf, String> {
+    let registered = registry.resolve_case(case_id)?;
+    let folder = canonicalize(&registered)?;
+    if folder != registered || folder.parent().is_none() || !folder.is_dir() {
+        return Err("UNAUTHORIZED: la carpeta autorizada ya no coincide.".into());
+    }
+    if registry
+        .authorized_ids()
+        .iter()
+        .any(|(id, path)| id != case_id && path.starts_with(&folder))
+    {
+        return Err("UNAUTHORIZED: la carpeta contiene otro caso registrado.".into());
+    }
+    let manifest = read_validated(&folder.join(MANIFEST_FILE))?;
+    if manifest_id(&manifest)? != case_id {
+        return Err("UNAUTHORIZED: el manifiesto pertenece a otro caso.".into());
+    }
+    ensure_manifest_owner(&manifest, owner, false)?;
+    Ok(folder)
+}
+
+#[tauri::command]
+pub async fn case_delete(
+    app: tauri::AppHandle,
+    case_id: String,
+    owner_user_id: String,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        let registry = app.state::<CaseRegistry>();
+        let folder = folder_for_recycling(&registry, &case_id, &owner_user_id)?;
+        recycle::send(&folder)?;
+        // La Papelera es la operación principal. Si falla el registro, el
+        // listado ya omite esta ruta porque su manifiesto no existe.
+        if let Err(error) = registry.forget(&case_id) {
+            eprintln!("case_delete: {error}");
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("IO_ERROR: {e}"))?;
+    #[cfg(not(windows))]
+    {
+        let _ = (app, case_id, owner_user_id);
+        Err("UNSUPPORTED_OPERATION: la Papelera del escritorio requiere Windows.".into())
+    }
+}
+
 #[tauri::command]
 pub fn case_reveal(
     registry: tauri::State<'_, CaseRegistry>,

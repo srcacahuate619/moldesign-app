@@ -8,7 +8,7 @@ pruebas de verificación.
 
 **Fuente de auditoría:**
 
-- `D:\moldesign-audits\AUDIT_luna_legalidad_molchat_20261002\INFORME_LEGAL_MOLCHAT.md`
+- `<auditorías>\AUDIT_luna_legalidad_molchat_20261002\INFORME_LEGAL_MOLCHAT.md`
   (hecha sobre `12abc22`, **antes** del bloque Sol). El informe no numera sus
   hallazgos: los IDs `LUNA-01…06` son de este documento y siguen el orden en que
   se atendieron las prioridades del informe.

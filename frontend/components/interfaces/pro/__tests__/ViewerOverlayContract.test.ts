@@ -11,16 +11,21 @@ describe("contrato de etiquetas de los visores", () => {
   const molstar = read("AdvancedMolstarViewer.tsx");
   const shared = read("viewerOverlayStyles.ts");
 
-  it("mantiene el cambio de visor arriba a la izquierda, fuera del alcance de la burbuja de MolChat", () => {
+  it("mantiene el cambio de visor fuera del alcance de la burbuja de MolChat", () => {
     // Vivía abajo a la derecha, que es donde se queda fija la burbuja de MolChat: la tapaba («Ver MolStar»,
     // «Ver Web3D» y «Reintentar 3D»). Medido en una captura a 1440×900 (2026-11-10).
+    // Web3D y VisorSinWebGL lo dejan arriba a la izquierda; Mol* integra su icono de cambio de visor
+    // junto a la barra vertical derecha (`.msp-viewport-controls-buttons`), también fuera de bottom-3 right-3.
     const sinWebgl = read("VisorSinWebGL.tsx");
     expect(shared).toContain("h-8");
     expect(shared).toContain("w-[124px]");
     expect(web3d).toContain('className="absolute left-3 top-3 z-10 flex');
-    expect(molstar).toContain('className="pointer-events-auto absolute left-3 top-3 z-10 flex items-center gap-2"');
-    for (const fuente of [web3d, molstar, sinWebgl]) {
+    for (const fuente of [web3d, sinWebgl]) {
       expect(fuente).toContain("className={VIEWER_SWITCH_BUTTON_CLASS}");
+    }
+    expect(molstar).toContain('aria-label={t("pr_viewer_switch_label", { viewer: viewerLabel ?? "Web3D" })}');
+    for (const fuente of [web3d, molstar, sinWebgl]) {
+      // Ningún visor coloca etiquetas propias abajo a la derecha (ahí viven MolChat y el tooltip de hover de Mol*).
       expect(fuente).not.toContain("absolute bottom-3 right-3");
     }
   });
@@ -70,15 +75,20 @@ describe("contrato de etiquetas de los visores", () => {
     expect(web3d).toContain('t("ev_opciones")');
   });
 
-  it("no monta el panel inferior izquierdo de MolStar cuando no hay información", () => {
-    expect(molstar).toContain("(gridInfo || hotspots.length > 0)");
-    expect(molstar).toContain("VIEWER_LABEL_PANEL_CLASS");
+  it("agrupa las capas y la leyenda ProLIF de MolStar en su menú integrado de la barra derecha sin duplicar la caja de búsqueda", () => {
+    expect(molstar).not.toContain('t("pr_viewer_grid_box")');
+    expect(molstar).toContain('t("pr_viewer_molstar_layers_menu")');
+    expect(molstar).toContain(".msp-viewport-controls-buttons");
   });
 
   it("aísla nuestras etiquetas para que no atraviesen MolChat", () => {
     expect(web3d).toContain("relative isolate h-full");
     expect(molstar).toContain("relative isolate overflow-hidden");
-    expect(web3d).not.toContain("z-[110]");
-    expect(molstar).not.toContain("z-[100]");
+    // Sólo el contenedor de pantalla completa sube por encima de la barra (ER-02 en Web3D); ninguna etiqueta interior.
+    const elevadas = (fuente: string) => fuente.match(/z-\[(?:[1-9]\d{2,})\]/g) ?? [];
+    expect(elevadas(web3d)).toEqual(["z-[110]"]);
+    expect(web3d).toContain('pantalla.enVentana ? "fixed inset-0 z-[110] isolate');
+    expect(elevadas(molstar)).toEqual(["z-[9999]"]);
+    expect(molstar).toContain('? "bg-[#060a13] w-screen h-screen flex items-center justify-center z-[9999]"');
   });
 });

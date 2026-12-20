@@ -373,7 +373,7 @@ válidos pero clínicamente irrelevantes.
 
 ```powershell
 # Probar generación de análogos
-cd D:\moldesign-app
+cd la raíz del repositorio
 python -c @"
 import sys; sys.path.insert(0,'backend')
 from services.chemistry.analog_generator import AnalogGenerator, AnalogStrategy

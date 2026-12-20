@@ -443,7 +443,8 @@ async function main() {
   // El boton de MolChat: el canario de los estilos en linea. Si Tauri inyecta
   // un nonce en style-src, `'unsafe-inline'` se anula y este boton pierde
   // `position: fixed` y su fondo. Es exactamente lo que paso en produccion.
-  const boton = pagina.locator('button[title*="MolChat"]');
+  // Desde eeb34e3f (11-02) su title explica el arrastre y no nombra a MolChat: se busca por el panel que controla.
+  const boton = pagina.locator('button[aria-controls="molchat-host-panel"]');
   const hayBoton = (await boton.count()) > 0;
   comprobar("el boton de MolChat existe", hayBoton);
   if (hayBoton) {

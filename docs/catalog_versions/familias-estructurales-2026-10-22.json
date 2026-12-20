@@ -18,5 +18,5 @@
   ],
   "pendientes": {},
   "herramienta": "edición dirigida de structural_family en curated_targets.json (4 valores), comprobada contra el JSON anterior",
-  "evidencia": "2VE3: informe de MET_datos de Sol 6.1 (2026-10-22, fuera del repositorio: D:\\moldesign-audits\\MET_datos), que señala que su campo structural_family dice nuclear_receptor aunque el título describe CYP120A1. 3RUT, 3RUU y 6A5W: encontrados al buscar por palabra clave del nombre; 3RUU se leyó además en la auditoría de Preparación de ABS-TR-01."
+  "evidencia": "2VE3: informe de MET_datos de Sol 6.1 (2026-10-22, fuera del repositorio: <auditorías>\\MET_datos), que señala que su campo structural_family dice nuclear_receptor aunque el título describe CYP120A1. 3RUT, 3RUU y 6A5W: encontrados al buscar por palabra clave del nombre; 3RUU se leyó además en la auditoría de Preparación de ABS-TR-01."
 }

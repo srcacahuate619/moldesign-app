@@ -29,19 +29,19 @@ export type SoundName =
 
 const MUTE_KEY = "moldesign_sounds_muted";
 
-export function isSoundMuted(): boolean {
+export function isSoundMuted(userId?: string): boolean {
   if (typeof window === "undefined") return true;
   try {
-    return getUserItem(MUTE_KEY) === "true";
+    return getUserItem(MUTE_KEY, userId) !== "false";
   } catch {
-    return false;
+    return true;
   }
 }
 
-export function setSoundMuted(muted: boolean): void {
+export function setSoundMuted(muted: boolean, userId?: string): void {
   if (typeof window === "undefined") return;
   try {
-    setUserItem(MUTE_KEY, muted ? "true" : "false");
+    setUserItem(MUTE_KEY, muted ? "true" : "false", userId);
   } catch {}
 }
 

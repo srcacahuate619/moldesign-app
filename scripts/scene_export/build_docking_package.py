@@ -21,7 +21,7 @@ render se abstiene.
                     contrato de escena (`encuadre.objetivo` y `encuadre.caja`),
                     que ya son la caja adjudicada del producto.
   - `poses`         vina.exe con la caja anterior; afinidades de su REMARK
-                    VINA RESULT; `rmsd_cristal_a` por Kabsch emparejando
+                    VINA RESULT; `rmsd_cristal_a` en el marco del receptor emparejando
                     átomos pesados POR NOMBRE contra el ligando cocristalizado
                     (si el emparejado no es biunívoco, el campo no aparece).
   - `traza`         muestreo Metropolis PURO con la función de puntaje de Vina
@@ -31,11 +31,11 @@ render se abstiene.
                     mapas escritos una vez, y aceptación Metropolis honesta.
                     Así el "mar de intentos" se ve donde de verdad ocurre.
 
-# Por qué NO es la búsqueda interna de Vina
+# Traza interna
 
-Vina no exporta su camino de MC+BFGS. Lo honesto es decirlo aquí: la traza es
-un muestreo Metropolis con la MISMA función de puntaje, declarado en
-`traza.tipo`, con semilla fija. Las poses finales sí son las del dock real.
+Con --traza-interna se usa el Vina instrumentado y verificado del producto.
+Las poses, estados y contadores proceden de esa misma ejecución. Sin esa opción
+se conserva el muestreo Metropolis independiente declarado en `traza.tipo`.
 
     python-embed\python.exe scripts\scene_export\build_docking_package.py --pdb-id 1KLI
 """
@@ -45,9 +45,12 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,43 +117,29 @@ def _pose_a_pdb(lineas: list[str]) -> str:
 
 
 def _atomos_pesados_por_nombre(texto: str, pdbqt: bool) -> dict[str, tuple]:
-    """nombre -> (x, y, z) de los átomos PESADOS. PDBQT: el tipo AutoDock en
-    las columnas 77-78, no el elemento; el H se reconoce por el nombre."""
+    """Coordenadas por nombre único. En PDBQT se usa el tipo AutoDock para excluir H."""
     atoms = {}
     for ln in texto.splitlines():
         if not ln.startswith(("ATOM", "HETATM")):
             continue
         nombre = ln[12:16].strip().upper()
-        if nombre.startswith("H") or nombre.endswith("H") and len(nombre) < 3:
+        elemento = ln[77:].strip() if pdbqt else ln[76:78].strip()
+        if elemento in ({"H", "HD", "HS"} if pdbqt else {"H", "D"}):
             continue
+        if not nombre or nombre in atoms:
+            return {}  # El nombre no identifica unívocamente al átomo.
         try:
             atoms[nombre] = (float(ln[30:38]), float(ln[38:46]), float(ln[46:54]))
         except (ValueError, IndexError):
-            continue
+            return {}
     return atoms
 
 
-def _rmsd_kabsch(ref: dict[str, tuple], mov: dict[str, tuple]) -> float | None:
-    """RMSD de la pose contra el cristal (átomos pesados emparejados por
-    nombre), incluyendo la separación espacial: ambos conjuntos se trasladan al
-    centroide DE LA REFERENCIA (no al propio) y solo se rota. Es la definición
-    de redocking; la versión con doble centrado mide solo la forma."""
-    comunes = [k for k in ref if k in mov]
-    if len(comunes) < 3 or len(comunes) < len(ref) * 0.9:
+def _rmsd_en_receptor(ref: dict[str, tuple], mov: dict[str, tuple]) -> float | None:
+    """Átomos pesados por nombre en las coordenadas de la caja, sin ajustar la pose."""
+    if len(ref) < 3 or ref.keys() != mov.keys():
         return None
-    import numpy as np
-    B = np.array([ref[k] for k in comunes], dtype=float)
-    A = np.array([mov[k] for k in comunes], dtype=float)
-    cr = B.mean(axis=0)
-    A0 = A - cr
-    B0 = B - cr
-    H = A0.T @ B0
-    U, _, Vt = np.linalg.svd(H)
-    d = np.sign(np.linalg.det(Vt.T @ U.T))
-    D = np.diag([1.0, 1.0, d])
-    R = Vt.T @ D @ U.T
-    E = A0 @ R - B0
-    return float(math.sqrt((E * E).sum() / len(comunes)))
+    return math.sqrt(sum(math.dist(ref[k], mov[k]) ** 2 for k in ref) / len(ref))
 
 
 # ── corrida real de Vina ────────────────────────────────────────────────────
@@ -164,19 +153,24 @@ def _run(cmd: list[str], log: list, **kw) -> subprocess.CompletedProcess:
 
 
 def _dock(tmp: Path, rec: Path, lig: Path, caja: dict, semilla: int,
-          exhaust: int, log: list) -> list[dict]:
+          exhaust: int, log: list, *, binario: Path = VINA, cpu: int | None = None,
+          entorno: dict | None = None) -> list[dict]:
     salida = tmp / "poses.pdbqt"
-    r = _run([str(VINA), "--receptor", str(rec), "--ligand", str(lig),
+    r = _run([str(binario), "--receptor", str(rec), "--ligand", str(lig),
               "--center_x", str(caja["centro"][0]), "--center_y", str(caja["centro"][1]),
               "--center_z", str(caja["centro"][2]),
               "--size_x", str(caja["tamano"][0]), "--size_y", str(caja["tamano"][1]),
               "--size_z", str(caja["tamano"][2]),
               "--exhaustiveness", str(exhaust), "--num_modes", "9",
               "--seed", str(semilla), "--energy_range", "9.0",
-              "--out", str(salida), "--verbosity", "1"], log)
+              *(["--cpu", str(cpu)] if cpu is not None else []),
+              "--out", str(salida), "--verbosity", "1"], log, env=entorno)
     if r.returncode != 0 or not salida.exists():
         raise SystemExit(f"vina.exe fallo en el docking:\n{r.stderr[-2000:]}")
-    return _separar_poses(salida)
+    poses = _separar_poses(salida)
+    if not poses:
+        raise ValueError("Vina terminó sin entregar poses.")
+    return poses
 
 
 def _escribir_maps(tmp: Path, rec: Path, lig: Path, caja: dict, log: list) -> Path:
@@ -215,7 +209,7 @@ def _escribir_ligando(ruta: Path, lineas: list[str], idx: list[int],
     for n, xyz in zip(idx, coords):
         ln = lineas[n]
         lineas[n] = ln[:30] + f"{xyz[0]:8.3f}{xyz[1]:8.3f}{xyz[2]:8.3f}" + ln[54:]
-    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8", newline="\n")
 
 
 def _puntaje(tmp: Path, mapas: Path, lineas, idx, coords) -> float:
@@ -254,7 +248,7 @@ def _rotar(coords: list[list[float]], centro, q: list[float]) -> list[list[float
 
 
 def _traza(tmp: Path, mapas: Path, ligando: Path, caja: dict, semilla: int,
-           log: list) -> dict:
+           log: list, n_pasos: int) -> dict:
     """Metropolis puro sobre traslación+rotación rígida, puntaje Vina."""
     import random
     rng = random.Random(semilla)
@@ -287,7 +281,7 @@ def _traza(tmp: Path, mapas: Path, ligando: Path, caja: dict, semilla: int,
 
     e_cur = _puntaje(tmp, mapas, cab, idx, coords_cur)
     pasos = []
-    for i in range(N_PASOS):
+    for i in range(n_pasos):
         t2 = [t[j] + rng.gauss(0, SIGMA_TRASL_A) for j in range(3)]
         dq = [1.0, rng.gauss(0, SIGMA_ROT_RAD), rng.gauss(0, SIGMA_ROT_RAD),
               rng.gauss(0, SIGMA_ROT_RAD)]
@@ -310,7 +304,7 @@ def _traza(tmp: Path, mapas: Path, ligando: Path, caja: dict, semilla: int,
         pasos.append({"i": i, "centro": [round(x, 3) for x in t],
                       "energia": round(e_cur, 4), "aceptada": bool(acep)})
     return {"tipo": "metropolis_vina_sin_refinado",
-            "semilla": semilla, "n_pasos": N_PASOS,
+            "semilla": semilla, "n_pasos": n_pasos,
             "parametros": {"temperatura_kcal_mol": TEMPERATURA,
                            "sigma_trasl_a": SIGMA_TRASL_A,
                            "sigma_rot_rad": SIGMA_ROT_RAD},
@@ -327,9 +321,9 @@ def preparar_ligando(pdb: Path, tmp: Path) -> Path:
     runtime embebido meeko+prody no arranca con numpy 2.x: se documenta aquí
     y en `procedencia` qué herramienta preparó realmente la entrada."""
     out = tmp / "ligando.pdbqt"
-    r = subprocess.run([str(OBABEL), "-ipdb", str(pdb), "-opdbqt", "-O",
+    r = subprocess.run([str(OBABEL), "-ipdb", pdb.name, "-opdbqt", "-O",
                         str(out), "--partialcharge", "gasteiger"],
-                       capture_output=True, text=True, encoding="utf-8",
+                       cwd=pdb.parent, capture_output=True, text=True, encoding="utf-8",
                        errors="replace")
     if r.returncode != 0 or not out.exists():
         raise SystemExit(f"obabel fallo preparando el ligando:\n{r.stderr[-1200:]}")
@@ -342,9 +336,9 @@ def preparar_receptor(pdb: Path, tmp: Path) -> Path:
     `services.docking.preparer` al generar prepared.pdb; aquí solo se
     parametriza para Vina."""
     out = tmp / "receptor.pdbqt"
-    r = subprocess.run([str(OBABEL), "-ipdb", str(pdb), "-opdbqt", "-O",
+    r = subprocess.run([str(OBABEL), "-ipdb", pdb.name, "-opdbqt", "-O",
                         str(out), "-xr", "--partialcharge", "gasteiger"],
-                       capture_output=True, text=True, encoding="utf-8",
+                       cwd=pdb.parent, capture_output=True, text=True, encoding="utf-8",
                        errors="replace")
     if r.returncode != 0 or not out.exists():
         raise SystemExit(f"obabel fallo preparando el receptor:\n{r.stderr[-1200:]}")
@@ -352,12 +346,14 @@ def preparar_receptor(pdb: Path, tmp: Path) -> Path:
 
 
 def main() -> int:
-    global N_PASOS
     ap = argparse.ArgumentParser()
     ap.add_argument("--pdb-id", required=True)
     ap.add_argument("--escenas", default=str(RAIZ / "dist" / "scenes"))
     ap.add_argument("--pasos", type=int, default=N_PASOS)
     ap.add_argument("--exhaustividad", type=int, default=32)
+    ap.add_argument("--traza-interna", action="store_true",
+                    help="guardar la búsqueda observada del Vina instrumentado del producto")
+    ap.add_argument("--cpu", type=int, help="hilos de Vina (por defecto, selección de Vina)")
     ap.add_argument("--semilla", type=int, default=0,
                     help="por defecto se deriva del PDB ID para reproducir")
     a = ap.parse_args()
@@ -375,59 +371,122 @@ def main() -> int:
     semilla = a.semilla or (int(hashlib.sha256(a.pdb_id.encode()).hexdigest()[:8], 16) & 0x7fffffff) or 1
     if not 1 <= semilla <= 0x7fffffff:
         ap.error("--semilla debe estar entre 1 y 2147483647 (limite de Vina)")
-    tmp = paquete / "docking" / "_tmp"
-    tmp.mkdir(parents=True, exist_ok=True)
-    for viej in (paquete / "docking").glob("poses/*.pdb"):
-        viej.unlink()
-    (paquete / "docking" / "poses").mkdir(parents=True, exist_ok=True)
+    if a.cpu is not None and a.cpu < 1:
+        ap.error("--cpu debe ser positivo")
+    # La corrida se prepara fuera del catálogo. Un fallo deja vigente el docking anterior;
+    # una corrida completa lo sustituye entero, sin dejar poses viejas que nadie cita.
+    with tempfile.TemporaryDirectory(dir=paquete.resolve().parent.parent, prefix="molcy-dock-") as temporal:
+        tmp = Path(temporal)
+        salida = tmp / "paquete"
+        (salida / "docking").mkdir(parents=True)
+        out = construir_docking(a, tmp, salida, "docking", prep, ligp, caja, semilla)
+        contrato = salida / "docking.json"
+        contrato.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+        publicar(paquete, salida, tmp / "anterior")
+    print(f"[ok] {a.pdb_id}: {len(out['poses'])} poses; semilla {semilla}.")
+    return 0
 
+
+def _quitar(ruta: Path) -> None:
+    shutil.rmtree(ruta) if ruta.is_dir() else ruta.unlink()
+
+
+def publicar(paquete: Path, salida: Path, retiro: Path) -> None:
+    """Pone `docking/` y `docking.json` de `salida` en el paquete, el contrato al final.
+
+    Lo anterior pasa a `retiro`, que se borra con el temporal. Si el cambio falla a
+    medias, lo nuevo sale y lo anterior vuelve a su sitio."""
+    retiro.mkdir()
+    movidos, colocados = [], []
+    try:
+        for nombre in ("docking", "docking.json"):
+            if (paquete / nombre).exists():
+                (paquete / nombre).rename(retiro / nombre)
+                movidos.append(nombre)
+        for nombre in ("docking", "docking.json"):
+            (salida / nombre).rename(paquete / nombre)
+            colocados.append(nombre)
+    except BaseException:
+        for nombre in colocados:
+            _quitar(paquete / nombre)
+        for nombre in movidos:
+            (retiro / nombre).rename(paquete / nombre)
+        raise
+
+
+def construir_docking(a, tmp, salida, carpeta, prep, ligp, caja, semilla):
     log: list = []
     t0 = time.time()
     rec = preparar_receptor(prep, tmp)
     lig = preparar_ligando(ligp, tmp)
-    poses = _dock(tmp, rec, lig, caja, semilla, a.exhaustividad, log)
+    binario, identidad = VINA, None
+    entorno = dict(os.environ)
+    entorno.pop("VINA_TRACE_PREFIX", None)
+    if a.traza_interna:
+        sys.path.insert(0, str(RAIZ / "backend"))
+        from services.docking import search_trace
+        from services.molcy.package import escribir_traza_nativa
+        ejecutable, identidad = search_trace.instrumented(str(VINA))
+        if not identidad:
+            raise ValueError("Falta el Vina instrumentado verificado para guardar su búsqueda.")
+        binario = Path(ejecutable)
+        entorno["VINA_TRACE_PREFIX"] = str(tmp / "search")
+    poses = _dock(tmp, rec, lig, caja, semilla, a.exhaustividad, log,
+                  binario=binario, cpu=a.cpu, entorno=entorno)
 
     ref = _atomos_pesados_por_nombre(ligp.read_text(encoding="utf-8"), pdbqt=False)
-    rdk = [_rmsd_kabsch(ref, _atomos_pesados_por_nombre("\n".join(p["lineas"]), True))
+    rdk = [_rmsd_en_receptor(ref, _atomos_pesados_por_nombre("\n".join(p["lineas"]), True))
            for p in poses]
-
-    mapas = _escribir_maps(tmp, rec, lig, caja, log)
-    N_PASOS = a.pasos
-    traza = _traza(tmp, mapas, lig, caja, semilla, log)
 
     out = {
         "schema": SCHEMA,
-        "motor": {"nombre": "vina", "version": "1.2.7", "binario_sha256": _sha256(VINA),
+        "motor": {"nombre": "vina", "version": "1.2.7", "binario_sha256": _sha256(binario),
                   "preparacion_pdbqt": "openbabel (gasteiger; receptor rigido -xr)",
                   "pdbqt_sha256": {"receptor": _sha256(rec), "ligando": _sha256(lig)}},
         "caja": caja,
         "exhaustividad": a.exhaustividad,
         "poses": [],
-        "traza": traza,
         "procedencia": {
             "generador": "scripts/scene_export/build_docking_package.py",
             "generado_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "python": sys.version.split()[0],
             "entrada_sha256": {"receptor": _sha256(prep), "ligando": _sha256(ligp)},
-            "segundos": round(time.time() - t0, 1),
+            "semilla": semilla, "cpu": a.cpu if a.cpu is not None else "auto",
+            "rmsd_cristal": "Átomos pesados por nombre en el marco del receptor, sin corrección por simetría.",
+            "limite_preparacion": "Open Babel infiere los enlaces desde el PDB. La protonación y el estado químico del ligando no se validaron.",
+            "openbabel_sha256": _sha256(OBABEL),
         },
     }
-    for i, p in enumerate(poses):
-        arch = f"docking/poses/pose_{i + 1:03d}.pdb"
-        ruta = paquete / arch
-        ruta.write_text(_pose_a_pdb(p["lineas"]), encoding="utf-8")
-        item = {"rank": i + 1, "afinidad_kcal_mol": p["afinidad"],
-                "archivo": arch, "sha256": _sha256(ruta)}
-        if rdk[i] is not None:
-            item["rmsd_cristal_a"] = round(rdk[i], 3)
-        out["poses"].append(item)
-
-    (paquete / "docking.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"[ok] {paquete / 'docking.json'}  poses={len(poses)} "
-          f"pasos={traza['n_pasos']}  mejor={poses[0]['afinidad'] if poses else '?'} "
-          f"rmsd={rdk[0]!r}")
-    return 0
+    if identidad:
+        archivos = {"poses.pdbqt": (tmp / "poses.pdbqt").read_bytes(),
+                    "states.pdbqt": (tmp / "search_task_0.pdbqt").read_bytes(),
+                    "replica_0.csv": (tmp / "search_task_0.csv").read_bytes()}
+        for i in range(a.exhaustividad):
+            archivos[f"replica_{i}.txt"] = (tmp / f"search_task_{i}_summary.txt").read_bytes()
+        traza = search_trace.parse(archivos, a.exhaustividad)
+        firmas = {}
+        out["poses"], out["traza_interna"] = escribir_traza_nativa(salida, firmas, traza, archivos, carpeta)
+        for pdbqt in (rec, lig):
+            nombre = f"{carpeta}/{pdbqt.name}"
+            (salida / nombre).write_bytes(pdbqt.read_bytes())
+            firmas[nombre] = _sha256(pdbqt)
+        out["procedencia"]["archivos_sha256"] = firmas
+        out["motor"]["instrumentacion"] = identidad
+    else:
+        mapas = _escribir_maps(tmp, rec, lig, caja, log)
+        out["traza"] = _traza(tmp, mapas, lig, caja, semilla, log, a.pasos)
+        (salida / carpeta / "poses").mkdir()
+        for i, p in enumerate(poses, 1):
+            arch = f"{carpeta}/poses/pose_{i:03d}.pdb"
+            ruta = salida / arch
+            ruta.write_text(_pose_a_pdb(p["lineas"]), encoding="utf-8", newline="\n")
+            out["poses"].append({"rank": i, "afinidad_kcal_mol": p["afinidad"],
+                                 "archivo": arch, "sha256": _sha256(ruta)})
+    for item, rmsd in zip(out["poses"], rdk, strict=True):
+        if rmsd is not None:
+            item["rmsd_cristal_a"] = round(rmsd, 3)
+    out["procedencia"]["segundos"] = round(time.time() - t0, 1)
+    return out
 
 
 if __name__ == "__main__":

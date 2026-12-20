@@ -20,6 +20,7 @@ MENSAJES = {
     "sin_autorizacion": "Autoriza el envío a {host} en Ajustes > Proveedores.",
     "destino_distinto": "El destino de {nombre} no es el que MolDesign autorizó.",
     "sin_proveedor_activo": "No hay proveedor de IA activo: elígelo en Ajustes > Proveedores.",
+    "modo_offline": "Modo sin red: no se envió nada a {host}. Usa un modelo de este equipo.",
 }
 _GENERICO = "No se pudo obtener la credencial de {nombre}. Revísala en Ajustes > Proveedores."
 
@@ -40,7 +41,13 @@ async def registro_del_turno(base: ProviderRegistry, bridge: Any) -> ProviderReg
         return base.de_llamada(activo=str(activo), bloqueo={
             str(activo): f"El proveedor {activo} no existe en esta versión de MolChat."})
     if not entrada.requiere_clave:
-        # Local: el adaptador ya está en el registro base, con su URL y su modelo.
+        # Local: respeta el modelo elegido en MolDesign si la cuenta fijó uno.
+        fila = next((p for p in (estado.get("proveedores") or [])
+                     if isinstance(p, dict) and p.get("id") == entrada.id), None)
+        modelo = str(fila.get("modelo") or "").strip() if fila else ""
+        if modelo:
+            proveedor = construir(entrada, modelo=modelo)
+            return base.de_llamada(activo=entrada.id, proveedor=proveedor)
         return base.de_llamada(activo=entrada.id)
     try:
         credencial = await bridge.credencial(entrada.id, entrada.host)

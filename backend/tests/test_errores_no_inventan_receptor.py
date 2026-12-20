@@ -109,7 +109,7 @@ def test_un_fallo_de_meeko_no_se_atribuye_a_vina():
 # Los `.exe` que pip genera en Windows guardan dentro el interprete con el que
 # se instalaron. Los 55 que viajan en el instalador dicen
 #
-#     D:\moldesign-build\python-embed\python.exe
+#     <raíz del repositorio>\python-embed\python.exe
 #
 # ...la ruta de la maquina de construccion. En el equipo del usuario no existe:
 # el lanzador falla y devuelve 1. `mk_prepare_ligand.exe` estaba en el camino

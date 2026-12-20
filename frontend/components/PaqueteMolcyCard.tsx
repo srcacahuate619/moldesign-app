@@ -201,7 +201,7 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
           </div>
         </div>
         {/* Sin sondeo (sin sesión, cargando o sin backend) no se sabe: no se afirma «no instalado». */}
-        {renderer && <span className={`w-fit shrink-0 border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${listo ? "border-emerald-500/40 text-emerald-400" : "border-[var(--border)] text-[var(--text-secondary)]"}`} aria-live="polite">
+        {renderer && <span className={`w-fit shrink-0 border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${listo ? "border-emerald-500/40 text-[var(--status-ok-text)]" : "border-[var(--border)] text-[var(--text-secondary)]"}`} aria-live="polite">
           {insignia}
         </span>}
       </div>
@@ -211,7 +211,7 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
         {cargando && <p role="status" className="text-xs text-[var(--text-dim)]">{t("cy_pack_checking")}</p>}
 
         {error && !renderer && (
-          <div role="alert" className="text-xs leading-5 text-red-400">
+          <div role="alert" className="text-xs leading-5 text-[var(--status-error-text)]">
             <p>{t("cy_pack_unreachable", { motivo: error })}</p>
             <button type="button" onClick={() => void comprobar()} className="mt-2 min-h-9 border border-[var(--border)] px-3 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-alt)]">{t("cy_pack_retry")}</button>
           </div>
@@ -219,7 +219,7 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
 
         {listo && renderer && (
           <div data-testid="paquete-molcy-instalado">
-            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
+            <p className="flex items-center gap-2 text-sm font-semibold text-[var(--status-ok-text)]">
               <CheckCircle2 size={16} aria-hidden="true" /> {t("op_download_already_installed")}
             </p>
             <p className="mt-1 text-xs leading-5 text-[var(--text-dim)]">
@@ -276,8 +276,8 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
           </>
         )}
 
-        {fallo && !listo && !instalandoBlender && !instalandoAddon && <p role="alert" className="mt-3 text-xs leading-5 text-red-400">{t("cy_pack_failed", { motivo: fallo })}</p>}
-        {error && renderer && <p role="alert" className="mt-3 text-xs leading-5 text-red-400">{error}</p>}
+        {fallo && !listo && !instalandoBlender && !instalandoAddon && <p role="alert" className="mt-3 text-xs leading-5 text-[var(--status-error-text)]">{t("cy_pack_failed", { motivo: fallo })}</p>}
+        {error && renderer && <p role="alert" className="mt-3 text-xs leading-5 text-[var(--status-error-text)]">{error}</p>}
       </div>
     </article>
   );

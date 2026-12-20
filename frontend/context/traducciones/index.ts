@@ -36,6 +36,7 @@ import { opciones } from "./opciones";
 import { proveedores } from "./proveedores";
 import { paginas } from "./paginas";
 import { paneles } from "./paneles";
+import { preparacion } from "./preparacion";
 import { pro } from "./pro";
 import { registro } from "./registro";
 import { resultados } from "./resultados";
@@ -52,7 +53,7 @@ export interface ModuloDeTraduccion {
 const MODULOS: readonly ModuloDeTraduccion[] = [
   comun, evaluacion, lote, moldex, molcy, casos, legal, certificacion, opciones,
   pro, paginas, ia, paneles, registro, cierre, generadas, remate, inicio, catalogo,
-  notificaciones, resultados, elevacion, caseErrors, caseSchema, proveedores, xai, modelos,
+  notificaciones, resultados, elevacion, caseErrors, caseSchema, proveedores, xai, modelos, preparacion,
 ];
 
 /**

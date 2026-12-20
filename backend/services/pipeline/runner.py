@@ -245,6 +245,7 @@ async def run_pipeline(
     pipeline_config: dict | None = None,
     required_stage_ids: set[str] | None = None,
     prepared_receptor_bytes: bytes | None = None,
+    run_auxiliary_scoring: bool = True,
 ) -> dict[str, Any]:
 
     if (pipeline_config or {}).get("pro_mmgbsa"):
@@ -909,172 +910,183 @@ async def run_pipeline(
                 (context.get("conformer") or {}).get("estado_del_ligando")
             ))
 
-            target_specificity_floor = pipeline_params.specificity_floor
-
             quantum_score_val = None
-            try:
-                import sys
-                _scripts_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts")
-                if _scripts_path not in sys.path:
-                    sys.path.insert(0, _scripts_path)
-                from compute_quantum_features import compute_quantum_score
-                quantum_score_val = compute_quantum_score(pipeline_params.molecule_smiles)
-            except Exception as _quantum_err:
-                # v1.7.5: loguear el fallo de quantum (antes era except: pass mudo)
-                log.warning("quantum_features_failed_skipped",
-                            molecule_id=str(pipeline_params.molecule_id)[:8],
-                            error=str(_quantum_err)[:200])
-
-            # UMS (Universal Metal Score) — scorer ortogonal SMARTS-only para
-            # metaloenzimas (w5 del M5_gated, ver scoring/ums.py + PAPER_UMS.md).
-            # Solo se aplica en engine.py si target_family es metaloenzima.
             ums_score_val = None
-            if quantum_score_val is None:
-                context["scientific_warnings"].append(
-                    "Índice cuántico y UMS histórico no evaluados: faltan descriptores xTB verificables."
-                )
-            else:
-                try:
-                    from scoring.ums import compute_universal_metal_score
-                    _ums, _ = compute_universal_metal_score(
-                        pipeline_params.molecule_smiles,
-                        molchamb_score=quantum_score_val,
-                        target_family=pipeline_params.target_structural_family,
-                    )
-                    ums_score_val = _ums
-                except Exception as _ums_err:
-                    log.debug("ums_compute_failed", error=str(_ums_err)[:200])
-
-            # ── v1.7.2: MM-GBSA real — OPCIONAL y por SUBPROCESS ──
-            # Desactivado por defecto (el usuario lo activa en la pestaña).
-            # v1.7.1 FIX: subprocess con timeout real (run_in_executor + wait_for
-            # dejaba threads OpenMM huérfanos quemando CPU — mismo bug que
-            # queue_handler).
             mmgbsa_score_value = None
-            run_mmgbsa_stage = False
-            if pipeline_config is not None:
-                run_mmgbsa_stage = bool(pipeline_config.get("pro_mmgbsa", False))
-
-            if run_mmgbsa_stage:
-                try:
-                    import asyncio as _asyncio
-                    import json as _json
-                    import os as _os
-                    import sys as _sys
-
-                    _embed_python = _sys.executable
-                    _wrapper = _os.path.join(
-                        _os.path.dirname(_os.path.dirname(__file__)),
-                        "docking", "mmgbsa_subprocess.py",
-                    )
-                    # FIX v2.1 (2026-08-04): pasar el SDF de poses de Vina al
-                    # subprocess para que MM-GBSA calcule sobre la pose REAL
-                    # del docking (compute_mmgbsa_from_pose), no sobre la
-                    # conformación arbitraria de RDKit que daba -27983 kcal/mol.
-                    _poses_sdf = None
-                    docking_for_mmgbsa = context.get("docking")
-                    if docking_for_mmgbsa and docking_for_mmgbsa.poses_file_path:
-                        _poses_sdf = docking_for_mmgbsa.poses_file_path
-                    # `--poses` y no un posicional: el SDF caia en la
-                    # posicion de `max_iter` y el wrapper moria con
-                    # `ValueError: invalid literal for int()`. Ver el bloque de
-                    # argumentos en `mmgbsa_subprocess.py`.
-                    from utils.local_storage import path_for as _pose_path_for
-                    _mmgbsa_args = [context.get("_pdb_path", ""), pipeline_params.molecule_smiles]
-                    if _poses_sdf:
-                        _mmgbsa_args += ["--poses", str(_pose_path_for(_poses_sdf))]
-                    _proc = await _asyncio.create_subprocess_exec(
-                        _embed_python, _wrapper, *_mmgbsa_args,
-                        stdout=_asyncio.subprocess.PIPE,
-                        stderr=_asyncio.subprocess.DEVNULL,
-                        creationflags=BANDERAS_SIN_VENTANA,
-                    )
-                    try:
-                        _stdout_b, _ = await communicate_managed(_proc, timeout=60.0)
-                    except _asyncio.TimeoutError:
-                        try:
-                            _proc.kill()
-                        except Exception:
-                            pass
-                        await _proc.wait()
-                    else:
-                        if _stdout_b:
-                            try:
-                                _mmgbsa_result = _json.loads(
-                                    _stdout_b.decode("utf-8", "replace"))
-                                mmgbsa_score_value = _mmgbsa_result.get("mmgbsa") if _proc.returncode == 0 else None
-                                if mmgbsa_score_value is None:
-                                    docking.scientific_warnings.append(
-                                        "MM-GBSA no evaluado: " + _mmgbsa_result.get("error", "sin resultado")
-                                    )
-                                    log.warning("mmgbsa_not_evaluated", task_id=task_id,
-                                                error=_mmgbsa_result.get("error"))
-                            except Exception as _mmgbsa_parse_err:
-                                # v1.7.5: loguear el fallo de parseo del subprocess MM-GBSA
-                                log.warning("mmgbsa_subprocess_parse_failed",
-                                            molecule_id=str(pipeline_params.molecule_id)[:8],
-                                            error=str(_mmgbsa_parse_err)[:200])
-                except Exception as _mmgbsa_run_err:
-                    # v1.7.5: loguear el fallo de lanzamiento del subprocess MM-GBSA
-                    log.warning("mmgbsa_subprocess_failed_skipped",
-                                molecule_id=str(pipeline_params.molecule_id)[:8],
-                                error=str(_mmgbsa_run_err)[:200])
-
-            target_family_value = pipeline_params.target_structural_family
-
-            breakdown = calculate_score_breakdown(
-                docking,
-                props,
-                is_control=is_control,
-                target_hotspots=active_hotspots,
-                target_hotspots_source=pipeline_params.target_hotspots_source,
-                affinity_threshold=pipeline_params.affinity_threshold,
-                specificity_floor=target_specificity_floor,
-                gnn_score=context["scores"].get("gnn_score"),
-                xgb_prob=context["scores"].get("classifier_prob"),
-                clgnn_prob=context["scores"].get("clgnn_prob"),
-                mmgbsa_score=mmgbsa_score_value,
-                quantum_score=quantum_score_val,
-                ums_score=ums_score_val,
-                target_family=target_family_value,
-            )
-
-            # ── M5-Zn: el protocolo de metaloenzimas de zinc ─────────────
-            #
-            # La MISMA llamada que `queue_handler`, y por eso la decision vive
-            # en `protocols/m5/ejecucion.py` y no aqui: hay dos ejecutores y
-            # duplicar esta traduccion es lo que el doc 74 deshace.
-            #
-            # Envuelto: un fallo aqui no tumba un acoplamiento terminado. Las
-            # cuatro columnas quedan a NULL, que se lee «no se ejecuto» y nunca
-            # como un score de cero.
+            breakdown = None
             m5_columnas: dict = {}
-            try:
-                from services.pipeline.protocols.m5.ejecucion import ejecutar as ejecutar_m5
 
-                _salida_m5 = ejecutar_m5(
-                    smiles=pipeline_params.molecule_smiles,
-                    target_pdb_id=pipeline_params.target_pdb_id,
-                    target_family=target_family_value,
-                    vina_kcal_mol=docking.best_affinity if docking else None,
-                    xgb_prob=context["scores"].get("classifier_prob"),
-                    xgb_in_domain=context["scores"].get("in_applicability_domain") is True,
-                    xgb_features_ok=context["scores"].get("classifier_prob") is not None,
-                    # GNN-D no tiene productor en produccion; solo CA2 la pide.
-                    # El §4.1 del ADR prohibe sustituirla por CL-GNN.
-                    gnn_d_prob=None,
-                )
-                if _salida_m5 is not None:
-                    m5_columnas = _salida_m5.as_columns()
-                    log.info(
-                        "m5_zn_ejecutado",
-                        protocol_id=_salida_m5.protocol_id,
-                        estado=_salida_m5.estado,
-                        score=_salida_m5.score,
-                        ausentes=list(_salida_m5.componentes_ausentes),
+            if run_auxiliary_scoring:
+                target_specificity_floor = pipeline_params.specificity_floor
+
+                try:
+                    import sys
+                    _scripts_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "scripts")
+                    if _scripts_path not in sys.path:
+                        sys.path.insert(0, _scripts_path)
+                    from compute_quantum_features import compute_quantum_score
+                    # BATCH-AUD-04: ejecutar fuera del event loop para no congelar
+                    # `/health` ni los sondeos concurrentes.
+                    quantum_score_val = await asyncio.to_thread(
+                        compute_quantum_score, pipeline_params.molecule_smiles
                     )
-            except Exception as _m5_err:
-                log.warning("m5_zn_fallo", error=str(_m5_err)[:200])
+                except Exception as _quantum_err:
+                    # v1.7.5: loguear el fallo de quantum (antes era except: pass mudo)
+                    log.warning("quantum_features_failed_skipped",
+                                molecule_id=str(pipeline_params.molecule_id)[:8],
+                                error=str(_quantum_err)[:200])
+
+                # UMS (Universal Metal Score) — scorer ortogonal SMARTS-only para
+                # metaloenzimas (w5 del M5_gated, ver scoring/ums.py + PAPER_UMS.md).
+                # Solo se aplica en engine.py si target_family es metaloenzima.
+                if quantum_score_val is None:
+                    # BATCH-AUD-14: registrar en `docking.scientific_warnings` además de
+                    # `context["scientific_warnings"]` (la copia previa de L905 ya corrió).
+                    _quantum_warning = (
+                        "Índice cuántico y UMS histórico no evaluados: faltan descriptores xTB verificables."
+                    )
+                    context["scientific_warnings"].append(_quantum_warning)
+                    docking.scientific_warnings.append(_quantum_warning)
+                else:
+                    try:
+                        from scoring.ums import compute_universal_metal_score
+                        _ums, _ = compute_universal_metal_score(
+                            pipeline_params.molecule_smiles,
+                            molchamb_score=quantum_score_val,
+                            target_family=pipeline_params.target_structural_family,
+                        )
+                        ums_score_val = _ums
+                    except Exception as _ums_err:
+                        log.debug("ums_compute_failed", error=str(_ums_err)[:200])
+
+                # ── v1.7.2: MM-GBSA real — OPCIONAL y por SUBPROCESS ──
+                # Desactivado por defecto (el usuario lo activa en la pestaña).
+                # v1.7.1 FIX: subprocess con timeout real (run_in_executor + wait_for
+                # dejaba threads OpenMM huérfanos quemando CPU — mismo bug que
+                # queue_handler).
+                run_mmgbsa_stage = False
+                if pipeline_config is not None:
+                    run_mmgbsa_stage = bool(pipeline_config.get("pro_mmgbsa", False))
+
+                if run_mmgbsa_stage:
+                    try:
+                        import asyncio as _asyncio
+                        import json as _json
+                        import os as _os
+                        import sys as _sys
+
+                        _embed_python = _sys.executable
+                        _wrapper = _os.path.join(
+                            _os.path.dirname(_os.path.dirname(__file__)),
+                            "docking", "mmgbsa_subprocess.py",
+                        )
+                        # FIX v2.1 (2026-08-04): pasar el SDF de poses de Vina al
+                        # subprocess para que MM-GBSA calcule sobre la pose REAL
+                        # del docking (compute_mmgbsa_from_pose), no sobre la
+                        # conformación arbitraria de RDKit que daba -27983 kcal/mol.
+                        _poses_sdf = None
+                        docking_for_mmgbsa = context.get("docking")
+                        if docking_for_mmgbsa and docking_for_mmgbsa.poses_file_path:
+                            _poses_sdf = docking_for_mmgbsa.poses_file_path
+                        # `--poses` y no un posicional: el SDF caia en la
+                        # posicion de `max_iter` y el wrapper moria con
+                        # `ValueError: invalid literal for int()`. Ver el bloque de
+                        # argumentos en `mmgbsa_subprocess.py`.
+                        from utils.local_storage import path_for as _pose_path_for
+                        _mmgbsa_args = [context.get("_pdb_path", ""), pipeline_params.molecule_smiles]
+                        if _poses_sdf:
+                            _mmgbsa_args += ["--poses", str(_pose_path_for(_poses_sdf))]
+                        _proc = await _asyncio.create_subprocess_exec(
+                            _embed_python, _wrapper, *_mmgbsa_args,
+                            stdout=_asyncio.subprocess.PIPE,
+                            stderr=_asyncio.subprocess.DEVNULL,
+                            creationflags=BANDERAS_SIN_VENTANA,
+                        )
+                        try:
+                            _stdout_b, _ = await communicate_managed(_proc, timeout=60.0)
+                        except _asyncio.TimeoutError:
+                            try:
+                                _proc.kill()
+                            except Exception:
+                                pass
+                            await _proc.wait()
+                        else:
+                            if _stdout_b:
+                                try:
+                                    _mmgbsa_result = _json.loads(
+                                        _stdout_b.decode("utf-8", "replace"))
+                                    mmgbsa_score_value = _mmgbsa_result.get("mmgbsa") if _proc.returncode == 0 else None
+                                    if mmgbsa_score_value is None:
+                                        docking.scientific_warnings.append(
+                                            "MM-GBSA no evaluado: " + _mmgbsa_result.get("error", "sin resultado")
+                                        )
+                                        log.warning("mmgbsa_not_evaluated", task_id=task_id,
+                                                    error=_mmgbsa_result.get("error"))
+                                except Exception as _mmgbsa_parse_err:
+                                    # v1.7.5: loguear el fallo de parseo del subprocess MM-GBSA
+                                    log.warning("mmgbsa_subprocess_parse_failed",
+                                                molecule_id=str(pipeline_params.molecule_id)[:8],
+                                                error=str(_mmgbsa_parse_err)[:200])
+                    except Exception as _mmgbsa_run_err:
+                        # v1.7.5: loguear el fallo de lanzamiento del subprocess MM-GBSA
+                        log.warning("mmgbsa_subprocess_failed_skipped",
+                                    molecule_id=str(pipeline_params.molecule_id)[:8],
+                                    error=str(_mmgbsa_run_err)[:200])
+
+                target_family_value = pipeline_params.target_structural_family
+
+                breakdown = calculate_score_breakdown(
+                    docking,
+                    props,
+                    is_control=is_control,
+                    target_hotspots=active_hotspots,
+                    target_hotspots_source=pipeline_params.target_hotspots_source,
+                    affinity_threshold=pipeline_params.affinity_threshold,
+                    specificity_floor=target_specificity_floor,
+                    gnn_score=context["scores"].get("gnn_score"),
+                    xgb_prob=context["scores"].get("classifier_prob"),
+                    clgnn_prob=context["scores"].get("clgnn_prob"),
+                    mmgbsa_score=mmgbsa_score_value,
+                    quantum_score=quantum_score_val,
+                    ums_score=ums_score_val,
+                    target_family=target_family_value,
+                )
+
+                # ── M5-Zn: el protocolo de metaloenzimas de zinc ─────────────
+                #
+                # La MISMA llamada que `queue_handler`, y por eso la decision vive
+                # en `protocols/m5/ejecucion.py` y no aqui: hay dos ejecutores y
+                # duplicar esta traduccion es lo que el doc 74 deshace.
+                #
+                # Envuelto: un fallo aqui no tumba un acoplamiento terminado. Las
+                # cuatro columnas quedan a NULL, que se lee «no se ejecuto» y nunca
+                # como un score de cero.
+                try:
+                    from services.pipeline.protocols.m5.ejecucion import ejecutar as ejecutar_m5
+
+                    _salida_m5 = ejecutar_m5(
+                        smiles=pipeline_params.molecule_smiles,
+                        target_pdb_id=pipeline_params.target_pdb_id,
+                        target_family=target_family_value,
+                        vina_kcal_mol=docking.best_affinity if docking else None,
+                        xgb_prob=context["scores"].get("classifier_prob"),
+                        xgb_in_domain=context["scores"].get("in_applicability_domain") is True,
+                        xgb_features_ok=context["scores"].get("classifier_prob") is not None,
+                        # GNN-D no tiene productor en produccion; solo CA2 la pide.
+                        # El §4.1 del ADR prohibe sustituirla por CL-GNN.
+                        gnn_d_prob=None,
+                    )
+                    if _salida_m5 is not None:
+                        m5_columnas = _salida_m5.as_columns()
+                        log.info(
+                            "m5_zn_ejecutado",
+                            protocol_id=_salida_m5.protocol_id,
+                            estado=_salida_m5.estado,
+                            score=_salida_m5.score,
+                            ausentes=list(_salida_m5.componentes_ausentes),
+                        )
+                except Exception as _m5_err:
+                    log.warning("m5_zn_fallo", error=str(_m5_err)[:200])
 
             # ── Evidencia estructural ─────────────────────────────────────
             # AQUI y no antes: es el unico punto donde coexisten las poses con
@@ -1169,11 +1181,16 @@ async def run_pipeline(
             )
 
             # Guardar todo en DB (mini-transacción: transacción de ms)
+            _scores_payload = (
+                {**breakdown.model_dump(), **context["scores"], **m5_columnas}
+                if breakdown is not None
+                else dict(context["scores"])
+            )
             evaluation_run_id = await _quick_upsert_evaluation_result(
                 molecule_id=pipeline_params.molecule_id,
                 properties=props,
                 docking=docking,
-                scores={**breakdown.model_dump(), **context["scores"], **m5_columnas},
+                scores=_scores_payload,
                 is_control=is_control,
                 task_id=task_id,
                 structural_evidence=structural_evidence,
@@ -1208,7 +1225,7 @@ async def run_pipeline(
                 "molecule_id": str(pipeline_params.molecule_id),
                 "smiles_hash": pipeline_params.molecule_smiles_hash,
                 "target_pdb_id": pipeline_params.target_pdb_id,
-                "total_score": breakdown.total_score,
+                "total_score": breakdown.total_score if breakdown is not None else None,
                 "best_affinity": docking.best_affinity,
                 "evaluation_result_id": str(result.id) if result else None,
                 "evaluation_run_id": str(evaluation_run_id),

@@ -19,7 +19,8 @@ import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-import type { ActiveRun, CasePipelineConfig, PreflightSummary } from "../../../lib/cases/types";
+import type { ActiveRun, CasePipelineConfig, CaseRun, PreflightSummary } from "../../../lib/cases/types";
+import * as preflightLib from "../../../lib/preflight";
 
 const getJobStatus = vi.fn();
 const getEvaluationResult = vi.fn();
@@ -71,8 +72,10 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
     onRetryResultRecovery,
     handleSubmit,
     smiles,
+    activeConformers,
     smilesDesdeChat,
     evaluacionDesdeChat,
+    runProtocolSync,
   }: {
     status?: { status?: string; result?: { molecule_id?: string } | null } | null;
     target?: string;
@@ -80,8 +83,18 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
     resultRecovery?: { state: string; message?: string; requiresLogin?: boolean } | null;
     onRetryResultRecovery?: () => void;
     smiles?: string;
+    activeConformers?: number;
     smilesDesdeChat?: { smiles: string; onApplied: () => void };
     evaluacionDesdeChat?: { onInvoke: () => void; onResult: (result: { status: string; task_id?: string }) => void };
+    runProtocolSync?: {
+      nonce: number;
+      exhaustiveness?: number;
+      numPoses?: number;
+      protonationPh?: number;
+      tautomerMode?: "canonico" | "entrada";
+      peptideEngine?: "esmfold" | null;
+      enableSelectivity?: boolean;
+    };
     handleSubmit?: (
       gridCenter?: [number, number, number],
       gridSize?: [number, number, number],
@@ -90,7 +103,15 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
       pipelineConfig?: unknown,
     ) => void;
   }) => (
-    <div data-testid="pro" data-smiles={smiles} data-target={target} data-structural-system={structuralSystem?.sourceRunTaskId} data-recovery={resultRecovery?.state ?? "none"}>
+    <div
+      data-testid="pro"
+      data-smiles={smiles}
+      data-conformers={String(activeConformers ?? 1)}
+      data-target={target}
+      data-structural-system={structuralSystem?.sourceRunTaskId}
+      data-recovery={resultRecovery?.state ?? "none"}
+      data-sync-protocol={runProtocolSync ? JSON.stringify(runProtocolSync) : ""}
+    >
       {smilesDesdeChat && <button onClick={smilesDesdeChat.onApplied}>Confirmar SMILES visible</button>}
       {evaluacionDesdeChat && <button onClick={() => { evaluacionDesdeChat.onInvoke(); void handleSubmit?.(); }}>Ejecutar desde MolChat</button>}
       estado:{status?.status ?? "sin-estado"};resultado:{status?.result?.molecule_id ?? "sin-resultado"}
@@ -813,5 +834,327 @@ describe("contrato preflight-submit", () => {
         }),
       ),
     );
+  });
+});
+
+describe("inspección de una evaluación anterior en Evaluación (Opción B)", () => {
+  const RUN_OLD: CaseRun = {
+    taskId: "task-vieja-001",
+    moleculeId: "mol-vieja",
+    executionState: "completed",
+    startedAt: "2026-10-01T10:00:00.000Z",
+    ligandSmiles: "CC(=O)Oc1ccccc1C(=O)O",
+    affinityKcal: -6.87,
+  };
+  const RUN_LATEST: CaseRun = {
+    taskId: "task-reciente-002",
+    moleculeId: "mol-reciente",
+    executionState: "completed",
+    startedAt: "2026-10-02T10:00:00.000Z",
+    ligandSmiles: "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+    affinityKcal: -6.23,
+  };
+
+  it("carga la corrida histórica por su taskId, sincroniza su SMILES en Ketcher/inputs y no pisa activeRun", async () => {
+    getEvaluationResult.mockImplementation(async (molId: string, tid?: string) => ({
+      molecule_id: molId,
+      task_id: tid,
+      smiles: molId === "mol-vieja" ? RUN_OLD.ligandSmiles : RUN_LATEST.ligandSmiles,
+      affinity_kcal: molId === "mol-vieja" ? -6.87 : -6.23,
+    }));
+    const onActiveRunChange = vi.fn();
+    const onInputsChange = vi.fn();
+
+    const { rerender } = render(
+      <CaseEvaluationRunner
+        caseId="caso-hist"
+        activeRun={RUN_LATEST}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+        }}
+        onActiveRunChange={onActiveRunChange}
+        onInputsChange={onInputsChange}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-reciente"),
+    );
+    onActiveRunChange.mockClear();
+    onInputsChange.mockClear();
+
+    // El usuario elige la corrida anterior desde el historial.
+    rerender(
+      <CaseEvaluationRunner
+        caseId="caso-hist"
+        activeRun={RUN_LATEST}
+        selectedRun={RUN_OLD}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+        }}
+        onActiveRunChange={onActiveRunChange}
+        onInputsChange={onInputsChange}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(getEvaluationResult).toHaveBeenCalledWith("mol-vieja", "task-vieja-001"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-vieja"),
+    );
+    // Opción B: el editor 2D / SMILES adopta el ligando de la corrida histórica
+    // SIN mutar `case.json` (no llama `onInputsChange` ni borra el `preflight` vigente).
+    expect(screen.getByTestId("pro")).toHaveAttribute("data-smiles", RUN_OLD.ligandSmiles);
+    expect(onInputsChange).not.toHaveBeenCalled();
+    // Nunca se sobreescribe activeRun / runs[] mientras se inspecciona una corrida anterior.
+    expect(onActiveRunChange).not.toHaveBeenCalled();
+
+    // Al volver a la corrida más reciente se restauran resultado y SMILES sin tocar `inputs`.
+    rerender(
+      <CaseEvaluationRunner
+        caseId="caso-hist"
+        activeRun={RUN_LATEST}
+        selectedRun={undefined}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+        }}
+        onActiveRunChange={onActiveRunChange}
+        onInputsChange={onInputsChange}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-reciente"),
+    );
+    expect(screen.getByTestId("pro")).toHaveAttribute("data-smiles", RUN_LATEST.ligandSmiles);
+    expect(onInputsChange).not.toHaveBeenCalled();
+  });
+
+  it("sincroniza el SMILES desde el resultado recuperado si la fila histórica (v6) no tenía ligandSmiles", async () => {
+    const legacyOld: CaseRun = {
+      taskId: "task-v6",
+      moleculeId: "mol-v6",
+      executionState: "completed",
+      startedAt: "2026-09-01T10:00:00.000Z",
+    };
+    getEvaluationResult.mockImplementation(async (molId: string, tid?: string) => ({
+      molecule_id: molId,
+      task_id: tid,
+      ligand_state: {
+        smiles_entrada: molId === "mol-v6" ? "c1ccccc1O" : RUN_LATEST.ligandSmiles,
+      },
+    }));
+    const onInputsChange = vi.fn();
+
+    const { rerender } = render(
+      <CaseEvaluationRunner
+        caseId="caso-v6"
+        activeRun={RUN_LATEST}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+        }}
+        onInputsChange={onInputsChange}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-reciente"),
+    );
+
+    rerender(
+      <CaseEvaluationRunner
+        caseId="caso-v6"
+        activeRun={RUN_LATEST}
+        selectedRun={legacyOld}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+        }}
+        onInputsChange={onInputsChange}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveAttribute("data-smiles", "c1ccccc1O"),
+    );
+    expect(onInputsChange).not.toHaveBeenCalled();
+  });
+
+  it("al lanzar una nueva evaluación mientras se mira una anterior recalcula preflight, bifurca y sale del modo histórico", async () => {
+    getEvaluationResult.mockResolvedValue({
+      molecule_id: "mol-vieja",
+      task_id: RUN_OLD.taskId,
+      smiles: RUN_OLD.ligandSmiles,
+    });
+    const freshPreflightSpy = vi.spyOn(preflightLib, "requestPreflight").mockResolvedValue({
+      schema_version: 1,
+      generated_at: "2026-10-03T12:00:00.000Z",
+      input_fingerprint: `sha256:${"c".repeat(64)}`,
+      input_document: "{}",
+      execution_route: "docking_vina",
+      technical_blockers: [],
+      warnings: [],
+      not_evaluated: [],
+      receptor: { pdb_id: "8T69", chain: "A", origin: "curado" },
+      ligand: { input_smiles: RUN_OLD.ligandSmiles!, canonical_smiles: RUN_OLD.ligandSmiles! },
+      effective_config: {
+        grid_center: [1, 2, 3],
+        grid_size: [22, 22, 22],
+        hotspots: [],
+        docking_engine: "vina",
+        exhaustiveness: 8,
+        num_poses: 9,
+        seed: 42,
+        conformers: 1,
+        pipeline_config: { enabled_stages: ["validation", "docking"], docking_engine: "vina" },
+      },
+    } as never);
+    submitEvaluation.mockResolvedValue({ task_id: "task-bifurcada-003" });
+    const onRunRegistered = vi.fn(async () => true);
+    const onClearSelectedRun = vi.fn();
+    const onInputsChange = vi.fn();
+    const staleLatestPreflight: PreflightSummary = {
+      fingerprint: `sha256:${"b".repeat(64)}`,
+      inputDocument: "{}",
+      generatedAt: "2026-10-02T12:00:00.000Z",
+      schemaVersion: 1,
+      executionRoute: "docking_vina",
+      blockers: [],
+      warnings: [],
+      notEvaluated: [],
+      receptorLabel: "8T69 · cadena A",
+      ligandLabel: RUN_LATEST.ligandSmiles!,
+      gridLabel: "caja",
+      executionConfig: {
+        gridCenter: [1, 2, 3],
+        gridSize: [22, 22, 22],
+        customHotspots: [],
+        dockingEngine: "vina",
+        exhaustiveness: 8,
+        numPoses: 9,
+        seed: 42,
+        conformers: 1,
+        pipelineConfig: { enabled_stages: ["validation", "docking"], docking_engine: "vina" },
+      },
+    };
+
+    try {
+      render(
+        <CaseEvaluationRunner
+          caseId="caso-branch"
+          activeRun={RUN_LATEST}
+          selectedRun={RUN_OLD}
+          onClearSelectedRun={onClearSelectedRun}
+          onRunRegistered={onRunRegistered}
+          onInputsChange={onInputsChange}
+          inputs={{
+            receptor: { pdbId: "8T69", chain: "A", origin: "curado" },
+            ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+          }}
+          preflight={staleLatestPreflight}
+        />,
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-vieja"),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Ejecutar prueba" }));
+
+      await waitFor(() => expect(freshPreflightSpy).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(onRunRegistered).toHaveBeenCalledWith(
+          expect.objectContaining({
+            taskId: "task-bifurcada-003",
+            inputFingerprint: `sha256:${"c".repeat(64)}`,
+          }),
+          expect.anything(),
+        ),
+      );
+      expect(onClearSelectedRun).toHaveBeenCalled();
+    } finally {
+      freshPreflightSpy.mockRestore();
+    }
+  });
+
+  it("sincroniza los parámetros registrados de la corrida histórica en UI sin invalidar preflight de case.json", async () => {
+    const runConOtrosParametros: CaseRun = {
+      ...RUN_OLD,
+      protocol: { dockingEngine: "vina", exhaustiveness: 32, numPoses: 20, conformers: 15 },
+    };
+    getEvaluationResult.mockImplementation(async (molId: string, tid?: string) => ({
+      molecule_id: molId,
+      task_id: tid,
+      selectivity_ran: molId === "mol-vieja",
+      docking_protocol:
+        molId === "mol-vieja"
+          ? { engine: "vina", exhaustiveness: 32, num_poses: 20, conformers_requested: 15 }
+          : { engine: "vina", exhaustiveness: 8, num_poses: 9, conformers_requested: 1 },
+      ligand_state:
+        molId === "mol-vieja"
+          ? {
+              smiles_entrada: RUN_OLD.ligandSmiles,
+              protonacion: { ph_solicitado: 5.5, ph: 5.5 },
+              tautomeria: { modo: "canonico" },
+            }
+          : {
+              smiles_entrada: RUN_LATEST.ligandSmiles,
+              protonacion: { ph_solicitado: 7.4, ph: 7.4 },
+              tautomeria: { modo: "entrada" },
+            },
+    }));
+    const onInputsChange = vi.fn();
+
+    const { rerender } = render(
+      <CaseEvaluationRunner
+        caseId="caso-params"
+        activeRun={RUN_LATEST}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+          exhaustiveness: 8,
+          numPoses: 9,
+          conformers: 1,
+        }}
+        onInputsChange={onInputsChange}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-reciente"),
+    );
+    onInputsChange.mockClear();
+
+    rerender(
+      <CaseEvaluationRunner
+        caseId="caso-params"
+        activeRun={RUN_LATEST}
+        selectedRun={runConOtrosParametros}
+        inputs={{
+          receptor: { pdbId: "8T69", origin: "curado" },
+          ligand: { inputSmiles: RUN_LATEST.ligandSmiles! },
+          exhaustiveness: 8,
+          numPoses: 9,
+          conformers: 1,
+        }}
+        onInputsChange={onInputsChange}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("pro")).toHaveTextContent("resultado:mol-vieja"),
+    );
+    expect(onInputsChange).not.toHaveBeenCalled();
+    expect(screen.getByTestId("pro")).toHaveAttribute("data-conformers", "15");
+    const synced = JSON.parse(screen.getByTestId("pro").getAttribute("data-sync-protocol") || "{}");
+    expect(synced).toMatchObject({
+      exhaustiveness: 32,
+      numPoses: 20,
+      protonationPh: 5.5,
+      tautomerMode: "canonico",
+      enableSelectivity: true,
+    });
   });
 });

@@ -1,5 +1,14 @@
 import { useEffect } from "react";
 
+let locks = 0;
+let restore: (() => void) | undefined;
+
+function release() {
+  if (--locks !== 0) return;
+  restore?.();
+  restore = undefined;
+}
+
 /**
  * Impide que la página de detrás se desplace mientras hay un modal abierto.
  *
@@ -28,6 +37,7 @@ import { useEffect } from "react";
 export function useScrollLock(isOpen: boolean) {
   useEffect(() => {
     if (!isOpen) return;
+    if (locks++ > 0) return release;
 
     const { body, documentElement: html } = document;
     const overflowPrevioBody = body.style.overflow;
@@ -54,10 +64,11 @@ export function useScrollLock(isOpen: boolean) {
       body.style.paddingRight = `${actual + anchoBarra}px`;
     }
 
-    return () => {
+    restore = () => {
       body.style.overflow = overflowPrevioBody;
       html.style.overflow = overflowPrevioHtml;
       body.style.paddingRight = paddingPrevio;
     };
+    return release;
   }, [isOpen]);
 }

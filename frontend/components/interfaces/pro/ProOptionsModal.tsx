@@ -1,5 +1,6 @@
 "use client";
-import { useScrollLock } from "@/hooks/useScrollLock";
+import { useModalFocus } from "@/hooks/useModalFocus";
+import Link from "next/link";
 import { useLanguage } from "../../../context/LanguageContext";
 
 import React, { useId, useState, useRef, useEffect } from "react";
@@ -11,6 +12,9 @@ import {
 } from "lucide-react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls, Edges, Sphere } from "@react-three/drei";
+import { comprobarWebGL } from "../../../lib/webgl";
+import { ErrorBoundary } from "../../ui/ErrorBoundary";
+import VisorSinWebGL from "./VisorSinWebGL";
 
 import { AntiDianasSelector } from "./AntiDianasSelector";
 import { BotonAyuda, DialogoDeAyuda, type TemaDeAyuda } from "./AyudaDelParametro";
@@ -31,6 +35,8 @@ export interface DockingEngineConfig {
 }
 
 export interface GridBoxConfig {
+  /** Los valores iniciales del formulario todavía no definen una caja del receptor. */
+  centroSinDefinir?: boolean;
   centerX: number;
   centerY: number;
   centerZ: number;
@@ -122,7 +128,7 @@ function normalizarMotor(c: Partial<DockingEngineConfig> | null | undefined): Do
   };
 }
 
-const DEFAULT_GRID: GridBoxConfig = {
+export const DEFAULT_GRID: GridBoxConfig = {
   centerX: 0.0,
   centerY: 0.0,
   centerZ: 0.0,
@@ -163,7 +169,7 @@ function SectionHeader({ icon: Icon, label, subtitle, ayuda }: { icon: any; labe
         <Icon size={16} />
       </div>
       <div className="min-w-0">
-        <h3 className="text-sm font-mono font-bold text-white uppercase tracking-wider">{label}</h3>
+        <h3 className="text-sm font-mono font-bold text-[var(--text)] uppercase tracking-wider">{label}</h3>
         {subtitle && <p className="text-xs font-mono text-zinc-500 mt-0.5 truncate">{subtitle}</p>}
       </div>
       {ayuda && <div className="ml-auto shrink-0">{ayuda}</div>}
@@ -212,7 +218,7 @@ function RadioCard({
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className={`text-sm font-bold font-mono uppercase tracking-wider ${disabled ? "text-zinc-600" : selected ? "text-white" : "text-zinc-300"}`}>
+          <span className={`text-sm font-bold font-mono uppercase tracking-wider ${disabled ? "text-zinc-600" : selected ? "text-[var(--text)]" : "text-zinc-300"}`}>
             {label}
           </span>
           {badge && badgeStyle && (
@@ -336,7 +342,7 @@ function NumberInput({
   };
 
   const botonPaso =
-    "w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-600 flex items-center justify-center text-sm font-mono transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-zinc-400 disabled:hover:border-zinc-700";
+    "w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-zinc-600 flex items-center justify-center text-sm font-mono transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-[var(--text-secondary)] disabled:hover:border-zinc-700";
 
   return (
     <div className={alignWithPeers ? "row-span-3 grid grid-rows-subgrid gap-1" : "flex flex-col gap-1"}>
@@ -363,11 +369,11 @@ function NumberInput({
           step={step}
           disabled={disabled}
           aria-label={nombre}
-          aria-invalid={rechazo ? true : undefined}
+          aria-invalid={rechazo && borrador !== null ? true : undefined}
           aria-describedby={rechazo ? `${id}-rechazo` : undefined}
           onChange={(e) => alEscribir(e.target.value)}
           onBlur={() => setBorrador(null)}
-          className="w-20 text-center bg-[var(--bg)] border border-zinc-700 rounded-lg py-1.5 font-mono text-sm text-white outline-none focus:border-purple-500/40 transition-colors disabled:cursor-not-allowed disabled:text-zinc-500 aria-[invalid=true]:border-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
+          className="w-20 text-center bg-[var(--bg)] border border-zinc-700 rounded-lg py-1.5 font-mono text-sm text-[var(--text)] outline-none focus:border-purple-500/40 transition-colors disabled:cursor-not-allowed disabled:text-zinc-500 aria-[invalid=true]:border-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
@@ -414,7 +420,7 @@ function SelectorEtiquetado({
         id={id}
         value={value}
         onChange={onChange}
-        className="bg-[var(--bg)] border border-zinc-700 rounded-lg py-1.5 px-2 font-mono text-sm text-white outline-none focus:border-purple-500/40 transition-colors cursor-pointer"
+        className="bg-[var(--bg)] border border-zinc-700 rounded-lg py-1.5 px-2 font-mono text-sm text-[var(--text)] outline-none focus:border-purple-500/40 transition-colors cursor-pointer"
       >
         {children}
       </select>
@@ -457,6 +463,7 @@ function CameraRig({ center, distance }: { center: [number, number, number]; dis
 
 function GridBoxPreview({ config }: { config: GridBoxConfig }) {
   const { t } = useLanguage();
+  const [webglDisponible] = useState(() => comprobarWebGL().disponible);
   // Ajuste dinámico de cámara basado en el tamaño más grande
   const maxDim = Math.max(config.sizeX, config.sizeY, config.sizeZ);
   const cameraDistance = Math.max(50, maxDim * 2.5);
@@ -464,50 +471,56 @@ function GridBoxPreview({ config }: { config: GridBoxConfig }) {
   return (
     <div className="relative w-full aspect-[4/3] bg-[var(--bg-secondary)] rounded-xl border border-zinc-800/60 overflow-hidden">
 
-      {/* HUD 2D superpuesto al 3D */}
-      <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1">
-        <span className="text-xs font-mono font-bold text-zinc-400">{t("pr_cfg_centro")}</span>
-        <span className="text-xs font-mono text-zinc-500">
-          X: {config.centerX.toFixed(1)} / Y: {config.centerY.toFixed(1)} / Z: {config.centerZ.toFixed(1)}
-        </span>
-      </div>
+      {webglDisponible ? (
+        <ErrorBoundary fallback={<VisorSinWebGL gridInfo={config} motivo="visor-fallo" />}>
+          {/* HUD 2D superpuesto al 3D */}
+          <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1">
+            <span className="text-xs font-mono font-bold text-zinc-400">{t("pr_cfg_centro")}</span>
+            <span className="text-xs font-mono text-zinc-500">
+              X: {config.centerX.toFixed(1)} / Y: {config.centerY.toFixed(1)} / Z: {config.centerZ.toFixed(1)}
+            </span>
+          </div>
 
-      <div className="absolute bottom-3 left-3 right-3 flex justify-between z-10 pointer-events-none">
-        <span className="text-xs font-mono text-zinc-500">X: {config.sizeX.toFixed(1)} Å</span>
-        <span className="text-xs font-mono text-zinc-500">Y: {config.sizeY.toFixed(1)} Å</span>
-        <span className="text-xs font-mono text-zinc-500">Z: {config.sizeZ.toFixed(1)} Å</span>
-      </div>
+          <div className="absolute bottom-3 left-3 right-3 flex justify-between z-10 pointer-events-none">
+            <span className="text-xs font-mono text-zinc-500">X: {config.sizeX.toFixed(1)} Å</span>
+            <span className="text-xs font-mono text-zinc-500">Y: {config.sizeY.toFixed(1)} Å</span>
+            <span className="text-xs font-mono text-zinc-500">Z: {config.sizeZ.toFixed(1)} Å</span>
+          </div>
 
-      {/* CameraRig re-centra la cámara cuando cambian las coordenadas, sin
-          re-montar el Canvas y sin un bucle de render permanente. */}
-      <Canvas
-        frameloop="demand"
-        camera={{ position: [config.centerX + cameraDistance * 0.8, config.centerY + cameraDistance * 0.6, config.centerZ + cameraDistance], fov: 45 }}
-        className="cursor-move"
-      >
-        <ambientLight intensity={0.5} />
-        <pointLight position={[config.centerX + 100, config.centerY + 100, config.centerZ + 100]} intensity={1} />
+          {/* CameraRig re-centra la cámara cuando cambian las coordenadas, sin
+              re-montar el Canvas y sin un bucle de render permanente. */}
+          <Canvas
+            frameloop="demand"
+            camera={{ position: [config.centerX + cameraDistance * 0.8, config.centerY + cameraDistance * 0.6, config.centerZ + cameraDistance], fov: 45 }}
+            className="cursor-move"
+          >
+            <ambientLight intensity={0.5} />
+            <pointLight position={[config.centerX + 100, config.centerY + 100, config.centerZ + 100]} intensity={1} />
 
-        {/* Helper de ejes: X (rojo), Y (verde), Z (azul) — centrado en el grid */}
-        <group position={[config.centerX, config.centerY, config.centerZ]}>
-          <axesHelper args={[maxDim * 1.5]} />
-        </group>
+            {/* Helper de ejes: X (rojo), Y (verde), Z (azul) — centrado en el grid */}
+            <group position={[config.centerX, config.centerY, config.centerZ]}>
+              <axesHelper args={[maxDim * 1.5]} />
+            </group>
 
-        <CameraRig center={[config.centerX, config.centerY, config.centerZ]} distance={cameraDistance} />
+            <CameraRig center={[config.centerX, config.centerY, config.centerZ]} distance={cameraDistance} />
 
-        {/* Caja envolvente */}
-        <mesh position={[config.centerX, config.centerY, config.centerZ]}>
-          <boxGeometry args={[config.sizeX, config.sizeY, config.sizeZ]} />
-          <meshBasicMaterial color="#a855f7" transparent opacity={0.06} depthWrite={false} />
-          {/* Bordes brillantes para el grid */}
-          <Edges scale={1} threshold={15} color="#c084fc" opacity={0.6} transparent />
-        </mesh>
+            {/* Caja envolvente */}
+            <mesh position={[config.centerX, config.centerY, config.centerZ]}>
+              <boxGeometry args={[config.sizeX, config.sizeY, config.sizeZ]} />
+              <meshBasicMaterial color="#a855f7" transparent opacity={0.06} depthWrite={false} />
+              {/* Bordes brillantes para el grid */}
+              <Edges scale={1} threshold={15} color="#c084fc" opacity={0.6} transparent />
+            </mesh>
 
-        {/* Esfera central del bolsillo */}
-        <Sphere args={[maxDim * 0.02 + 0.5, 16, 16]} position={[config.centerX, config.centerY, config.centerZ]}>
-          <meshBasicMaterial color="#e9d5ff" />
-        </Sphere>
-      </Canvas>
+            {/* Esfera central del bolsillo */}
+            <Sphere args={[maxDim * 0.02 + 0.5, 16, 16]} position={[config.centerX, config.centerY, config.centerZ]}>
+              <meshBasicMaterial color="#e9d5ff" />
+            </Sphere>
+          </Canvas>
+        </ErrorBoundary>
+      ) : (
+        <VisorSinWebGL gridInfo={config} motivo="sin-webgl" />
+      )}
     </div>
   );
 }
@@ -526,16 +539,12 @@ export default function ProOptionsModal({
   systemSealed = false,
 }: Props) {
   const { t } = useLanguage();
-  useScrollLock(isOpen);
   const [engine, setEngine] = useState<DockingEngineConfig>(() => normalizarMotor(initialEngine));
   const [conformers, setConformers] = useState(() => normalizarConformeros(initialConformers));
   const conformersTitleId = useId();
 
-  // Ayuda de un parámetro («?»): un solo diálogo para todo el modal. Mientras está abierto,
-  // Escape lo cierra a él y no a este diálogo (`ayudaAbierta` lo dice sin esperar al render).
+  // Ayuda de un parámetro («?»): un solo diálogo para todo el modal.
   const [ayuda, setAyuda] = useState<{ tema: TemaDeAyuda; origen: HTMLElement } | null>(null);
-  const ayudaAbierta = useRef(false);
-  ayudaAbierta.current = ayuda !== null;
   const abrirAyuda = (tema: TemaDeAyuda, origen: HTMLElement) => setAyuda({ tema, origen });
   const botonAyuda = (tema: TemaDeAyuda) => <BotonAyuda tema={tema} onAbrir={abrirAyuda} />;
   useEffect(() => {
@@ -650,17 +659,7 @@ export default function ProOptionsModal({
     );
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !ayudaAbierta.current) {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  useModalFocus(windowRef, { open: isOpen, onClose, canClose: !ayuda });
 
   if (!isOpen) return null;
 
@@ -749,6 +748,7 @@ export default function ProOptionsModal({
       {/* Ventana */}
       <div
         ref={windowRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pro-options-title"
@@ -761,7 +761,7 @@ export default function ProOptionsModal({
               <Sliders size={18} />
             </div>
             <div>
-              <h2 id="pro-options-title" className="text-base font-bold font-mono text-white uppercase tracking-wider">
+              <h2 id="pro-options-title" className="text-base font-bold font-mono text-[var(--text)] uppercase tracking-wider">
                 {t("op_titulo")}
               </h2>
               <p className="text-xs text-zinc-500 font-mono mt-0.5">
@@ -773,7 +773,7 @@ export default function ProOptionsModal({
             type="button"
             onClick={onClose}
             aria-label={t("op_cerrar")}
-            className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:border-purple-500/30 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/30 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -826,12 +826,13 @@ export default function ProOptionsModal({
                 <div className="flex flex-wrap items-center gap-2 pl-7 text-xs font-mono text-zinc-500">
                   <span>{chipEsmfold}</span>
                   {esm.accion === "descargar" && (
-                    <a
+                    <Link
                       href="/launcher"
+                      onNavigate={onClose}
                       className="rounded border border-cyan-500/40 px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-wider text-cyan-300 transition-colors hover:bg-cyan-950/30"
                     >
                       {t("pr_cfg_abrir_gestor")}
-                    </a>
+                    </Link>
                   )}
                   {esm.accion === "reintentar" && (
                     <button
@@ -887,7 +888,7 @@ export default function ProOptionsModal({
                         className={`p-2.5 rounded-lg border text-sm font-mono font-bold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-purple-400 active:bg-purple-500/20 ${
                           (conformers > 1) === multiple
                             ? "border-purple-500/40 bg-purple-500/10 text-purple-300"
-                            : "border-zinc-800/60 text-zinc-400 hover:border-zinc-700 hover:text-white"
+                            : "border-zinc-800/60 text-[var(--text-secondary)] hover:border-zinc-700 hover:text-[var(--text)]"
                         } cursor-pointer`}
                       >
                         {t(multiple ? "op_conformeros_varios" : "pr_conformero_unico")}
@@ -921,7 +922,9 @@ export default function ProOptionsModal({
                 return (
                   <div className="animate-in fade-in duration-300">
                     {/* Grid Box Preview */}
-                    <GridBoxPreview config={gridBox} />
+                    {gridBox.centroSinDefinir
+                      ? <p role="status" className="text-sm text-[var(--text-secondary)]">{t("op_caja_sin_centro")}</p>
+                      : <GridBoxPreview config={gridBox} />}
 
                     {systemSealed && (
                       <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-purple-500/[0.04] px-3 py-2">
@@ -938,9 +941,9 @@ export default function ProOptionsModal({
                         {t("op_centro_grid")}
                       </p>
                       <div className="grid grid-cols-3 gap-2">
-                        <NumberInput label="X" grupo={t("op_centro_grid")} value={gridBox.centerX} onChange={(v) => setGridBox({ ...gridBox, centerX: v })} min={-CAJA_CENTRO_MAX_A} max={CAJA_CENTRO_MAX_A} step={0.5} disabled={systemSealed} />
-                        <NumberInput label="Y" grupo={t("op_centro_grid")} value={gridBox.centerY} onChange={(v) => setGridBox({ ...gridBox, centerY: v })} min={-CAJA_CENTRO_MAX_A} max={CAJA_CENTRO_MAX_A} step={0.5} disabled={systemSealed} />
-                        <NumberInput label="Z" grupo={t("op_centro_grid")} value={gridBox.centerZ} onChange={(v) => setGridBox({ ...gridBox, centerZ: v })} min={-CAJA_CENTRO_MAX_A} max={CAJA_CENTRO_MAX_A} step={0.5} disabled={systemSealed} />
+                        <NumberInput label="X" grupo={t("op_centro_grid")} value={gridBox.centerX} onChange={(v) => setGridBox({ ...gridBox, centroSinDefinir: false, centerX: v })} min={-CAJA_CENTRO_MAX_A} max={CAJA_CENTRO_MAX_A} step={0.5} disabled={systemSealed} />
+                        <NumberInput label="Y" grupo={t("op_centro_grid")} value={gridBox.centerY} onChange={(v) => setGridBox({ ...gridBox, centroSinDefinir: false, centerY: v })} min={-CAJA_CENTRO_MAX_A} max={CAJA_CENTRO_MAX_A} step={0.5} disabled={systemSealed} />
+                        <NumberInput label="Z" grupo={t("op_centro_grid")} value={gridBox.centerZ} onChange={(v) => setGridBox({ ...gridBox, centroSinDefinir: false, centerZ: v })} min={-CAJA_CENTRO_MAX_A} max={CAJA_CENTRO_MAX_A} step={0.5} disabled={systemSealed} />
                       </div>
                     </div>
 
@@ -967,7 +970,9 @@ export default function ProOptionsModal({
                           value={gridBox.exhaustiveness}
                           onChange={(e) => setGridBox({ ...gridBox, exhaustiveness: parseInt(e.target.value) })}
                         >
-                          {[1, 2, 4, 8, 16, 24, 32].map((n) => (
+                          {Array.from(new Set([1, 2, 4, 8, 16, 24, 32, gridBox.exhaustiveness].filter((n) => Number.isFinite(n) && n > 0)))
+                            .sort((a, b) => a - b)
+                            .map((n) => (
                             <option key={n} value={n}>{n} {n <= 8 ? t("auto_78940da1bb6a") : n >= 24 ? t("auto_9af5776f1fea") : ""}</option>
                           ))}
                         </SelectorEtiquetado>
@@ -976,7 +981,9 @@ export default function ProOptionsModal({
                           value={gridBox.numModes}
                           onChange={(e) => setGridBox({ ...gridBox, numModes: parseInt(e.target.value) })}
                         >
-                          {[1, 3, 5, 9, 15, 20].map((n) => (
+                          {Array.from(new Set([1, 3, 5, 9, 15, 20, gridBox.numModes].filter((n) => Number.isFinite(n) && n > 0)))
+                            .sort((a, b) => a - b)
+                            .map((n) => (
                             <option key={n} value={n}>{n} {t(clavePluralDePoses(n))}</option>
                           ))}
                         </SelectorEtiquetado>
@@ -998,7 +1005,7 @@ export default function ProOptionsModal({
                       type="button"
                       onClick={toggleAllHotspots}
                       disabled={systemSealed}
-                      className="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-zinc-800 disabled:hover:text-zinc-300"
+                      className="text-xs font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text)] border border-zinc-700 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[var(--surface-raised)] disabled:hover:text-[var(--text-secondary)]"
                     >
                       {selectedHotspots.length === targetHotspots.length
                         ? t("op_desmarcar_todos")
@@ -1008,7 +1015,9 @@ export default function ProOptionsModal({
                   <p className="text-xs font-mono text-zinc-500 leading-relaxed">
                     ({selectedHotspots.length}/{targetHotspots.length} {t("pr_cfg_activos")})
                   </p>
-                  <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+                  {/* Cuatro columnas iguales con filas de altura fija (h-7 + gap-1.5): el tope de 10.25rem son
+                      exactamente cinco filas, así que el scroll interno nunca deja una fila cortada a medias. */}
+                  <div className="grid max-h-[10.25rem] grid-cols-4 content-start gap-1.5 overflow-y-auto pr-1">
                     {targetHotspots.map((h) => {
                       const active = selectedHotspots.includes(h.name);
                       return (
@@ -1016,9 +1025,10 @@ export default function ProOptionsModal({
                           key={h.name}
                           type="button"
                           onClick={() => toggleHotspot(h.name)}
+                          aria-pressed={active}
                           disabled={systemSealed}
                           title={t("pr_hotspot_importance", { name: h.name, importance: h.importance?.toFixed?.(2) ?? h.importance ?? "—" })}
-                          className={`px-2 py-1 rounded-lg text-xs font-mono font-bold transition-all border disabled:cursor-not-allowed ${
+                          className={`flex h-7 min-w-0 items-center justify-center gap-1 rounded-md border px-1 text-xs font-mono font-bold transition-all disabled:cursor-not-allowed ${
                             systemSealed ? "cursor-not-allowed" : "cursor-pointer"
                           } ${
                             active
@@ -1026,7 +1036,8 @@ export default function ProOptionsModal({
                               : "bg-[var(--bg-secondary)] border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700"
                           }`}
                         >
-                          {active ? "●" : "○"} {h.name}
+                          <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full border border-current ${active ? "bg-current" : ""}`} />
+                          <span className="truncate">{h.name}</span>
                         </button>
                       );
                     })}
@@ -1091,7 +1102,7 @@ export default function ProOptionsModal({
                         onClick={() =>
                           setAdvanced({ ...advanced, protonationPh: DEFAULT_ADVANCED.protonationPh })
                         }
-                        className="rounded-lg border border-zinc-700 px-2.5 py-1 font-mono text-xs uppercase tracking-wider text-zinc-400 transition-colors hover:border-zinc-600 hover:text-white cursor-pointer"
+                        className="rounded-lg border border-zinc-700 px-2.5 py-1 font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-zinc-600 hover:text-[var(--text)] cursor-pointer"
                       >
                         {t("pr_cfg_volver_ph")}
                       </button>
@@ -1105,18 +1116,24 @@ export default function ProOptionsModal({
                 </div>
               </div>
 
+              {/* Dos radios y no un <select>: la lista nativa mide lo que su opción más larga y desbordaba la
+                  columna (y el valor elegido salía cortado). Aquí cada texto se parte en líneas. */}
               <div className="mt-4 rounded-xl border border-zinc-700 p-3">
                 <div className="flex items-center gap-2">
-                  <label htmlFor="tautomer-mode" className="block text-xs font-mono uppercase tracking-wider text-zinc-500">{t("op_tautomero")}</label>
+                  <span id="tautomer-mode-label" className="block text-xs font-mono uppercase tracking-wider text-zinc-500">{t("op_tautomero")}</span>
                   {botonAyuda(temas.tautomero)}
                 </div>
-                <select id="tautomer-mode"
-                  className="mt-2 min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 focus-visible:outline-2 focus-visible:outline-cyan-400"
-                  value={advanced.tautomerMode ?? "entrada"}
-                  onChange={(event) => setAdvanced({ ...advanced, tautomerMode: event.target.value as "canonico" | "entrada" })}>
-                  <option value="entrada">{t("op_tautomero_entrada")}</option>
-                  <option value="canonico">{t("op_tautomero_defecto")}</option>
-                </select>
+                <div role="radiogroup" aria-labelledby="tautomer-mode-label" className="mt-2 space-y-2">
+                  {(["entrada", "canonico"] as const).map((modo) => {
+                    const elegido = (advanced.tautomerMode ?? "entrada") === modo;
+                    return <label key={modo} className={`flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 text-sm leading-snug transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-cyan-400 ${elegido ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)] text-[var(--text)]" : "border-zinc-700 text-[var(--text-secondary)] hover:border-zinc-600 hover:text-[var(--text)]"}`}>
+                      <input type="radio" name="tautomer-mode" value={modo} checked={elegido}
+                        onChange={() => setAdvanced({ ...advanced, tautomerMode: modo })}
+                        className="mt-0.5 size-4 shrink-0 accent-[var(--accent-strong)]" />
+                      <span className="min-w-0">{t(modo === "entrada" ? "op_tautomero_entrada" : "op_tautomero_defecto")}</span>
+                    </label>;
+                  })}
+                </div>
               </div>
 
               {/* Toggles */}
@@ -1151,7 +1168,7 @@ export default function ProOptionsModal({
                     <div className="flex min-w-0 flex-1 items-start gap-2.5">
                       <mod.icon size={14} className="text-purple-400 mt-0.5 shrink-0" />
                       <div className="min-w-0">
-                        <span className="text-sm font-mono font-bold text-white uppercase tracking-wider block">
+                        <span className="text-sm font-mono font-bold text-[var(--text)] uppercase tracking-wider block">
                           {mod.label}
                           {mod.badge && (
                             <span className="ml-2 align-middle rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-xs font-bold normal-case tracking-normal text-amber-800 dark:text-amber-300">
@@ -1197,7 +1214,7 @@ export default function ProOptionsModal({
         <div className="flex-none px-6 py-4 border-t border-zinc-800/80 bg-[var(--bg-secondary)] backdrop-blur-md flex items-center justify-between">
           <button
             onClick={onClose}
-            className="px-5 py-2 rounded-xl font-mono text-sm font-bold uppercase tracking-wider bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            className="px-5 py-2 rounded-xl font-mono text-sm font-bold uppercase tracking-wider bg-zinc-900 border border-zinc-800 text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors cursor-pointer"
           >
             {t("c_cancelar")}
           </button>

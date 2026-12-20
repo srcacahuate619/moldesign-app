@@ -73,11 +73,11 @@ class Capsule:
         return out
 
 def launch(path,n):
-    r=subprocess.run(['node',str(SOURCE/'capsula.mjs'),str(ROOT),'D:/moldesign-build',str(path),str(n)],capture_output=True,text=True)
+    r=subprocess.run(['node',str(SOURCE/'capsula.mjs'),str(ROOT),str(Path(__file__).resolve().parents[2]),str(path),str(n)],capture_output=True,text=True)
     if r.returncode: raise RuntimeError(r.stderr)
     return Capsule(path)
 def stop(c,n):
-    r=subprocess.run(['node',str(SOURCE/'capsula.mjs'),str(ROOT),'D:/moldesign-build',str(c.path),str(n),'down'],capture_output=True,text=True)
+    r=subprocess.run(['node',str(SOURCE/'capsula.mjs'),str(ROOT),str(Path(__file__).resolve().parents[2]),str(c.path),str(n),'down'],capture_output=True,text=True)
     if r.returncode: raise RuntimeError(r.stderr)
 
 def probe_catalog(e,env):

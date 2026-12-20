@@ -14,7 +14,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                      Servidor Ubuntu 192.168.1.64                   │
+│                      Servidor Ubuntu el servidor de laboratorio                   │
 │                                                                     │
 │  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐  │
 │  │  moldesign_api   │  │  worker (Celery) │  │ moldesign_       │  │

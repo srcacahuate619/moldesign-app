@@ -10,7 +10,7 @@
 // encuentre también cuando no es la última del caso, y que si ningún caso la tiene
 // se diga en vez de auditar otra cosa.
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CaseRecord } from "@/lib/cases/types";
@@ -19,11 +19,12 @@ import { olvidarPeticionesDePreparacion, pedirPreparacion } from "@/lib/peticion
 
 const mocks = vi.hoisted(() => ({
   locale: "es" as "es" | "en",
+  owner: "owner" as string | null,
   read: vi.fn(),
   request: vi.fn(),
   list: vi.fn(),
 }));
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { user_id: "owner" }, isLoading: false }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: mocks.owner ? { user_id: mocks.owner } : null, isLoading: !mocks.owner }) }));
 const repository = { listCases: mocks.list, readCase: mocks.read, updateCase: vi.fn() };
 vi.mock("@/lib/cases/factory", () => ({ crearRepositorioDeCasos: () => repository }));
 vi.mock("@/lib/dossier", async (load) => ({ ...await load<object>(), requestPreparacion: mocks.request }));
@@ -60,10 +61,51 @@ function caso(id: string, tasks: readonly string[]): CaseRecord {
 
 afterEach(() => {
   olvidarPeticionesDePreparacion();
+  mocks.owner = "owner";
   vi.clearAllMocks();
 });
 
 describe("Preparación atiende la petición de Moldex", () => {
+  it("PR-01 conserva la petición hasta que Preparación tiene repositorio", async () => {
+    mocks.owner = null;
+    mocks.list.mockResolvedValue([{ id: "case", name: "Caso", activeRun: { taskId: "run-vieja" } }]);
+    mocks.read.mockResolvedValue(caso("case", ["run-vieja"]));
+    mocks.request.mockResolvedValue(auditoria());
+    const vista = render(<PreparacionPage />);
+    act(() => pedirPreparacion({ taskId: "run-vieja" }));
+    expect(mocks.request).not.toHaveBeenCalled();
+    mocks.owner = "owner";
+    vista.rerender(<PreparacionPage />);
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledWith("mol-run-vieja", expect.anything(), expect.anything()));
+  });
+
+  it("PR-02 respeta el caso elegido mientras continúa la búsqueda de Moldex", async () => {
+    const indice = [{ id: "manual", name: "Caso manual" }, { id: "moldex", name: "Caso Moldex" }];
+    mocks.list.mockResolvedValueOnce(indice);
+    let terminar!: (lista: typeof indice) => void;
+    mocks.list.mockImplementationOnce(() => new Promise(resolve => { terminar = resolve; }));
+    mocks.read.mockImplementation(async (id: string) => caso(id, [id === "manual" ? "run-manual" : "run-vieja"]));
+    mocks.request.mockResolvedValue(auditoria());
+    render(<PreparacionPage />);
+    await screen.findByRole("option", { name: "Caso manual" });
+    act(() => pedirPreparacion({ taskId: "run-vieja" }));
+    fireEvent.change(screen.getByLabelText("Caso"), { target: { value: "manual" } });
+    await act(async () => terminar(indice));
+    expect(screen.getByLabelText("Caso")).toHaveValue("manual");
+    expect(mocks.request).not.toHaveBeenCalledWith("mol-run-vieja", expect.anything(), expect.anything());
+    expect(screen.queryByText(/Buscando el caso/)).not.toBeInTheDocument();
+  });
+
+  it("PR-02 distingue un fallo de lectura de una búsqueda sin coincidencias", async () => {
+    mocks.list.mockResolvedValueOnce([{ id: "case", name: "Caso" }]).mockRejectedValueOnce(new Error("Error de lectura"));
+    render(<PreparacionPage />);
+    await screen.findByRole("option", { name: "Caso" });
+    act(() => pedirPreparacion({ taskId: "run-vieja" }));
+    expect(await screen.findByText(/No se pudo buscar el caso de esta corrida/)).toBeVisible();
+    expect(screen.queryByText(/Ningún caso tuyo contiene/)).not.toBeInTheDocument();
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
   it("vuelve a cargar la corrida solicitada cuando el caso ya estaba abierto", async () => {
     mocks.locale = "es";
     mocks.list.mockResolvedValue([{ id: "case", name: "Caso", activeRun: { taskId: "run-nueva" } }]);
@@ -138,11 +180,11 @@ describe("el canal de Moldex a Preparación", () => {
     const { escucharPeticionesDePreparacion } = await import("@/lib/peticionDePreparacion");
     pedirPreparacion({ taskId: "t-1" });
     const recibidas: string[] = [];
-    const dejar = escucharPeticionesDePreparacion((p) => recibidas.push(p.taskId));
+    const dejar = escucharPeticionesDePreparacion((p) => { recibidas.push(p.taskId); return true; });
     expect(recibidas).toEqual(["t-1"]);
     // Ya consumida: un segundo oyente no la recibe otra vez.
     const otras: string[] = [];
-    escucharPeticionesDePreparacion((p) => otras.push(p.taskId));
+    escucharPeticionesDePreparacion((p) => { otras.push(p.taskId); return true; });
     expect(otras).toEqual([]);
     dejar();
   });
@@ -150,7 +192,7 @@ describe("el canal de Moldex a Preparación", () => {
   it("dos peticiones iguales son dos, y al dejar de escuchar no llega nada", async () => {
     const { escucharPeticionesDePreparacion } = await import("@/lib/peticionDePreparacion");
     const nonces: number[] = [];
-    const dejar = escucharPeticionesDePreparacion((p) => nonces.push(p.nonce));
+    const dejar = escucharPeticionesDePreparacion((p) => { nonces.push(p.nonce); return true; });
     pedirPreparacion({ taskId: "t-1" });
     pedirPreparacion({ taskId: "t-1" });
     expect(new Set(nonces).size).toBe(2);

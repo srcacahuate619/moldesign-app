@@ -76,13 +76,14 @@ from rdkit.Chem import AllChem
 # xTB quantum features
 # ═══════════════════════════════════════════════════════════════
 
-_XTB_BINARY = None
+_UNCHECKED = object()
+_XTB_BINARY: str | None | object = _UNCHECKED
 
 
 def _find_xtb() -> str | None:
     global _XTB_BINARY
-    if _XTB_BINARY is not None:
-        return _XTB_BINARY
+    if _XTB_BINARY is not _UNCHECKED:
+        return _XTB_BINARY  # type: ignore[return-value]
     candidates = [
         PROJECT_ROOT / "tools" / "xtb" / "xtb-6.7.1" / "bin" / "xtb.exe",
     ]
@@ -96,23 +97,31 @@ def _find_xtb() -> str | None:
     return found
 
 
-_XTB_HOME = None
+_XTB_HOME_BY_BIN: dict[str, str | None] = {}
 
 
 def _get_xtb_home() -> str | None:
-    global _XTB_HOME
-    if _XTB_HOME is not None:
-        return _XTB_HOME
     bin_path = _find_xtb()
-    if bin_path:
-        parent = Path(bin_path).parent.parent  # bin/../ = xtb-VERSION/
-        if (parent / "share" / "xtb").exists():
-            _XTB_HOME = str(parent)
-    return _XTB_HOME
+    if not bin_path:
+        return None
+    if bin_path in _XTB_HOME_BY_BIN:
+        return _XTB_HOME_BY_BIN[bin_path]
+    parent = Path(bin_path).parent.parent  # bin/../ = xtb-VERSION/
+    resolved = str(parent) if (parent / "share" / "xtb").exists() else None
+    _XTB_HOME_BY_BIN[bin_path] = resolved
+    return resolved
 
 
 def compute_xtb_features(smiles: str) -> dict:
     """Run xTB single-point and extract quantum features. Deterministic (seed=42)."""
+    # BATCH-AUD-04: comprobar disponibilidad de xTB ANTES de correr ETKDGv3 + MMFF94.
+    xtb_bin = _find_xtb()
+    if not xtb_bin:
+        return {}
+    xtb_home = _get_xtb_home()
+    if not xtb_home:
+        return {}
+
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return {}
@@ -132,11 +141,6 @@ def compute_xtb_features(smiles: str) -> dict:
     lines = [f"{atoms[i]} {conf.GetAtomPosition(i).x:.6f} {conf.GetAtomPosition(i).y:.6f} {conf.GetAtomPosition(i).z:.6f}"
              for i in range(mol.GetNumAtoms())]
     xyz = f"{mol.GetNumAtoms()}\n\n" + "\n".join(lines)
-
-    xtb_bin = _find_xtb()
-    xtb_home = _get_xtb_home()
-    if not xtb_bin or not xtb_home:
-        return {}
 
     d = tempfile.mkdtemp()
     input_file = os.path.join(d, "mol.xyz")
@@ -328,6 +332,10 @@ def compute_quantum_score(smiles: str) -> float | None:
     Desde el 2026-09-04 no participa del score principal (`scoring/engine.py`).
     Devuelve None cuando no se pueden calcular las features: no se fabrica.
     """
+    # BATCH-AUD-04: evitar los 2 embeddings ETKDGv3 + MMFF94 si xTB no está
+    # disponible (el índice requiere obligatoriamente descriptores xTB).
+    if not _find_xtb() or not _get_xtb_home():
+        return None
     features = compute_all_quantum_features(smiles)
     import math
     required = {

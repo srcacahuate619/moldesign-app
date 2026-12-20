@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import { SessionProvider, useSession, signIn, signOut } from "next-auth/react";
 import { useAuth } from "../../lib/auth";
 import { LoginForm } from "./LoginForm";
+import { destinoTrasLogin } from "./returnTo";
 
 interface OAuthSession {
   user?: { name?: string | null; email?: string | null; image?: string | null };
@@ -46,7 +47,7 @@ function CloudLoginInner() {
       loginWithOAuth(session.provider, session.id_token)
         .then(() => {
           signOut({ redirect: false });
-          router.push("/evaluation");
+          router.push(destinoTrasLogin(window.location.search));
         })
         .catch((err: Error) => {
           signOut({ redirect: false });
@@ -58,7 +59,7 @@ function CloudLoginInner() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      router.replace("/evaluation");
+      router.replace(destinoTrasLogin(window.location.search));
     }
   }, [isLoading, user, router]);
 
@@ -93,7 +94,7 @@ function CloudLoginInner() {
       } else {
         await register(email, username, password);
       }
-      router.push("/evaluation");
+      router.push(destinoTrasLogin(window.location.search));
     } catch (err) {
       setError(presentError((err as Error), t));
     } finally {
@@ -103,9 +104,9 @@ function CloudLoginInner() {
 
   if (isLoading) {
     return (
-      <main className="flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-      </main>
+      </div>
     );
   }
 

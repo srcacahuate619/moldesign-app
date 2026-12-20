@@ -33,6 +33,12 @@ export type Prestamo = {
    * Antes de `trabajo` el visor siempre se vacía.
    */
   cargar(trabajo: (visor: VisorMolstar, vigente: () => boolean) => Promise<void>): Promise<void>;
+  /**
+   * Encola una actualización incremental sobre la escena YA cargada por este mismo préstamo (p. ej. cambiar sólo la
+   * pose del ligando sin borrar el receptor ni reiniciar la cámara). Comparte cola y vigencia con `cargar`, pero NO
+   * vacía el visor antes de ejecutar `trabajo`.
+   */
+  actualizar(trabajo: (visor: VisorMolstar, vigente: () => boolean) => Promise<void>): Promise<void>;
   /** Devuelve el visor: se oculta, sale del documento y se vacía. */
   devolver(): void;
   /** El visor no sirve (se quedó sin contexto 3D): se destruye, y el siguiente que lo pida recibe uno nuevo. */
@@ -136,6 +142,15 @@ function prestar(propio: Residente, destino: HTMLElement): Prestamo {
         if (!vigente()) return;
         // Siempre se parte de un visor vacío: lo que hubiera dejado una carga anterior, completa o a medias, se va.
         if (!vacio) await vaciar(visor);
+        if (!vigente()) return;
+        vacio = false;
+        await trabajo(visor, vigente);
+      });
+    },
+    actualizar(trabajo) {
+      const carga = ++ultimaCarga;
+      const vigente = () => esMio() && ultimaCarga === carga;
+      return encolar(async () => {
         if (!vigente()) return;
         vacio = false;
         await trabajo(visor, vigente);

@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import roc_auc_score
 
-ROOT = Path("D:/moldesign-build")
+ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "gnn_fixed" / "phase0"
 RAW = OUT / "raw_scores.pkl"
 

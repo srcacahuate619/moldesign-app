@@ -34,13 +34,20 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.dependencies import get_current_user_optional
 from services.targets.access import get_target_for_user
 from core.database import get_db
 from core.i18n import current_locale
-from core.models import CohortORM, UserORM
+from core.models import (
+    CohortORM,
+    EvaluationResultORM,
+    EvaluationRunORM,
+    MoleculeORM,
+    UserORM,
+)
 from services.cohort import execution as ex
 from services.cohort import repository as cohort_repo
 from services.cohort import dossier as cohort_dossier
@@ -145,11 +152,85 @@ def _iso(valor) -> str | None:
     return valor.astimezone(timezone.utc).isoformat()
 
 
+_LEGACY_TASK_ID_CHUNK = 500
+
+
+async def _legacy_task_ids(
+    db: AsyncSession, *, result_ids: list[uuid.UUID], owner_id: uuid.UUID
+) -> dict[uuid.UUID, tuple[str | None, uuid.UUID]]:
+    """Respaldo ligero (3 columnas, sin `snapshot_json`) para filas v30 sin `task_id`."""
+    encontrados: dict[uuid.UUID, tuple[str | None, uuid.UUID]] = {}
+    for start in range(0, len(result_ids), _LEGACY_TASK_ID_CHUNK):
+        chunk = result_ids[start : start + _LEGACY_TASK_ID_CHUNK]
+        res = await db.execute(
+            select(
+                EvaluationRunORM.id,
+                EvaluationRunORM.task_id,
+                EvaluationRunORM.molecule_id,
+            )
+            .join(MoleculeORM, EvaluationRunORM.molecule_id == MoleculeORM.id)
+            .where(
+                EvaluationRunORM.id.in_(chunk),
+                MoleculeORM.user_id == owner_id,
+            )
+        )
+        for rid, tid, mid in res.all():
+            encontrados[rid] = (tid, mid)
+
+    faltantes = [rid for rid in result_ids if rid not in encontrados]
+    if faltantes:
+        # Compatibilidad con filas creadas antes de schema v11 (`EvaluationResultORM`).
+        for start in range(0, len(faltantes), _LEGACY_TASK_ID_CHUNK):
+            chunk = faltantes[start : start + _LEGACY_TASK_ID_CHUNK]
+            res = await db.execute(
+                select(
+                    EvaluationResultORM.id,
+                    EvaluationResultORM.task_id,
+                    EvaluationResultORM.molecule_id,
+                )
+                .join(MoleculeORM, EvaluationResultORM.molecule_id == MoleculeORM.id)
+                .where(
+                    EvaluationResultORM.id.in_(chunk),
+                    MoleculeORM.user_id == owner_id,
+                )
+            )
+            for rid, tid, mid in res.all():
+                encontrados[rid] = (tid, mid)
+
+    return encontrados
+
+
 async def _leer(db: AsyncSession, corrida) -> CohortRunRead:
-    filas, resultados = await cohort_evidence.collect_rows(db, corrida.id)
+    filas = await run_repo.list_rows(db, corrida.id)
     conteo: dict[str, int] = {}
     for fila in filas:
         conteo[fila.status] = conteo.get(fila.status, 0) + 1
+
+    # BATCH-AUD-02: en v31+ `fila.task_id` ya vive en `cohort_run_rows`. Sólo
+    # para filas históricas v30 (`result_id != None` y `task_id is None`) se
+    # consultan 3 columnas ligeras sin cargar `snapshot_json`.
+    legacy_ids = list(
+        {
+            fila.result_id
+            for fila in filas
+            if fila.result_id is not None and fila.task_id is None
+        }
+    )
+    legacy_map = (
+        await _legacy_task_ids(db, result_ids=legacy_ids, owner_id=corrida.user_id)
+        if legacy_ids
+        else {}
+    )
+
+    def _task_id_de(fila) -> str | None:
+        if fila.task_id is not None:
+            return fila.task_id
+        if fila.result_id is None:
+            return None
+        match = legacy_map.get(fila.result_id)
+        if match is not None and match[1] == fila.molecule_id:
+            return match[0]
+        return None
 
     return CohortRunRead(
         id=corrida.id,
@@ -187,11 +268,7 @@ async def _leer(db: AsyncSession, corrida) -> CohortRunRead:
                 status=fila.status,
                 molecule_id=fila.molecule_id,
                 result_id=fila.result_id,
-                task_id=(
-                    getattr(resultados.get(fila.result_id), "task_id", None)
-                    if resultados.get(fila.result_id) is not None
-                    and resultados[fila.result_id].molecule_id == fila.molecule_id else None
-                ),
+                task_id=_task_id_de(fila),
                 reused_from_row=fila.reused_from_row,
                 error_code=fila.error_code,
                 error_detail=fila.error_detail,

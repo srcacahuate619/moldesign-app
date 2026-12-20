@@ -58,7 +58,7 @@ function abrirPostDocking(props: Record<string, unknown> = {}) {
 }
 
 describe("ADMET post-docking", () => {
-  it("la pestaña vive junto a Selectividad y MM-GBSA", () => {
+  it("la pestaña vive junto a Selectividad y SAR (sin MM-GBSA, retirada en ER-13)", () => {
     render(
       <ProAnalysisTabs
         status={{ result: RESULT_SIN_ADMET } as never}
@@ -74,8 +74,9 @@ describe("ADMET post-docking", () => {
       .map((t) => t.textContent ?? "")
       .filter((t) => /Selectividad|MM-GBSA|ADMET|SAR|Explicabilidad/.test(t));
     expect(etiquetas.some((t) => t.includes("ADMET"))).toBe(true);
-    expect(etiquetas.some((t) => t.includes("MM-GBSA"))).toBe(true);
     expect(etiquetas.some((t) => t.includes("Selectividad"))).toBe(true);
+    expect(etiquetas.some((t) => t.includes("SAR"))).toBe(true);
+    expect(etiquetas.some((t) => t.includes("MM-GBSA"))).toBe(false);
   });
 
   it("pide el cálculo y dice que sólo depende del SMILES", () => {

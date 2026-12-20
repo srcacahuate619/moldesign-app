@@ -38,6 +38,27 @@ export const CARBONO_DE_LIGANDO = {
   superpuesto: "#ff00ff",
 } as const;
 
+/**
+ * Paleta de carbonos de alto contraste para distinguir poses simultáneas en la vista «Todas las poses» del
+ * comparador 3D. Los heteroátomos (N, O, S, halógenos) conservan su color elemental estándar en 3Dmol.
+ */
+export const PALETA_TODAS_LAS_POSES = [
+  "#22c55e", // verde (pose 1)
+  "#e879f9", // magenta (pose 2)
+  "#38bdf8", // cian (pose 3)
+  "#f59e0b", // ámbar (pose 4)
+  "#fb7185", // coral (pose 5)
+  "#a78bfa", // violeta (pose 6)
+  "#2dd4bf", // turquesa (pose 7)
+  "#fb923c", // naranja (pose 8)
+  "#a3e635", // lima (pose 9)
+] as const;
+
+export function colorDePoseEnConjunto(rank: number): string {
+  const idx = Math.max(0, Math.floor(rank) - 1) % PALETA_TODAS_LAS_POSES.length;
+  return PALETA_TODAS_LAS_POSES[idx];
+}
+
 /** El gris de un contacto que las dos poses tienen: no es de ninguna, así que no lleva el color de ningún ligando. */
 export const CONTACTO_COMPARTIDO = "#a1a1aa";
 
@@ -56,7 +77,12 @@ type Visor3Dmol = {
    * `<canvas>` que se ve en la página sólo tiene un contexto `bitmaprenderer`, así que `lienzo.getContext("webgl")`
    * devuelve `null` aunque el visor esté dibujando.
    */
-  renderer?: { getContext?: () => ContextoGL | null; isLost?: () => boolean };
+  renderer?: {
+    getContext?: () => ContextoGL | null;
+    isLost?: () => boolean;
+    /** El `OffscreenCanvas` COMPARTIDO por todos los visores de la página; vacío si el visor tiene contexto propio. */
+    _offscreen?: unknown;
+  };
   /** Observadores que 3Dmol conecta al contenedor al crearse y que él mismo no desconecta nunca. */
   divwatcher?: { disconnect?: () => void };
   intwatcher?: { disconnect?: () => void };
@@ -65,6 +91,15 @@ type Visor3Dmol = {
   resize?: () => void;
   render?: () => void;
 };
+
+/** ¿Dibuja este visor en el contexto que 3Dmol reparte entre todos? Entonces no es suyo y no se puede perder. */
+export function usaContextoCompartido(visor: Visor3Dmol | null | undefined): boolean {
+  try {
+    return visor?.renderer?._offscreen != null;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Deja el visor y su contenedor sin nada vivo detrás.
@@ -108,15 +143,26 @@ export function liberarVisor3D(
   //    `OffscreenCanvas`); preguntarle al `<canvas>` visible no lo encuentra y dejaba el contexto vivo para siempre,
   //    porque además 3Dmol deja un listener de `resize` en `window` que retiene el visor entero. El canvas queda como
   //    respaldo para otras builds de 3Dmol que sí dibujen en él.
+  //
+  //    EXCEPTO SI EL CONTEXTO ES EL COMPARTIDO (2026-12-18). La build empaquetada crea UN solo `OffscreenCanvas` con
+  //    UN contexto WebGL2 en variables de módulo y lo reparte entre TODOS los visores 3Dmol de la página
+  //    (`initGL`: `null==ve||ve.isContextLost()` → `ge=new OffscreenCanvas(...)`, `this._offscreen=ge,this._gl=ve`).
+  //    Perderlo al cerrar el comparador de poses dejaba sin contexto al visor general de Moldex (y a cualquier otro
+  //    3Dmol vivo, también en las pestañas ocultas): sus búferes y programas eran del contexto perdido y, aunque
+  //    `resize()` cree uno nuevo, la escena ya no se dibuja bien. Un contexto compartido cuenta una sola vez contra el
+  //    límite de Chromium y 3Dmol lo retiene igualmente en su módulo, así que soltarlo no libera nada que haga falta.
+  //    Sólo se pierde el contexto propio de un visor (`_offscreen` vacío: rejillas o navegadores sin OffscreenCanvas).
   try {
-    let gl: ContextoGL | null | undefined = visor?.renderer?.getContext?.();
-    if (!gl) {
-      const lienzo = contenedor?.querySelector("canvas");
-      gl =
-        (lienzo?.getContext("webgl") as ContextoGL | null) ??
-        (lienzo?.getContext("experimental-webgl") as ContextoGL | null);
+    if (!usaContextoCompartido(visor)) {
+      let gl: ContextoGL | null | undefined = visor?.renderer?.getContext?.();
+      if (!gl) {
+        const lienzo = contenedor?.querySelector("canvas");
+        gl =
+          (lienzo?.getContext("webgl") as ContextoGL | null) ??
+          (lienzo?.getContext("experimental-webgl") as ContextoGL | null);
+      }
+      gl?.getExtension("WEBGL_lose_context")?.loseContext?.();
     }
-    gl?.getExtension("WEBGL_lose_context")?.loseContext?.();
   } catch {
     /* `getContext` lanza si ya se había perdido; era el objetivo */
   }

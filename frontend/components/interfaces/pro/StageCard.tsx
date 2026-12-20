@@ -88,7 +88,7 @@ export function StageCard({
               onClick={onMoveUp}
               disabled={isFirst}
               title={t("pr_stage_move_up")}
-              className={`p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-20 disabled:hover:bg-transparent transition-all cursor-pointer`}
+              className={`p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-raised)] disabled:opacity-20 disabled:hover:bg-transparent transition-all cursor-pointer`}
             >
               <ChevronUp size={12} />
             </button>
@@ -96,7 +96,7 @@ export function StageCard({
               onClick={onMoveDown}
               disabled={isLast}
               title={t("pr_stage_move_down")}
-              className={`p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 disabled:opacity-20 disabled:hover:bg-transparent transition-all cursor-pointer`}
+              className={`p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--surface-raised)] disabled:opacity-20 disabled:hover:bg-transparent transition-all cursor-pointer`}
             >
               <ChevronDown size={12} />
             </button>

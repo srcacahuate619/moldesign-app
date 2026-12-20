@@ -295,7 +295,7 @@ Estos receptores **no** son las estructuras preparadas de PDBbind: son descargas
 
 ## Integraciones no incluidas
 
-DiffDock, ColabFold, RFdiffusion y ESMFold Pro **no se ofrecen en la aplicación**: el backend los declara con el motivo por el que esta instalación no los ejecuta y el menú de motores sólo lista Vina y ESMFold. Ni sus runtimes ni sus pesos viajan en el instalador. La transcripción de voz de MolChat (faster-whisper) tampoco viaja en el runtime. Anthropic es una integración opcional. Solana se limita a un POC explícito en devnet, sin validez oficial; transmite únicamente el memo mínimo mostrado antes de firmar.
+DiffDock, ColabFold, RFdiffusion y ESMFold Pro **no se ofrecen en la aplicación**: el backend los declara con el motivo por el que esta instalación no los ejecuta y el menú de motores sólo lista Vina y ESMFold. Ni sus runtimes ni sus pesos viajan en el instalador. La biblioteca de transcripción de voz faster-whisper 1.2.1 viaja en el runtime, pero el dictado está deshabilitado en esta versión: su modelo no viaja en el instalador y la aplicación no lo descarga. Anthropic es una integración opcional. Solana se limita a un POC explícito en devnet, sin validez oficial; transmite únicamente el memo mínimo mostrado antes de firmar.
 
 ## RTMScore
 

@@ -5,7 +5,7 @@
   },
   "modo": "COPIA_AISLADA",
   "declaracion": "NO EJECUTADO EN VM",
-  "bundle": "D:\\moldesign-audit\\bundle-copy",
+  "bundle": "<auditorías>\\bundle-copy",
   "observaciones": [
     {
       "caso": {

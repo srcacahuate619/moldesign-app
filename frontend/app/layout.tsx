@@ -33,6 +33,28 @@ function translateLayout(key: string): string {
   return TRADUCCIONES_POR_SUPERFICIE.es[key] ?? key;
 }
 
+// El tema se aplica antes de hidratar para evitar un destello del tema oscuro.
+function aplicarTemaGuardado() {
+  try {
+    const auth = JSON.parse(localStorage.getItem("moldesign_auth") ?? "null");
+    const userId = auth?.user?.user_id;
+    if (userId && localStorage.getItem("moldesign_theme:user:" + userId) === "light") {
+      document.documentElement.classList.replace("dark", "light");
+    }
+  } catch {
+    // El tema oscuro del documento sigue disponible si el almacenamiento falla.
+  }
+}
+
+function cargarVisorMolecular() {
+  const script = document.createElement("script");
+  script.src = "/3Dmol-min.js";
+  script.onerror = () => {
+    console.warn("[MolDesign] 3Dmol-min.js no encontrado. Visualizador 3D no disponible.");
+  };
+  document.head.appendChild(script);
+}
+
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const t = translateLayout;
   // La web lee el nonce inyectado por proxy vía x-nonce. En Tauri no
@@ -52,14 +74,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: t("auto_7a133b421d46"),
+            __html: `(${aplicarTemaGuardado.toString()})()`,
           }}
         />
         <script
           nonce={nonce}
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: t("auto_4d382c8b0332"),
+            __html: `(${cargarVisorMolecular.toString()})()`,
           }}
         />
         <script

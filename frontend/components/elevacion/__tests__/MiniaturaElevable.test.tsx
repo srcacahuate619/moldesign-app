@@ -49,3 +49,22 @@ describe("MiniaturaElevable: una pose que no se levanta se enseña en 3D", () =>
     expect(ficha.getAttribute("title")).toContain("el_validez_fisica_sin");
   });
 });
+
+describe("MX-09 los avisos de la pose no dependen del movimiento", () => {
+  beforeEach(() => {
+    vi.mocked(fetchBackend).mockReset();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false }));
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("con movimiento reducido no gira, pero avisa de la estereoquímica invertida", async () => {
+    const conAviso = { ...pose(true), pose: { ...pose(true).pose, estereo: { invertidos: [{ atomo: 0, smiles: "R", pose: "S" }], no_asignables: [], sin_declarar: [] } } };
+    vi.mocked(fetchBackend).mockResolvedValue({ ok: true, status: 200, json: async () => conAviso } as unknown as Response);
+    render(<MiniaturaElevable moleculeId="m-reducido" taskId="t" imgSrc="blob:x" alt="x" />);
+    const ficha = screen.getByTestId("moldex-miniatura");
+    fireEvent.pointerEnter(ficha);
+    await vi.waitFor(() => expect(screen.getByText("el_pose_revisar")).toBeInTheDocument());
+    expect(ficha.getAttribute("data-elevada")).not.toBe("true");
+  });
+});

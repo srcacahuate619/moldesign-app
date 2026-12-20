@@ -83,7 +83,7 @@ export function EvaluationReadinessPanel({
             <StatusIcon status={readiness.status === "ready" ? "available" : readiness.status === "review" ? "review" : "missing"} />
             {readiness.label}
           </div>
-          <h2 id="evaluation-readiness-title" className="mt-3 font-display text-xl font-bold tracking-tight text-white">
+          <h2 id="evaluation-readiness-title" className="mt-3 font-display text-xl font-bold tracking-tight text-[var(--text)]">
             {t("pr_preparacion_titulo")}
           </h2>
           <p className="mt-2 max-w-[58ch] text-base leading-6 text-zinc-400 font-sans">{readiness.summary}</p>
@@ -325,6 +325,9 @@ export function EvaluationEvidencePanel({
   if (compact && reading.enabled) {
     const posesRecorded = Array.isArray(result.docking_poses) ? result.docking_poses.length
       : typeof result.structural_evidence?.poses_produced === "number" ? result.structural_evidence.poses_produced : null;
+    const posesRequested = typeof result.docking_protocol?.num_poses === "number" && Number.isFinite(result.docking_protocol.num_poses)
+      ? result.docking_protocol.num_poses
+      : null;
     const evaluated = result.structural_evidence?.poses_evaluated;
     const produced = result.structural_evidence?.poses_produced;
     return <section data-evidence-summary="true" aria-labelledby={summaryId} className={readingStyles.overview}>
@@ -336,7 +339,13 @@ export function EvaluationEvidencePanel({
         </div>
       </div>
       <dl className={readingStyles.facts}>
-        <div className={readingStyles.fact}><dt>{t("rr_poses_label")}</dt><dd>{posesRecorded ?? t("rr_not_recorded")}</dd></div>
+        <div className={readingStyles.fact}>
+          <dt>{t("rr_poses_label")}</dt>
+          <dd>{posesRecorded ?? t("rr_not_recorded")}</dd>
+          {posesRecorded !== null && posesRequested !== null && posesRecorded < posesRequested && (
+            <small title={t("rr_poses_fewer_hint")}>{t("rr_poses_of_requested", { requested: posesRequested })}</small>
+          )}
+        </div>
         <div className={readingStyles.fact}><dt>{t("rr_vina_label")}</dt><dd>{typeof result.affinity_kcal === "number" && Number.isFinite(result.affinity_kcal) ? `${result.affinity_kcal.toFixed(2)} kcal/mol` : t("rr_not_recorded")}</dd><small>{t("ux_vina_scope")}</small></div>
         <div className={readingStyles.fact}><dt>{t("rr_physical_label")}</dt><dd>{typeof evaluated === "number" && typeof produced === "number" ? `${evaluated} / ${produced}` : t("rr_not_recorded")}</dd><small>{t("rr_physical_scope")} · {evidence.physicalValidity.label}</small></div>
       </dl>
@@ -366,7 +375,7 @@ export function EvaluationEvidencePanel({
       </details>}
     </div>}
     <p className="text-sm leading-6 text-zinc-400">{limits.join(" · ")}</p>
-    {peptideTransfer && <p className="text-sm leading-6 text-amber-300">{t("pr_pep_experimental_aviso")} · {peptideTransfer.status === "completed" ? t("pr_ev_completed") : t("auto_12653c32366a")}</p>}
+    {peptideTransfer && <p className="text-sm leading-6 text-[var(--status-warning-text)]">{t("pr_pep_experimental_aviso")} · {peptideTransfer.status === "completed" ? t("pr_ev_completed") : t("auto_12653c32366a")}</p>}
     <p className="text-sm leading-6 text-zinc-400">{t("pr_ev_overview_scope")}</p>
   </section>;
 
@@ -374,7 +383,7 @@ export function EvaluationEvidencePanel({
     <section className="border-b border-white/[0.07] pb-6" aria-labelledby={summaryId}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={summaryId} className="font-display text-2xl font-bold tracking-tight text-white">
+          <h2 id={summaryId} className="font-display text-2xl font-bold tracking-tight text-[var(--text)]">
             {t("pr_ev_overview_title")}
           </h2>
           <InsigniaDelCatalogo pdbId={target?.pdb_id} target={target} corrida={result} />

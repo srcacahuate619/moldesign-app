@@ -114,9 +114,9 @@ export function PipelineTimeline({
   return (
     <div className="w-full max-w-[1100px] flex flex-col items-center gap-10 py-16">
       {/* Timeline */}
-      <div className="w-full flex items-center justify-between relative px-8">
+      <div className="relative flex w-full flex-wrap items-start justify-center gap-x-6 gap-y-5 px-4 sm:px-8">
         {/* Connector line under all nodes (static base) */}
-        <div className="absolute left-8 right-8 top-1/2 -translate-y-1/2 h-px bg-white/[0.06] z-0" />
+        <div className="absolute left-8 right-8 top-1/2 -translate-y-1/2 h-px bg-[var(--surface-raised)] z-0" />
 
         {/* Brillo que recorre la línea mientras corre: CSS, se apaga al terminar */}
         {!isDone && !failed && (
@@ -139,10 +139,6 @@ export function PipelineTimeline({
               key={s.id}
               data-etapa={s.id}
               className="relative z-10 flex flex-col items-center gap-3"
-              style={{
-                opacity: isSkipped ? 0.5 : 1,
-                transition: "opacity 300ms",
-              }}
             >
               {/* Orbiting particles container */}
               <div className="relative w-[56px] h-[56px] flex items-center justify-center">
@@ -163,12 +159,12 @@ export function PipelineTimeline({
 
                 {/* Central dot (node core) — estado visual */}
                 {isDoneNode ? (
-                  <div className="relative w-6 h-6 rounded-full z-10 flex items-center justify-center bg-emerald-500/15 border border-emerald-400/40">
-                    <span className="text-emerald-400 font-black text-sm leading-none">✓</span>
+                  <div className="relative w-6 h-6 rounded-full z-10 flex items-center justify-center bg-[var(--status-ok-bg)] border border-[var(--status-ok-text)]">
+                    <span className="text-[var(--status-ok-text)] font-black text-sm leading-none">✓</span>
                   </div>
                 ) : isError ? (
-                  <div className="relative w-6 h-6 rounded-full z-10 flex items-center justify-center bg-rose-500/15 border border-rose-400/40">
-                    <span className="text-rose-400 font-black text-sm leading-none">✕</span>
+                  <div className="relative w-6 h-6 rounded-full z-10 flex items-center justify-center bg-[var(--status-error-bg)] border border-[var(--status-error-text)]">
+                    <span className="text-[var(--status-error-text)] font-black text-sm leading-none">✕</span>
                   </div>
                 ) : isSkipped ? (
                   <div className="relative w-2.5 h-2.5 rounded-full z-10" style={{ backgroundColor: "#64748b", boxShadow: "0 0 8px #64748b60" }} />
@@ -187,19 +183,17 @@ export function PipelineTimeline({
 
               {/* Label + estado */}
               <span
-                className="text-sm font-sans font-bold uppercase tracking-wider whitespace-nowrap"
-                style={{
-                  color: isDoneNode ? "#6ee7b7" : isError ? "#f87171" : isSkipped ? "#64748b" : isRunning ? s.color : `${s.color}`,
-                }}
+                className={`text-sm font-sans font-bold uppercase tracking-wider whitespace-nowrap ${isDoneNode ? "text-[var(--status-ok-text)]" : isError ? "text-[var(--status-error-text)]" : isSkipped ? "text-[var(--text-secondary)]" : "text-[var(--accent-strong)]"}`}
               >
-                {isRunning ? t("auto_bbaf37d0b894") : t(s.labelKey ?? s.label)}
+                {t(s.labelKey ?? s.label)}
               </span>
+
+              {isRunning && <span className="text-xs text-[var(--text-secondary)]">{t("auto_bbaf37d0b894")}</span>}
 
               {/* Mensaje de error / razón de skip */}
               {(isError || isSkipped) && message && (
                 <span
-                  className="text-sm font-mono leading-tight max-w-[140px] text-center"
-                  style={{ color: isError ? "#f87171" : "#94a3b8" }}
+                  className={`text-sm font-mono leading-tight max-w-[140px] text-center ${isError ? "text-[var(--status-error-text)]" : "text-[var(--text-secondary)]"}`}
                 >
                   {message}
                 </span>
@@ -213,20 +207,20 @@ export function PipelineTimeline({
       <div
         className={`flex items-center gap-2 px-4 py-1.5 rounded-full border ${
           failed
-            ? "bg-rose-500/5 border-rose-500/20"
+            ? "bg-[var(--status-error-bg)] border-[var(--status-error-text)]"
             : isDone
-            ? "bg-emerald-500/5 border-emerald-500/20"
-            : "bg-purple-500/5 border-purple-500/15"
+            ? "bg-[var(--status-ok-bg)] border-[var(--status-ok-text)]"
+            : "bg-[var(--surface-raised)] border-[var(--border-light)]"
         }`}
       >
         <span
-          className={`w-1.5 h-1.5 rounded-full ${!isDone && !failed ? "bg-purple-400 animate-pulse" : failed ? "bg-rose-400" : "bg-emerald-400"}`}
+          className={`w-1.5 h-1.5 rounded-full ${!isDone && !failed ? "bg-[var(--accent-fill)] animate-pulse" : failed ? "bg-[var(--status-error-text)]" : "bg-[var(--status-ok-text)]"}`}
         />
-        <span className={`text-sm font-sans uppercase tracking-widest ${failed ? "text-rose-300" : isDone ? "text-emerald-300" : "text-purple-300"}`}>
+        <span className={`text-sm font-sans uppercase tracking-widest ${failed ? "text-[var(--status-error-text)]" : isDone ? "text-[var(--status-ok-text)]" : "text-[var(--accent-strong)]"}`}>
           {statusLabel ?? (failed ? t("auto_68203f940913") : isDone ? t("pn_flow_pipeline_completed") : t("auto_7f1be5e1eb6d"))}
         </span>
         {!isDone && !failed && finishedCount > 0 && (
-          <span className="text-sm font-mono text-zinc-400">
+          <span className="text-sm font-mono text-[var(--text-secondary)]">
             {finishedCount}/{stages.length} {t("pr_timeline_etapas")}
           </span>
         )}

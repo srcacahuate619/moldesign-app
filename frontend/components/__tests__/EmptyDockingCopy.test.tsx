@@ -24,7 +24,7 @@ vi.mock("../../lib/api", () => ({
 }));
 vi.mock("../MoleculeViewer3D", () => ({ MoleculeViewer3D: () => null }));
 vi.mock("../MoldexCard", () => ({ default: () => null }));
-vi.mock("../MolecularComparison", () => ({ default: () => null }));
+vi.mock("../interfaces/pro/PoseComparisonDialog", () => ({ PoseComparisonDialog: () => null }));
 vi.mock("../PDFReportViewer", () => ({ PDFReportViewer: () => null }));
 vi.mock("../CertificationModal", () => ({ CertificationModal: () => null }));
 import { getMoldex } from "../../lib/api";

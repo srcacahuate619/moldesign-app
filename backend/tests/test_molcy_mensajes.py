@@ -26,7 +26,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 MODULOS = ["services/molcy/renderer.py", "services/molcy/installation.py", "services/molcy/addon.py",
            "services/molcy/cierre.py", "api/routers/molcy.py", "services/molcy/gpu.py", "services/molcy/process.py", "services/molcy/cpu.py", "services/molcy/salidas.py",
            "services/molcy/fotos.py", "services/molcy/marca_foto.py"]
-EXCEPCIONES = {"ValueError", "RuntimeError", "InterruptedError", "OSError", "KeyError"}
+# UbicacionNoDisponible (storage.py) es un ValueError: sin ella, el mensaje de una carpeta de salida no autorizada dejaba de medirse.
+EXCEPCIONES = {"ValueError", "RuntimeError", "InterruptedError", "OSError", "KeyError", "UbicacionNoDisponible"}
 CLAVES_DE_MOTIVO = {"motivo", "motivo_cpu", "motivo_gpu", "motivo_foto", "motivo_foto_gpu"}
 JERGA = re.compile(r"MOLCY_[A-Z_]+|MOLDESIGN_[A-Z_]+|LOCAL_DATA_DIR|\bPYTHONPATH\b|variable de entorno")
 

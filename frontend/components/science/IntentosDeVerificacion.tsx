@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import type { Target } from "@/lib/api";
 import { numeroOGuion } from "@/lib/formatoNumerico";
@@ -44,18 +45,35 @@ function frasesDelIntento(intento: IntentoVerificacion, t: Traductor): string[] 
   ];
 }
 
-/** Sólo información: la pertenencia a Verificados sigue dependiendo del registro. */
-export function IntentosPublicados({ targets }: { targets: readonly Target[] }) {
+/**
+ * Sólo información: la pertenencia a Verificados sigue dependiendo del registro.
+ * `plegado`: cerrado de entrada y con el recuento en el rótulo. Lo pide la pestaña
+ * Verificados cuando ya tiene receptores que enseñar (decisión del propietario,
+ * 2026-11-16): el historial sigue publicado, a un clic.
+ */
+export function IntentosPublicados({ targets, plegado = false }: { targets: readonly Target[]; plegado?: boolean }) {
   const { t } = useLanguage();
   const entradas = targets.flatMap(target => intentosDelReceptor(target).map(intento => ({ target, intento })));
   if (!entradas.length) return null;
-  return <section aria-label={t("cat_intentos_titulo")} className="space-y-3 border border-[var(--border)] p-4 text-sm leading-6 text-[var(--text-secondary)]">
-    <h4 className="text-base font-semibold text-[var(--text)]">{t("cat_intentos_titulo")}</h4>
+  const contenido = <>
     <p>{t(entradas.every(({ intento }) => intento.decision === "NO_GO") ? "cat_intentos_texto" : "cat_intentos_texto_mixto")}</p>
     {entradas.map(({ target, intento }, index) => <article key={`${target.pdb_id}-${intento.experimento}-${index}`} className="space-y-2 border-t border-[var(--border)] pt-3 [overflow-wrap:anywhere]">
       <h5 className="font-semibold text-[var(--text)]">{target.pdb_id} · {target.name}</h5>
       {frasesDelIntento(intento, t).map((frase, i) => <p key={i}>{frase}</p>)}
     </article>)}
+  </>;
+  if (plegado) return <section aria-label={t("cat_intentos_titulo")} className="border border-[var(--border)] text-sm leading-6 text-[var(--text-secondary)]">
+    <details className="group">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2 font-semibold text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
+        <ChevronDown size={16} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-180" />
+        {t("cat_intentos_plegados", { n: entradas.length })}
+      </summary>
+      <div className="space-y-3 px-4 pb-4">{contenido}</div>
+    </details>
+  </section>;
+  return <section aria-label={t("cat_intentos_titulo")} className="space-y-3 border border-[var(--border)] p-4 text-sm leading-6 text-[var(--text-secondary)]">
+    <h4 className="text-base font-semibold text-[var(--text)]">{t("cat_intentos_titulo")}</h4>
+    {contenido}
   </section>;
 }
 

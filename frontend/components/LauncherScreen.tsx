@@ -18,7 +18,7 @@ export function LauncherScreen() {
   const downloading = manifest.filter((module) => models[module.id] === "downloading" || models[module.id] === "extracting").length;
 
   return (
-    <main className="min-h-dvh bg-[var(--bg)] px-4 py-10 text-[var(--text)] sm:px-6">
+    <div className="min-h-[calc(100dvh-3.5rem-1px)] bg-[var(--bg)] px-4 py-10 text-[var(--text)] sm:px-6">
       <div className="mx-auto w-full max-w-2xl">
         <header className="mb-10 border-b border-[var(--border)] pb-7">
           <p className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--accent)]">
@@ -60,6 +60,6 @@ export function LauncherScreen() {
           <span className="mt-2 block">{PRODUCT.name} v{PRODUCT.version}</span>
         </footer>
       </div>
-    </main>
+    </div>
   );
 }

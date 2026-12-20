@@ -1,0 +1,17 @@
+{
+  "ruta_respaldo_local": "F:\\Backups\\moldesign-evidencia\\2026-11-29-fep01-taut-mlip-01",
+  "archivos": {
+    "tautomeros_mlip_ligero.zip": {
+      "bytes": 660272,
+      "sha256": "6149a3c2ac76f25f02e48495bce0e1d4a1e8acb82e95d2bdcf922fe825521f0c"
+    },
+    "tautomeros_mlip_colab_bundle.zip": {
+      "bytes": 22079,
+      "sha256": "b990e3751116e9ce885ba5d4e50902ad3de850b20fa12f80f25c73029db8f642"
+    },
+    "tautomeros_mlip_fep01_fep08.ipynb": {
+      "bytes": 74366,
+      "sha256": "d93ab9a5905b90239b45fa8cebc5613a474c2ae545ae4daaf82a1ff98695e918"
+    }
+  }
+}

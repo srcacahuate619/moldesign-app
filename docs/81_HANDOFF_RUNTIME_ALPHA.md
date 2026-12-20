@@ -344,7 +344,7 @@ ni `scripts/` porque no existe ninguna ruta por la que llegar ahí.
 
 ### 2.1b Medido, no estimado — 2026-09-06
 
-`python scripts/build_base_archive.py --check --raiz D:\moldesign-build`, sobre
+`python scripts/build_base_archive.py --check --raiz la raíz del repositorio`, sobre
 el árbol de desarrollo real:
 
 ```

@@ -1,6 +1,6 @@
 # Vina-GPU Hybrid Pipeline — Módulo de Aceleración
 
-> **Proyecto**: `D:\ad-gpu-project\`
+> **Proyecto**: `<proyecto ad-gpu externo>\`
 > **Integración**: Módulo externo, no modifica MolDesign.
 > **Objetivo**: 30× speedup en docking molecular manteniendo scores idénticos a Vina CPU.
 
@@ -181,17 +181,17 @@ AutoDock-Vina-GPU-2-1.exe --cpu_only --receptor R --ligand L --exhaustiveness 8 
 
 ```bash
 # GPU batch: 2000 moléculas en ~10 min
-python batch_dock.py --ligand-dir D:\ligands --receptor R.pdbqt --center x y z
+python batch_dock.py --ligand-dir <carpeta de ligandos> --receptor R.pdbqt --center x y z
 
 # Pipeline multi-pose: GPU 5 poses → CPU 5× --local_only
-python pipeline_multi_pose.py --receptor R.pdbqt --ligand-dir D:\ligands --center x y z
+python pipeline_multi_pose.py --receptor R.pdbqt --ligand-dir <carpeta de ligandos> --center x y z
 ```
 
 ### Desarrollo — Iteración rápida
 
 ```bash
 # Orchestrator: automáticamente elige GPU o CPU
-python orchestrator.py --receptor R --ligand-dir D:\ligands --center x y z
+python orchestrator.py --receptor R --ligand-dir <carpeta de ligandos> --center x y z
 ```
 
 ---
@@ -265,9 +265,9 @@ este árbol; no debe usarse como evidencia vigente).
 
 ### Sin modificar el pipeline
 
-El módulo GPU vive en `D:\ad-gpu-project\`, completamente separado. Para usarlo:
+El módulo GPU vive en `<proyecto ad-gpu externo>\`, completamente separado. Para usarlo:
 
-1. **Benchmarks**: `python D:\ad-gpu-project\batch_dock.py ...` → scores GPU → correr features + EF
+1. **Benchmarks**: `python <proyecto ad-gpu externo>\batch_dock.py ...` → scores GPU → correr features + EF
 2. **Producción**: Reemplazar `tools/vina/vina.exe` por nuestro binario con `--cpu_only` (idéntico)
 
 ### Con el drop-in
@@ -275,7 +275,7 @@ El módulo GPU vive en `D:\ad-gpu-project\`, completamente separado. Para usarlo
 El benchmark existente ya soporta override via variable de entorno:
 
 ```powershell
-$env:VINA_HYBRID_PATH = "D:\ad-gpu-project\vina_hybrid.bat"
+$env:VINA_HYBRID_PATH = "<proyecto ad-gpu externo>\vina_hybrid.bat"
 python scripts\benchmark_ef_vina.py --target 1f0r
 ```
 
@@ -285,7 +285,7 @@ El binario unificado reemplaza a vina.exe completamente:
 
 ```python
 # vina_service.py — cambio de 1 línea
-vina_executable = "D:/ad-gpu-project/source/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1.exe"
+vina_executable = "<proyecto ad-gpu externo>/source/AutoDock-Vina-GPU-2.1/AutoDock-Vina-GPU-2-1.exe"
 # Agregar --cpu_only para mantener comportamiento idéntico
 command += ["--cpu_only"]
 ```
@@ -308,11 +308,11 @@ C:\msys64\usr\bin\bash.exe -l -c "cd /d/ad-gpu-project/build_vina_gpu && MSYSTEM
 .\AutoDock-Vina-GPU-2-1.exe --receptor R --ligand L --refine best.pose --out refined.pdbqt
 
 # Orchestrator (100% confiable)
-python D:\ad-gpu-project\orchestrator.py --receptor R --ligand-dir D:\ligands --center x y z
+python <proyecto ad-gpu externo>\orchestrator.py --receptor R --ligand-dir <carpeta de ligandos> --center x y z
 
 # Batch dock (2000 mols en ~10 min)
-python D:\ad-gpu-project\batch_dock.py --ligand-dir D:\ligands --receptor R --center x y z
+python <proyecto ad-gpu externo>\batch_dock.py --ligand-dir <carpeta de ligandos> --receptor R --center x y z
 
 # Drop-in para benchmarks existentes
-$env:VINA_HYBRID_PATH = "D:\ad-gpu-project\vina_hybrid.bat"
+$env:VINA_HYBRID_PATH = "<proyecto ad-gpu externo>\vina_hybrid.bat"
 ```

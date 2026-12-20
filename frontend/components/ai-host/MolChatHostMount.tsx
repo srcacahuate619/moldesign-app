@@ -12,16 +12,23 @@
 // sandbox sólo rompería su sessionStorage sin amenazar a nadie.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Bot, Minus } from "lucide-react";
+import { useModalFocus } from "@/hooks/useModalFocus";
+import { Minus } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
-import { getAuthHeaders } from "@/lib/api";
+import { getAuthHeaders, type Target } from "@/lib/api";
 import { fetchBackend } from "@/lib/backendFetch";
 import { emitActivityNotification } from "@/lib/activityNotifications";
 import type { MolcyPresentacion } from "@/lib/molcy";
 import { useAuth } from "@/lib/auth";
 import PilotoAutomatico, { PROGRESO_ENVELOPE, TarjetaDelPlan, progresoDelChat, type ProgresoDelChat } from "./PilotoAutomatico";
+
+const TargetSelectorModal = dynamic(
+  () => import("@/components/interfaces/pro/TargetSelectorModal"),
+  { ssr: false },
+);
 
 export const LISTO_ENVELOPE = "molchat-ui-ready";
 export const SESION_ENVELOPE = "molchat-host-session";
@@ -50,6 +57,27 @@ export function colocar(pos: { right: number; bottom: number }, ancho: number, a
 
 const POSICION_GUARDADA = "molchat-burbuja-posicion";
 
+/** Emblema «Anillo + Chispa» de MolChat (misma identidad que el panel interno). */
+function EmblemaMolChat({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 3 19.2 7.2v7.6M15.8 18.8 12 21l-7.2-4.2V7.2L12 3" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+      <path d="M18.5 15.5v4M16.5 17.5h4" strokeWidth="1.9" />
+    </svg>
+  );
+}
+
 type HostMessage =
   | { kind: "create_case"; request_id: string; name: string }
   | { kind: "load_case_smiles"; request_id: string; case_name: string; smiles: string }
@@ -60,6 +88,8 @@ type HostMessage =
   | { kind: "molcy_render"; request_id: string; task_id: string; scene: string; format: string; presentation: string }
   | { kind: "notify_download"; request_id: string; phase: string; name: string }
   | { kind: "read_editor"; request_id: string; case_name: string; operation: string; revision: string }
+  | { kind: "list_cases"; request_id: string }
+  | { kind: "pick_receptor"; request_id: string; current_pdb_id: string }
   | { kind: "open_evaluation"; molecule_id: string }
   | { kind: "open_report"; molecule_id: string }
   | { kind: "open_case"; case_id: string }
@@ -76,6 +106,8 @@ const FORMAS: Record<HostMessage["kind"], string[]> = {
   molcy_render: ["request_id", "task_id", "scene", "format", "presentation"],
   notify_download: ["request_id", "phase", "name"],
   read_editor: ["request_id", "case_name", "operation", "revision"],
+  list_cases: ["request_id"],
+  pick_receptor: ["request_id", "current_pdb_id"],
   open_evaluation: ["molecule_id"],
   open_report: ["molecule_id"],
   open_case: ["case_id"],
@@ -154,6 +186,8 @@ export function rutaPara(mensaje: HostMessage): string | null {
     case "molcy_render":
     case "notify_download":
     case "read_editor":
+    case "list_cases":
+    case "pick_receptor":
       return null;
     case "open_molcy":
       return "/molcy";
@@ -177,6 +211,10 @@ export default function MolChatHostMount() {
   cuenta.current = user?.user_id;
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
+  const [ancho, setAncho] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const botonChat = useRef<HTMLButtonElement>(null);
+  const botonMinimizar = useRef<HTMLButtonElement>(null);
   const [fase, setFase] = useState<"cargando" | "ausente" | "error" | "listo">("cargando");
   const [motivo, setMotivo] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
@@ -185,6 +223,28 @@ export default function MolChatHostMount() {
   // El plan que maneja la aplicación, si hay uno: lo enseñan el piloto automático y la burbuja.
   const [progreso, setProgreso] = useState<ProgresoDelChat | null>(null);
   const [visto, setVisto] = useState("");
+  // Selector de receptor del catálogo real de MolDesign abierto a petición de Planes en MolChat.
+  const [pickerReceptor, setPickerReceptor] = useState<{
+    requestId: string;
+    origin: string;
+    currentPdbId: string | null;
+  } | null>(null);
+  const [catalogoTargets, setCatalogoTargets] = useState<Target[]>([]);
+  const [catalogoCargando, setCatalogoCargando] = useState(false);
+  const [catalogoError, setCatalogoError] = useState(false);
+  const cargarCatalogoParaPicker = useCallback(async (forzar = false) => {
+    setCatalogoCargando(true);
+    setCatalogoError(false);
+    try {
+      const { obtenerCatalogo } = await import("@/lib/catalogoDeReceptores");
+      const lista = await obtenerCatalogo({ forzar });
+      setCatalogoTargets([...lista]);
+    } catch {
+      setCatalogoError(true);
+    } finally {
+      setCatalogoCargando(false);
+    }
+  }, []);
   // La posición guardada se lee después de montar: leerla en el primer render pintaba en el cliente otro botón que el
   // del HTML del servidor (React avisaba de una hidratación que no cuadra y no lo corregía).
   const [posicion, setPosicion] = useState<{ right: number; bottom: number } | null>(null);
@@ -193,6 +253,15 @@ export default function MolChatHostMount() {
       const dato = JSON.parse(window.localStorage.getItem(POSICION_GUARDADA) ?? "null") as { right?: unknown; bottom?: unknown } | null;
       if (dato && typeof dato.right === "number" && typeof dato.bottom === "number") setPosicion({ right: dato.right, bottom: dato.bottom });
     } catch { /* sin almacenamiento: la esquina de siempre */ }
+  }, []);
+  useEffect(() => {
+    const medir = () => {
+      setAncho(window.innerWidth);
+      setPosicion((actual) => actual ? colocar(actual, window.innerWidth, window.innerHeight) : null);
+    };
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
   }, []);
   const arrastre = useRef<{ x: number; y: number; right: number; bottom: number; movido: boolean } | null>(null);
   const sesion = useRef<Sesion | null>(null);
@@ -282,6 +351,64 @@ export default function MolChatHostMount() {
       if (dato.type !== HOST_ENVELOPE) return;
       const { type: _tipo, ...resto } = dato as Record<string, unknown>;
       if (!esMensajeHost(resto)) return;
+      if (resto.kind === "list_cases") {
+        // Sólo lectura: lista los casos activos de la cuenta actual para elegir de forma determinista en Planes.
+        if (!/^[a-f0-9]{32}$/.test(resto.request_id) ||
+            peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
+        peticiones.current.add(resto.request_id);
+        let terminado = false;
+        const responder = (items: Array<{ id: string; name: string }>) => {
+          if (terminado) return;
+          terminado = true;
+          const limpios = items
+            .filter((it) => typeof it?.id === "string" && it.id.length > 0 && typeof it?.name === "string" && it.name.trim().length > 0)
+            .slice(0, 200)
+            .map((it) => ({ id: it.id.slice(0, 120), name: it.name.trim().slice(0, 100) }));
+          ventana.postMessage({ type: "molchat-cases-result", request_id: resto.request_id, cases: limpios }, origenEsperado);
+        };
+        const detalle = { owner: actual.owner, handled: false, respond: responder };
+        window.dispatchEvent(new CustomEvent("molchat-list-cases", { detail: detalle }));
+        if (!detalle.handled) {
+          void (async () => {
+            try {
+              const [{ isTauriAvailable }, browserMod] = await Promise.all([
+                import("@/lib/cases/repository"),
+                import("@/lib/cases/browserCaseRepository"),
+              ]);
+              let repo;
+              if (isTauriAvailable()) {
+                const { createTauriCaseRepository } = await import("@/lib/cases/tauriCaseRepository");
+                repo = createTauriCaseRepository({ ownerUserId: actual.owner });
+              } else {
+                repo = browserMod.createBrowserCaseRepository(actual.owner);
+              }
+              const entries = await repo.listCases();
+              responder(
+                entries
+                  .filter((entry) => !entry.archived && !entry.unavailable)
+                  .map((entry) => ({ id: entry.id, name: entry.name })),
+              );
+            } catch {
+              responder([]);
+            }
+          })();
+        }
+        return;
+      }
+      if (resto.kind === "pick_receptor") {
+        // Abre el modal real del catálogo de receptores de MolDesign y devuelve el PDB elegido al iframe.
+        if (!/^[a-f0-9]{32}$/.test(resto.request_id) ||
+            (resto.current_pdb_id !== "-" && !/^[A-Za-z0-9_-]{1,64}$/.test(resto.current_pdb_id)) ||
+            peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
+        peticiones.current.add(resto.request_id);
+        setPickerReceptor({
+          requestId: resto.request_id,
+          origin: origenEsperado,
+          currentPdbId: resto.current_pdb_id === "-" ? null : resto.current_pdb_id,
+        });
+        void cargarCatalogoParaPicker(false);
+        return;
+      }
       if (resto.kind === "read_editor") {
         if (!/^[a-f0-9]{32}$/.test(resto.request_id) || resto.case_name.length > 100 ||
             resto.case_name !== resto.case_name.trim() || /[\x00-\x1f]/.test(resto.case_name) ||
@@ -557,7 +684,7 @@ export default function MolChatHostMount() {
     };
     window.addEventListener("message", alMensaje);
     return () => window.removeEventListener("message", alMensaje);
-  }, [publicarSesion, router, t]);
+  }, [cargarCatalogoParaPicker, publicarSesion, router, t]);
 
   const abrir = () => {
     const actual = sesion.current;
@@ -577,6 +704,7 @@ export default function MolChatHostMount() {
     if (actual) marco.current?.contentWindow?.postMessage({ type: "molchat-host-hidden" }, actual.url);
     setAbierto(false);
   };
+  useModalFocus(panelRef, { open: abierto && !pickerReceptor, onClose: cerrar, initialFocus: botonMinimizar, opener: botonChat });
 
   // El botón se arrastra a cualquier sitio y recuerda dónde se dejó; un clic sin moverlo abre o minimiza.
   const empezarArrastre = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -608,7 +736,6 @@ export default function MolChatHostMount() {
   // Un resultado ya visto con el panel abierto no se repite; lo que está en marcha o espera a la persona, sí.
   const burbuja = !abierto && estadoChat && !(estadoChat.state === "done" && claveEstado === visto) ? estadoChat : null;
   const lugar: { right: number; bottom: number | null } = posicion ?? { right: 24, bottom: null };
-  const ancho = typeof window === "undefined" ? 0 : window.innerWidth;
   // La burbuja se abre hacia el lado con más sitio.
   const aLaIzquierda = lugar.right < ancho / 2;
 
@@ -634,6 +761,7 @@ export default function MolChatHostMount() {
         </button>
       )}
       <button
+        ref={botonChat}
         type="button"
         onClick={() => {
           if (soloArrastre.current) { soloArrastre.current = false; return; }
@@ -657,17 +785,17 @@ export default function MolChatHostMount() {
           width: 52,
           height: 52,
           borderRadius: 16,
-          background: "var(--accent)",
+          background: "var(--molchat-violeta, #7c3aed)",
           color: "#fff",
           border: "none",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",
-          boxShadow: "0 4px 20px rgba(0,0,0,0.3)",
+          boxShadow: "0 6px 22px rgba(124,58,237,0.38)",
         }}
       >
-        {abierto ? <Minus size={24} aria-hidden="true" /> : <Bot size={24} aria-hidden="true" />}
+        {abierto ? <Minus size={24} aria-hidden="true" /> : <EmblemaMolChat size={24} />}
         {!abierto && burbuja && (burbuja.state === "attention" || burbuja.state === "error") && (
           <span aria-hidden="true" className={`molchat-burbuja-marca molchat-burbuja-marca--${burbuja.state}`} />
         )}
@@ -685,9 +813,11 @@ export default function MolChatHostMount() {
           />
           <div
             id="molchat-host-panel"
+            ref={panelRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
-            aria-label={t("molchat_host_titulo")}
+            aria-labelledby="molchat-host-title"
             style={{
               position: "absolute", right: 0, top: 76, bottom: 0, width: 420,
               maxWidth: "100vw", background: "var(--bg-secondary)",
@@ -696,7 +826,9 @@ export default function MolChatHostMount() {
               boxShadow: "-8px 0 40px rgba(0,0,0,0.2)",
             }}
           >
+            <h2 id="molchat-host-title" className="sr-only">{t("molchat_host_titulo")}</h2>
             <button
+              ref={botonMinimizar}
               type="button"
               onClick={cerrar}
               aria-label={t("molchat_host_minimizar")}
@@ -738,7 +870,55 @@ export default function MolChatHostMount() {
                 style={{ flex: 1, width: "100%", border: "none" }}
               />
             )}
+            {fase === "listo" && (
+              <span tabIndex={0} data-modal-focus-end className="sr-only" onFocus={() => botonMinimizar.current?.focus()} />
+            )}
           </div>
+        </div>
+      )}
+      {pickerReceptor && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 70 }}>
+          <TargetSelectorModal
+            isOpen={true}
+            targets={catalogoTargets}
+            loading={catalogoCargando}
+            loadFailed={catalogoError}
+            onRetry={() => void cargarCatalogoParaPicker(true)}
+            selectedTargetId={pickerReceptor.currentPdbId}
+            onClose={() => {
+              marco.current?.contentWindow?.postMessage(
+                {
+                  type: "molchat-receptor-picked",
+                  request_id: pickerReceptor.requestId,
+                  status: "cancelled",
+                },
+                pickerReceptor.origin,
+              );
+              setPickerReceptor(null);
+            }}
+            onSelect={(pdbId) => {
+              const chosen = catalogoTargets.find(
+                (item) => item.pdb_id.toUpperCase() === pdbId.toUpperCase(),
+              );
+              marco.current?.contentWindow?.postMessage(
+                {
+                  type: "molchat-receptor-picked",
+                  request_id: pickerReceptor.requestId,
+                  status: "picked",
+                  pdb_id: pdbId,
+                  ...(chosen?.name ? { name: chosen.name } : {}),
+                },
+                pickerReceptor.origin,
+              );
+              setPickerReceptor(null);
+            }}
+            onTargetUploadSuccess={() => {
+              void import("@/lib/catalogoDeReceptores").then((mod) => {
+                mod.invalidarCatalogo();
+                return cargarCatalogoParaPicker(true);
+              });
+            }}
+          />
         </div>
       )}
     </>

@@ -44,7 +44,7 @@ Docker sin sidecars, sin Redis, sin Celery. La arquitectura unificada ya esta li
              │
              │ (opcional, via Cloudflare Tunnel)
 ┌────────────▼─────────────────────────────────────────────┐
-│  Laptop Ubuntu (192.168.1.64)                            │
+│  Laptop Ubuntu (el servidor de laboratorio)                            │
 │  PostgreSQL + MinIO + Redis (solo persistencia)          │
 │                                                          │
 │  Si esta online: resultados se guardan en DB             │
@@ -86,7 +86,7 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 ### 3. Build y Push de la imagen
 
 ```powershell
-cd D:\moldesign-app
+cd la raíz del repositorio
 
 gcloud builds submit `
   --tag gcr.io/moldesign/moldesign-api `

@@ -5,6 +5,8 @@ import { AUTO_PRESENTATION } from "@/components/molcy/PresentationControls";
 import { KeepAliveContext } from "@/context/KeepAliveContext";
 import { verificacionDePrueba } from "@/lib/__tests__/fixtures/verificacionReceptor";
 import type { Target } from "@/lib/api";
+import { FrontendError, frontendMessage } from "@/lib/frontendError";
+import { molcy } from "@/context/traducciones/molcy";
 
 const sello = vi.hoisted(() => ({ getResult: vi.fn(), targets: [] as Target[] }));
 vi.mock("@/lib/api", async load => ({ ...await load<object>(), getEvaluationResult: sello.getResult }));
@@ -34,12 +36,26 @@ vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { user_id: auth.userId } 
 const language = vi.hoisted(() => ({ locale: "es" as "es" | "en" }));
 vi.mock("@/context/LanguageContext", async () => {
   const { resultados } = await import("@/context/traducciones/resultados");
-  const t = (key: string) => (resultados[language.locale] as Record<string,string>)[key] ?? key;
+  const t = (key: string) => key === "mo_frontend_230"
+    ? molcy[language.locale].mo_frontend_230
+    : (resultados[language.locale] as Record<string, string>)[key] ?? key;
   return { useLanguage: () => ({ locale: language.locale, t }) };
 });
 vi.mock("@/components/interfaces/pro/CustomReceptorModal", () => ({
   CustomReceptorModal: () => <div role="dialog">Formulario existente</div>,
 }));
+
+it("presenta en inglés un error estructurado de la carga inicial", async () => {
+  language.locale = "en";
+  api.fuentesMolcy.mockRejectedValue(new FrontendError(frontendMessage("mo_frontend_230")));
+  try {
+    render(<MolcyPage />);
+    expect(await screen.findByText(molcy.en.mo_frontend_230)).toHaveAttribute("role", "alert");
+  } finally {
+    cleanup();
+    language.locale = "es";
+  }
+});
 
 const fuentes = {
   moldex: [{ id: "molecule-1", task_id: "run-2026", nombre: "Aspirina", receptor: "1HSG", disponible: true, motivo: null }],
@@ -132,7 +148,12 @@ describe("Molcy preparado desde el chat", () => {
     await waitFor(() => expect(respond).toHaveBeenCalledWith({ status: "started", job_id: "job-1" }), { timeout: 9000 });
     expect(api.crearMolcy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ formato: "previsualizacion",
       presentacion: expect.objectContaining({ color_residuos: "#22C55E", color_receptor: "#8B5CF6", etiquetas: false }) }));
-    expect(document.querySelector("details[open]")).not.toBeNull(); // el panel quedó abierto: se ve qué cambió
+    // Los ajustes aplicados quedan visibles en la tarjeta resumen de 03 / SALIDA sin tapar el botón de generar
+    const summary = screen.getByTestId("molcy-presentation-summary");
+    expect(summary).toHaveTextContent("#22C55E");
+    expect(summary).toHaveTextContent("#8B5CF6");
+    expect(summary).toHaveTextContent("Etiquetas: no");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("si la corrida no está guardada en Moldex, lo dice y no genera nada", async () => {
@@ -167,6 +188,33 @@ describe("Molcy preparado desde el chat", () => {
 });
 
 describe("Molcy desde fuentes verificables", () => {
+  it("CY-03 toma la orientación de Foto para el marco central", async () => {
+    render(<MolcyPage />);
+    await screen.findByRole("option", { name: /Aspirina/ });
+    fireEvent.click(screen.getByRole("button", { name: /cy_mode_photo/ }));
+    const orientaciones = screen.getByRole("group", { name: "cy_photo_orientation" });
+    fireEvent.click(within(orientaciones).getByRole("button", { name: /Horizontal/ }));
+    expect(within(screen.getByRole("region", { name: "VISTA PREVIA" })).getByText("16:9")).toBeVisible();
+  });
+
+  it("CY-04 expresa el bloqueo actual aunque Blender tenga espacio", async () => {
+    render(<MolcyPage />);
+    await screen.findByRole("option", { name: /Aspirina/ });
+    expect(document.querySelector("#molcy-disabled")).toHaveTextContent("cy_render_elegir_origen");
+    expect(document.querySelector('button[aria-describedby="molcy-disabled"]')).toBeDisabled();
+  });
+
+  it("CY-05 advierte sobre la traza sólo al elegir la corrida de Moldex", async () => {
+    api.fuentesMolcy.mockResolvedValue({ ...fuentes, moldex: [{ ...fuentes.moldex[0], escenas_disponibles: ["resultado"] }] });
+    render(<MolcyPage />);
+    await screen.findByRole("option", { name: /Aspirina/ });
+    expect(screen.queryByText("cy_busqueda_falta")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("cy_elegir"), { target: { value: "run-2026" } });
+    expect(screen.getByText("cy_busqueda_falta")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "cy_origen_receptor" }));
+    expect(screen.queryByText("cy_busqueda_falta")).not.toBeInTheDocument();
+  });
+
   it("compara el snapshot de la fuente de Moldex y deja el receptor sin corrida", async () => {
     sello.targets = [{ pdb_id: "8HFI", name: "Receptor verificado", seccion_catalogo: "verificado", verificacion: verificacionDePrueba } as Target];
     sello.getResult.mockResolvedValue({ receptor_sha256: "otro", docking_protocol: { exhaustiveness: 32, num_poses: 9 } });
@@ -181,8 +229,10 @@ describe("Molcy desde fuentes verificables", () => {
     fireEvent.click(screen.getByRole("button", { name: "cy_origen_receptor" }));
     fireEvent.click(screen.getByRole("tab", { name: "cat_verificados" }));
     fireEvent.click(await screen.findByRole("button", { name: /Receptor verificado.*8HFI/ }));
-    expect(screen.getAllByText("cat_verificado")).toHaveLength(2);
-    for (const badge of screen.getAllByText("cat_verificado")) expect(badge).toBeVisible();
+    // Uno junto al receptor elegido y, en su tarjeta del catálogo, la etiqueta con ρ
+    // (decisión del propietario, 2026-11-16: las cifras se abren con un clic).
+    expect(screen.getByText("cat_verificado")).toBeVisible();
+    expect(screen.getByRole("button", { name: "cat_verificado_compacta" })).toBeVisible();
     expect(screen.queryByText("cat_receptor_distinto")).toBeNull();
     expect(screen.queryByText("cat_parametros_sin_declarar")).toBeNull();
     expect(sello.getResult).toHaveBeenCalledTimes(1);
@@ -446,8 +496,9 @@ describe("Molcy recursos y trabajos", () => {
     const estudio=await screen.findByTestId("molcy-paquete-estudio");
     const button=await within(estudio).findByRole("button",{name:"cy_pack_install_full"});
     expect(screen.getAllByRole("button",{name:/cy_pack_install|cy_install_blender/})).toHaveLength(1);
-    // La configuración no se abre sola: lo que falta se arregla descargando, y eso está en el estudio.
-    expect(screen.getByText("cy_setup").closest("details")?.open).toBe(false);
+    // La configuración no abre ningún modal sorpresa: lo que falta se arregla descargando en el estudio.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("molcy-renderer-settings-card")).toHaveAttribute("data-needs-review", "false");
     fireEvent.click(button);
     await waitFor(()=>expect(api.instalarBlenderMolcy).toHaveBeenCalledTimes(1));
   });
@@ -1012,10 +1063,13 @@ describe("Molcy: experimental presentation and asynchronous identity", () => {
     await screen.findByRole("option", {name:/Aspirina/});
     fireEvent.change(screen.getByLabelText("cy_elegir"), {target:{value:"run-2026"}});
     await esperarEspacio();
-    fireEvent.click(screen.getByText("Personalizar presentación"));
-    fireEvent.change(screen.getByLabelText("Título visual"), {target:{value:"Mi figura"}});
-    fireEvent.click(screen.getByLabelText("Mostrar etiquetas"));
-    fireEvent.click(screen.getByLabelText("Mostrar contactos"));
+    fireEvent.click(screen.getByRole("button", { name: "Editar presentación" }));
+    const dialog = screen.getByRole("dialog", { name: "Personalizar presentación" });
+    fireEvent.change(within(dialog).getByLabelText("Título visual"), {target:{value:"Mi figura"}});
+    fireEvent.click(within(dialog).getByLabelText("Mostrar etiquetas"));
+    fireEvent.click(within(dialog).getByLabelText("Mostrar contactos"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", {name:/Generar video/}));
     await waitFor(() => expect(api.crearMolcy).toHaveBeenCalledWith(expect.objectContaining({
       task_id:"run-2026", presentacion: {...AUTO_PRESENTATION,titulo:"Mi figura",etiquetas:false,contactos:false}
@@ -1023,8 +1077,43 @@ describe("Molcy: experimental presentation and asynchronous identity", () => {
     api.estadoMolcy.mockResolvedValue({id:"job-1",estado:"completo"});
     await waitFor(() => expect(screen.getByRole("button", {name:"Restaurar automático"})).toBeEnabled(), {timeout:5000});
     fireEvent.click(screen.getByRole("button", {name:"Restaurar automático"}));
-    expect(screen.getByLabelText("Título visual")).toHaveValue("");
-    expect(screen.getByLabelText("Mostrar etiquetas")).toBeChecked();
-    expect(screen.getByLabelText("Mostrar contactos")).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Editar presentación" }));
+    const reopened = screen.getByRole("dialog", { name: "Personalizar presentación" });
+    expect(within(reopened).getByLabelText("Título visual")).toHaveValue("");
+    expect(within(reopened).getByLabelText("Mostrar etiquetas")).toBeChecked();
+    expect(within(reopened).getByLabelText("Mostrar contactos")).toBeChecked();
+  });
+
+  it("CY-10: refleja título, visibilidad y colores en el esquema previo y adapta el rótulo de Ensamble en fotos", async () => {
+    api.fuentesMolcy.mockResolvedValue({
+      ...fuentes,
+      moldex: [{ ...fuentes.moldex[0], escenas_disponibles: ["resultado", "receptor", "ensamble"] }],
+    });
+    render(<MolcyPage />);
+    await screen.findByRole("option", { name: /Aspirina/ });
+    fireEvent.change(screen.getByLabelText("cy_elegir"), { target: { value: "run-2026" } });
+    await esperarEspacio();
+    fireEvent.click(screen.getByRole("button", { name: /Ensamble.*04/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar presentación" }));
+    const dialog = screen.getByRole("dialog", { name: "Personalizar presentación" });
+    fireEvent.change(within(dialog).getByLabelText("Título visual"), { target: { value: "VMAT2 · Serie 8T69" } });
+    fireEvent.change(within(dialog).getByLabelText("Receptor"), { target: { value: "oculto" } });
+    const modalPreview = within(dialog).getByTestId("molcy-conceptual-preview");
+    expect(within(modalPreview).getByTestId("molcy-preview-title")).toHaveTextContent("VMAT2 · Serie 8T69");
+    expect(within(modalPreview).getByTestId("molcy-preview-receptor-state")).toHaveTextContent("Ocultar receptor");
+    expect(within(dialog).getByText("Ensamble · prueba de movimiento")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Listo" }));
+
+    // La vista previa central también refleja los cambios al cerrar el modal
+    const mainPreview = screen.getByTestId("molcy-conceptual-preview");
+    expect(within(mainPreview).getByTestId("molcy-preview-title")).toHaveTextContent("VMAT2 · Serie 8T69");
+    expect(within(mainPreview).getByTestId("molcy-preview-receptor-state")).toHaveTextContent("Ocultar receptor");
+
+    // Cambiar a Fotos y abrir el modal: el encabezado deja de hablar de «prueba de movimiento»
+    fireEvent.click(screen.getByRole("button", { name: /cy_mode_photo/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar presentación" }));
+    const photoDialog = screen.getByRole("dialog", { name: "Personalizar presentación" });
+    expect(within(photoDialog).getByText("Ensamble · variante de conformación")).toBeInTheDocument();
+    expect(within(photoDialog).queryByText("Ensamble · prueba de movimiento")).not.toBeInTheDocument();
   });
 });

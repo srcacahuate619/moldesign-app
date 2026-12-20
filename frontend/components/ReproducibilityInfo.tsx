@@ -15,7 +15,7 @@ export function ReproducibilityInfo({ result }: Props) {
 
   return (
     <section className="space-y-2 rounded-xl border border-surface-800 bg-surface-900 p-5">
-      <h3 className="font-bold text-white">{t("pn_reproducibility_title")}</h3>
+      <h3 className="font-bold text-[var(--text)]">{t("pn_reproducibility_title")}</h3>
       {/* SC-9: el respaldo del receptor se lee JUNTO al resultado, no sólo
           antes de ejecutar. Es donde el investigador mira el número. */}
       <RespaldoDelReceptor calibracion={result.target_calibracion} mostrarAdvertencia />

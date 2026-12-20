@@ -4,7 +4,7 @@ Fecha: 2026-09-25 (America/Mexico_City). Auditoría base: `ae4db6a7aef0f4c14af7b
 
 ## Rama, procedencia y alcance
 
-- Rama `codex/audit-phase-5`; worktree `D:\moldesign-build\.worktrees\audit-phase-5`.
+- Rama `codex/audit-phase-5`; worktree `.worktrees\audit-phase-5`.
 - Padre local de fase 4: `2d0233cc7cb376ff5bc54973eca84cb0dba4a86b`.
 - Commit local de fase 5: `c3aa4689c57087f20afd92bef0df678d4eff7cfb`. Árbol Git limpio al cerrar. No hubo push ni integración a main.
 - Temporales, cachés y runtime de prueba se mantuvieron en D:. Las cachés `.cargo-target`, `.npm-cache` y `.pip-cache` creadas para esta fase se borraron tras verificar sus rutas. No se usó el servidor Ubuntu: los fallos de Host, rutas Windows, Tauri, CSP y empaquetado requerían la plataforma distribuida.
@@ -55,7 +55,7 @@ Open Babel pasa a fail-closed si falta el hash de `bin/obabel.exe`; la guarda G5
 - Frontend: **1067/1067** pruebas; `npm run typecheck` limpio. El contrato `EvaluationResult` incorporó tres campos que aparecieron al regenerar OpenAPI (`muegge_violations`, `shap_model_id`, `shap_output`); su prueba específica pasó.
 - `cargo check --offline -q` pasó con target en D:. `npm run build:desktop` generó el export estático. `generate_openapi_contract.py --check`, `lock_embedded_runtime.py --check` y `generate_sbom.py --check` pasaron.
 - Bundle reconstruido tras los últimos cambios: **34787 archivos, 1573,4 MiB**. `check:openbabel` pasó 16 comprobaciones, incluida conversión real PDBQT→SDF. `verify:desktop-runtime` pasó: 680 binarios nativos, 5927 importaciones, cero sin resolver (siete ausencias declaradas). `check:dossier-embebido` comparó diez casos con desarrollo y goldens.
-- `check:evaluation-runtime` pasó con Vina real y dos contratos: PRO 65,9 s, normal 27,1 s; evidencia local `D:\moldesign-build\.worktrees\audit-phase-5\tmp\evaluation-runtime-20260925T065159Z` (ahora en F:\Backups\moldesign-evidencia\auditoria-ae4db6a-fases-trabajo-local\audit-phase-5\tmp\evaluation-runtime-20260925T065159Z).
+- `check:evaluation-runtime` pasó con Vina real y dos contratos: PRO 65,9 s, normal 27,1 s; evidencia local `tmp\evaluation-runtime-20260925T065159Z` (ahora en <archivo de evidencia>\auditoria-ae4db6a-fases-trabajo-local\audit-phase-5\tmp\evaluation-runtime-20260925T065159Z).
 - `smoke:prod` sobre backend embebido, export y CSP: **15/15**, incluidos los dos casos de secreto de lanzamiento. Export: 237 archivos sin URL de backend fija; 16 CSS/HTML sin recursos remotos.
 - `git -c core.whitespace=cr-at-eol diff --cached --check` pasó. Se usó `cr-at-eol` porque un archivo histórico conserva CRLF.
 

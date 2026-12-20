@@ -721,6 +721,9 @@ class CohortORM(Base):
     #: la ejecución de 5C tiene que consumir: recalcular la elegibilidad con
     #: otra versión de RDKit produciría una cohorte distinta de la aceptada.
     preflight_snapshot_json = Column(SQLiteJSON, nullable=False)
+    #: Resumen del preflight (v31, aditiva nullable). Evita deserializar la
+    #: lista completa de filas de `preflight_snapshot_json` en `GET /cohorts`.
+    summary_json = Column(SQLiteJSON, nullable=True)
     #: Versiones y sello temporal de la congelación. Sólo lo obtenible de
     #: verdad: una versión ausente se omite, no se inventa.
     provenance_json = Column(SQLiteJSON, nullable=False)
@@ -866,6 +869,9 @@ class CohortRunRowORM(Base):
     status = Column(String(24), nullable=False, default="pending", index=True)
     molecule_id = Column(Uuid(as_uuid=True), nullable=True)
     result_id = Column(Uuid(as_uuid=True), nullable=True)
+    #: Identificador de tarea del pipeline (v31, aditiva nullable). Permite que
+    #: el sondeo `GET /cohort-runs/{id}` resuelva `task_id` sin leer `snapshot_json`.
+    task_id = Column(String(128), nullable=True)
     #: De EJECUCIÓN: qué fila corrió de verdad el docking que esta reutiliza.
     #: Distinto de `duplicate_of_row`, que es procedencia del archivo.
     reused_from_row = Column(Integer, nullable=True)

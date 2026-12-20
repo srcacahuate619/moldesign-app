@@ -1,9 +1,9 @@
 # 94 · Plan: traducir al inglés el entregable y las plantillas del backend
 
-> **Nota de reubicación (2026-10-11).** El worktree `D:\moldesign-worktrees\traduccion` del paso 1 se retiró el 2026-10-11. La rama `codex/traduccion-entregable` está íntegra en desarrollo: para trabajar en ella, crea un worktree nuevo con `git worktree add`. Índice: [REUBICACIONES_2026-10-11.md](REUBICACIONES_2026-10-11.md).
+> **Nota de reubicación (2026-10-11).** El worktree `<worktree>` del paso 1 se retiró el 2026-10-11. La rama `codex/traduccion-entregable` está íntegra en desarrollo: para trabajar en ella, crea un worktree nuevo con `git worktree add`. Índice: [REUBICACIONES_2026-10-11.md](REUBICACIONES_2026-10-11.md).
 
 Estado: **completado el 2026-10-04**. Fases 0–8 completadas. La medición del inventario se reconcilió antes de continuar, según la instrucción del propietario. La suite backend completa pasó tras ejecutar fuera del sandbox de Windows, donde `TestClient` se detenía creando su socket local; el primer recorrido completo detectó una plantilla sin «docking» y la corrección pasó junto con toda la suite. Fuente de las decisiones:
-la sesión de QA de Evaluación y Batch (rama `qa/agente1-evaluacion`), registro en `D:\moldesign-audits\evaluacion-agente1\hallazgos.md`.
+la sesión de QA de Evaluación y Batch (rama `qa/agente1-evaluacion`), registro en `<auditorías>\evaluacion-agente1\hallazgos.md`.
 
 > **Si eres el agente que ejecuta esto:** lee primero `AGENTS.md` entero (es corto y cada restricción costó un instalador),
 > luego §3 y §8 de este documento, y sólo entonces empieza por la Fase 0. No tomes atajos de §9. Si algo no cuadra con lo medido
@@ -149,7 +149,7 @@ Cada fase termina con un commit (o varios), la fila de changelog, sus pruebas **
 
 ### Fase 0 · Línea base (medio día)
 
-1. Worktree propio desde `codex/release-hygiene` o desde la rama que indique el propietario: `git worktree add D:\moldesign-worktrees\traduccion -b traduccion/entregable <base>`. Junctions de `frontend/node_modules` y `models/` como en `scripts/qa_sandbox/README.md`; copia de `data/molgraph_seed.db`.
+1. Worktree propio desde `codex/release-hygiene` o desde la rama que indique el propietario: `git worktree add <worktree> -b traduccion/entregable <base>`. Junctions de `frontend/node_modules` y `models/` como en `scripts/qa_sandbox/README.md`; copia de `data/molgraph_seed.db`.
 2. Medir y guardar: `python scripts/report_test_counts.py --check`, suites completas (§7), `validar_sellos --check`, `generate_goldens --check`, `generate_openapi_contract --check`. Anota los números.
 3. **Instantánea del español**: con un fixture fijo (`backend/tests/fixtures_dossier.py`) y `generated_at` fijo, guarda el JSON del dossier, el README del ZIP y el manifiesto en `backend/tests/snapshots/dossier_es/`. Prueba `test_dossier_en_espanol_no_cambia.py` que las compara. **Esta prueba es la red de seguridad de todo lo demás.**
 4. Script `scripts/inventario_i18n.py` (Apéndice A): escribe `docs/api/i18n-inventario.json` con cada cadena española (clave, fichero:línea, si es f-string con su plantilla `{marcador}`, si está traducida). Es la fuente de verdad del avance.
@@ -251,7 +251,7 @@ No toques `pose_physical_validity.py` (sellado): su «caja de docking» queda ha
 
 ### Fase 8 · Verificación y cierre (medio día)
 
-§7 entera, `python scripts/report_test_counts.py --write`, actualiza las cifras de `AGENTS.md` («Estado y honestidad») **sólo si el registro las cambia**, y escribe en `D:\moldesign-audits\evaluacion-agente1\hallazgos.md` (o el registro que indique el propietario) qué queda abierto.
+§7 entera, `python scripts/report_test_counts.py --write`, actualiza las cifras de `AGENTS.md` («Estado y honestidad») **sólo si el registro las cambia**, y escribe en `<auditorías>\evaluacion-agente1\hallazgos.md` (o el registro que indique el propietario) qué queda abierto.
 
 **Fase 8 completada el 2026-10-04.** La suite backend dio **3.334 pasadas, 56 omitidas y 2 xfail** (19 avisos de dependencias); la suite frontend **1.434 / 1.434 en 156 archivos**; `npx tsc --noEmit` quedó limpio. El contador oficial registra **3.390 pruebas recolectadas** con Python embebido 3.11.9; `--write` y `--check` coinciden. Inventario: **1.687 pendientes globales / 0 en las capas cubiertas**; catálogo **1.288 / 0 defectos**; sellos **167 / 0 distintos**; goldens **8**; OpenAPI **2 artefactos**. La build de exportación estática terminó y prerenderizó 15/15 rutas. El registro externo de hallazgos se actualizó; ESMFold no se descargó ni se ejecutó, como exige §3.10.
 
@@ -284,15 +284,15 @@ El agente produce un fichero `docs/api/i18n-muestra-capa-N.md` con **40 cadenas 
 
 ## 7. Puertas (orden y órdenes)
 
-Desde la raíz del worktree, con el intérprete que se distribuye (`D:\moldesign-build\python-embed\python.exe`, Python 3.11.9):
+Desde la raíz del worktree, con el intérprete que se distribuye (`python-embed\python.exe`, Python 3.11.9):
 
 ```powershell
 $env:MOLDESIGN_TESTING = "1"
-& D:\moldesign-build\python-embed\python.exe -m pytest backend/tests -q -p no:cacheprovider --no-header   # suite completa (~5 min)
-& D:\moldesign-build\python-embed\python.exe scripts\validar_sellos.py --check        # 167 sellados, 0 distintos
-& D:\moldesign-build\python-embed\python.exe scripts\generate_goldens.py --check      # 8 corridas doradas
-& D:\moldesign-build\python-embed\python.exe scripts\generate_openapi_contract.py --check
-& D:\moldesign-build\python-embed\python.exe scripts\report_test_counts.py --check    # y --write al final
+& python-embed\python.exe -m pytest backend/tests -q -p no:cacheprovider --no-header   # suite completa (~5 min)
+& python-embed\python.exe scripts\validar_sellos.py --check        # 167 sellados, 0 distintos
+& python-embed\python.exe scripts\generate_goldens.py --check      # 8 corridas doradas
+& python-embed\python.exe scripts\generate_openapi_contract.py --check
+& python-embed\python.exe scripts\report_test_counts.py --check    # y --write al final
 cd frontend; npx tsc --noEmit; npx vitest run                                         # suite completa (~2 min)
 ```
 

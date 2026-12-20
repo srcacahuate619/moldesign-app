@@ -21,9 +21,9 @@
 // un doble, así que la librería real nunca se carga.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 
-import { MoleculeViewer3D } from "../MoleculeViewer3D";
+import { MoleculeViewer3D, type EstadoVisor3Dmol } from "../MoleculeViewer3D";
 import { reiniciarComprobacionWebGL } from "../../lib/webgl";
 
 // Una pose mínima pero por encima del umbral de 10 caracteres que el componente
@@ -68,6 +68,8 @@ function dobleDe3Dmol() {
     render: vi.fn(),
     resize: vi.fn(),
     spin: vi.fn(),
+    getView: vi.fn((): number[] => [0, 0, 0, -40, 0, 0, 0, 1]),
+    setView: vi.fn(),
   };
   const createViewer = vi.fn(() => visor);
   (window as unknown as { $3Dmol?: unknown }).$3Dmol = {
@@ -740,5 +742,254 @@ describe("contexto WebGL perdido", () => {
     expect(visor.addModel.mock.calls.filter((c: unknown[]) => c[1] === "pdb")).toHaveLength(2);
     expect(visor.render).toHaveBeenCalled();
     expect(screen.queryByText(/soltó la aceleración 3D/i)).toBeNull();
+  });
+});
+
+describe("desplazamiento libre con clic derecho (pan)", () => {
+  it("arrastrar con clic derecho desplaza la escena con translateScene sin abrir menú contextual", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    const translateScene = vi.fn();
+    (visor as unknown as { translateScene: typeof translateScene }).translateScene = translateScene;
+
+    const { container } = render(<MoleculeViewer3D poseData={POSE_SDF} />);
+    const canvasHost = container.querySelector("div > div > div") as HTMLElement;
+
+    const ctxEv = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    canvasHost.dispatchEvent(ctxEv);
+    expect(ctxEv.defaultPrevented).toBe(true);
+
+    fireEvent.mouseDown(canvasHost, { button: 2, clientX: 100, clientY: 120 });
+    fireEvent.mouseMove(window, { clientX: 160, clientY: 150 });
+    fireEvent.mouseMove(window, { clientX: 185, clientY: 140 });
+    fireEvent.mouseUp(window, { button: 2 });
+    fireEvent.mouseMove(window, { clientX: 250, clientY: 250 });
+
+    expect(translateScene).toHaveBeenCalledTimes(2);
+    expect(translateScene).toHaveBeenNthCalledWith(1, 60, 30);
+    expect(translateScene).toHaveBeenNthCalledWith(2, 25, -10);
+  });
+});
+
+describe("mejoras científicas del visor Web3D", () => {
+  it("calcula todos los pares polares ≤3,5 Å sin tope de 5, marca choques estéricos y evita duplicar líneas ProLIF", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    // 7 átomos polares distintos de proteína distribuidos a 3,0 Å de un N del ligando + 1 C-C en choque estérico real (2,1 Å < 2,80 Å)
+    const protAtoms = [
+      ...Array.from({ length: 7 }, (_, i) => {
+        const ang = (i * 2 * Math.PI) / 7;
+        return {
+          x: 2.6 * Math.cos(ang),
+          y: 2.6 * Math.sin(ang),
+          z: 1.5,
+          chain: "A",
+          resi: i + 1,
+          resn: "SER",
+          atom: "OG",
+          elem: "O",
+        };
+      }),
+      { x: 10, y: 0, z: 2.1, chain: "A", resi: 20, resn: "VAL", atom: "CG1", elem: "C" },
+    ];
+    const ligAtoms = [
+      { x: 0, y: 0, z: 0, elem: "N" },
+      { x: 10, y: 0, z: 0, elem: "C" },
+    ];
+    visor.getModel.mockImplementation((index: number) => ({
+      selectedAtoms: () => (index === 0 ? protAtoms : ligAtoms),
+    }));
+    // Una de las 7 líneas polares ya viene dibujada por ProLIF (residuo 1: (0,0,0) ↔ (2.6,0,1.5))
+    const prolifLines = [{ start: { x: 0, y: 0, z: 0 }, end: { x: 2.6, y: 0, z: 1.5 }, color: "#10b981" }];
+
+    render(<MoleculeViewer3D proteinData="PROTEIN-MODEL-DATA" poseData={POSE_SDF} contactLines={prolifLines} />);
+    visor.addCylinder.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /^proximidad polar$/i }));
+
+    // 1 línea ProLIF + 6 líneas polares nuevas (sin tope de 5 y sin duplicar la de ProLIF) + 1 choque estérico rojo = 8
+    const cilindros = visor.addCylinder.mock.calls.map((c: any[]) => c[0]);
+    expect(cilindros.filter((c: any) => c.color === "#10b981")).toHaveLength(1);
+    expect(cilindros.filter((c: any) => c.color === "#0284c7" || c.color === "#38bdf8")).toHaveLength(6);
+    expect(cilindros.filter((c: any) => c.color === "#ef4444")).toHaveLength(1);
+    expect(screen.getByText(/Pares polares \(≤3,5 Å\): 7/)).toBeInTheDocument();
+    expect(screen.getByText(/Choques estéricos: 1/)).toBeInTheDocument();
+  });
+
+  it("usa SES recortada al bolsillo ≤6 Å y colorea Tipos de residuo en 4 clases honestas sin asumir HIS cargada", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    (window as unknown as { $3Dmol: { SurfaceType: Record<string, number> } }).$3Dmol.SurfaceType = { VDW: 1, SES: 3 };
+    const protAtoms = [
+      { x: 0, y: 0, z: 3, chain: "A", resi: 1, resn: "ASP", elem: "O" },
+      { x: 0, y: 0, z: 4, chain: "A", resi: 2, resn: "LYS", elem: "N" },
+      { x: 0, y: 0, z: 5.5, chain: "A", resi: 3, resn: "HIS", elem: "N" },
+      { x: 0, y: 0, z: 5.8, chain: "A", resi: 4, resn: "PHE", elem: "C" },
+      { x: 20, y: 0, z: 0, chain: "A", resi: 99, resn: "ALA", elem: "C" },
+    ];
+    visor.getModel.mockImplementation((index: number) => ({
+      selectedAtoms: () => (index === 0 ? protAtoms : [{ x: 0, y: 0, z: 0, elem: "C" }]),
+    }));
+
+    render(<MoleculeViewer3D proteinData="PROTEIN-MODEL-DATA" poseData={POSE_SDF} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^superficie$/i }));
+    const [tipoSup, , selSup] = visor.addSurface.mock.calls[0];
+    expect(tipoSup).toBe(3); // SES
+    expect(selSup.predicate({ chain: "A", resi: 3 })).toBe(true); // 5.5 Å ≤ 6 Å entra en superficie del bolsillo
+    expect(selSup.predicate({ chain: "A", resi: 99 })).toBe(false); // 20 Å queda fuera
+
+    fireEvent.click(screen.getByRole("button", { name: /tipos de residuo/i }));
+    expect(protAtoms[0]).toMatchObject({ color: "#ef4444" }); // ASP ácido
+    expect(protAtoms[1]).toMatchObject({ color: "#3b82f6" }); // LYS básico
+    expect(protAtoms[2]).toMatchObject({ color: "#14b8a6" }); // HIS polar/titulable (no azul básico)
+    expect(protAtoms[3]).toMatchObject({ color: "#eab308" }); // PHE hidrofóbico
+    expect(screen.getByText(/Polar neutro \/ His/)).toBeInTheDocument();
+  });
+
+  it("el alcance elige entre el sitio activo (por defecto) y todo el receptor, en Superficie y en Tipos de residuo", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    (window as unknown as { $3Dmol: { SurfaceType: Record<string, number> } }).$3Dmol.SurfaceType = { VDW: 1, SES: 3 };
+    const protAtoms = [
+      { x: 0, y: 0, z: 3, chain: "A", resi: 1, resn: "ASP", elem: "O" },
+      { x: 20, y: 0, z: 0, chain: "A", resi: 99, resn: "LYS", elem: "N" },
+    ];
+    visor.getModel.mockImplementation((index: number) => ({
+      selectedAtoms: () => (index === 0 ? protAtoms : [{ x: 0, y: 0, z: 0, elem: "C" }]),
+    }));
+
+    render(<MoleculeViewer3D proteinData="PROTEIN-MODEL-DATA" poseData={POSE_SDF} />);
+    // En «Bolsillo» no hay superficie y el alcance no se ofrece.
+    expect(screen.queryByRole("group", { name: "Alcance de la superficie" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /^superficie$/i }));
+    expect(screen.getByRole("button", { name: "Sitio activo" })).toHaveAttribute("aria-pressed", "true");
+    expect(visor.addSurface.mock.calls.at(-1)![2].predicate).toBeTypeOf("function");
+
+    fireEvent.click(screen.getByRole("button", { name: "Receptor completo" }));
+    expect(visor.addSurface.mock.calls.at(-1)![2]).toEqual({ model: 0 }); // todo el receptor, sin recorte
+
+    fireEvent.click(screen.getByRole("button", { name: /tipos de residuo/i }));
+    expect(visor.addSurface.mock.calls.at(-1)![2]).toEqual({ model: 0 });
+    expect(protAtoms[1]).toMatchObject({ color: "#3b82f6" }); // el LYS a 20 Å también se colorea
+
+    fireEvent.click(screen.getByRole("button", { name: "Sitio activo" }));
+    const sel = visor.addSurface.mock.calls.at(-1)![2];
+    expect(sel.predicate({ chain: "A", resi: 1 })).toBe(true);
+    expect(sel.predicate({ chain: "A", resi: 99 })).toBe(false);
+  });
+
+  it("recuerda la vista por complejo: guarda la cámara al cambiar de complejo y al desmontarse, y la repone en vez de encuadrar", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    const camaraDeA = [1, 2, 3, -40, 0, 0.6, 0, 0.8];
+    let camara = camaraDeA;
+    visor.getView.mockImplementation(() => camara);
+    const guardadas = new Map<string, EstadoVisor3Dmol>();
+    const onGuardarVista = vi.fn((clave: string, estado: EstadoVisor3Dmol) => { guardadas.set(clave, estado); });
+    const leerVista = (clave: string) => guardadas.get(clave) ?? null;
+    const props = { poseData: POSE_SDF, leerVista, onGuardarVista };
+
+    const { rerender, unmount } = render(<MoleculeViewer3D {...props} proteinData="PROTEIN-MODEL-A" claveDeVista="A" />);
+    // Primera vez en A: encuadre automático.
+    expect(visor.zoomTo).toHaveBeenCalled();
+    expect(visor.setView).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^superficie$/i }));
+
+    // Moldex vacía los datos al cambiar de ficha: se guarda A con su cámara y sus controles.
+    rerender(<MoleculeViewer3D {...props} proteinData={undefined} poseData={undefined} claveDeVista={undefined} />);
+    expect(onGuardarVista).toHaveBeenCalledTimes(1);
+    expect(onGuardarVista).toHaveBeenLastCalledWith("A", expect.objectContaining({ vista: camaraDeA, modo: "surface" }));
+    camara = [9, 9, 9, -80, 0, 0, 0, 1];
+    rerender(<MoleculeViewer3D {...props} proteinData="PROTEIN-MODEL-B" claveDeVista="B" />);
+    // Llegar a B no vuelve a guardar A con la cámara de la escena vacía.
+    expect(onGuardarVista).toHaveBeenCalledTimes(1);
+    expect(guardadas.get("A")?.vista).toEqual(camaraDeA);
+
+    // De vuelta a A: su cámara, sin encuadre automático.
+    visor.zoomTo.mockClear();
+    rerender(<MoleculeViewer3D {...props} proteinData="PROTEIN-MODEL-A" claveDeVista="A" />);
+    expect(visor.setView).toHaveBeenCalledWith(camaraDeA);
+    expect(visor.zoomTo).not.toHaveBeenCalled();
+
+    // Al desmontarse (Moldex pasa a Mol*) entrega la vista del complejo que enseñaba.
+    camara = [5, 5, 5, -50, 0, 0, 0, 1];
+    unmount();
+    expect(onGuardarVista).toHaveBeenLastCalledWith("A", expect.objectContaining({ vista: [5, 5, 5, -50, 0, 0, 0, 1] }));
+  });
+
+  it("al montarse con una vista guardada repone también los controles (modo de vista)", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    const guardada: EstadoVisor3Dmol = { vista: [1, 1, 1, -30, 0, 0, 0, 1], modo: "surface", alcance: "receptor", proximidad: true, hotspots: false };
+    render(
+      <MoleculeViewer3D proteinData="PROTEIN-MODEL-A" poseData={POSE_SDF} claveDeVista="A" leerVista={() => guardada} onGuardarVista={vi.fn()} />,
+    );
+    expect(screen.getByRole("button", { name: /^superficie$/i })).toHaveAttribute("aria-pressed", "true");
+    expect(visor.setView).toHaveBeenCalledWith(guardada.vista);
+  });
+
+  it("con `ranuraDeControles` los controles van a esa franja y no flotan sobre el lienzo; la leyenda de hotspots sí", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    visor.getModel.mockImplementation((index: number) => ({
+      selectedAtoms: () => (index === 0
+        ? [{ x: 0, y: 0, z: 3, chain: "A", resi: 25, resn: "ASP", atom: "OD1", elem: "O" }]
+        : [{ x: 0, y: 0, z: 0, elem: "C" }]),
+    }));
+    const ranura = document.createElement("div");
+    document.body.appendChild(ranura);
+    render(
+      <MoleculeViewer3D proteinData="PROTEIN-MODEL-DATA" poseData={POSE_SDF} hotspots={["A:ASP25"]} hideLegend ranuraDeControles={ranura} />,
+    );
+    const enRanura = within(ranura);
+    expect(enRanura.getByRole("button", { name: /^bolsillo$/i })).toBeInTheDocument();
+    expect(enRanura.getByRole("button", { name: /^proximidad polar$/i })).toBeInTheDocument();
+    expect(enRanura.getByRole("button", { name: /^hotspots$/i })).toBeInTheDocument();
+    // Una sola botonera: nada de ella queda dentro del visor.
+    expect(screen.getAllByRole("button", { name: /^bolsillo$/i })).toHaveLength(1);
+    // La leyenda de hotspots, sin su franja, va sobre el lienzo; y se va si se apagan los hotspots.
+    const leyenda = screen.getByRole("note", { name: "Hotspots" });
+    expect(within(leyenda).getByText("Hotspot con proximidad polar")).toBeInTheDocument();
+    fireEvent.click(enRanura.getByRole("button", { name: /^hotspots$/i }));
+    expect(screen.queryByRole("note", { name: "Hotspots" })).not.toBeInTheDocument();
+    ranura.remove();
+  });
+
+  it("permite inspeccionar cualquier residuo del bolsillo al hacer clic en sus varillas", () => {
+    equipoConWebGL(true);
+    const { visor } = dobleDe3Dmol();
+    let seq = 0;
+    visor.addModel.mockImplementation(() => ({ id: ++seq }) as never);
+    (visor as unknown as { removeModel: ReturnType<typeof vi.fn> }).removeModel = vi.fn();
+    const pdb = "ATOM      1  CE1 PHE A 135       0.000   0.000   3.400  1.00  0.00           C\n";
+    visor.getModel.mockImplementation((index: number) => ({
+      selectedAtoms: () => (index === 0
+        ? [{ x: 0, y: 0, z: 3.4, chain: "A", resi: 135, resn: "PHE", atom: "CE1", elem: "C" }]
+        : [{ x: 0, y: 0, z: 0, elem: "C" }]),
+    }));
+
+    render(<MoleculeViewer3D proteinData={pdb} poseData={POSE_SDF} />);
+    const llamadaClick = visor.setClickable.mock.calls.find((c: any[]) => c[0]?.model === 2);
+    expect(llamadaClick).toBeDefined();
+    // Simular el callback de 3Dmol al hacer clic en PHE135 del bolsillo
+    act(() => {
+      llamadaClick![2]({ chain: "A", resi: 135, resn: "PHE" });
+    });
+    expect(screen.getByText("PHE135")).toBeInTheDocument();
+    expect(screen.getByText(/Cadena A/)).toBeInTheDocument();
+    expect(screen.getByText(/Hidrofóbico/)).toBeInTheDocument();
+    expect(screen.getByText(/3\.4 Å/)).toBeInTheDocument();
+  });
+
+  it("oculta el botón Hotspots cuando no hay hotspots declarados y lo muestra si los hay", () => {
+    equipoConWebGL(true);
+    dobleDe3Dmol();
+
+    const { rerender } = render(<MoleculeViewer3D proteinData="PROTEIN-MODEL-DATA" poseData={POSE_SDF} />);
+    expect(screen.queryByRole("button", { name: /^hotspots$/i })).toBeNull();
+
+    rerender(<MoleculeViewer3D proteinData="PROTEIN-MODEL-DATA" poseData={POSE_SDF} hotspots={["A:ASP399"]} />);
+    expect(screen.getByRole("button", { name: /^hotspots$/i })).toBeInTheDocument();
   });
 });

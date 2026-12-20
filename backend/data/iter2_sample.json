@@ -2,8 +2,8 @@
   "motor": "molpocket",
   "fecha": "2026-08-01T11:28:15",
   "config": {
-    "db": "C:\\Users\\Johan Amezcua\\MolDesign\\data\\moldesign_local.db",
-    "pdb_dir": "D:\\moldesign-build\\data\\target_library",
+    "db": "%USERPROFILE%\\MolDesign\\data\\moldesign_local.db",
+    "pdb_dir": "data\\target_library",
     "catalog": "data\\molpocket_targets.json",
     "max_median": 4.0,
     "offline": true

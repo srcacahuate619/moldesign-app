@@ -23,7 +23,7 @@ from utils.local_storage import data_dir
 from utils.procesos import BANDERAS_SIN_VENTANA
 
 from . import disk, renderer, installation, runtime_vc
-from .process import carpeta_de_proceso
+from .process import carpeta_de_proceso, turno_blender
 
 
 OFFICIAL_REPOSITORY = 'url: "https://extensions.blender.org/api/v1/extensions/"'
@@ -128,9 +128,10 @@ def _instalar(blender: Path) -> None:
         registro.paso("python auxiliar de Blender", **prueba)
         if not prueba["ok"]:
             raise RuntimeError(_motivo_python(prueba, blender))
-        repos = subprocess.run([str(blender), "--command", "extension", "repo-list"],
-                               capture_output=True, text=True, timeout=90, check=False, env=env,
-                               creationflags=BANDERAS_SIN_VENTANA, cwd=carpeta_de_proceso())
+        with turno_blender:
+            repos = subprocess.run([str(blender), "--command", "extension", "repo-list"],
+                                   capture_output=True, text=True, timeout=90, check=False, env=env,
+                                   creationflags=BANDERAS_SIN_VENTANA, cwd=carpeta_de_proceso())
         registro.paso("repo-list", returncode=repos.returncode, stdout=repos.stdout, stderr=repos.stderr)
         sections = re.split(r"(?m)^(?=[a-zA-Z_][\w-]*:\s*$)", repos.stdout)
         official = next((part for part in sections if part.startswith("blender_org:")), "")
@@ -143,10 +144,11 @@ def _instalar(blender: Path) -> None:
             raise RuntimeError("Espacio insuficiente para descargar e instalar Molecular Nodes: se requiere 1 GiB libre en el perfil de Blender.")
         with _lock:
             _state["fase"] = "descargando"
-        result = subprocess.run([str(blender), "--online-mode", "--command", "extension",
-                                 "install", "-s", "-e", PACKAGE],
-                                capture_output=True, text=True, timeout=1800, check=False, env=env,
-                                creationflags=BANDERAS_SIN_VENTANA, cwd=carpeta_de_proceso())
+        with turno_blender:
+            result = subprocess.run([str(blender), "--online-mode", "--command", "extension",
+                                     "install", "-s", "-e", PACKAGE],
+                                    capture_output=True, text=True, timeout=1800, check=False, env=env,
+                                    creationflags=BANDERAS_SIN_VENTANA, cwd=carpeta_de_proceso())
         registro.paso("install", returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
         if result.returncode != 0:
             salida = f"{result.stdout}\n{result.stderr}"

@@ -78,7 +78,7 @@ def numeric_leaves(value: Any) -> set[float]:
             if math.isfinite(item):
                 found.add(float(item))
         elif isinstance(item, str):
-            found.update(to_float(match.group(0)) for match in _NUMBER_RE.finditer(item))
+            found.update(to_float(raw) for _s, _e, raw in _iter_claim_numbers(item))
         elif isinstance(item, dict):
             pending.extend(item.values())
         elif isinstance(item, (list, tuple)):
@@ -149,9 +149,35 @@ def context_literals(text: str) -> set[str]:
     return literals
 
 
+_FIXED_CONTEXT_LITERALS = frozenset({
+    "IC50", "EC50", "GI50", "LD50", "LC50", "CC50", "ED50", "ID50", "TD50",
+    "IC90", "EC90", "IC95", "CI95", "IC 95", "CI 95", "p53",
+    "Ertl 2000", "Lipinski 1997", "Bowes 2012",
+})
+
+
+def _iter_claim_numbers(text: str):
+    """Yield ``(start, end, raw)`` for numeric tokens, splitting comma-lists (6,7,8) and IUPAC locants (9,10-dimetoxi)."""
+    for match in _NUMBER_RE.finditer(text):
+        raw = match.group(0)
+        start, end = match.span()
+        if "," in raw:
+            after_comma_list = end < len(text) and text[end] == "," and end + 1 < len(text) and text[end + 1].isdigit()
+            after_iupac_hyphen = (
+                bool(re.match(r"[A-Za-z]{0,2}-(?=[A-Za-z(\[])", text[end:]))
+                or bool(re.match(r"[A-Za-z][,)\]]", text[end:]))
+            )
+            after_comma_prefix = start >= 2 and text[start - 1] == "," and text[start - 2].isdigit()
+            if after_comma_list or after_iupac_hyphen or after_comma_prefix:
+                for sub in re.finditer(r"(?:^|(?<=,))[-−]?\d+", raw):
+                    yield start + sub.start(), start + sub.end(), sub.group(0)
+                continue
+        yield start, end, raw
+
+
 def _protected_starts(text: str, literals: frozenset[str]) -> set[int]:
     starts: set[int] = set()
-    for literal in literals:
+    for literal in literals | _FIXED_CONTEXT_LITERALS:
         if not literal:
             continue
         for match in re.finditer(r"(?<!\w)" + re.escape(literal) + r"(?!\w|\.\d)", text):
@@ -164,12 +190,42 @@ def numbers_in(text: str) -> list[str]:
     return [match.group(0) for match in _NUMBER_RE.finditer(text)]
 
 
+_TABLE_SEP_RE = re.compile(r"^\s*\|[\s|:-]+\|\s*$")
+_TABLE_ROW_NUM_RE = re.compile(r"^\s*\|\s*(?:\*\*)?#?(\d+)(?:\*\*)?\s*\|")
+
+
 def _ordinal_starts(text: str) -> set[int]:
     starts: set[int] = set()
     for match in _ORDINAL_RE.finditer(text):
         digits = re.search(r"\d+", match.group(0))
         if digits:
             starts.add(match.start(0) + digits.start(0))
+    expected = 0
+    pending: list[int] = []
+    for line_match in re.finditer(r"[^\n]+", text):
+        line = line_match.group(0)
+        if _TABLE_SEP_RE.match(line):
+            continue
+        row_match = _TABLE_ROW_NUM_RE.match(line)
+        if row_match:
+            val = int(row_match.group(1))
+            offset = line_match.start() + row_match.start(1)
+            if val == 1:
+                if len(pending) >= 2:
+                    starts.update(pending)
+                pending = [offset]
+                expected = 2
+                continue
+            if pending and val == expected:
+                pending.append(offset)
+                expected += 1
+                continue
+        if len(pending) >= 2:
+            starts.update(pending)
+        pending = []
+        expected = 0
+    if len(pending) >= 2:
+        starts.update(pending)
     return starts
 
 
@@ -183,20 +239,23 @@ def redact_unverified(text: str, verified: set[float],
     if not problems:
         return text, []
     ordinal_starts = _ordinal_starts(text) | _protected_starts(text, literals)
-
-    def _sub(match: re.Match) -> str:
-        raw = match.group(0)
-        if raw in quotable or match.start(0) in ordinal_starts:
-            return raw
-        try:
-            claimed = to_float(raw)
-        except ValueError:
-            return raw
-        if _backed(raw, claimed, verified, tolerance, exact):
-            return raw
-        return tr("[dato no verificado]", "[unverified value]")
-
-    return _NUMBER_RE.sub(_sub, text), problems
+    pieces: list[str] = []
+    pos = 0
+    for start, end, raw in _iter_claim_numbers(text):
+        pieces.append(text[pos:start])
+        if raw in quotable or start in ordinal_starts:
+            pieces.append(raw)
+        else:
+            try:
+                claimed = to_float(raw)
+            except ValueError:
+                pieces.append(raw)
+            else:
+                pieces.append(raw if _backed(raw, claimed, verified, tolerance, exact)
+                              else tr("[dato no verificado]", "[unverified value]"))
+        pos = end
+    pieces.append(text[pos:])
+    return "".join(pieces), problems
 
 
 def verify_numbers(text: str, verified: set[float], tolerance: float = 0.25,
@@ -215,11 +274,10 @@ def verify_numbers(text: str, verified: set[float], tolerance: float = 0.25,
     """
     problems: list[str] = []
     ordinal_starts = _ordinal_starts(text) | _protected_starts(text, literals)
-    for match in _NUMBER_RE.finditer(text):
-        raw = match.group(0)
+    for start, _end, raw in _iter_claim_numbers(text):
         if raw in quotable:
             continue
-        if match.start(0) in ordinal_starts:
+        if start in ordinal_starts:
             continue
         try:
             claimed = to_float(raw)

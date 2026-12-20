@@ -122,4 +122,101 @@ describe("CaseSidebar", () => {
     render(<CaseSidebar {...props([caseEntry("Caso vacío", "2026-08-20T10:00:00.000Z")])} />);
     expect(screen.getByText(/en revisión · sin evaluaciones/i)).toBeInTheDocument();
   });
+
+  it("mientras el centro enseña «Crear un caso», la cabecera no repite «Nuevo caso»", () => {
+    const uno = [caseEntry("Primero", "2026-08-20T10:00:00.000Z")];
+    const oculto = render(<CaseSidebar {...props(uno)} showCreate={false} />);
+    expect(screen.queryByRole("button", { name: /nuevo caso/i })).toBeNull();
+    oculto.unmount();
+    render(<CaseSidebar {...props(uno)} showCreate />);
+    expect(screen.getByRole("button", { name: /nuevo caso/i })).toBeInTheDocument();
+  });
+
+  it("los fijados salen arriba, en su subsección, con la chincheta a la vista", () => {
+    const onTogglePin = vi.fn();
+    const filas = sortCaseEntries([
+      caseEntry("A", "2026-08-03T10:00:00.000Z"),
+      caseEntry("B", "2026-08-02T10:00:00.000Z"),
+      caseEntry("C", "2026-08-01T10:00:00.000Z"),
+    ]);
+    render(<CaseSidebar {...props(filas)} pinnedIds={["C"]} onTogglePin={onTogglePin} />);
+    const fijados = screen.getByRole("list", { name: "Fijados" });
+    expect(within(fijados).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("C")]);
+    const activos = screen.getByRole("list", { name: "Casos activos" });
+    expect(within(activos).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(fijados).getByRole("button", { name: "Quitar «C» de fijados" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(activos).getByRole("button", { name: "Fijar «A» arriba" }));
+    expect(onTogglePin).toHaveBeenCalledWith("A");
+  });
+
+  it("control: sin fijados no hay subsección «Fijados»", () => {
+    render(<CaseSidebar {...props([caseEntry("A", "2026-08-03T10:00:00.000Z")])} onTogglePin={vi.fn()} />);
+    expect(screen.queryByRole("list", { name: "Fijados" })).toBeNull();
+  });
+
+  it("el «⋮» reúne fijar, renombrar, archivar y eliminar, y se maneja con teclado", () => {
+    const onArchive = vi.fn();
+    const onDelete = vi.fn();
+    render(<CaseSidebar {...props([caseEntry("Serie", "2026-08-03T10:00:00.000Z", { storageMode: "folder", path: "C:/casos/Serie" })])}
+      onArchive={onArchive} onDelete={onDelete} onTogglePin={vi.fn()} onRename={vi.fn()} onReveal={vi.fn()} canReveal />);
+    const trigger = screen.getByRole("button", { name: "Opciones de «Serie»" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu", { name: "Opciones de «Serie»" });
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Fijar arriba", "Renombrar", "Mostrar en el Explorador", "Archivar (reversible)", "Eliminar (a la Papelera)",
+    ]);
+    expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
+    fireEvent.keyDown(menu, { key: "End" });
+    expect(document.activeElement).toHaveTextContent("Eliminar (a la Papelera)");
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar (a la Papelera)" }));
+    expect(onDelete).toHaveBeenCalledWith("Serie");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("con trabajo en curso, eliminar está desactivado y dice por qué", () => {
+    render(<CaseSidebar {...props([caseEntry("Serie", "2026-08-03T10:00:00.000Z", { storageMode: "folder" })])}
+      onDelete={vi.fn()} workLocked workLockedReason="Hay una evaluación en curso." />);
+    fireEvent.click(screen.getByRole("button", { name: "Opciones de «Serie»" }));
+    const eliminar = screen.getByRole("menuitem", { name: "Eliminar (a la Papelera)" });
+    expect(eliminar).toBeDisabled();
+    expect(eliminar).toHaveAttribute("title", "Hay una evaluación en curso.");
+  });
+
+  it("renombrar en la fila: Enter guarda una sola vez y Escape deja el nombre", () => {
+    const onRename = vi.fn().mockResolvedValue(true);
+    render(<CaseSidebar {...props([caseEntry("Serie", "2026-08-03T10:00:00.000Z")])} onRename={onRename} />);
+    const abrirRenombrar = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Opciones de «Serie»" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Renombrar" }));
+      return screen.getByRole("textbox", { name: "Nuevo nombre de «Serie»" });
+    };
+    let campo = abrirRenombrar();
+    expect(campo).toHaveValue("Serie");
+    fireEvent.change(campo, { target: { value: "  Serie VMAT2  " } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    fireEvent.blur(campo);
+    expect(onRename).toHaveBeenCalledTimes(1);
+    expect(onRename).toHaveBeenCalledWith("Serie", "Serie VMAT2");
+
+    campo = abrirRenombrar();
+    fireEvent.change(campo, { target: { value: "Otro" } });
+    fireEvent.keyDown(campo, { key: "Escape" });
+    expect(onRename).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("textbox", { name: "Nuevo nombre de «Serie»" })).toBeNull();
+  });
+
+  it("sin ningún caso no ofrece «Nuevo caso»: el único botón es el de la pantalla central", () => {
+    const vacia = render(<CaseSidebar {...props([])} />);
+    expect(screen.queryByRole("button", { name: /nuevo caso/i })).toBeNull();
+    vacia.unmount();
+    // Control positivo: con un caso, el botón vuelve.
+    const onCreate = vi.fn();
+    render(<CaseSidebar {...props([caseEntry("Primero", "2026-08-20T10:00:00.000Z")])} onCreate={onCreate} />);
+    fireEvent.click(screen.getByRole("button", { name: /nuevo caso/i }));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
 });

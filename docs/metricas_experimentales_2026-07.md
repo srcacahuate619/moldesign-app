@@ -618,7 +618,7 @@ Ligand SDF  → GIN (3L, 64-dim) → embedding por átomo
 
 | # | Error | Causa | Solución |
 |---|-------|-------|----------|
-| 1 | `DATA_DIR = D:\data\pdbbind\` | `PROJECT_ROOT` mal calculado (2 parents en vez de 3) | `Path(__file__).resolve().parent.parent.parent` |
+| 1 | `DATA_DIR = <disco>:\data\pdbbind\` | `PROJECT_ROOT` mal calculado (2 parents en vez de 3) | `Path(__file__).resolve().parent.parent.parent` |
 | 2 | 0 pocket residues, KeyError Cα | Aminoácidos en PDB usan código 3-letras, `AMINO_ACIDS` usaba 1-letra | Mapeo `AA3_TO_AA1` |
 | 3 | `cross_edges` shape mismatch | `prot_graph.pos[:, 3:6]` indexaba columna 3-6 pero `pos` tiene 3 columnas | Pasar `prot_graph.pos` directamente |
 | 4 | `InMemoryDataset.load` falla | `torch.save(tuple)` requiere `weights_only=False` en PyTorch 2.6+ | `weights_only=False` o usar API manual |
@@ -1136,7 +1136,7 @@ perfil ADME perfecto pero afinidad mediocre.
 
 ```powershell
 # EF benchmark completo (target default: 5-HT1A)
-cd D:\moldesign-app
+cd la raíz del repositorio
 python scripts\benchmark_ef_vina.py --workers 6
 
 # Multi-target: Kinase CDK2

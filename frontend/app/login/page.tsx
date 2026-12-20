@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "../../lib/auth";
 import { LoginForm } from "./LoginForm";
+import { destinoTrasLogin } from "./returnTo";
 
 const CloudLogin = dynamic(() => import("./CloudLogin"), { ssr: false });
 
@@ -24,9 +25,9 @@ export default function LoginPage() {
 
   if (isDesktop === null) {
     return (
-      <main className="flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-      </main>
+      </div>
     );
   }
 
@@ -52,7 +53,7 @@ function DesktopLogin() {
 
   useEffect(() => {
     if (!isLoading && user) {
-      router.replace("/evaluation");
+      router.replace(destinoTrasLogin(window.location.search));
     }
   }, [isLoading, user, router]);
 
@@ -87,7 +88,7 @@ function DesktopLogin() {
       } else {
         await register(email, username, password);
       }
-      router.push("/evaluation");
+      router.push(destinoTrasLogin(window.location.search));
     } catch (err) {
       const msg =
         err instanceof Error
@@ -103,9 +104,9 @@ function DesktopLogin() {
 
   if (isLoading) {
     return (
-      <main className="flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-      </main>
+      </div>
     );
   }
 

@@ -16,7 +16,7 @@ cualificante.
 
 > **NO EJECUTADO EN VM.** No hay hipervisor en este host (Hyper-V ausente, sin
 > VirtualBox, sin VMware, WSL sin distribuciones). Lo ejecutado fue una copia
-> íntegra del bundle fuera del árbol fuente (`D:\moldesign-audit\bundle-copy` (borrado el 2026-10-11; se regenera con stage:desktop),
+> íntegra del bundle fuera del árbol fuente (`<auditorías>\bundle-copy` (borrado el 2026-10-11; se regenera con stage:desktop),
 > 35 051 ficheros, 1,754 GB). El §2 dice qué prueba y qué no prueba ese sustituto.
 
 ---
@@ -517,16 +517,16 @@ producto.
 ### Cómo reproducir
 
 ```bash
-robocopy frontend\src-tauri\resources D:\moldesign-audit\bundle-copy /E /MT:8
+robocopy frontend\src-tauri\resources <auditorías>\bundle-copy /E /MT:8
 
 python validation/build_leakage_inventory.py
 python validation/build_bundle_structure_inventory.py
 
 python scripts/qa_embedded_controls.py --modo COPIA_AISLADA \
-    --bundle D:/moldesign-audit/bundle-copy --fase 0
+    --bundle <auditorías>/bundle-copy --fase 0
 
 python validation/run_case.py --modo COPIA_AISLADA \
-    --bundle D:/moldesign-audit/bundle-copy \
+    --bundle <auditorías>/bundle-copy \
     --casos validation/cohorts/fase3_m5zn_contrato.json \
     --out validation/results/fase3_m5zn.json
 ```

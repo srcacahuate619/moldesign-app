@@ -101,7 +101,7 @@ predictions = [val + np.random.normal(0, val * 0.3) for val in experimental]
 ## Cómo Ejecutar el Benchmark Real
 
 ```powershell
-cd D:\moldesign-build\rescoring
+cd rescoring
 python evaluate_test_set.py
 ```
 

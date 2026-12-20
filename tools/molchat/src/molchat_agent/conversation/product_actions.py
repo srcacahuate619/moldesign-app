@@ -25,9 +25,11 @@ import httpx
 from ..bridge import MolDesignBridge
 from ..lang import tr
 from .harness_tools import fetch_job
+from .lab_tools import resolve_molecule_id
 from .tool_loop import Tool
 
 SAVE, VIDEO = "save_moldex", "molcy_video"
+SELECTIVITY, BATCH, DOSSIER = "selectivity_panel", "batch_screening", "export_dossier"
 PROPOSAL_TTL_S = 900
 MAX_PENDING = 20
 
@@ -40,18 +42,21 @@ _SCENE_LABEL = {"resultado": "resultado", "receptor": "receptor", "busqueda": "b
 
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 _UUID = re.compile(r"[0-9a-fA-F-]{36}")
+_UUID_RE_OR_ID = re.compile(r"[A-Za-z0-9_-]{8,80}")
 
 #: Appended to the hosted system prompt. Static: no user data is formatted in.
 ACTIONS_GUIDANCE = (
-    "Guardar una corrida en Moldex y generar un vídeo con Molcy tienen efecto: usa save_to_moldex o "
-    "request_molcy_video solo si el usuario lo pidió. Esas herramientas no ejecutan nada: dejan una propuesta que la "
-    "persona confirma con un botón. Nunca digas que se guardó ni que el vídeo empezó; di qué quedó pendiente de su "
-    "confirmación. Un vídeo solo puede salir de una corrida guardada en Moldex: si no lo está, la propuesta del vídeo la "
-    "guarda primero. Si el usuario no dijo la escena (resultado, receptor, búsqueda o ensamble) o el formato (horizontal, "
-    "vertical o previsualización), pregúntalo antes de proponer. Personaliza solo lo que el usuario pidió (título, "
-    "colores en #RRGGBB, receptor visible u oculto, etiquetas, contactos); el cierre de MolDesign es obligatorio y no se "
-    "puede quitar. Si no hay GPU o Blender, dilo: no se instala nada desde el chat. Para saber cómo va un vídeo ya "
-    "pedido usa get_molcy_video_status con su job_id. ")
+    "Guardar una corrida en Moldex, generar un vídeo con Molcy, lanzar un panel de selectividad contra anti-dianas, "
+    "lanzar un cribado por lotes (batch) o exportar el dossier PDF/ZIP tienen efecto: usa save_to_moldex, request_molcy_video, "
+    "propose_selectivity_panel, propose_batch_screening o propose_dossier_export solo si el usuario lo pidió. "
+    "Esas herramientas no ejecutan nada: dejan una propuesta que la persona confirma con un botón. "
+    "Nunca digas que se guardó, empezó, exportó o ejecutó; di qué quedó pendiente de su confirmación. "
+    "Un vídeo solo puede salir de una corrida guardada en Moldex: si no lo está, la propuesta del vídeo la guarda primero. "
+    "Si el usuario no dijo la escena (resultado, receptor, búsqueda o ensamble) o el formato (horizontal, vertical o previsualización), "
+    "pregúntalo antes de proponer. Personaliza solo lo que el usuario pidió (título, colores en #RRGGBB, receptor visible u oculto, "
+    "etiquetas, contactos); el cierre de MolDesign es obligatorio y no se puede quitar. Si no hay GPU o Blender, dilo: no se instala "
+    "nada desde el chat. Para saber cómo va un vídeo ya pedido usa get_molcy_video_status con su job_id; para seguir un batch usa "
+    "get_batch_status con su batch_id. ")
 
 
 @dataclass
@@ -65,6 +70,7 @@ class Proposal:
     expires: float
     state: str = "pending"  # pending | running | done | cancelled
     outcome: dict[str, Any] | None = None
+    artifact: tuple[str, str, bytes] | None = None
 
 
 def new_proposal(proposals: dict[str, Proposal], owner: str, conv_id: str | None, kind: str,
@@ -280,6 +286,230 @@ async def prepare_video(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[s
             "summary": {"title": "Generar vídeo con Molcy", "lines": lines, "saves_first": save_first}}
 
 
+async def _http_bytes(
+    bridge: MolDesignBridge,
+    method: str,
+    path: str,
+    *,
+    body: dict[str, Any] | None = None,
+    timeout: float = 90.0,
+) -> tuple[int, bytes, dict[str, str]]:
+    """Binary request to MolDesign (up to 15 MB for PDF/ZIP dossiers). Never follows redirects."""
+    if not getattr(bridge, "token", None):
+        return 0, b"", {}
+    try:
+        response = await bridge.client.request(
+            method,
+            path,
+            json=body,
+            timeout=timeout,
+            follow_redirects=False,
+            headers={"Authorization": f"Bearer {bridge.token}"},
+        )
+    except httpx.RequestError:
+        return 0, b"", {}
+    if len(response.content) > 15_000_000:
+        return response.status_code, b"", {}
+    headers = {k.lower(): v for k, v in response.headers.items()}
+    return response.status_code, response.content, headers
+
+
+async def _http_multipart(
+    bridge: MolDesignBridge,
+    path: str,
+    *,
+    params: dict[str, str],
+    filename: str,
+    content: bytes,
+    content_type: str = "text/plain",
+    timeout: float = 60.0,
+) -> tuple[int, Any]:
+    """Multipart file upload to MolDesign. Never follows redirects."""
+    if not getattr(bridge, "token", None):
+        return 0, None
+    try:
+        response = await bridge.client.post(
+            path,
+            params=params,
+            files={"file": (filename, content, content_type)},
+            timeout=timeout,
+            follow_redirects=False,
+            headers={"Authorization": f"Bearer {bridge.token}"},
+        )
+    except httpx.RequestError:
+        return 0, None
+    if len(response.content) > 5_000_000:
+        return response.status_code, None
+    try:
+        return response.status_code, response.json()
+    except ValueError:
+        return response.status_code, None
+
+
+async def prepare_selectivity(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[str, Any]:
+    mol_id, task_id, abstention = await resolve_molecule_id(
+        bridge, molecule_id=args.get("molecule_id"), task_id=args.get("task_id")
+    )
+    if abstention is not None or mol_id is None:
+        return abstention or {"status": "invalid", "message": "Identificador no válido."}
+
+    requested_raw = args.get("anti_targets") or []
+    if not isinstance(requested_raw, list) or len(requested_raw) > 10:
+        return {"status": "invalid", "message": "Indica hasta 10 anti-dianas en anti_targets."}
+    requested = [str(item).strip() for item in requested_raw if str(item).strip()]
+    for token in requested:
+        if len(token) > 80:
+            return {"status": "invalid", "message": f"Identificador de anti-diana no válido: {token}."}
+
+    code, data = await _http(bridge, "GET", "/pro/anti-targets")
+    if code != 200 or not isinstance(data, dict) or not isinstance(data.get("anti_targets"), list):
+        return {"status": "unavailable", "message": "No se pudo consultar el catálogo de anti-dianas en MolDesign."}
+
+    catalog_by_pdb: dict[str, dict[str, Any]] = {}
+    alias_to_pdb: dict[str, str] = {}
+    defaults: list[str] = []
+    for row in data["anti_targets"]:
+        if not isinstance(row, dict):
+            continue
+        pdb = str(row.get("pdb_id") or "").upper()
+        if not pdb:
+            continue
+        catalog_by_pdb[pdb] = row
+        alias_to_pdb[pdb.lower()] = pdb
+        for alias_key in ("id", "name", "nombre"):
+            val = row.get(alias_key)
+            if isinstance(val, str) and val.strip():
+                alias_to_pdb[val.strip().lower()] = pdb
+        if row.get("por_defecto") and row.get("disponible", True):
+            defaults.append(pdb)
+
+    selected: list[str] = []
+    for token in requested:
+        mapped = alias_to_pdb.get(token.lower())
+        if mapped:
+            if mapped not in selected:
+                selected.append(mapped)
+        else:
+            upper = token.upper()
+            if not re.fullmatch(r"[A-Z0-9_-]{1,64}", upper):
+                return {"status": "invalid", "message": f"Identificador de anti-diana no válido: {token}."}
+            if upper not in selected:
+                selected.append(upper)
+    if not selected:
+        selected = defaults[:6]
+    if not selected:
+        return {"status": "unavailable", "message": "No hay anti-dianas disponibles para evaluar."}
+
+    unavailable = [
+        pdb for pdb in selected
+        if pdb in catalog_by_pdb and catalog_by_pdb[pdb].get("disponible") is False
+    ]
+    if unavailable:
+        return {
+            "status": "target_unavailable",
+            "unavailable": unavailable,
+            "message": f"Estas anti-dianas no están disponibles para preparar: {', '.join(unavailable)}.",
+        }
+
+    lines = [
+        f"Molécula {mol_id}" + (f" · corrida {task_id}" if task_id else ""),
+        f"Anti-dianas ({len(selected)}): {', '.join(selected)}",
+        "Acoplará el ligando contra las anti-dianas elegidas con AutoDock Vina para medir ΔΔG de selectividad.",
+    ]
+    return {
+        "status": "ready",
+        "spec": {"molecule_id": mol_id, "task_id": task_id, "anti_targets": selected},
+        "summary": {"title": "Ejecutar panel de selectividad", "lines": lines},
+    }
+
+
+async def prepare_batch(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[str, Any]:
+    pdb_id = str(args.get("target_pdb_id") or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{4,64}", pdb_id):
+        return {"status": "invalid", "message": "Indica un PDB ID válido (al menos 4 caracteres) para el lote."}
+    raw_molecules = args.get("molecules")
+    if not isinstance(raw_molecules, list) or not (1 <= len(raw_molecules) <= 100):
+        return {"status": "invalid", "message": "Un lote desde el chat admite entre 1 y 100 moléculas."}
+
+    try:
+        from rdkit import Chem
+    except ImportError:
+        return {"status": "unavailable", "message": "RDKit no está disponible para validar los SMILES del lote."}
+
+    valid_rows: list[dict[str, str]] = []
+    invalid_names: list[str] = []
+    for idx, item in enumerate(raw_molecules, start=1):
+        if not isinstance(item, dict):
+            continue
+        raw_name = str(item.get("name") or f"MOL-{idx:03d}").strip()
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)[:60] or f"MOL-{idx:03d}"
+        smiles = str(item.get("smiles") or "").strip()
+        mol = Chem.MolFromSmiles(smiles) if smiles else None
+        if mol is None:
+            invalid_names.append(safe_name)
+            continue
+        canon = Chem.MolToSmiles(mol, canonical=True, isomericSmiles=True)
+        valid_rows.append({"name": safe_name, "smiles": canon})
+
+    if not valid_rows:
+        return {
+            "status": "invalid_smiles",
+            "invalid": invalid_names[:20],
+            "message": "Ninguno de los SMILES proporcionados es válido en RDKit; no se preparó el lote.",
+        }
+
+    # Verify target exists and is accessible when not "ALL"
+    if pdb_id != "ALL":
+        t_code, t_data = await _http(bridge, "GET", "/targets/", timeout=60.0)
+        if t_code == 200 and isinstance(t_data, list):
+            match = next((row for row in t_data if isinstance(row, dict) and str(row.get("pdb_id") or "").upper() == pdb_id), None)
+            if match is None:
+                return {"status": "not_found", "target_pdb_id": pdb_id, "message": f"No encontré el receptor {pdb_id} en tu catálogo."}
+            if match.get("disponible") is False:
+                return {"status": "target_unavailable", "target_pdb_id": pdb_id, "message": str(match.get("motivo_no_disponible") or f"El receptor {pdb_id} no está disponible.")}
+
+    lines = [
+        f"Receptor: {pdb_id}",
+        f"Moléculas válidas (RDKit): {len(valid_rows)}" + (f" · descartadas por SMILES inválido: {len(invalid_names)} ({', '.join(invalid_names[:5])})" if invalid_names else ""),
+        "Se enviará a la cola de cribado por lotes de MolDesign (AutoDock Vina en serie).",
+    ]
+    return {
+        "status": "ready",
+        "spec": {"target_pdb_id": pdb_id, "molecules": valid_rows, "invalid_skipped": invalid_names},
+        "summary": {"title": "Lanzar cribado por lotes (Batch)", "lines": lines},
+    }
+
+
+async def prepare_dossier(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[str, Any]:
+    fmt = str(args.get("format") or "pdf").strip().lower()
+    if fmt not in {"pdf", "zip"}:
+        return {"status": "invalid", "message": "El formato del dossier debe ser 'pdf' o 'zip'."}
+    mol_id, task_id, abstention = await resolve_molecule_id(
+        bridge, molecule_id=args.get("molecule_id"), task_id=args.get("task_id")
+    )
+    if abstention is not None or mol_id is None:
+        return abstention or {"status": "invalid", "message": "Identificador no válido."}
+    case_name = re.sub(r"[\x00-\x1f]+", " ", str(args.get("case_name") or "caso-molchat")).strip()[:120] or "caso-molchat"
+    case_id_raw = re.sub(r"[^A-Za-z0-9_-]+", "-", task_id or mol_id).strip("-")[:64] or "caso"
+
+    lines = [
+        f"Molécula {mol_id}" + (f" · corrida {task_id}" if task_id else ""),
+        f"Caso: {case_name} · Formato: {fmt.upper()}",
+        "Generará un artefacto reproducible con manifiesto y hashes desde MolDesign listo para descargar.",
+    ]
+    return {
+        "status": "ready",
+        "spec": {
+            "molecule_id": mol_id,
+            "task_id": task_id,
+            "case_id": case_id_raw,
+            "case_name": case_name,
+            "format": fmt,
+        },
+        "summary": {"title": f"Exportar dossier ({fmt.upper()})", "lines": lines},
+    }
+
+
 # ── Executing (after the person confirmed) ────────────────────────────────────────────────────────
 
 
@@ -328,20 +558,152 @@ async def run_video(bridge: MolDesignBridge, spec: dict[str, Any]) -> dict[str, 
     return _failure(code, data, tr("No se pudo pedir el vídeo.", "Could not request the video."))
 
 
+async def run_selectivity(bridge: MolDesignBridge, spec: dict[str, Any]) -> dict[str, Any]:
+    params: dict[str, str] = {}
+    if spec.get("anti_targets"):
+        params["anti_targets"] = ",".join(spec["anti_targets"])
+    code, data = await _http(
+        bridge, "POST", f"/pro/selectivity/{spec['molecule_id']}", params=params or None, timeout=300.0
+    )
+    if code == 200 and isinstance(data, dict):
+        return {
+            "status": "completed",
+            "molecule_id": spec["molecule_id"],
+            "selectivity_verdict": data.get("selectivity_verdict"),
+            "delta_delta_g": data.get("selectivity_delta_delta_g"),
+            "worst_off_target": data.get("peor_anti_diana"),
+            "evaluated": data.get("anti_dianas_evaluadas"),
+            "requested": data.get("anti_dianas_solicitadas"),
+            "message": tr(
+                "Panel de selectividad completado.",
+                "Selectivity panel completed.",
+            ),
+        }
+    return _failure(
+        code,
+        data,
+        tr("No se pudo ejecutar el panel de selectividad.", "Could not run selectivity panel."),
+    )
+
+
+async def run_batch(bridge: MolDesignBridge, spec: dict[str, Any]) -> dict[str, Any]:
+    lines = [f"{m['smiles']} {m['name']}" for m in spec.get("molecules", [])]
+    payload = ("\n".join(lines) + "\n").encode("utf-8")
+    code, data = await _http_multipart(
+        bridge,
+        "/evaluation/batch",
+        params={"target_pdb_id": spec["target_pdb_id"]},
+        filename="molchat_batch.smi",
+        content=payload,
+        content_type="text/plain",
+        timeout=60.0,
+    )
+    if code in (200, 202) and isinstance(data, dict) and isinstance(data.get("batch_id"), str):
+        return {
+            "status": "started",
+            "batch_id": data["batch_id"],
+            "total_molecules": data.get("total_molecules", len(lines)),
+            "targets": data.get("targets"),
+            "message": tr(
+                f"Cribado por lotes iniciado (lote {data['batch_id']}).",
+                f"Batch screening started (batch {data['batch_id']}).",
+            ),
+        }
+    return _failure(
+        code,
+        data,
+        tr("No se pudo iniciar el cribado por lotes.", "Could not start batch screening."),
+    )
+
+
+async def run_dossier(bridge: MolDesignBridge, proposal: Proposal) -> dict[str, Any]:
+    spec = proposal.spec
+    fmt = spec["format"]
+    route = (
+        f"/evaluation/dossier/{spec['molecule_id']}/package"
+        if fmt == "zip"
+        else f"/evaluation/dossier/{spec['molecule_id']}/preview"
+    )
+    body: dict[str, Any] = {
+        "projection_version": 1,
+        "case_id": spec["case_id"],
+        "name": spec["case_name"],
+        **({"run": {"task_id": spec["task_id"]}} if spec.get("task_id") else {}),
+    }
+    code, raw, headers = await _http_bytes(bridge, "POST", route, body=body, timeout=120.0)
+    if code == 200 and raw:
+        ext = "zip" if fmt == "zip" else "pdf"
+        default_name = f"dossier_{spec['case_id']}.{ext}"
+        disp = headers.get("content-disposition", "")
+        match = re.search(r'filename="([^"]{1,120})"', disp)
+        filename = match.group(1) if match else default_name
+        media = "application/zip" if fmt == "zip" else "application/pdf"
+        proposal.artifact = (filename, media, raw)
+        return {
+            "status": "exported",
+            "filename": filename,
+            "bytes": len(raw),
+            "download_available": True,
+            "message": tr(
+                f"Dossier generado ({filename}). Listo para descargar.",
+                f"Dossier generated ({filename}). Ready to download.",
+            ),
+        }
+    err_data = None
+    if raw:
+        try:
+            import json
+            err_data = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError:
+            err_data = None
+    return _failure(
+        code,
+        err_data,
+        tr("No se pudo generar el dossier.", "Could not generate the dossier."),
+    )
+
+
 async def run_proposal(bridge: MolDesignBridge, proposal: Proposal) -> dict[str, Any]:
-    return await (run_save if proposal.kind == SAVE else run_video)(bridge, proposal.spec)
+    if proposal.kind == SAVE:
+        return await run_save(bridge, proposal.spec)
+    if proposal.kind == VIDEO:
+        return await run_video(bridge, proposal.spec)
+    if proposal.kind == SELECTIVITY:
+        return await run_selectivity(bridge, proposal.spec)
+    if proposal.kind == BATCH:
+        return await run_batch(bridge, proposal.spec)
+    if proposal.kind == DOSSIER:
+        return await run_dossier(bridge, proposal)
+    return {"status": "failed", "message": "Acción no reconocida."}
 
 
 def outcome_text(proposal: Proposal, outcome: dict[str, Any]) -> str:
     """The sentence the conversation keeps once a proposal is resolved."""
-    what = "Guardar en Moldex" if proposal.kind == SAVE else "Generar vídeo con Molcy"
+    what = {
+        SAVE: "Guardar en Moldex",
+        VIDEO: "Generar vídeo con Molcy",
+        SELECTIVITY: "Panel de selectividad",
+        BATCH: "Cribado por lotes (Batch)",
+        DOSSIER: "Exportar dossier",
+    }.get(proposal.kind, "Acción")
     status = outcome.get("status")
     if proposal.state == "cancelled":
         return f"{what}: cancelado; no se hizo nada."
-    if status == "started":
+    if status == "started" and proposal.kind == VIDEO:
         return f"{what}: vídeo en cola en Molcy (trabajo {outcome['job_id']}). Puedes seguirlo en la pestaña Molcy o preguntarme cómo va."
+    if status == "started" and proposal.kind == BATCH:
+        return f"{what}: lote iniciado ({outcome.get('batch_id')}) con {outcome.get('total_molecules')} moléculas. Puedes preguntarme su estado cuando quieras."
     if status == "saved":
         return f"{what}: la corrida quedó guardada en Moldex."
+    if status == "completed":
+        verdict = outcome.get("selectivity_verdict")
+        ddg = outcome.get("delta_delta_g")
+        extra = f" · veredicto: {verdict}" if verdict else ""
+        if ddg is not None:
+            extra += f" · ΔΔG {ddg} kcal/mol"
+        return f"{what}: completado{extra}."
+    if status == "exported":
+        return f"{what}: generado «{outcome.get('filename', 'dossier')}» y listo para descargar."
     lead = "no se pudo confirmar" if status == "unknown" else "no se completó"
     return f"{what}: {lead}. {outcome.get('message') or 'MolDesign no confirmó el resultado.'}"
 
@@ -459,3 +821,198 @@ def molcy_video_status_tool(bridge: MolDesignBridge) -> Tool:
               "required": ["job_id"], "additionalProperties": False}
     return Tool("get_molcy_video_status", "Solo lectura. Consulta en Molcy cómo va un vídeo que la persona ya confirmó (job_id de la "
                 "tarjeta). No inicia, cancela ni reintenta nada.", schema, status)
+
+
+def list_anti_targets_tool(bridge: MolDesignBridge) -> Tool:
+    """Read-only: inspect default, Bowes 2012 validated, and user anti-targets."""
+    async def run(_args: dict[str, Any]) -> dict[str, Any]:
+        code, data = await _http(bridge, "GET", "/pro/anti-targets")
+        if code != 200 or not isinstance(data, dict) or not isinstance(data.get("anti_targets"), list):
+            return {"status": "unavailable", "message": "No se pudo consultar la lista de anti-dianas en MolDesign."}
+        compact: list[dict[str, Any]] = []
+        for row in data["anti_targets"]:
+            if not isinstance(row, dict):
+                continue
+            if row.get("por_defecto") or row.get("disponible"):
+                compact.append({
+                    k: row.get(k)
+                    for k in ("pdb_id", "name", "category", "risk", "threshold_kcal", "source", "por_defecto", "disponible")
+                    if row.get(k) is not None
+                })
+        returned = compact[:35]
+        by_source: dict[str, int] = {}
+        for row in returned:
+            src = str(row.get("source") or "other")
+            by_source[src] = by_source.get(src, 0) + 1
+        return {
+            "status": "ok",
+            "source": "MolDesign GET /pro/anti-targets",
+            "total": len(data["anti_targets"]),
+            "max_per_panel": 10,
+            "selectable_count": len(compact),
+            "returned_count": len(returned),
+            "counts_by_source": by_source,
+            "anti_targets": returned,
+        }
+
+    schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    return Tool(
+        "list_anti_targets",
+        "Solo lectura. Lista las anti-dianas de seguridad disponibles en MolDesign (panel por defecto, Bowes 2012 validadas y propias del usuario).",
+        schema,
+        run,
+    )
+
+
+def propose_selectivity_panel_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        prepared = await prepare_selectivity(bridge, args)
+        if prepared["status"] != "ready":
+            return prepared
+        proposal = propose(SELECTIVITY, prepared["spec"], prepared["summary"])
+        if proposal is None:
+            return {"status": "busy", "message": "Ya hay una propuesta de este tipo en este turno o demasiadas pendientes."}
+        return _awaiting(proposal, prepared["summary"])
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "molecule_id": {"type": "string", "maxLength": 64},
+            "task_id": {"type": "string", "maxLength": 128},
+            "anti_targets": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 10,
+                "items": {"type": "string", "maxLength": 64},
+            },
+        },
+        "required": [],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "propose_selectivity_panel",
+        "Prepara la ejecución del panel de selectividad contra anti-dianas (Vina) para una evaluación terminada "
+        "(pasa molecule_id o task_id, y opcionalmente anti_targets como lista de PDB IDs). NO ejecuta nada: deja una tarjeta de confirmación.",
+        schema,
+        run,
+    )
+
+
+def propose_batch_screening_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        prepared = await prepare_batch(bridge, args)
+        if prepared["status"] != "ready":
+            return prepared
+        proposal = propose(BATCH, prepared["spec"], prepared["summary"])
+        if proposal is None:
+            return {"status": "busy", "message": "Ya hay una propuesta de este tipo en este turno o demasiadas pendientes."}
+        return _awaiting(proposal, prepared["summary"])
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "target_pdb_id": {"type": "string", "maxLength": 64},
+            "molecules": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 100,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "maxLength": 80},
+                        "smiles": {"type": "string", "maxLength": 2000},
+                    },
+                    "required": ["name", "smiles"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "required": ["target_pdb_id", "molecules"],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "propose_batch_screening",
+        "Prepara un cribado por lotes (1 a 100 ligandos con SMILES validados por RDKit) contra target_pdb_id. "
+        "NO ejecuta docking ni inicia la cola: deja una tarjeta para que la persona confirme.",
+        schema,
+        run,
+    )
+
+
+def get_batch_status_tool(bridge: MolDesignBridge) -> Tool:
+    """Read-only: inspect progress and ranked results of a running or completed batch."""
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        batch_id = args["batch_id"].strip()
+        if not _UUID_RE_OR_ID.fullmatch(batch_id):
+            return {"status": "invalid", "message": "Identificador de lote no válido."}
+        code, data = await _http(bridge, "GET", f"/evaluation/batch/{batch_id}")
+        if code in (403, 404):
+            return {"status": "not_found", "batch_id": batch_id}
+        if code != 200 or not isinstance(data, dict):
+            return {"status": "unavailable", "message": "No se pudo consultar el estado del lote en MolDesign."}
+        rows = data.get("results") if isinstance(data.get("results"), list) else []
+        top_rows = [
+            {
+                k: r.get(k)
+                for k in ("name", "smiles", "target_pdb_id", "status", "affinity_kcal", "error")
+                if r.get(k) is not None
+            }
+            for r in rows[:15]
+            if isinstance(r, dict)
+        ]
+        return {
+            "status": "ok",
+            "source": "MolDesign GET /evaluation/batch",
+            "batch_id": data.get("batch_id", batch_id),
+            "batch_status": data.get("status"),
+            "total": data.get("total"),
+            "completed": data.get("completed"),
+            "failed": data.get("failed"),
+            "invalid_input": data.get("invalid_input"),
+            "targets": data.get("targets"),
+            "ranking_policy": data.get("ranking_policy"),
+            "results": top_rows,
+        }
+
+    schema = {
+        "type": "object",
+        "properties": {"batch_id": {"type": "string", "maxLength": 80}},
+        "required": ["batch_id"],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "get_batch_status",
+        "Solo lectura. Consulta el progreso y los resultados principales de un lote de cribado ya iniciado (batch_id).",
+        schema,
+        run,
+    )
+
+
+def propose_dossier_export_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        prepared = await prepare_dossier(bridge, args)
+        if prepared["status"] != "ready":
+            return prepared
+        proposal = propose(DOSSIER, prepared["spec"], prepared["summary"])
+        if proposal is None:
+            return {"status": "busy", "message": "Ya hay una propuesta de este tipo en este turno o demasiadas pendientes."}
+        return _awaiting(proposal, prepared["summary"])
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "task_id": {"type": "string", "maxLength": 128},
+            "molecule_id": {"type": "string", "maxLength": 64},
+            "format": {"type": "string", "enum": ["pdf", "zip"]},
+            "case_name": {"type": "string", "maxLength": 120},
+        },
+        "required": ["format"],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "propose_dossier_export",
+        "Prepara la exportación del dossier PDF o paquete reproducible ZIP de una evaluación terminada (pasa task_id o molecule_id y format='pdf'|'zip'). "
+        "NO genera ni descarga nada hasta que el usuario pulse Confirmar en la tarjeta.",
+        schema,
+        run,
+    )

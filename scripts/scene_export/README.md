@@ -97,7 +97,18 @@ ordenado. `importancia` **no es energía de unión ni contribución medida**: es
 orden de residuos del bolsillo. No la conviertas en una barra ni en un número
 con unidades.
 
+`en_preparado` dice si el residuo (cadena, número y nombre) está en
+`prepared.pdb`. En 23 de los 380 el catálogo lista residuos de una cadena que la
+preparación quitó (la compañera de una interfaz, el ADN de 7KQM). **Un hotspot
+con `en_preparado = false` no se dibuja**: buscado sólo por número cae en otro
+residuo de otra cadena (en 9QA4 el TRP95 de la C caía en el ARG95 de la A, a 41 Å
+del sitio). `parseado` sólo dice que el nombre se pudo leer.
+
 ### `declarado` — lo que se midió
+
+- `cargas_formales_invalidas_vaciadas` — átomos cuya carga formal (columnas
+  79-80) no seguía el formato PDB y se vació antes de nada. Sólo 9GKV (10 239,
+  todos `0 ` sin signo): biotite rechazaba el archivo entero.
 
 - `aguas` — censo de `services/chemistry/censo_de_aguas.py`: cuántas había en la
   estructura, cuántas en la caja, cuántas bien coordinadas, y cada una con su

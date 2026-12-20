@@ -1,7 +1,7 @@
 {
   "model": "MetalAwareGNN-D",
   "description": "GNN-D trained with Universal Metal Score as input feature",
-  "dataset": "D:\\moldesign-build\\data\\gnn_v31\\gnn_d_dataset.pt",
+  "dataset": "data\\gnn_v31\\gnn_d_dataset.pt",
   "targets": [
     "5ht1a",
     "ca2",
@@ -85,6 +85,6 @@
     "lr": 0.0005,
     "hidden_dim": 128,
     "seed": 42,
-    "pretrained_gnn": "D:\\moldesign-build\\rescoring\\artifacts\\gnn_d_best.pt"
+    "pretrained_gnn": "rescoring\\artifacts\\gnn_d_best.pt"
   }
 }

@@ -114,6 +114,42 @@ def _escribir_ensamble(destino: Path, ensamble: dict, archivos: dict[str, str],
         "K corridas de Vina reordenada por afinidad y controles físicos posteriores al acoplamiento.")
 
 
+def escribir_traza_nativa(destino: Path, archivos: dict, traza: dict, search_files: dict,
+                          carpeta: str = "docking"):
+    """Escribe los estados y poses que validó search_trace.parse para el contrato de Molcy."""
+    from services.docking.search_trace import models
+    # The archive retains every sampled state. The short video selects
+    # up to twelve uniformly, without claiming continuous motion.
+    state_blocks = models(search_files["states.pdbqt"])
+    last = len(state_blocks) - 1
+    indices = sorted({round(i * last / max(1, min(12, len(state_blocks)) - 1))
+                      for i in range(min(12, len(state_blocks)))})
+    def visual(block):
+        atoms = [line[:66].ljust(66) + "\n" for line in block.decode().splitlines()
+                 if line.startswith(("ATOM  ", "HETATM"))]
+        return ("".join(atoms) + "END\n").encode()
+    def guardar(nombre_archivo, data):
+        (destino / nombre_archivo).write_bytes(data)
+        archivos[nombre_archivo] = sha256(data)
+    samples = []
+    for index in indices:
+        item = dict(traza["instantaneas"][index])
+        name = f"{carpeta}/state_{item['step']:07d}.pdb"
+        data = visual(state_blocks[index]); guardar(name, data)
+        samples.append({**item, "archivo": name, "sha256": sha256(data)})
+    final_blocks = models(search_files["poses.pdbqt"])
+    poses_native = []
+    for item, block in zip(traza["poses"], final_blocks):
+        name = f"{carpeta}/native_pose_{item['rank']:03d}.pdb"
+        data = visual(block); guardar(name, data)
+        poses_native.append({**item, "archivo": name, "sha256": sha256(data)})
+    guardar(f"{carpeta}/search.csv", search_files["replica_0.csv"])
+    guardar(f"{carpeta}/search.pdbqt", search_files["states.pdbqt"])
+    guardar(f"{carpeta}/native_poses.pdbqt", search_files["poses.pdbqt"])
+    return poses_native, {**traza, "instantaneas": samples, "csv_replica": f"{carpeta}/search.csv",
+                          "csv_sha256": sha256(search_files["replica_0.csv"])}
+
+
 def construir_paquete(
     destino: Path, *, receptor_pdbqt: bytes, receptor_sha256: str,
     pdb_id: str, nombre: str, cadena: str, centro: tuple[float, float, float],
@@ -186,7 +222,7 @@ def construir_paquete(
                                "afinidad_kcal_mol": afinidad}],
                     "coleccion": {"archivo": "docking/poses.sdf", "sha256": poses_sha256}}
         if search_metadata is not None:
-            from services.docking.search_trace import models, parse
+            from services.docking.search_trace import parse
             if not search_files or search_metadata["receptor_sha256"] != receptor_sha256:
                 raise ValueError("La traza no pertenece al receptor de esta corrida")
             if search_metadata.get("poses_sdf_sha256") != poses_sha256:
@@ -194,43 +230,12 @@ def construir_paquete(
             if search_metadata["box_center"] != list(centro) or search_metadata["box_size"] != list(tamano) or search_metadata["seed"] != semilla:
                 raise ValueError("La traza no pertenece al protocolo de esta corrida")
             traza = parse(search_files, search_metadata["trace"]["replicas"])
-            # The archive retains every sampled state. The short video selects
-            # up to twelve uniformly, without claiming continuous motion.
-            state_blocks = models(search_files["states.pdbqt"])
-            last = len(state_blocks) - 1
-            indices = sorted({round(i * last / max(1, min(12, len(state_blocks)) - 1))
-                              for i in range(min(12, len(state_blocks)))})
-            def visual(block):
-                atoms = [line[:66].ljust(66) + "\n" for line in block.decode().splitlines()
-                         if line.startswith(("ATOM  ", "HETATM"))]
-                return ("".join(atoms) + "END\n").encode()
-            def guardar(nombre_archivo, data):
-                (destino / nombre_archivo).write_bytes(data)
-                archivos[nombre_archivo] = sha256(data)
-            samples = []
-            for index in indices:
-                item = dict(traza["instantaneas"][index])
-                name = f"docking/state_{item['step']:07d}.pdb"
-                data = visual(state_blocks[index]); guardar(name, data)
-                samples.append({**item, "archivo": name, "sha256": sha256(data)})
-            final_blocks = models(search_files["poses.pdbqt"])
             from rdkit import Chem
             sdf_mols = list(Chem.ForwardSDMolSupplier(io.BytesIO(poses_sdf), removeHs=False))
-            if len(sdf_mols) != len(final_blocks) or any(m is None for m in sdf_mols):
+            if len(sdf_mols) != len(traza["poses"]) or any(m is None for m in sdf_mols):
                 raise ValueError("Las poses persistidas y la traza tienen distinto número de modelos")
-            poses_native = []
-            for item, block in zip(traza["poses"], final_blocks):
-                name = f"docking/native_pose_{item['rank']:03d}.pdb"
-                data = visual(block); guardar(name, data)
-                poses_native.append({**item, "archivo": name, "sha256": sha256(data)})
-            guardar("docking/search.csv", search_files["replica_0.csv"])
-            guardar("docking/search.pdbqt", search_files["states.pdbqt"])
-            guardar("docking/native_poses.pdbqt", search_files["poses.pdbqt"])
-            contrato["poses"] = poses_native
+            contrato["poses"], contrato["traza_interna"] = escribir_traza_nativa(destino, archivos, traza, search_files)
             contrato["motor"] = {"nombre": "AutoDock Vina", **search_metadata["instrumentation"]}
-            contrato["traza_interna"] = {**traza, "instantaneas": samples,
-                                         "csv_replica": "docking/search.csv",
-                                         "csv_sha256": sha256(search_files["replica_0.csv"])}
             escena["no_dibujar"] = [x for x in escena["no_dibujar"] if x["id"] != "busqueda"]
             escena["declarar_si_se_dibuja"].append("Búsqueda: estados retenidos muestreados de la réplica 0, sin trayectoria interpolada.")
         (destino / "docking.json").write_text(json.dumps(contrato, ensure_ascii=False, indent=2), encoding="utf-8")

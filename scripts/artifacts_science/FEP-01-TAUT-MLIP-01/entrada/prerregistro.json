@@ -1,0 +1,24 @@
+{
+  "experimento_id": "FEP-01-TAUT-MLIP-01",
+  "fecha_utc": "2026-11-29T06:35:07.274237+00:00",
+  "pregunta": "¿Un modelo energético en GPU (AIMNet2 ωB97M-D3 en fase gas, xTB GFN2-ALPB en agua, y compuesto AIMNet2_gas + ΔG_solv_ALPB) recupera el tautómero elegido por los curadores de OpenFF en los 302 ligandos MULTIESTADO_REQUERIDO (y en especial en los 62 donde RDKit canónico discrepa), y permite podar candidatos fuera de 2–3 kcal/mol para elevar la resolución efectiva de FEP-01?",
+  "modelos": [
+    "mmff94s_gas",
+    "aimnet2_wb97m_d3_gas",
+    "xtb_gfn2_alpb_water",
+    "aimnet2_plus_xtb_alpb_water"
+  ],
+  "metricas_primarias": [
+    "top1_recupera_curador_en_discrepantes_62",
+    "top1_recupera_curador_en_coincidentes_240",
+    "recall_curador_en_ventana_2kcal_y_3kcal",
+    "tasa_colapso_a_unico_superviviente_en_2kcal_y_3kcal",
+    "tasa_transferencia_protonica_durante_optimizacion"
+  ],
+  "criterios_decision": {
+    "GO": "Algún modelo alcanza recall >= 0.90 del tautómero curado dentro de ΔE <= 3.0 kcal/mol en el conjunto completo (n=302) Y mejora la precisión Top-1 sobre RDKit canónico en los 62 discrepantes sin degradar por debajo de 0.85 la recuperación en los 240 coincidentes, reduciendo la mediana de candidatos supervivientes a <= 2.",
+    "NO_GO": "Ningún modelo supera 0.80 de recall del tautómero curado a 3.0 kcal/mol en n=302, o el coste de falsos descartes (>15 % de tautómeros curados descartados a 3.0 kcal/mol) impide usar la poda con seguridad.",
+    "INCONCLUSIVE": "Casos intermedios o >5 % de fallos técnicos no resueltos."
+  },
+  "desviacion_plataforma": "Los cálculos MLIP (PyTorch CUDA) y xTB se ejecutan en Google Colab Linux GPU; la enumeración de candidatos se congela localmente con backend/chem/declaracion_tautomeros.py bajo python-embed."
+}

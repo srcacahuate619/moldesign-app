@@ -318,6 +318,13 @@ tools/molcy/**                    -text
 # Sidecar MolChat vendorizado: lo mismo (manifiesto molchat-manifest.json).
 tools/molchat/**                  -text
 
+# Vistas previas del catálogo de receptores: el manifiesto hashea cada vídeo y cada póster, y el mapa de la
+# interfaz hashea el manifiesto (scripts/construir_previas_receptores.py --verificar).
+frontend/public/receptores/previas/**  -text
+frontend/lib/previasDeReceptores.json  -text
+*.webm                            binary
+*.webp                            binary
+
 # PDF: un PDF generado por reportlab no lleva bytes NUL al principio, así que git lo
 # tomaba por texto y el checkout con autocrlf convertía LF en CRLF dentro de sus flujos:
 # el lector avisaba «incorrect startxref pointer». Se detectó al estampar el deck

@@ -24,6 +24,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from services import red
 from services.molchat_host import manifest, sesion
 from utils.procesos import BANDERAS_SIN_VENTANA
 
@@ -144,6 +145,8 @@ class Lanzador:
                 os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
             env["MOLCHAT_HOST_SECRET"] = secreto
             env["MOLDESIGN_BASE_URL"] = self._moldesign_url
+            if red.modo_offline():
+                env["MOLCHAT_OFFLINE"] = "1"
             argv = [self._python, "-c", ARRANQUE_CMD, str(carpeta / "src"),
                     "serve", "--host", self._host, "--port", str(puerto),
                     "--ui-dist", str(carpeta / "ui" / "dist")]

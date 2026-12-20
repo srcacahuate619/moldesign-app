@@ -1,6 +1,6 @@
 """El runtime de Microsoft Visual C++ x64 que MolDesign pone a disposición de los procesos auxiliares de Blender.
 
-EL FALLO (VM-MOLCY-01, 2026-10-12; informe en `D:\\moldesign-audits\\molecular-nodes-1.0.2-20261012`). En un Windows sin el
+EL FALLO (VM-MOLCY-01, 2026-10-12; informe archivado fuera del repositorio). En un Windows sin el
 redistribuible x64, «Descargar e instalar Molecular Nodes» terminaba en «Repository data ... not found, sync required» y
 «No installable packages marked». Blender arrancaba bien —`blender.exe` lleva su runtime en `blender.crt/`, un ensamblado
 privado con manifiesto—, pero el gestor de extensiones lanza por subproceso el Python de Blender

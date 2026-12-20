@@ -47,13 +47,16 @@ import {
   type CohortStudy, type ControlRole, type RunEvidence, type RowStatus,
 } from "../../../lib/cohorts";
 import { BatchRowResult } from "../../../components/evaluation/BatchRowResult";
+import { crearConsultaDeResultadosDeLote } from "../../../lib/resultadosDeLote";
 import { EstimacionDeCorrida } from "../../../components/evaluation/EstimacionDeCorrida";
 import { type Target } from "../../../lib/api";
 import { obtenerCatalogo } from "../../../lib/catalogoDeReceptores";
 import { saveBlobAs } from "../../../lib/dossier";
 import { beginFileDownload, failFileDownload, notifyRunFinished } from "../../../lib/activityNotifications";
-import { getUserItem, removeUserItem, setUserItem } from "../../../lib/userStorage";
+import { currentUserId, getUserItem, removeUserItem, setUserItem } from "../../../lib/userStorage";
+import { useKeepAliveActive } from "../../../context/KeepAliveContext";
 import { InsigniaDelCatalogo } from "@/components/science/InsigniaDelCatalogo";
+import { BotonAyuda, DialogoDeAyuda, type TemaDeAyuda } from "../../../components/interfaces/pro/AyudaDelParametro";
 import TargetSelectorModal from "../../../components/interfaces/pro/TargetSelectorModal";
 import { TRANSLATIONS, useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../lib/auth";
@@ -82,11 +85,18 @@ const FILTROS: readonly { readonly id: RowStatus | "todas"; readonly clave: stri
 ];
 
 const CAJA = "border border-[var(--border)] bg-[var(--bg-card)]";
-const ETIQUETA = "font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-dim)]";
+function enteroEnRango(valor: number | "", min: number, max: number): valor is number {
+  return typeof valor === "number" && Number.isInteger(valor) && valor >= min && valor <= max;
+}
+
+const ETIQUETA_TEXTO = "font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--text-dim)]";
+const ETIQUETA = `block ${ETIQUETA_TEXTO}`;
+const ETIQUETA_FILA = `flex min-h-6 items-center ${ETIQUETA_TEXTO}`;
 const INPUT =
-  "w-full min-w-0 border border-[var(--border-light)] bg-[var(--bg)] px-3 py-2.5 text-sm text-[var(--text)] " +
-  "outline-none transition-colors placeholder:text-[var(--text-dim)] hover:border-[var(--accent)] " +
-  "focus-visible:border-[var(--accent-strong)] focus-visible:ring-1 focus-visible:ring-[var(--accent-strong)]";
+  "w-full min-w-0 border border-[var(--text-dim)] bg-[var(--bg)] px-3 py-2.5 text-sm text-[var(--text)] " +
+  "outline-none transition-colors placeholder:text-[var(--text-secondary)] hover:border-[var(--accent)] " +
+  "focus-visible:border-[var(--accent-strong)] focus-visible:ring-1 focus-visible:ring-[var(--accent-strong)] " +
+  "disabled:cursor-not-allowed disabled:opacity-60";
 const BOTON =
   "inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 px-4 py-2 text-xs font-bold transition-colors " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] " +
@@ -133,29 +143,39 @@ function mensajeDe(error: unknown, t: (clave: string) => string): string {
 
 
 export default function CohortesPage() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  // KeepAlive conserva la pestaña, pero cada identidad tiene su propio espacio.
+  return <CohortesWorkspace key={user?.user_id ?? "sin-sesion"} ownerId={user?.user_id ?? null} />;
+}
+
+function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
   // Toda la pantalla pasa por `t()`: es la superficie con mas texto de la
   // aplicacion y la que peor tolera una traduccion a medias, porque aqui se
   // declara lo que una corrida NO midio.
   const { t, locale } = useLanguage();
-  const { user } = useAuth();
+  const activa = useKeepAliveActive();
+  const montado = useRef(true);
+  const identidadVigente = useCallback(() => montado.current && currentUserId() === ownerId, [ownerId]);
 
   // ── Definición ────────────────────────────────────────────────────
   const [nombre, setNombre] = useState("");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [pdbId, setPdbId] = useState("");
   const [cadena, setCadena] = useState("");
-  const [exhaustividad, setExhaustividad] = useState(8);
+  const [exhaustividad, setExhaustividad] = useState<number | "">(8);
   // 9 poses, como Evaluación: una molécula evaluada en las dos pantallas con los valores por
   // defecto debe usar el mismo protocolo (decisión del propietario, 2026-10-04; QA1 menor).
-  const [poses, setPoses] = useState(9);
+  const [poses, setPoses] = useState<number | "">(9);
   const [semilla, setSemilla] = useState<string>("42");
   // Como Evaluación: por defecto se acopla el tautómero escrito (decisión del propietario, 2026-10-10).
   const [tautomero, setTautomero] = useState<"entrada" | "canonico">("entrada");
-  const [workers, setWorkers] = useState(2);
+  const [workers, setWorkers] = useState<number | "">(2);
   const [targets, setTargets] = useState<Target[]>([]);
   const [loadingTargets, setLoadingTargets] = useState(true);
   const [targetsError, setTargetsError] = useState<string | null>(null);
   const [showTargetModal, setShowTargetModal] = useState(false);
+  const [ayuda, setAyuda] = useState<{ tema: TemaDeAyuda; origen: HTMLElement } | null>(null);
 
   // ── Flujo ─────────────────────────────────────────────────────────
   const [paso, setPaso] = useState<Paso>("definir");
@@ -163,6 +183,7 @@ export default function CohortesPage() {
   const [cohorte, setCohorte] = useState<CohortRecord | null>(null);
   const [corrida, setCorrida] = useState<CohortRun | null>(null);
   const [evidencia, setEvidencia] = useState<RunEvidence | null>(null);
+  const consultarResultado = useMemo(() => evidencia ? crearConsultaDeResultadosDeLote() : undefined, [evidencia]);
   const [guardadas, setGuardadas] = useState<CohortListItem[]>([]);
   const eleccionCohorte = useRef(0);
   const [filtro, setFiltro] = useState<RowStatus | "todas">("todas");
@@ -210,18 +231,32 @@ export default function CohortesPage() {
     return () => { vigente = false; controller.abort(); };
   }, [informePedido, corrida?.id, locale, publicarPdf, t]);
 
-  // Revocación al desmontar. Un blob de varios MB retenido por visita es una
-  // fuga que el usuario paga en memoria.
   useEffect(() => {
+    montado.current = true;
     return () => {
+      montado.current = false;
       if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
       objectUrl.current = null;
     };
   }, []);
 
+  const limpiarVistasDeCorrida = useCallback(() => {
+    setEvidencia(null);
+    setFiltro("todas");
+    setInformePedido(null);
+    publicarPdf(null);
+    setPdfBlob(null);
+    setPdfNombre(null);
+    setZipGuardado(null);
+  }, [publicarPdf]);
+
+  const exhaustividadValida = enteroEnRango(exhaustividad, 1, 128);
+  const posesValidas = enteroEnRango(poses, 1, 20);
+  const workersValidos = enteroEnRango(workers, 1, 4);
+  const semillaValida = enteroEnRango(semilla.trim() ? Number(semilla) : 42, 1, 2147483647);
   const estudio: CohortStudy | null = useMemo(() => {
     const seed = semilla.trim() ? Number(semilla) : 42;
-    if (!nombre.trim() || !pdbId.trim() || !Number.isInteger(seed) || seed < 1 || seed > 2147483647) return null;
+    if (!nombre.trim() || !pdbId.trim() || !semillaValida || !exhaustividadValida || !posesValidas) return null;
     return {
       schema_version: 1,
       name: nombre.trim(),
@@ -234,40 +269,65 @@ export default function CohortesPage() {
         tautomero,
       },
     };
-  }, [nombre, pdbId, cadena, exhaustividad, poses, semilla, tautomero]);
+  }, [nombre, pdbId, cadena, exhaustividad, poses, semilla, tautomero, semillaValida, exhaustividadValida, posesValidas]);
 
   const bloqueada = Boolean(preflight && preflight.decision === "blocked");
-  const motorHistoricoQuickVina =
-    cohorte?.preflight.normalized_study.config.docking_engine === "qvina2";
+  const motorGuardado = cohorte?.preflight.normalized_study.config.docking_engine;
+  const motorNoDisponible = motorGuardado !== undefined && motorGuardado !== "vina";
 
   // Batch comparte el catálogo canónico con {t("evaluation")}. El campo manual sigue
   // disponible porque no poder listar el catálogo no invalida un PDB conocido.
+  const invalidarDefinicion = useCallback(() => {
+    eleccionCohorte.current += 1;
+    pollEpoch.current += 1;
+    setPreflight(null);
+    setCohorte(null);
+    setCorrida(null);
+    limpiarVistasDeCorrida();
+    setError(null);
+    setOcupado(actual => actual === "informe" ? null : actual);
+    removeUserItem("moldesign_cohort_run", ownerId);
+    setPaso("definir");
+  }, [limpiarVistasDeCorrida, ownerId]);
+
+  const cargaCatalogo = useRef(0);
   const cargarTargets = useCallback(async () => {
+    const id = ++cargaCatalogo.current;
     setLoadingTargets(true);
     setTargetsError(null);
+    const vigente = () => id === cargaCatalogo.current && identidadVigente();
     try {
-      setTargets([...(await obtenerCatalogo())]);
+      const receptores = await obtenerCatalogo();
+      if (vigente()) setTargets([...receptores]);
     } catch (fallo) {
-      setTargetsError(t("lo_catalogo_no_cargado", { detalle: mensajeDe(fallo, t) }));
+      if (vigente()) setTargetsError(t("lo_catalogo_no_cargado", { detalle: mensajeDe(fallo, t) }));
     } finally {
-      setLoadingTargets(false);
+      if (vigente()) setLoadingTargets(false);
     }
-  }, [t]);
+  }, [identidadVigente, t]);
 
   useEffect(() => {
-    void cargarTargets();
-  }, [cargarTargets]);
+    if (activa) void cargarTargets();
+  }, [activa, cargarTargets]);
 
   const seleccionarTarget = useCallback((targetId: string) => {
+    if (cohorte) {
+      setShowTargetModal(false);
+      return;
+    }
     const normalizado = targetId.trim().toUpperCase();
     const elegido = targets.find((item) =>
       item.pdb_id.toUpperCase() === normalizado || item.id?.toUpperCase() === normalizado
     );
-    setPdbId((elegido?.pdb_id ?? normalizado).toUpperCase());
-    // La cadena pertenece al receptor: no se debe conservar la del target anterior.
-    setCadena(elegido?.chain?.trim().toUpperCase() ?? "");
+    const siguientePdbId = (elegido?.pdb_id ?? normalizado).toUpperCase();
+    const siguienteCadena = elegido?.chain?.trim().toUpperCase() ?? "";
+    if (siguientePdbId !== pdbId || siguienteCadena !== cadena) {
+      invalidarDefinicion();
+      setPdbId(siguientePdbId);
+      setCadena(siguienteCadena);
+    }
     setShowTargetModal(false);
-  }, [targets]);
+  }, [cohorte, targets, pdbId, cadena, invalidarDefinicion]);
 
   const restaurarDefinicion = useCallback((registro: CohortRecord) => {
     const estudioGuardado = registro.preflight.normalized_study;
@@ -284,27 +344,27 @@ export default function CohortesPage() {
     setTautomero(estudioGuardado.config.tautomero === "entrada" ? "entrada" : "canonico");
   }, []);
 
-  const nativeBatchState = useRef({ ownerId: user?.user_id, corrida, ocupado });
-  nativeBatchState.current = { ownerId: user?.user_id, corrida, ocupado };
+  const nativeBatchState = useRef({ ownerId, corrida, ocupado });
+  nativeBatchState.current = { ownerId, corrida, ocupado };
   const [nativeBatchSelection, setNativeBatchSelection] = useState<{ ownerId: string; jobId: string } | null>(null);
   const nativeBatchAck = useRef<((opened: boolean) => void) | null>(null);
   useEffect(() => {
-    if (nativeBatchSelection && corrida?.id === nativeBatchSelection.jobId && user?.user_id === nativeBatchSelection.ownerId) {
+    if (nativeBatchSelection && corrida?.id === nativeBatchSelection.jobId && identidadVigente() && ownerId === nativeBatchSelection.ownerId) {
       nativeBatchAck.current?.(true); nativeBatchAck.current = null;
     }
-  }, [nativeBatchSelection, corrida?.id, user?.user_id]);
+  }, [nativeBatchSelection, corrida?.id, identidadVigente, ownerId]);
   useEffect(() => {
     const unregister = registerNativeJobDestinationResolver("batch", async destination => {
       const current = nativeBatchState.current;
-      if (!current.ownerId || destination.ownerId !== current.ownerId || !destination.jobId || current.ocupado
+      if (!identidadVigente() || !current.ownerId || destination.ownerId !== current.ownerId || !destination.jobId || current.ocupado
         || (current.corrida && isRunActive(current.corrida.status) && current.corrida.id !== destination.jobId)) return false;
       const choice = ++eleccionCohorte.current;
       try {
         const requested = await getRun(destination.jobId);
-        if (requested.id !== destination.jobId || choice !== eleccionCohorte.current
+        if (!identidadVigente() || requested.id !== destination.jobId || choice !== eleccionCohorte.current
           || nativeBatchState.current.ownerId !== destination.ownerId) return false;
         const cohort = await getCohort(requested.cohort_id);
-        if (cohort.id !== requested.cohort_id || choice !== eleccionCohorte.current
+        if (!identidadVigente() || cohort.id !== requested.cohort_id || choice !== eleccionCohorte.current
           || nativeBatchState.current.ownerId !== destination.ownerId || nativeBatchState.current.ocupado
           || (nativeBatchState.current.corrida && isRunActive(nativeBatchState.current.corrida.status)
             && nativeBatchState.current.corrida.id !== destination.jobId)) return false;
@@ -314,52 +374,58 @@ export default function CohortesPage() {
           const done = (opened: boolean) => { clearTimeout(timer); resolve(opened); };
           nativeBatchAck.current = done;
           restaurarDefinicion(cohort);
-          setCorrida(requested); setEvidencia(null); publicarPdf(null); setPdfBlob(null); setZipGuardado(null);
-          setUserItem("moldesign_cohort_run", requested.id);
+          limpiarVistasDeCorrida();
+          setCorrida(requested);
+          setUserItem("moldesign_cohort_run", requested.id, ownerId);
           setPaso("ejecutar");
           setNativeBatchSelection({ ownerId: destination.ownerId, jobId: requested.id });
         });
       } catch { return false; }
     });
     return () => { unregister(); eleccionCohorte.current += 1; nativeBatchAck.current?.(false); nativeBatchAck.current = null; };
-  }, [user?.user_id, restaurarDefinicion, publicarPdf]);
+  }, [ownerId, identidadVigente, restaurarDefinicion, limpiarVistasDeCorrida]);
 
   // ── Lista lateral ─────────────────────────────────────────────────
-  const refrescarLista = useCallback(async () => {
+  const cargaLista = useRef(0);
+  const refrescarLista = useCallback(async (signal?: AbortSignal) => {
+    if (!identidadVigente()) return;
+    const id = ++cargaLista.current;
     try {
-      setGuardadas(await listCohorts());
+      const lista = await listCohorts(signal);
+      if (!signal?.aborted && id === cargaLista.current && identidadVigente()) setGuardadas(lista);
     } catch {
-      // El listado es orientación, no el trabajo. Un fallo aquí no puede
-      // tapar la pantalla; el error de la operación en curso sí se muestra.
+      // Un fallo del listado no puede tapar el trabajo de la cuenta.
     }
-  }, []);
+  }, [identidadVigente]);
 
   useEffect(() => {
-    void refrescarLista();
-  }, [refrescarLista]);
+    if (!activa) return;
+    const controller = new AbortController();
+    void refrescarLista(controller.signal);
+    return () => controller.abort();
+  }, [activa, refrescarLista]);
 
   // ── Recuperación al recargar ──────────────────────────────────────
   // La corrida es durable: si esta pestaña recuerda un `run_id`, se le
   // pregunta al backend por su estado real. No se restaura desde localStorage
   // nada que el backend pueda contradecir.
   useEffect(() => {
-    if (!user?.user_id) return;
-    const ownerAtStart = user.user_id;
-    const guardado = getUserItem("moldesign_cohort_run");
+    if (!ownerId) return;
+    const guardado = getUserItem("moldesign_cohort_run", ownerId);
     if (!guardado || corrida) return;
     let vivo = true;
     const eleccionAlMontar = eleccionCohorte.current;
     (async () => {
       try {
         const recuperada = await getRun(guardado);
-        if (!vivo || eleccionAlMontar !== eleccionCohorte.current || nativeBatchState.current.ownerId !== ownerAtStart) return;
+        if (!vivo || eleccionAlMontar !== eleccionCohorte.current || !identidadVigente()) return;
         const suya = await getCohort(recuperada.cohort_id);
-        if (!vivo || eleccionAlMontar !== eleccionCohorte.current || nativeBatchState.current.ownerId !== ownerAtStart) return;
+        if (!vivo || eleccionAlMontar !== eleccionCohorte.current || !identidadVigente()) return;
         restaurarDefinicion(suya);
         setCorrida(recuperada);
         setPaso("ejecutar");
       } catch {
-        if (vivo && eleccionAlMontar === eleccionCohorte.current) removeUserItem("moldesign_cohort_run");
+        if (vivo && eleccionAlMontar === eleccionCohorte.current && identidadVigente()) removeUserItem("moldesign_cohort_run", ownerId);
       }
     })();
     return () => {
@@ -367,7 +433,7 @@ export default function CohortesPage() {
     };
     // Sólo al montar: recuperar es una operación de arranque.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restaurarDefinicion, user?.user_id]);
+  }, [restaurarDefinicion, ownerId, identidadVigente]);
 
   // ── Sondeo del progreso ───────────────────────────────────────────
   useEffect(() => {
@@ -378,23 +444,24 @@ export default function CohortesPage() {
     setPollError(null);
     if (!corrida || !isRunActive(corrida.status)) return;
     const ownerAtPoll = nativeBatchState.current.ownerId;
+    const vigente = () => pollEpoch.current === epoch && identidadVigente();
     let failures = 0;
     const schedule = (delay: number) => {
-      if (pollEpoch.current !== epoch) return;
+      if (!vigente()) return;
       pollTimer.current = window.setTimeout(() => void poll(), delay);
     };
     const poll = async () => {
-      if (pollEpoch.current !== epoch) return;
+      if (!vigente()) return;
       try {
         const next = await getRun(corrida.id);
-        if (pollEpoch.current !== epoch || nativeBatchState.current.ownerId !== ownerAtPoll) return;
+        if (!vigente()) return;
         failures = 0;
         setPollError(null);
         if (!isRunActive(next.status) && next.status !== "cancelled" && next.status !== "interrupted") {
           notifyRunFinished({
             source: "batch",
             runId: next.id,
-            jobId: next.id, ownerId: ownerAtPoll,
+            jobId: next.id, ownerId: ownerAtPoll ?? undefined,
             successful: next.status === "completed" || next.status === "completed_with_exceptions",
             withExceptions: next.status === "completed_with_exceptions",
           });
@@ -402,7 +469,7 @@ export default function CohortesPage() {
         setCorrida(next);
         if (isRunActive(next.status)) schedule(2500);
       } catch {
-        if (pollEpoch.current !== epoch) return;
+        if (!vigente()) return;
         failures += 1;
         if (failures >= 5) {
           setPollError(t("lo_seguimiento_interrumpido"));
@@ -417,17 +484,19 @@ export default function CohortesPage() {
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
       pollTimer.current = null;
     };
-  }, [corrida?.id, corrida?.status, pollNonce, t]);
+  }, [corrida?.id, corrida?.status, pollNonce, t, identidadVigente]);
 
   // ── Acciones ──────────────────────────────────────────────────────
-  async function ejecutar<T>(clave: string, accion: () => Promise<T>): Promise<T | null> {
-    if (ocupado) return null;
+  async function ejecutar<T>(clave: string, accion: (vigente: () => boolean) => Promise<T>): Promise<T | null> {
+    if (ocupado || !identidadVigente()) return null;
+    const revision = eleccionCohorte.current;
+    const vigente = () => revision === eleccionCohorte.current && identidadVigente();
     setOcupado(clave);
     setError(null);
     try {
-      return await accion();
+      return await accion(vigente);
     } catch (fallo) {
-      setError(mensajeDe(fallo, t));
+      if (vigente()) setError(mensajeDe(fallo, t));
       return null;
     } finally {
       setOcupado(null);
@@ -435,80 +504,83 @@ export default function CohortesPage() {
   }
 
   const comprobar = () =>
-    ejecutar("comprobar", async () => {
+    ejecutar("comprobar", async (vigente) => {
       if (!archivo || !estudio) return null;
       const resultado = await preflightCohort(archivo, estudio);
+      if (!vigente()) return null;
       setPreflight(resultado);
       setCohorte(null);
       setCorrida(null);
-      setEvidencia(null);
+      limpiarVistasDeCorrida();
       setPaso("comprobar");
       return resultado;
     });
 
   const seleccionarArchivo = (siguiente: File | null) => {
+    if (cohorte) return;
+    // Cancelar el diálogo nativo conserva la selección. Un cambio real invalida la comprobación.
+    if (siguiente === archivo) return;
     setArchivo(siguiente);
-    if (!siguiente) return;
-
-    // Un archivo nuevo inicia otra cohorte. No debe heredar ni siquiera la
-    // proyección visual del motor de un registro histórico abierto.
-    setPreflight(null);
-    setCohorte(null);
-    setCorrida(null);
-    setEvidencia(null);
-    publicarPdf(null);
-    setPdfBlob(null);
-    setZipGuardado(null);
-    removeUserItem("moldesign_cohort_run");
-    setPaso("definir");
+    invalidarDefinicion();
   };
 
   const guardar = () =>
-    ejecutar("guardar", async () => {
+    ejecutar("guardar", async (vigente) => {
       if (!archivo || !estudio || !preflight) return null;
       // Una cohorte bloqueada no es una entrada ejecutable: no se guarda.
       if (preflight.decision !== "ready") return null;
       const registro = await createCohort(archivo, estudio, preflight.cohort_fingerprint);
-      setCohorte(registro);
-      setPaso("guardar");
+      if (vigente()) {
+        setCohorte(registro);
+        setPaso("guardar");
+      }
       await refrescarLista();
       return registro;
     });
 
   const lanzar = () =>
-    ejecutar("ejecutar", async () => {
-      if (!cohorte || motorHistoricoQuickVina) return null;
+    ejecutar("ejecutar", async (vigente) => {
+      if (!cohorte || motorNoDisponible || !workersValidos) return null;
       const aceptada = await openRun(cohorte.id, workers);
-      setUserItem("moldesign_cohort_run", aceptada.run_id);
-      setCorrida(await getRun(aceptada.run_id));
+      if (!vigente()) return null;
+      setUserItem("moldesign_cohort_run", aceptada.run_id, ownerId);
+      const iniciada = await getRun(aceptada.run_id);
+      if (!vigente()) return null;
+      limpiarVistasDeCorrida();
+      setCorrida(iniciada);
       setPaso("ejecutar");
       return aceptada;
     });
 
   const cancelar = () =>
-    ejecutar("cancelar", async () => {
+    ejecutar("cancelar", async (vigente) => {
       if (!corrida) return null;
-      const ownerId = nativeBatchState.current.ownerId;
       const next = await cancelRun(corrida.id);
-      if (nativeBatchState.current.ownerId !== ownerId) return null;
+      if (!vigente()) return null;
       setCorrida(next);
       if (next.status === "cancelled") notifyRunFinished({ source: "batch", runId: next.id, jobId: next.id,
-        ownerId, successful: false, outcome: "cancelled" });
+        ownerId: ownerId ?? undefined, successful: false, outcome: "cancelled" });
       return true;
     });
 
   const reanudar = () =>
-    ejecutar("reanudar", async () => {
-      if (!corrida || motorHistoricoQuickVina) return null;
+    ejecutar("reanudar", async (vigente) => {
+      if (!corrida || motorNoDisponible || !workersValidos) return null;
       await resumeRun(corrida.id, workers);
-      setCorrida(await getRun(corrida.id));
+      if (!vigente()) return null;
+      limpiarVistasDeCorrida();
+      setPaso("ejecutar");
+      const reanudada = await getRun(corrida.id);
+      if (!vigente()) return null;
+      setCorrida(reanudada);
       return true;
     });
 
   const verEvidencia = () =>
-    ejecutar("evidencia", async () => {
+    ejecutar("evidencia", async (vigente) => {
       if (!corrida) return null;
       const resumen = await getEvidence(corrida.id, SORT_BY_OBSERVED_AFFINITY);
+      if (!vigente()) return null;
       setEvidencia(resumen);
       setPaso("evidencia");
       return resumen;
@@ -516,6 +588,10 @@ export default function CohortesPage() {
 
   const verInforme = () => {
     if (!corrida || ocupado) return;
+    if (informePedido?.runId === corrida.id && pdfUrl) {
+      setPaso("informe");
+      return;
+    }
     setInformePedido(anterior => ({ runId: corrida.id, revision: (anterior?.revision ?? 0) + 1 }));
     setPaso("informe");
   };
@@ -532,6 +608,10 @@ export default function CohortesPage() {
       const activityId = beginFileDownload(proposedName, "batch");
       try {
         const { blob, filename } = await dossierPackage(corrida.id);
+        if (!identidadVigente()) {
+          failFileDownload(activityId, proposedName, "batch");
+          return null;
+        }
         const nombreZip = filename ?? proposedName;
         saveBlobAs(blob, nombreZip, "batch", activityId);
         setZipGuardado(nombreZip);
@@ -542,37 +622,94 @@ export default function CohortesPage() {
       }
     });
 
-  const abrirGuardada = (item: CohortListItem) =>
-    ejecutar("abrir", async () => {
-      eleccionCohorte.current += 1;
+  const abrirGuardada = (item: CohortListItem) => {
+    if (ocupado || !identidadVigente()) return;
+    eleccionCohorte.current += 1;
+    return ejecutar("abrir", async (vigente) => {
       const registro = await getCohort(item.id);
+      if (!vigente()) return null;
       restaurarDefinicion(registro);
       setCorrida(null);
-      setEvidencia(null);
-      setFiltro("todas");
-      publicarPdf(null);
-      setPdfBlob(null);
+      limpiarVistasDeCorrida();
+      removeUserItem("moldesign_cohort_run", ownerId);
+      setPaso("guardar");
       try {
         const ultima = await getLatestRun(registro.id);
+        if (!vigente()) return null;
         setCorrida(ultima);
-        setUserItem("moldesign_cohort_run", ultima.id);
+        setUserItem("moldesign_cohort_run", ultima.id, ownerId);
         setPaso("ejecutar");
       } catch (fallo) {
         if (!(fallo instanceof CohortError) || fallo.status !== 404) throw fallo;
-        setPaso("guardar");
       }
       return registro;
     });
+  };
+
+  // ── Navegación por pasos ──────────────────────────────────────────
+  const puedeIrAPaso = useCallback((id: Paso): boolean => {
+    switch (id) {
+      case "definir":
+        return true;
+      case "comprobar":
+        return preflight !== null;
+      case "guardar":
+        return cohorte !== null;
+      case "ejecutar":
+        return corrida !== null;
+      case "evidencia":
+        return evidencia !== null || (corrida !== null && !isRunActive(corrida.status));
+      case "informe":
+        return corrida !== null && !isRunActive(corrida.status);
+    }
+  }, [preflight, cohorte, corrida, evidencia]);
+
+  const pasoDeshabilitado = (id: Paso): boolean => {
+    if (!puedeIrAPaso(id)) return true;
+    if (id === "evidencia" && !evidencia && Boolean(ocupado)) return true;
+    if (id === "informe" && !(informePedido?.runId === corrida?.id && (pdfUrl || ocupado === "informe")) && Boolean(ocupado)) return true;
+    return false;
+  };
+
+  const irAPaso = (id: Paso) => {
+    if (pasoDeshabilitado(id)) return;
+    if (id === "evidencia") {
+      if (evidencia) {
+        setPaso("evidencia");
+      } else {
+        void verEvidencia();
+      }
+      return;
+    }
+    if (id === "informe") {
+      if (informePedido?.runId === corrida?.id && (pdfUrl || ocupado === "informe")) {
+        setPaso("informe");
+      } else {
+        verInforme();
+      }
+      return;
+    }
+    setPaso(id);
+  };
+
+  const pasoRetorno = useMemo(() => {
+    if (!cohorte) return null;
+    if (informePedido?.runId === corrida?.id && pdfUrl) return PASOS[5];
+    if (evidencia) return PASOS[4];
+    if (corrida) return PASOS[3];
+    return PASOS[2];
+  }, [cohorte, corrida, evidencia, informePedido, pdfUrl]);
 
   // ── Render ────────────────────────────────────────────────────────
   const resumen = preflight?.summary;
+  const estudioGuardado = cohorte?.preflight.normalized_study ?? null;
   // QA1-015: la comprobación devolvía qué filas fallan y por qué, y la pantalla sólo enseñaba el
   // recuento («Inválidas 1»). En una cohorte de hasta 500 moléculas eso no deja corregir nada.
   const filasRechazadas = (preflight?.rows ?? []).filter((fila) => fila.eligibility !== "eligible");
   // Cuántos ligandos se van a acoplar DE VERDAD: los elegibles, no las filas
   // del archivo. Estimar sobre el total prometería tiempo por moléculas que la
   // comprobación previa ya descartó.
-  const ligandosDeLaCohorte = resumen?.eligible_rows ?? 0;
+  const ligandosDeLaCohorte = cohorte?.preflight.summary.eligible_rows ?? resumen?.eligible_rows ?? 0;
   const filas = evidencia?.molecules ?? [];
   const filasVisibles = filtro === "todas" ? filas : filas.filter((m) => m.status === filtro);
 
@@ -587,7 +724,9 @@ export default function CohortesPage() {
             <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--text-secondary)]">{t("pg_lote_intro")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="border border-[var(--border-light)] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">AutoDock Vina</span>
+            {!motorNoDisponible && (
+              <span className="border border-[var(--border-light)] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">AutoDock Vina</span>
+            )}
             <Link href="/evaluation" className={SECUNDARIO}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               {t("evaluation")}
@@ -597,21 +736,34 @@ export default function CohortesPage() {
 
         {/* ── Pasos ───────────────────────────────────────────────── */}
         <nav aria-label={t("lo_aria_pasos")} className="mt-7 grid grid-cols-3 gap-px border border-[var(--border)] bg-[var(--border)] lg:grid-cols-6">
-          {PASOS.map((p) => (
-            <span
-              key={p.id}
-              data-testid={`paso-${p.id}`}
-              aria-current={paso === p.id ? "step" : undefined}
-              className={`flex min-h-16 flex-col justify-center border-b-2 px-4 py-3 font-mono text-[10px] font-bold uppercase tracking-[0.11em] ${
-                paso === p.id
-                  ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)] text-[var(--text)]"
-                  : "border-transparent bg-[var(--bg-card)] text-[var(--text-dim)]"
-              }`}
-            >
-              <span className="mb-1 text-[var(--accent-strong)]">0{p.n}</span>
-              <span>{t(p.clave)}</span>
-            </span>
-          ))}
+          {PASOS.map((p) => {
+            const activo = paso === p.id;
+            const deshabilitado = pasoDeshabilitado(p.id);
+            const cargandoPaso = (p.id === "evidencia" && ocupado === "evidencia") || (p.id === "informe" && ocupado === "informe");
+            return (
+              <button
+                key={p.id}
+                type="button"
+                data-testid={`paso-${p.id}`}
+                aria-current={activo ? "step" : undefined}
+                disabled={deshabilitado}
+                onClick={() => irAPaso(p.id)}
+                className={`flex min-h-16 flex-col justify-center border-b-2 px-4 py-3 text-left font-mono text-[10px] font-bold uppercase tracking-[0.11em] transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-strong)] ${
+                  activo
+                    ? "cursor-default border-[var(--accent-strong)] bg-[var(--bg-secondary)] text-[var(--text)]"
+                    : deshabilitado
+                      ? "cursor-not-allowed border-transparent bg-[var(--bg-card)] text-[var(--text-dim)] opacity-45"
+                      : "cursor-pointer border-transparent bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text)]"
+                }`}
+              >
+                <span className={`mb-1 flex items-center gap-1.5 ${deshabilitado && !activo ? "text-[var(--text-dim)]" : "text-[var(--accent-strong)]"}`}>
+                  <span>0{p.n}</span>
+                  {cargandoPaso && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
+                </span>
+                <span>{t(p.clave)}</span>
+              </button>
+            );
+          })}
         </nav>
 
         {error && (
@@ -631,150 +783,189 @@ export default function CohortesPage() {
         <div className="mt-7 grid items-start gap-7 xl:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="min-w-0 space-y-7">
             {/* ── 1 · Definir ───────────────────────────────────── */}
-            <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="def">
-              <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_definir")}</p>
-              <h2 id="def" className="mt-2 font-display text-xl font-bold">{t("auto_568830f9f57b")}</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
-                {t("pg_lote_receptor_comun")}
-              </p>
+            {paso === "definir" && (
+              <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="def">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_definir")}</p>
+                <h2 id="def" className="mt-2 font-display text-xl font-bold">{t("auto_568830f9f57b")}</h2>
+                <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--text-secondary)]">
+                  {t("pg_lote_receptor_comun")}
+                </p>
 
-              <div className="mt-6 grid gap-5 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
-                <label className="block">
-                  <span className={ETIQUETA}>{t("c_nombre")}</span>
-                  <input className={`${INPUT} mt-1`} value={nombre} onChange={(e) => setNombre(e.target.value)}
-                    placeholder={t("lo_nombre_ejemplo")} aria-label={t("lo_nombre_cohorte")} />
-                </label>
+                {cohorte && pasoRetorno && (
+                  <div
+                    role="status"
+                    data-testid="aviso-cohorte-congelada"
+                    className="mt-5 flex flex-wrap items-center justify-between gap-4 border border-[var(--border-light)] border-l-2 border-l-[var(--accent-strong)] bg-[var(--bg-secondary)] px-4 py-4"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-strong)]">
+                        {t("lo_cohorte_bloqueada_titulo")}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">
+                        {t("lo_cohorte_bloqueada_desc", { nombre: cohorte.name })}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className={PRIMARIO}
+                        onClick={() => setPaso(pasoRetorno.id)}
+                      >
+                        {t("lo_volver_a_paso", { n: `0${pasoRetorno.n}`, paso: t(pasoRetorno.clave) })}
+                      </button>
+                      <button
+                        type="button"
+                        className={SECUNDARIO}
+                        onClick={invalidarDefinicion}
+                      >
+                        {t("lo_nueva_cohorte")}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-                <section className="border-l-2 border-[var(--accent)] bg-[var(--bg-secondary)] p-5 sm:col-span-2" aria-labelledby="guia-archivo">
-                  <h3 id="guia-archivo" className="font-display text-base font-bold">{t("lo_prepara_archivo")}</h3>
-                  <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs leading-6 text-[var(--text-secondary)]">
-                    <li>{t("lo_limite_moleculas")}</li>
-                    <li>{t("lo_csv_recomendaciones")} <code className="font-mono font-semibold text-zinc-900 dark:text-white">smiles</code>{t("lo_tambien_se_aceptan")} <code className="font-mono">canonical_smiles</code> {t("ca_and")} <code className="font-mono">structure</code>.</li>
-                    <li>{t("lo_mismo_receptor")}</li>
-                  </ol>
-                  <p className="mt-4 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--text-dim)]">{t("lo_ejemplo_csv")}</p>
-                  <pre className="mt-2 overflow-x-auto border border-[var(--border)] bg-[var(--bg-card)] p-4 font-mono text-xs leading-6 text-[var(--text)]"><code>{`smiles,name,active,control_role
+                <div className="mt-6 grid gap-5 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
+                  <label className="block">
+                    <span className={ETIQUETA}>{t("c_nombre")}</span>
+                    <input className={`${INPUT} mt-1`} value={nombre} disabled={Boolean(cohorte)}
+                      onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setNombre(e.target.value); }}
+                      placeholder={t("lo_nombre_ejemplo")} aria-label={t("lo_nombre_cohorte")} />
+                  </label>
+
+                  <section className="border-l-2 border-[var(--accent)] bg-[var(--bg-secondary)] p-5 sm:col-span-2" aria-labelledby="guia-archivo">
+                    <h3 id="guia-archivo" className="font-display text-base font-bold">{t("lo_prepara_archivo")}</h3>
+                    <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs leading-6 text-[var(--text-secondary)]">
+                      <li>{t("lo_limite_moleculas")}</li>
+                      <li>{t("lo_csv_recomendaciones")} <code className="font-mono font-semibold text-zinc-900 dark:text-white">smiles</code>{t("lo_tambien_se_aceptan")} <code className="font-mono">canonical_smiles</code> {t("ca_and")} <code className="font-mono">structure</code>.</li>
+                      <li>{t("lo_mismo_receptor")}</li>
+                    </ol>
+                    <p className="mt-4 font-mono text-[10px] font-bold uppercase tracking-[0.13em] text-[var(--text-dim)]">{t("lo_ejemplo_csv")}</p>
+                    <pre className="mt-2 overflow-x-auto border border-[var(--border)] bg-[var(--bg-card)] p-4 font-mono text-xs leading-6 text-[var(--text)]"><code>{`smiles,name,active,control_role
 CC(=O)Nc1ccc(O)cc1,paracetamol,1,reference
 CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
-                  <details className="mt-4 text-xs leading-6 text-[var(--text-secondary)]">
-                    <summary className="cursor-pointer font-semibold text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]">{t("lo_ver_formatos")}</summary>
-                    <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
-                      <p><strong>{t("auto_460799387e92")}</strong> {t("lo_formatos_csv_xlsx")} <code className="font-mono">smiles</code>{t("lo_tambien_se_aceptan")} <code className="font-mono">canonical_smiles</code> {t("lo_o")} <code className="font-mono">structure</code>{t("lo_formatos_opcionales")} <code className="font-mono">name</code>, <code className="font-mono">{t("lo_campo_active")}</code> {t("ca_and")} <code className="font-mono">control_role</code>{t("lo_formatos_xlsx_hoja")}</p>
-                      <p><strong>{t("auto_e3d883a02cc8")}</strong> {t("lo_formatos_smi")} <code className="font-mono">{t("lo_ejemplo_smi_columnas")}</code>{t("lo_formatos_smi_separador")} <code className="font-mono">#</code> {t("lo_formatos_smi_comentarios")}</p>
-                      <p><strong>SDF:</strong> {t("lo_formatos_sdf")} <code className="font-mono">_Name</code>{t("lo_formatos_sdf_propiedades")} <code className="font-mono">{t("lo_campo_active")}</code> {t("ca_and")} <code className="font-mono">control_role</code> {t("lo_formatos_sdf_opcionales")}</p>
-                      <p>{t("lo_formatos_para")} <code className="font-mono">{t("lo_campo_active")}</code>, {t("lo_formatos_usa")} <code className="font-mono">1</code> {t("lo_formatos_activa")} <code className="font-mono">0</code> {t("lo_formatos_inactiva")} <code className="font-mono">control_role</code>, {t("lo_formatos_usa")} <code className="font-mono">reference</code>, <code className="font-mono">positive</code>, <code className="font-mono">negative</code> {t("lo_o")} <code className="font-mono">none</code>.</p>
+                    <details className="mt-4 text-xs leading-6 text-[var(--text-secondary)]">
+                      <summary className="cursor-pointer font-semibold text-[var(--text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]">{t("lo_ver_formatos")}</summary>
+                      <div className="mt-3 space-y-3 border-t border-[var(--border)] pt-3">
+                        <p><strong>{t("auto_460799387e92")}</strong> {t("lo_formatos_csv_xlsx")} <code className="font-mono">smiles</code>{t("lo_tambien_se_aceptan")} <code className="font-mono">canonical_smiles</code> {t("lo_o")} <code className="font-mono">structure</code>{t("lo_formatos_opcionales")} <code className="font-mono">name</code>, <code className="font-mono">{t("lo_campo_active")}</code> {t("ca_and")} <code className="font-mono">control_role</code>{t("lo_formatos_xlsx_hoja")}</p>
+                        <p><strong>{t("auto_e3d883a02cc8")}</strong> {t("lo_formatos_smi")} <code className="font-mono">{t("lo_ejemplo_smi_columnas")}</code>{t("lo_formatos_smi_separador")} <code className="font-mono">#</code> {t("lo_formatos_smi_comentarios")}</p>
+                        <p><strong>SDF:</strong> {t("lo_formatos_sdf")} <code className="font-mono">_Name</code>{t("lo_formatos_sdf_propiedades")} <code className="font-mono">{t("lo_campo_active")}</code> {t("ca_and")} <code className="font-mono">control_role</code> {t("lo_formatos_sdf_opcionales")}</p>
+                        <p>{t("lo_formatos_para")} <code className="font-mono">{t("lo_campo_active")}</code>, {t("lo_formatos_usa")} <code className="font-mono">1</code> {t("lo_formatos_activa")} <code className="font-mono">0</code> {t("lo_formatos_inactiva")} <code className="font-mono">control_role</code>, {t("lo_formatos_usa")} <code className="font-mono">reference</code>, <code className="font-mono">positive</code>, <code className="font-mono">negative</code> {t("lo_o")} <code className="font-mono">none</code>.</p>
+                      </div>
+                    </details>
+                  </section>
+
+                  <label className="group block">
+                    <span className={ETIQUETA}>{t("lo_archivo_moleculas")}</span>
+                    <span className={`relative mt-2 flex min-h-11 items-center gap-3 border border-dashed border-[var(--border-light)] bg-[var(--bg-secondary)] p-2 text-xs text-[var(--text-secondary)] group-focus-within:outline-2 group-focus-within:outline-[var(--accent-strong)] ${cohorte ? "cursor-not-allowed opacity-60" : ""}`}>
+                      <input type="file" accept=".csv,.xlsx,.sdf,.smi,.txt" aria-label={t("lo_archivo_moleculas")}
+                        aria-describedby="cohort-file-name"
+                        disabled={Boolean(cohorte)}
+                        onChange={(e) => seleccionarArchivo(e.target.files?.[0] ?? null)}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+                      <span aria-hidden="true" className="shrink-0 bg-[var(--border)] px-3 py-2 font-bold text-[var(--text)]">{t("lo_elegir_archivo")}</span>
+                      <span id="cohort-file-name" className="min-w-0 break-all">{archivo?.name ?? cohorte?.source.filename ?? t("lo_sin_archivo")}</span>
+                    </span>
+                  </label>
+                  <div className="block">
+                    {pdbId && <InsigniaDelCatalogo pdbId={pdbId} />}
+                    <label htmlFor="cohort-receptor-pdb" className={ETIQUETA}>{t("lo_receptor_pdb_id")}</label>
+                    <div className="mt-1 flex gap-2">
+                      <input id="cohort-receptor-pdb" className={INPUT} value={pdbId} disabled={Boolean(cohorte)}
+                        onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setPdbId(e.target.value); }} placeholder="7E2Y"
+                        aria-label={t("lo_receptor_pdb_aria")} />
+                      <button
+                        type="button"
+                        className={`${SECUNDARIO} shrink-0`}
+                        disabled={loadingTargets || Boolean(cohorte)}
+                        aria-label={targetsError ? t("lo_reintentar_catalogo") : t("lo_abrir_catalogo")}
+                        onClick={() => targetsError ? void cargarTargets() : setShowTargetModal(true)}
+                      >
+                        {loadingTargets ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Search className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {loadingTargets ? t("c_cargando") : targetsError ? t("c_reintentar") : t("lo_catalogo_con_cuenta", { n: targets.length })}
+                      </button>
                     </div>
-                  </details>
-                </section>
+                    {targetsError && (
+                      <p role="status" className="mt-1.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300/80">
+                        {targetsError} {t("auto_03d50be324c8")}
+                      </p>
+                    )}
+                  </div>
+                  <label className="block">
+                    <span className={ETIQUETA_FILA}>{t("lo_cadena_opcional")}</span>
+                    <input className={`${INPUT} mt-1`} value={cadena} disabled={Boolean(cohorte)}
+                      onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setCadena(e.target.value); }}
+                      placeholder="A" aria-label={t("c_cadena")} />
+                  </label>
+                  <div className="grid grid-cols-3 items-start gap-2">
+                    <label className="block">
+                      <span className={ETIQUETA_FILA}>{t("lo_exhaust_label")}</span>
+                      <input type="number" min={1} max={128} className={`${INPUT} mt-1`} value={exhaustividad} disabled={Boolean(cohorte)}
+                        aria-invalid={!exhaustividadValida} aria-describedby={!exhaustividadValida ? "batch-number-help" : undefined}
+                        aria-label={t("c_exhaustividad")}
+                        onWheel={(e) => e.currentTarget.blur()}
+                        onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setExhaustividad(e.target.value === "" ? "" : e.target.valueAsNumber); }} />
+                    </label>
+                    <label className="block">
+                      <span className={ETIQUETA_FILA}>{t("lo_poses_label")}</span>
+                      <input type="number" min={1} max={20} className={`${INPUT} mt-1`} value={poses} disabled={Boolean(cohorte)}
+                        aria-invalid={!posesValidas} aria-describedby={!posesValidas ? "batch-number-help" : undefined}
+                        aria-label={t("lo_poses_label")}
+                        onWheel={(e) => e.currentTarget.blur()}
+                        onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setPoses(e.target.value === "" ? "" : e.target.valueAsNumber); }} />
+                    </label>
+                    <div>
+                      <div className="flex min-h-6 items-center justify-between gap-1.5">
+                        <label className={ETIQUETA_TEXTO} htmlFor="batch-seed">{t("se_gen_seed")}</label>
+                        <BotonAyuda
+                          tema={{ titulo: t("se_gen_seed"), parrafos: [t("lo_seed_help")] }}
+                          onAbrir={(tema, origen) => setAyuda({ tema, origen })}
+                        />
+                      </div>
+                      <input id="batch-seed" type="number" min={1} max={2147483647} step={1} className={`${INPUT} mt-1`} value={semilla} placeholder="42"
+                        disabled={Boolean(cohorte)}
+                        aria-label={t("se_gen_seed")} aria-invalid={!semillaValida}
+                        aria-describedby={!semillaValida ? "batch-number-help" : undefined}
+                        onWheel={(e) => e.currentTarget.blur()}
+                        onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setSemilla(e.target.value); }} />
+                      {!cohorte && semilla.trim() !== "42" && (
+                        <button type="button" className="mt-1.5 cursor-pointer text-xs text-[var(--text-secondary)] underline hover:text-[var(--text)]"
+                          onClick={() => { invalidarDefinicion(); setSemilla("42"); }}>
+                          {t("lo_seed_default")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {(!exhaustividadValida || !posesValidas || !semillaValida) && <p id="batch-number-help" role="alert" className="mt-2 text-xs text-[var(--status-error-text)] sm:col-span-2">{t("lo_limites_numericos")}</p>}
+                  <label className="block sm:col-span-2">
+                    <span className={ETIQUETA}>{t("op_tautomero")}</span>
+                    <select className={`${INPUT} mt-1 block sm:w-[calc(50%-0.625rem)]`} value={tautomero} disabled={Boolean(cohorte)} aria-label={t("op_tautomero")}
+                      aria-describedby="batch-tautomer-help"
+                      onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setTautomero(e.target.value === "canonico" ? "canonico" : "entrada"); }}>
+                      <option value="entrada">{t("op_tautomero_entrada")}</option>
+                      <option value="canonico">{t("op_tautomero_defecto")}</option>
+                    </select>
+                    <span id="batch-tautomer-help" className="mt-2 block text-xs text-[var(--text-dim)]">{t("lo_tautomero_help")}</span>
+                  </label>
+                </div>
 
-                <label className="group block">
-                  <span className={ETIQUETA}>{t("lo_archivo_moleculas")}</span>
-                  <span className="relative mt-2 flex min-h-11 items-center gap-3 border border-dashed border-[var(--border-light)] bg-[var(--bg-secondary)] p-2 text-xs text-[var(--text-secondary)] group-focus-within:outline-2 group-focus-within:outline-[var(--accent-strong)]">
-                    <input type="file" accept=".csv,.xlsx,.sdf,.smi,.txt" aria-label={t("lo_archivo_moleculas")}
-                      aria-describedby="cohort-file-name"
-                      onChange={(e) => seleccionarArchivo(e.target.files?.[0] ?? null)}
-                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-                    <span aria-hidden="true" className="shrink-0 bg-[var(--border)] px-3 py-2 font-bold text-[var(--text)]">{t("lo_elegir_archivo")}</span>
-                    <span id="cohort-file-name" className="min-w-0 break-all">{archivo?.name ?? t("lo_sin_archivo")}</span>
+                <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
+                  <button type="button" className={PRIMARIO} onClick={comprobar}
+                    disabled={Boolean(cohorte) || !archivo || !estudio || ocupado === "comprobar"}>
+                    {ocupado === "comprobar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Search className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {t("lo_comprobar_cohorte")}
+                  </button>
+                  <span className="text-xs text-zinc-500 dark:text-white/60">
+                    {t("pg_lote_comprobar_no_ejecuta")}
                   </span>
-                </label>
-                <div className="block">
-                  {pdbId && <InsigniaDelCatalogo pdbId={pdbId} />}
-                  <label htmlFor="cohort-receptor-pdb" className={ETIQUETA}>{t("lo_receptor_pdb_id")}</label>
-                  <div className="mt-1 flex gap-2">
-                    <input id="cohort-receptor-pdb" className={INPUT} value={pdbId}
-                      onChange={(e) => setPdbId(e.target.value)} placeholder="7E2Y"
-                      aria-label={t("lo_receptor_pdb_aria")} />
-                    <button
-                      type="button"
-                      className={`${SECUNDARIO} shrink-0`}
-                      disabled={loadingTargets}
-                      aria-label={targetsError ? t("lo_reintentar_catalogo") : t("lo_abrir_catalogo")}
-                      onClick={() => targetsError ? void cargarTargets() : setShowTargetModal(true)}
-                    >
-                      {loadingTargets ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Search className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {loadingTargets ? t("c_cargando") : targetsError ? t("c_reintentar") : t("lo_catalogo_con_cuenta", { n: targets.length })}
-                    </button>
-                  </div>
-                  {targetsError && (
-                    <p role="status" className="mt-1.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300/80">
-                      {targetsError} {t("auto_03d50be324c8")}
-                    </p>
-                  )}
                 </div>
-                <label className="block">
-                  <span className={ETIQUETA}>{t("lo_cadena_opcional")}</span>
-                  <input className={`${INPUT} mt-1`} value={cadena} onChange={(e) => setCadena(e.target.value)}
-                    placeholder="A" aria-label={t("c_cadena")} />
-                </label>
-                <fieldset className="sm:col-span-2">
-                  <legend className={ETIQUETA}>{t("c_motor")}</legend>
-                  <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                    <label className={`flex items-start gap-3 border p-4 ${
-                      motorHistoricoQuickVina
-                        ? "border-[var(--border)] bg-[var(--bg-secondary)]"
-                        : "border-[var(--accent-strong)] bg-[var(--bg-secondary)]"
-                    }`}>
-                      <input type="radio" name="motor" value="vina" checked={!motorHistoricoQuickVina} readOnly className="mt-0.5 accent-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50" />
-                      <span><span className="block text-sm font-semibold">AutoDock Vina</span><span className="block text-xs text-zinc-600 dark:text-white/60">{t("lo_motor_disponible")}</span></span>
-                    </label>
-                    <label className={`flex cursor-not-allowed items-start gap-3 border p-4 ${
-                      motorHistoricoQuickVina
-                        ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
-                        : "border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-dim)]"
-                    }`}>
-                      <input type="radio" name="motor" checked={motorHistoricoQuickVina} disabled aria-describedby="quickvina-note" className="mt-0.5" />
-                      <span><span className="block text-sm font-semibold">{t("lo_qvina_proximamente")}</span><span id="quickvina-note" className="block text-xs leading-relaxed">{motorHistoricoQuickVina ? t("lo_qvina_no_disponible") : t("lo_qvina_requiere_binario")}</span></span>
-                    </label>
-                  </div>
-                </fieldset>
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="block">
-                    <span className={ETIQUETA}>{t("lo_exhaust_label")}</span>
-                    <input type="number" min={1} max={128} className={`${INPUT} mt-1`} value={exhaustividad}
-                      aria-label={t("c_exhaustividad")} onChange={(e) => setExhaustividad(Number(e.target.value))} />
-                  </label>
-                  <label className="block">
-                    <span className={ETIQUETA}>{t("lo_poses_label")}</span>
-                    <input type="number" min={1} max={20} className={`${INPUT} mt-1`} value={poses}
-                      aria-label={t("lo_poses_label")} onChange={(e) => setPoses(Number(e.target.value))} />
-                  </label>
-                  <label className="block">
-                    <span className={ETIQUETA}>{t("se_gen_seed")}</span>
-                    <input type="number" min={1} max={2147483647} step={1} className={`${INPUT} mt-1`} value={semilla} placeholder="42"
-                      aria-label={t("se_gen_seed")} aria-describedby="batch-seed-help" onChange={(e) => setSemilla(e.target.value)} />
-                    <button type="button" className="mt-1 text-xs underline" onClick={() => setSemilla("42")}>{t("lo_seed_default")}</button>
-                  </label>
-                </div>
-                <p id="batch-seed-help" className="mt-2 text-xs text-[var(--text-dim)]">{t("lo_seed_help")}</p>
-                <label className="block sm:col-span-2">
-                  <span className={ETIQUETA}>{t("op_tautomero")}</span>
-                  <select className={`${INPUT} mt-1`} value={tautomero} aria-label={t("op_tautomero")}
-                    aria-describedby="batch-tautomer-help"
-                    onChange={(e) => setTautomero(e.target.value === "canonico" ? "canonico" : "entrada")}>
-                    <option value="entrada">{t("op_tautomero_entrada")}</option>
-                    <option value="canonico">{t("op_tautomero_defecto")}</option>
-                  </select>
-                  <span id="batch-tautomer-help" className="mt-2 block text-xs text-[var(--text-dim)]">{t("lo_tautomero_help")}</span>
-                </label>
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
-                <button type="button" className={PRIMARIO} onClick={comprobar}
-                  disabled={!archivo || !estudio || ocupado === "comprobar"}>
-                  {ocupado === "comprobar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-                  {t("lo_comprobar_cohorte")}
-                </button>
-                <span className="text-xs text-zinc-500 dark:text-white/60">
-                  {t("pg_lote_comprobar_no_ejecuta")}
-                </span>
-              </div>
-            </section>
+              </section>
+            )}
 
             {/* ── 2 · Comprobar ─────────────────────────────────── */}
-            {preflight && (
+            {paso === "comprobar" && preflight && (
               <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="pre" data-testid="resumen-preflight">
-                <h2 id="pre" className="font-display text-xl font-bold">{t("lo_titulo_comprobacion")}</h2>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_comprobar")}</p>
+                <h2 id="pre" className="mt-2 font-display text-xl font-bold">{t("lo_titulo_comprobacion")}</h2>
                 <p className="mt-1 text-sm text-zinc-600 dark:text-white/60">
                   {t("pg_lote_superarla_no_predice")}
                 </p>
@@ -856,12 +1047,17 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                   </details>
                 )}
 
-                <div className="mt-4 flex flex-wrap items-center gap-2">
+                <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
                   <button type="button" className={PRIMARIO} onClick={guardar}
                     disabled={bloqueada || Boolean(cohorte) || ocupado === "guardar"}>
-                    {ocupado === "guardar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                    {ocupado === "guardar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
                     {t("auto_bedef67ee5db")}
                   </button>
+                  {cohorte && (
+                    <button type="button" className={SECUNDARIO} onClick={() => setPaso("guardar")}>
+                      {t("lo_ir_a_paso", { n: "03", paso: t("lo_paso_guardar") })}
+                    </button>
+                  )}
                   <span className="break-all font-mono text-xs font-medium text-zinc-600 dark:text-white/55">
                     {preflight.cohort_fingerprint}
                   </span>
@@ -869,110 +1065,189 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
               </section>
             )}
 
-            {/* ── 3/4 · Cohorte guardada y ejecución ─────────────── */}
-            {cohorte && (
-              <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="run" data-testid="cohorte-guardada">
-                <h2 id="run" className="font-display text-xl font-bold">{t("lo_titulo_ejecucion")}</h2>
+            {/* ── 3 · Guardar ───────────────────────────────────── */}
+            {paso === "guardar" && cohorte && estudioGuardado && (
+              <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="saved-cohort-heading" data-testid="cohorte-guardada">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_guardar")}</p>
+                <h2 id="saved-cohort-heading" className="mt-2 font-display text-xl font-bold">{t("lo_titulo_guardada")}</h2>
                 <p className="mt-1 break-all font-mono text-xs font-medium text-zinc-600 dark:text-white/60">
-                  {t("lo_cohorte_prefijo")} {cohorte.id} · {cohorte.source.filename} · sha256 {cohorte.source.sha256.slice(0, 16)}…
+                  {cohorte.name} · {t("lo_cohorte_prefijo")} {cohorte.id} · {cohorte.source.filename} · sha256 {cohorte.source.sha256.slice(0, 16)}…
                 </p>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <label className="flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-white/65">
-                    {t("lo_paralelismo")}
-                    <input type="number" min={1} max={4} value={workers} aria-label={t("lo_paralelismo")}
-                      onChange={(e) => setWorkers(Number(e.target.value))}
-                      className="w-16 border border-[var(--border-light)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--text)] outline-none focus-visible:border-[var(--accent-strong)] focus-visible:ring-1 focus-visible:ring-[var(--accent-strong)]" />
-                  </label>
-                  <button type="button" className={PRIMARIO} onClick={lanzar}
-                    aria-describedby={motorHistoricoQuickVina ? "motor-historico-bloqueado" : undefined}
-                    disabled={motorHistoricoQuickVina || Boolean(corrida && isRunActive(corrida.status)) || ocupado === "ejecutar"}>
-                    {ocupado === "ejecutar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                    {ocupado === "ejecutar" ? t("lo_preparando") : t("lo_ejecutar_cohorte")}
-                  </button>
-                </div>
-                {motorHistoricoQuickVina && (
-                  <p id="motor-historico-bloqueado" role="status" className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-                    {t("lo_qvina_no_disponible")}
-                  </p>
-                )}
-
-                {/* Cuánto va a tardar la COHORTE, antes de lanzarla. Aquí es
-                    donde más importa: una evaluación suelta que se estima mal
-                    cuesta minutos, y una cohorte de cientos de ligandos cuesta
-                    horas. El paralelismo entra en el cálculo porque es la
-                    palanca que el usuario tiene delante. */}
-                {!corrida && ligandosDeLaCohorte > 0 && (
-                  <div className="mt-3">
-                    <EstimacionDeCorrida
-                      exhaustiveness={cohorte?.preflight.normalized_study.config.exhaustiveness ?? exhaustividad}
-                      ligandos={ligandosDeLaCohorte}
-                    />
+                <dl className="mt-5 grid grid-cols-2 gap-px border border-[var(--border)] bg-[var(--border)] sm:grid-cols-3">
+                  <div className="bg-[var(--bg-secondary)] px-4 py-3">
+                    <dt className={ETIQUETA}>{t("lo_receptor_pdb_id")}</dt>
+                    <dd className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-sm font-bold [&>[role=note]]:mt-0">
+                      <span>
+                        {estudioGuardado.receptor.pdb_id}
+                        {estudioGuardado.receptor.chain ? ` · ${estudioGuardado.receptor.chain}` : ""}
+                      </span>
+                      <InsigniaDelCatalogo compacta pdbId={estudioGuardado.receptor.pdb_id} />
+                    </dd>
                   </div>
-                )}
+                  <div className="bg-[var(--bg-secondary)] px-4 py-3">
+                    <dt className={ETIQUETA}>{t("lo_elegibles")}</dt>
+                    <dd className="mt-2 font-mono text-sm font-bold tabular-nums">
+                      {t("lo_cobertura_n_de_m", { n: cohorte.preflight.summary.eligible_rows, m: cohorte.preflight.summary.total_rows })}
+                    </dd>
+                  </div>
+                  <div className="bg-[var(--bg-secondary)] px-4 py-3">
+                    <dt className={ETIQUETA}>{t("lo_exhaust_label")}</dt>
+                    <dd className="mt-2 font-mono text-sm font-bold tabular-nums">{estudioGuardado.config.exhaustiveness}</dd>
+                  </div>
+                  <div className="bg-[var(--bg-secondary)] px-4 py-3">
+                    <dt className={ETIQUETA}>{t("lo_poses_label")}</dt>
+                    <dd className="mt-2 font-mono text-sm font-bold tabular-nums">{estudioGuardado.config.num_poses}</dd>
+                  </div>
+                  <div className="bg-[var(--bg-secondary)] px-4 py-3">
+                    <dt className={ETIQUETA}>{t("se_gen_seed")}</dt>
+                    <dd className="mt-2 font-mono text-sm font-bold tabular-nums">{estudioGuardado.config.seed ?? 42}</dd>
+                  </div>
+                  <div className="bg-[var(--bg-secondary)] px-4 py-3">
+                    <dt className={ETIQUETA}>{t("op_tautomero")}</dt>
+                    <dd className="mt-2 text-xs font-semibold text-[var(--text)]">
+                      {estudioGuardado.config.tautomero === "entrada" ? t("op_tautomero_entrada") : t("op_tautomero_defecto")}
+                    </dd>
+                  </div>
+                </dl>
 
-                {corrida && (
-                  <div className="mt-4" data-testid="progreso">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium">
-                        {t(RUN_STATUS_KEYS[corrida.status])}
-                        {corrida.cancel_requested && corrida.status !== "cancelled" && t("lo_cancelacion_pedida")}
-                      </span>
-                      <span className="break-all font-mono text-xs font-medium text-zinc-600 dark:text-white/55">
-                        {t("lo_run_id_label", { id: corrida.id })}
-                      </span>
+                {!corrida ? (
+                  <>
+                    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
+                      <label className="flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-white/65">
+                        {t("lo_paralelismo")}
+                        <input type="number" min={1} max={4} value={workers} aria-label={t("lo_paralelismo")}
+                          aria-invalid={!workersValidos} aria-describedby={!workersValidos ? "batch-workers-help" : undefined}
+                          onWheel={(e) => e.currentTarget.blur()}
+                          onChange={(e) => setWorkers(e.target.value === "" ? "" : e.target.valueAsNumber)}
+                          className="w-16 border border-[var(--border-light)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--text)] outline-none focus-visible:border-[var(--accent-strong)] focus-visible:ring-1 focus-visible:ring-[var(--accent-strong)]" />
+                      </label>
+                      <button type="button" className={PRIMARIO} onClick={lanzar}
+                        disabled={!workersValidos || motorNoDisponible || ocupado === "ejecutar"}>
+                        {ocupado === "ejecutar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {ocupado === "ejecutar" ? t("lo_preparando") : t("lo_ejecutar_cohorte")}
+                      </button>
                     </div>
+                    {!workersValidos && <p id="batch-workers-help" role="alert" className="mt-2 text-xs text-[var(--status-error-text)]">{t("lo_limites_workers")}</p>}
 
-                    <dl className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
-                      {[
-                        [t("lo_progreso_archivo"), corrida.progress.total_rows],
-                        [t("lo_elegibles"), corrida.progress.eligible_rows],
-                        [t("lo_filtro_completadas"), corrida.progress.completed_rows],
-                        [t("lo_filtro_duplicados"), corrida.progress.duplicate_reused_rows],
-                        [t("lo_filtro_fallidas"), corrida.progress.failed_rows],
-                        [t("lo_filtro_no_evaluadas"), corrida.progress.not_evaluated_rows],
-                      ].map(([etiqueta, valor]) => (
-                        <div key={String(etiqueta)} className="border-l-2 border-[var(--accent)] py-1 pl-3">
-                          <dt className={ETIQUETA}>{etiqueta}</dt>
-                          <dd className="mt-1 font-mono text-base font-bold tabular-nums">{valor}</dd>
-                        </div>
-                      ))}
-                    </dl>
-
-                    {corrida.last_error && (
-                      <p role="status" className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
-                        {corrida.last_error}
-                      </p>
+                    {/* Cuánto va a tardar la COHORTE, antes de lanzarla. Aquí es
+                        donde más importa: una evaluación suelta que se estima mal
+                        cuesta minutos, y una cohorte de cientos de ligandos cuesta
+                        horas. Vina conserva su límite local de un proceso. */}
+                    {ligandosDeLaCohorte > 0 && (
+                      <div className="mt-4">
+                        <EstimacionDeCorrida
+                          exhaustiveness={estudioGuardado.config.exhaustiveness}
+                          targetPdbId={estudioGuardado.receptor.pdb_id}
+                          ligandos={ligandosDeLaCohorte}
+                        />
+                      </div>
                     )}
-
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" className={SECUNDARIO} onClick={cancelar}
-                        disabled={!isRunActive(corrida.status) || ocupado === "cancelar"}>
-                        <XCircle className="h-3.5 w-3.5" /> {t("c_cancelar")}
-                      </button>
-                      <button type="button" className={SECUNDARIO} onClick={reanudar}
-                        aria-describedby={motorHistoricoQuickVina ? "motor-historico-bloqueado" : undefined}
-                        disabled={
-                          motorHistoricoQuickVina ||
-                          !(corrida.status === "interrupted" || corrida.status === "completed_with_exceptions") ||
-                          ocupado === "reanudar"
-                        }>
-                        <RefreshCw className="h-3.5 w-3.5" /> {t("lo_reanudar")}
-                      </button>
-                      <button type="button" className={PRIMARIO} onClick={verEvidencia}
-                        disabled={isRunActive(corrida.status) || Boolean(ocupado)}>
-                        <FileSpreadsheet className="h-3.5 w-3.5" /> {t("auto_8796008ea42e")}
-                      </button>
-                    </div>
+                  </>
+                ) : (
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-5">
+                    <span className="font-mono text-xs text-[var(--text-secondary)]">
+                      {t(RUN_STATUS_KEYS[corrida.status])} · {t("lo_run_id_label", { id: corrida.id })}
+                    </span>
+                    <button type="button" className={PRIMARIO} onClick={() => setPaso("ejecutar")}>
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("lo_ir_a_paso", { n: "04", paso: t("lo_paso_ejecutar") })}
+                    </button>
                   </div>
                 )}
               </section>
             )}
 
+            {/* ── 4 · Ejecutar ──────────────────────────────────── */}
+            {paso === "ejecutar" && cohorte && corrida && (
+              <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="run" data-testid="cohorte-guardada">
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_ejecutar")}</p>
+                <h2 id="run" className="mt-2 font-display text-xl font-bold">{t("lo_titulo_ejecucion")}</h2>
+                <p className="mt-1 break-all font-mono text-xs font-medium text-zinc-600 dark:text-white/60">
+                  {cohorte.name} · {t("lo_cohorte_prefijo")} {cohorte.id} · {cohorte.source.filename} · sha256 {cohorte.source.sha256.slice(0, 16)}…
+                </p>
+
+                <div className="mt-5" data-testid="progreso">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium">
+                      {t(RUN_STATUS_KEYS[corrida.status])}
+                      {corrida.cancel_requested && corrida.status !== "cancelled" && t("lo_cancelacion_pedida")}
+                    </span>
+                    <span className="break-all font-mono text-xs font-medium text-zinc-600 dark:text-white/55">
+                      {t("lo_run_id_label", { id: corrida.id })}
+                    </span>
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-3 gap-2 border-y border-[var(--border)] py-4 sm:grid-cols-6">
+                    {[
+                      [t("lo_progreso_archivo"), corrida.progress.total_rows],
+                      [t("lo_elegibles"), corrida.progress.eligible_rows],
+                      [t("lo_filtro_completadas"), corrida.progress.completed_rows],
+                      [t("lo_filtro_duplicados"), corrida.progress.duplicate_reused_rows],
+                      [t("lo_filtro_fallidas"), corrida.progress.failed_rows],
+                      [t("lo_filtro_no_evaluadas"), corrida.progress.not_evaluated_rows],
+                    ].map(([etiqueta, valor]) => (
+                      <div key={String(etiqueta)} className="border-l-2 border-[var(--accent)] py-1 pl-3">
+                        <dt className={ETIQUETA}>{etiqueta}</dt>
+                        <dd className="mt-1 font-mono text-base font-bold tabular-nums">{valor}</dd>
+                      </div>
+                    ))}
+                  </dl>
+
+                  {corrida.last_error && (
+                    <p role="status" className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200">
+                      {corrida.last_error}
+                    </p>
+                  )}
+
+                  {!isRunActive(corrida.status) && (
+                    <>
+                      <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <label className="flex items-center gap-2 text-xs font-medium text-zinc-600 dark:text-white/65">
+                          {t("lo_paralelismo")}
+                          <input type="number" min={1} max={4} value={workers} aria-label={t("lo_paralelismo")}
+                            aria-invalid={!workersValidos} aria-describedby={!workersValidos ? "batch-workers-help" : undefined}
+                            onWheel={(e) => e.currentTarget.blur()}
+                            onChange={(e) => setWorkers(e.target.value === "" ? "" : e.target.valueAsNumber)}
+                            className="w-16 border border-[var(--border-light)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--text)] outline-none focus-visible:border-[var(--accent-strong)] focus-visible:ring-1 focus-visible:ring-[var(--accent-strong)]" />
+                        </label>
+                        <button type="button" className={SECUNDARIO} onClick={lanzar}
+                          disabled={!workersValidos || motorNoDisponible || ocupado === "ejecutar"}>
+                          {ocupado === "ejecutar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                          {ocupado === "ejecutar" ? t("lo_preparando") : t("lo_ejecutar_cohorte")}
+                        </button>
+                      </div>
+                      {!workersValidos && <p id="batch-workers-help" role="alert" className="mt-2 text-xs text-[var(--status-error-text)]">{t("lo_limites_workers")}</p>}
+                    </>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--border)] pt-4">
+                    <button type="button" className={SECUNDARIO} onClick={cancelar}
+                      disabled={!isRunActive(corrida.status) || ocupado === "cancelar"}>
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> {t("c_cancelar")}
+                    </button>
+                    <button type="button" className={SECUNDARIO} onClick={reanudar}
+                      disabled={
+                        !workersValidos || motorNoDisponible ||
+                        !(corrida.status === "interrupted" || corrida.status === "completed_with_exceptions") ||
+                        ocupado === "reanudar"
+                      }>
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> {t("lo_reanudar")}
+                    </button>
+                    <button type="button" className={PRIMARIO} onClick={verEvidencia}
+                      disabled={isRunActive(corrida.status) || Boolean(ocupado)}>
+                      {ocupado === "evidencia" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />} {t("auto_8796008ea42e")}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
             {/* ── 5 · Evidencia ─────────────────────────────────── */}
-            {evidencia && (
+            {paso === "evidencia" && evidencia && (
               <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="ev" data-testid="evidencia">
-                <h2 id="ev" className="font-display text-xl font-bold">{t("auto_cc09f4f40c71")}</h2>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_evidencia")}</p>
+                <h2 id="ev" className="mt-2 font-display text-xl font-bold">{t("auto_cc09f4f40c71")}</h2>
                 <InsigniaDelCatalogo pdbId={typeof evidencia.receptor.pdb_id === "string" ? evidencia.receptor.pdb_id : cohorte?.preflight.normalized_study.receptor.pdb_id ?? pdbId} corrida={{ receptor_sha256: evidencia.receptor.prepared_sha256, docking_protocol: evidencia.effective_config }} />
                 <p className="mt-1 text-sm text-zinc-600 dark:text-white/60">
                   {t("pg_lote_orden_no_veredicto")}
@@ -1074,7 +1349,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                       {filasVisibles.map((m) => (
                         <tr key={m.source_row_index} className="border-t border-[var(--border)] hover:bg-[var(--bg-secondary)]">
                           <td className="px-2 py-1.5 text-zinc-500 dark:text-white/60">{m.source_row_index + 1}</td>
-                          <td className="px-2 py-1.5">{m.source_name ?? "—"}{m.molecule_id && <BatchRowResult row={m} pdbId={cohorte?.preflight.normalized_study.receptor.pdb_id ?? pdbId} />}</td>
+                          <td className="px-2 py-1.5">{m.source_name ?? "—"}{m.molecule_id && <BatchRowResult row={m} pdbId={cohorte?.preflight.normalized_study.receptor.pdb_id ?? pdbId} consultarResultado={consultarResultado} />}</td>
                           <td className="px-2 py-1.5">
                             {t(ROW_STATUS_KEYS[m.status])}
                             {m.error_code && (
@@ -1106,7 +1381,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 </div>
 
                 <button type="button" className={`${PRIMARIO} mt-4`} onClick={verInforme} disabled={Boolean(ocupado)}>
-                  {ocupado === "informe" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                  {ocupado === "informe" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileText className="h-3.5 w-3.5" aria-hidden="true" />}
                   {t("auto_2f1a6f19a8c3")}
                 </button>
               </section>
@@ -1115,13 +1390,14 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
             {/* ── 6 · Informe ───────────────────────────────────── */}
             {paso === "informe" && (
               <section className={`${CAJA} p-5 sm:p-7`} aria-labelledby="inf" data-testid="informe">
-                <h2 id="inf" className="font-display text-xl font-bold">{t("auto_304a0bfa0894")}</h2>
+                <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_informe")}</p>
+                <h2 id="inf" className="mt-2 font-display text-xl font-bold">{t("auto_304a0bfa0894")}</h2>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className={SECUNDARIO} onClick={descargarPdf} disabled={!pdfBlob}>
-                    <Download className="h-3.5 w-3.5" /> {t("z_descargar_pdf")}
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" /> {t("z_descargar_pdf")}
                   </button>
                   <button type="button" className={SECUNDARIO} onClick={exportarZip} disabled={ocupado === "zip"}>
-                    {ocupado === "zip" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileArchive className="h-3.5 w-3.5" />}
+                    {ocupado === "zip" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />}
                     {t("c_exportar_zip")}
                   </button>
                 </div>
@@ -1133,6 +1409,11 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 <div className="mt-4 h-[70vh] min-h-[24rem] overflow-hidden border border-[var(--border)] bg-[var(--bg-secondary)]">
                   {pdfUrl ? (
                     <iframe src={`${pdfUrl}#toolbar=0&view=FitH`} title={t("lo_dossier_cohorte")} className="h-full w-full border-none" />
+                  ) : ocupado === "informe" ? (
+                    <div className="flex h-full items-center justify-center gap-2 text-xs text-zinc-500 dark:text-white/60">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      {t("c_cargando")}
+                    </div>
                   ) : (
                     <div className="flex h-full items-center justify-center text-xs text-zinc-500 dark:text-white/60">
                       {t("pg_lote_dossier_no_cargado")}
@@ -1147,8 +1428,8 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
           <aside className={`${CAJA} h-fit p-5 xl:sticky xl:top-20`} aria-label={t("lo_cohortes_guardadas")}>
             <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
               <div><p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_guardar")}</p><h2 className="mt-2 font-display text-lg font-bold">{t("lo_cohortes_guardadas")}</h2></div>
-              <button type="button" onClick={refrescarLista} className="flex size-9 cursor-pointer items-center justify-center border border-[var(--border-light)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]" aria-label={t("lo_refrescar_lista")}>
-                <RefreshCw className="h-4 w-4" />
+              <button type="button" onClick={() => void refrescarLista()} className="flex size-9 cursor-pointer items-center justify-center border border-[var(--border-light)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]" aria-label={t("lo_refrescar_lista")}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             {guardadas.length === 0 ? (
@@ -1158,11 +1439,13 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 {guardadas.map((item) => (
                   <li key={item.id}>
                     <button type="button" onClick={() => abrirGuardada(item)} disabled={Boolean(ocupado)}
-                      className="w-full cursor-pointer border border-[var(--border)] bg-[var(--bg-secondary)] px-3 py-3 text-left transition-colors hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
+                      className={`w-full cursor-pointer border bg-[var(--bg-secondary)] px-3 py-3 text-left transition-colors hover:border-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] ${
+                        cohorte?.id === item.id ? "border-[var(--accent-strong)]" : "border-[var(--border)]"
+                      }`}>
                       <span className="block truncate text-xs font-bold">{item.name}</span>
-                      <span className="mt-1 block font-mono text-[10px] text-[var(--text-dim)]">
+                      <span className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[var(--text-dim)] [&>[role=note]]:mt-0">
                         <InsigniaDelCatalogo compacta pdbId={item.receptor_pdb_id} />
-                        {item.receptor_pdb_id} · {item.summary.eligible_rows}/{item.summary.total_rows} {t("lo_elegibles_sufijo")}
+                        <span>{item.receptor_pdb_id} · {item.summary.eligible_rows}/{item.summary.total_rows} {t("lo_elegibles_sufijo")}</span>
                       </span>
                     </button>
                   </li>
@@ -1188,6 +1471,9 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
         selectedTargetId={pdbId || null}
         onTargetUploadSuccess={cargarTargets}
       />
+      {ayuda && (
+        <DialogoDeAyuda tema={ayuda.tema} origen={ayuda.origen} onCerrar={() => setAyuda(null)} />
+      )}
     </div>
   );
 }

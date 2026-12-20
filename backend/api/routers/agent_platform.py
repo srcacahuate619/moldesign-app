@@ -107,8 +107,20 @@ async def speech_to_text(
     request: Request,
     current_user: UserORM = Depends(get_current_user),
 ):
-    """Transcribir audio a texto usando whisper local (offline, sin API key)."""
-    from services.speech_to_text import get_transcriber, is_whisper_available
+    """Transcribir audio a texto usando whisper local (offline, sin API key).
+
+    Deshabilitado en 1.0.4: responde 503 antes de leer el audio y no carga ni descarga
+    ningún modelo (`services.speech_to_text.DICTADO_DESHABILITADO`).
+    """
+    from services.speech_to_text import (
+        MOTIVO_DICTADO_DESHABILITADO,
+        dictado_habilitado,
+        get_transcriber,
+        is_whisper_available,
+    )
+
+    if not dictado_habilitado():
+        raise HTTPException(status_code=503, detail=MOTIVO_DICTADO_DESHABILITADO)
 
     if not is_whisper_available():
         raise HTTPException(
@@ -166,9 +178,16 @@ async def speech_to_text(
 
 @router.get("/speech-to-text/status")
 async def speech_to_text_status():
-    from services.speech_to_text import is_whisper_available
+    from services.speech_to_text import (
+        MOTIVO_DICTADO_DESHABILITADO,
+        dictado_habilitado,
+        is_whisper_available,
+    )
+    habilitado = dictado_habilitado()
     return {
-        "available": is_whisper_available(),
+        "available": habilitado and is_whisper_available(),
+        "disabled": not habilitado,
+        "reason": None if habilitado else MOTIVO_DICTADO_DESHABILITADO,
         "model": "tiny",
         "models_dir": str(
             Path(__file__).parent.parent.parent.parent / "models" / "whisper"

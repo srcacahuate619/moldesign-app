@@ -44,6 +44,15 @@ log = get_logger(__name__)
 #: es la que sobrevive al reinicio.
 _TAREAS: dict[str, asyncio.Task] = {}
 
+#: Tamaño de bloque para inserciones y actualizaciones por lotes en SQLite
+#: (respetando `SQLITE_MAX_VARIABLE_NUMBER` y reduciendo commits redundantes).
+_ROW_BATCH_SIZE = 500
+
+#: Umbral a partir del cual se omite el mapa redundante `"row_seeds"` cuando
+#: todas las filas comparten `config.seed`. `evidence.py` reconstruye siempre
+#: la semilla por fila desde `config.seed` cuando `row_seeds` está ausente.
+_MAX_INLINE_ROW_SEEDS = 50
+
 
 # ── Creación ─────────────────────────────────────────────────────────
 
@@ -96,6 +105,11 @@ async def create_run(
     from core.database import flush_with_retry
 
     ahora = ex.utc_now()
+    effective_config = config.as_dict()
+    if len(planned) <= _MAX_INLINE_ROW_SEEDS:
+        effective_config["row_seeds"] = {
+            str(f.source_row_index): config.seed for f in planned
+        }
     corrida = CohortRunORM(
         id=uuid.uuid4(),
         cohort_id=cohort.id,
@@ -103,9 +117,7 @@ async def create_run(
         status=ex.RUN_QUEUED,
         cohort_fingerprint=cohort.cohort_fingerprint,
         run_fingerprint=fingerprint,
-        effective_config_json={**config.as_dict(), "row_seeds": {
-            str(f.source_row_index): config.seed for f in planned
-        }},
+        effective_config_json=effective_config,
         receptor_provenance_json=receptor.as_dict(),
         receptor_prepared_bytes=receptor.prepared_bytes,
         # `total_rows` es el del ARCHIVO, no el del trabajo: es lo que permite
@@ -121,8 +133,8 @@ async def create_run(
     db.add(corrida)
     await flush_with_retry(db)
 
-    for fila in planned:
-        db.add(
+    for start in range(0, len(planned), _ROW_BATCH_SIZE):
+        lote = [
             CohortRunRowORM(
                 id=uuid.uuid4(),
                 run_id=corrida.id,
@@ -140,8 +152,10 @@ async def create_run(
                     else None
                 ),
             )
-        )
-    await flush_with_retry(db)
+            for fila in planned[start : start + _ROW_BATCH_SIZE]
+        ]
+        db.add_all(lote)
+        await flush_with_retry(db)
     return corrida
 
 
@@ -192,6 +206,52 @@ async def _set_row(row_id: uuid.UUID, **campos: Any) -> None:
         await db.execute(
             update(CohortRunRowORM).where(CohortRunRowORM.id == row_id).values(**campos)
         )
+
+
+async def _set_rows_batched(
+    actualizaciones: list[tuple[uuid.UUID, dict[str, Any]]],
+    *,
+    chunk_size: int = _ROW_BATCH_SIZE,
+) -> None:
+    """Aplica actualizaciones de filas agrupadas en bloques de ≤500 por transacción."""
+    if not actualizaciones:
+        return
+    from core.database import get_db_session
+
+    for start in range(0, len(actualizaciones), chunk_size):
+        lote = actualizaciones[start : start + chunk_size]
+        async with get_db_session() as db:
+            for row_id, campos in lote:
+                await db.execute(
+                    update(CohortRunRowORM)
+                    .where(CohortRunRowORM.id == row_id)
+                    .values(**campos)
+                )
+
+
+async def _cancel_rows_batched(
+    row_ids: list[uuid.UUID],
+    *,
+    finished_at: Any,
+    chunk_size: int = _ROW_BATCH_SIZE,
+) -> None:
+    """Marca filas como canceladas en bloques de ≤500 por transacción."""
+    if not row_ids:
+        return
+    from core.database import get_db_session
+
+    for start in range(0, len(row_ids), chunk_size):
+        lote_ids = row_ids[start : start + chunk_size]
+        async with get_db_session() as db:
+            await db.execute(
+                update(CohortRunRowORM)
+                .where(CohortRunRowORM.id.in_(lote_ids))
+                .values(
+                    status=ex.ROW_CANCELLED,
+                    error_code=ex.ERROR_CANCELADA,
+                    finished_at=finished_at,
+                )
+            )
 
 
 async def _set_run(run_id: uuid.UUID, **campos: Any) -> None:
@@ -307,34 +367,34 @@ async def execute_run(run_id: uuid.UUID, *, workers: int) -> None:
     ejecutoras = [fila for fila in pendientes if fila.reused_from_row is None]
     reutilizadoras = [fila for fila in pendientes if fila.reused_from_row is not None]
 
-    semaforo = asyncio.Semaphore(max(1, workers))
-    #: `source_row_index` → `(molecule_id, result_id, estado)` de lo ya ejecutado.
-    resultados: dict[int, tuple[uuid.UUID | None, uuid.UUID | None, str]] = {
-        fila.source_row_index: (fila.molecule_id, fila.result_id, fila.status)
+    #: `source_row_index` → `(molecule_id, result_id, estado, task_id)` de lo ya ejecutado.
+    resultados: dict[int, tuple[uuid.UUID | None, uuid.UUID | None, str, str | None]] = {
+        fila.source_row_index: (fila.molecule_id, fila.result_id, fila.status, fila.task_id)
         for fila in todas
         if fila.status == ex.ROW_COMPLETED
     }
 
-    async def _una(fila: CohortRunRowORM) -> None:
-        if await _cancel_requested(run_id):
-            await _set_row(
-                fila.id,
-                status=ex.ROW_CANCELLED,
-                error_code=ex.ERROR_CANCELADA,
-                finished_at=ex.utc_now(),
-            )
-            return
+    # BATCH-AUD-01: pool fijo de `workers` consumidores sobre un iterador
+    # compartido en lugar de N corrutinas simultáneas abriendo N sesiones
+    # SQLite antes de adquirir un semáforo.
+    cancelado = False
+    pendientes_iter = iter(ejecutoras)
+    restantes_canceladas: list[CohortRunRowORM] = []
 
-        async with semaforo:
-            # Cancelación comprobada otra vez: entre la cola y el turno de esta
-            # fila pueden pasar minutos.
+    async def _consumidor() -> None:
+        nonlocal cancelado
+        while True:
+            if cancelado:
+                return
+            fila = next(pendientes_iter, None)
+            if fila is None:
+                return
+
+            # Comprobación de cancelación únicamente dentro del consumidor,
+            # justo antes de iniciar la fila.
             if await _cancel_requested(run_id):
-                await _set_row(
-                    fila.id,
-                    status=ex.ROW_CANCELLED,
-                    error_code=ex.ERROR_CANCELADA,
-                    finished_at=ex.utc_now(),
-                )
+                cancelado = True
+                restantes_canceladas.append(fila)
                 return
 
             # `running` ANTES de ejecutar, y confirmado. Ver el docstring.
@@ -361,6 +421,7 @@ async def execute_run(run_id: uuid.UUID, *, workers: int) -> None:
                     resultado.get("evaluation_run_id")
                     or resultado.get("evaluation_result_id")
                 ) if resultado else None
+                task_id_val = resultado.get("task_id") if resultado else None
             except Exception as exc:  # una fila que revienta NO tumba la cohorte
                 log.warning(
                     "cohort_run_row_failed",
@@ -371,58 +432,85 @@ async def execute_run(run_id: uuid.UUID, *, workers: int) -> None:
                 estado, codigo, detalle = ex.ROW_FAILED, ex.ERROR_PIPELINE, str(exc)[:2000]
                 molecule_id = None
                 result_id = None
+                task_id_val = None
 
             identificador = uuid.UUID(str(molecule_id)) if molecule_id else None
             identificador_resultado = uuid.UUID(str(result_id)) if result_id else None
+            task_id_str = str(task_id_val) if task_id_val else None
             await _set_row(
                 fila.id,
                 status=estado,
                 molecule_id=identificador,
                 result_id=identificador_resultado,
+                task_id=task_id_str,
                 error_code=codigo,
                 error_detail=detalle,
                 finished_at=ex.utc_now(),
             )
-            resultados[fila.source_row_index] = (identificador, identificador_resultado, estado)
+            resultados[fila.source_row_index] = (
+                identificador,
+                identificador_resultado,
+                estado,
+                task_id_str,
+            )
 
-    # Las ejecutoras, en paralelo acotado. `gather` con `return_exceptions` para
-    # que una excepción escapada no cancele a las hermanas.
-    await asyncio.gather(*(_una(fila) for fila in ejecutoras), return_exceptions=True)
+    num_workers = min(max(1, workers), len(ejecutoras))
+    if num_workers > 0:
+        await asyncio.gather(*(_consumidor() for _ in range(num_workers)), return_exceptions=True)
 
-    # Y ahora las que reutilizan: heredan el resultado de su ejecutora.
-    for fila in reutilizadoras:
-        # `or -1` sería un fallo silencioso: la fila 0 es un índice válido y
-        # `0 or -1` vale -1. La comprobación es contra None, explícita.
-        indice_origen = fila.reused_from_row
-        origen = resultados.get(indice_origen) if indice_origen is not None else None
-        if origen and origen[2] == ex.ROW_COMPLETED:
-            await _set_row(
-                fila.id,
-                status=ex.ROW_DUPLICATE_REUSED,
-                molecule_id=origen[0],
-                result_id=origen[1],
-                finished_at=ex.utc_now(),
-            )
-        elif await _cancel_requested(run_id):
-            await _set_row(
-                fila.id,
-                status=ex.ROW_CANCELLED,
-                error_code=ex.ERROR_CANCELADA,
-                finished_at=ex.utc_now(),
-            )
-        else:
-            # Su ejecutora no produjo resultado. NO se reintenta la molécula por
-            # la puerta de atrás: se declara con el mismo motivo.
-            await _set_row(
-                fila.id,
-                status=ex.ROW_FAILED,
-                error_code=ex.ERROR_SIN_RESULTADO,
-                error_detail=(
-                    f"La fila {fila.reused_from_row}, que acopla esta misma molécula, "
-                    "no produjo un resultado utilizable."
-                ),
-                finished_at=ex.utc_now(),
-            )
+    if cancelado:
+        restantes_canceladas.extend(pendientes_iter)
+        await _cancel_rows_batched(
+            [fila.id for fila in restantes_canceladas],
+            finished_at=ex.utc_now(),
+        )
+
+    # Y ahora las que reutilizan: heredan el resultado de su ejecutora en lotes
+    # de ≤500 filas por transacción (BATCH-AUD-07).
+    if reutilizadoras:
+        cancelada_reutil = cancelado or await _cancel_requested(run_id)
+        ahora_reutil = ex.utc_now()
+        actualizaciones_reutil: list[tuple[uuid.UUID, dict[str, Any]]] = []
+        canceladas_reutil: list[uuid.UUID] = []
+        for fila in reutilizadoras:
+            # `or -1` sería un fallo silencioso: la fila 0 es un índice válido y
+            # `0 or -1` vale -1. La comprobación es contra None, explícita.
+            indice_origen = fila.reused_from_row
+            origen = resultados.get(indice_origen) if indice_origen is not None else None
+            if origen and origen[2] == ex.ROW_COMPLETED:
+                actualizaciones_reutil.append(
+                    (
+                        fila.id,
+                        {
+                            "status": ex.ROW_DUPLICATE_REUSED,
+                            "molecule_id": origen[0],
+                            "result_id": origen[1],
+                            "task_id": origen[3],
+                            "finished_at": ahora_reutil,
+                        },
+                    )
+                )
+            elif cancelada_reutil:
+                canceladas_reutil.append(fila.id)
+            else:
+                # Su ejecutora no produjo resultado. NO se reintenta la molécula por
+                # la puerta de atrás: se declara con el mismo motivo.
+                actualizaciones_reutil.append(
+                    (
+                        fila.id,
+                        {
+                            "status": ex.ROW_FAILED,
+                            "error_code": ex.ERROR_SIN_RESULTADO,
+                            "error_detail": (
+                                f"La fila {fila.reused_from_row}, que acopla esta misma molécula, "
+                                "no produjo un resultado utilizable."
+                            ),
+                            "finished_at": ahora_reutil,
+                        },
+                    )
+                )
+        await _set_rows_batched(actualizaciones_reutil)
+        await _cancel_rows_batched(canceladas_reutil, finished_at=ahora_reutil)
 
     conteo = await refresh_counters(run_id)
     cancelada = await _cancel_requested(run_id)

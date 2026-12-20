@@ -55,10 +55,10 @@ Requiere el intérprete distribuido y las dependencias frontend ya presentes.
 Ejemplo PowerShell, desde el worktree MolDesign:
 
 ```powershell
-& 'D:/moldesign-build/python-embed/python.exe' 'scripts/verificar_molcy.py' `
+& 'python-embed/python.exe' 'scripts/verificar_molcy.py' `
   --node 'C:/nvm4w/nodejs/node.exe' `
-  --motor 'E:/proyect3d-worktrees/molcy' `
-  --salida 'D:/moldesign-build/dist/molcy-devops-20260929'
+  --motor '<repositorio moldesign-molcy>' `
+  --salida 'dist/molcy-devops-20260929'
 ```
 
 Cada ejecución crea una carpeta UUID con datos QA aislados, logs por puerta e
@@ -81,7 +81,7 @@ a Molcy y a sus guardianes. La recolección global sólo actualiza el registro.
   Configuración del outro confirmó los mismos valores sin renderizarlo.
   Estos sondeos no permiten comparar rendimiento ni estimar un video real.
 
-Evidencia: `D:/moldesign-build/dist/molcy-devops-20260929` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\dist\molcy-devops-20260929), con logs,
+Evidencia: `dist/molcy-devops-20260929` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\dist\molcy-devops-20260929), con logs,
 `informe-devops.json`, recursos y sondeos. Los MP4 GPU/CPU de la iteración
 anterior se conservan, pero **no prueban el nuevo selector**. No se generaron
 videos completos adicionales ni se amplió el límite original de dos.

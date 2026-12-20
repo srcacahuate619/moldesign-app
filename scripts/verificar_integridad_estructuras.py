@@ -50,7 +50,7 @@ import random
 import sys
 import urllib.request
 
-RAIZ = pathlib.Path("D:/moldesign-build/data/targets")
+RAIZ = pathlib.Path(__file__).resolve().parents[1] / "data" / "targets"
 MUESTRA = int(sys.argv[1]) if len(sys.argv) > 1 else 12
 
 print("=" * 74)

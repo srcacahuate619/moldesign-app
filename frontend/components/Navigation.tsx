@@ -6,7 +6,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "../lib/auth";
 import { Menu, Settings, X } from "lucide-react";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import Image from "next/image";
 import { OptionsMenu } from "./ui/OptionsMenu";
 import { NativeJobNotifications } from "./NativeJobNotifications";
@@ -33,6 +34,15 @@ export function Navigation() {
   const [isOpen, setIsOpen] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const optionsBtnRef = useRef<HTMLButtonElement>(null);
+  const mobileTrigger = useRef<HTMLButtonElement>(null);
+  const mobilePanel = useRef<HTMLDivElement>(null);
+  useModalFocus(mobilePanel, { open: isOpen, onClose: () => setIsOpen(false), opener: mobileTrigger });
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnDesktop = () => { if (window.innerWidth >= 768) setIsOpen(false); };
+    window.addEventListener("resize", closeOnDesktop);
+    return () => window.removeEventListener("resize", closeOnDesktop);
+  }, [isOpen]);
   const activa = pestanaActiva(pathname);
 
   // Tipografía y estilo uniforme para todas las etiquetas del menú
@@ -49,7 +59,7 @@ export function Navigation() {
 
   return (
     <>
-      <nav className="sticky top-0 z-[100] border-b border-[var(--border)] bg-[var(--bg-alt)] font-mono">
+      <nav inert={showOptions} className="sticky top-0 z-[100] border-b border-[var(--border)] bg-[var(--bg-alt)] font-mono">
         <div className="relative mx-auto flex h-14 max-w-[1600px] items-center justify-between px-3 py-3.5 sm:px-6">
 
           {/* Extremo izquierdo: panel utilitario único */}
@@ -126,7 +136,7 @@ export function Navigation() {
                 largo, «USUARIO DE ESCRITORIO» (castellano, sin sesión): a 1100 px lo pisaba 63 px, y con el nombre
                 visible la campana pisaba «HISTORIAL» hasta 1360 px (9 px); desde 1380 px, nada. Por eso no se enseña
                 por debajo de 1440 px, con margen. Sin el nombre, de 1024 a 1420 px no se pisa nada. */}
-            <span className={`${linkBaseClass} hidden font-normal text-dim min-[1440px]:inline`}>
+            <span className={`${linkBaseClass} hidden max-w-28 truncate font-normal text-dim min-[1440px]:inline`} title={user?.username}>
               {user ? user.username : t("pg_nav_usuario_escritorio")}
             </span>
 
@@ -148,6 +158,9 @@ export function Navigation() {
 
             {/* Mobile Menu Button */}
             <button
+              ref={mobileTrigger}
+              type="button"
+              aria-haspopup="dialog"
               className="p-2 text-muted transition-colors hover:text-theme md:hidden"
               onClick={() => setIsOpen(!isOpen)}
               aria-label={isOpen ? t("c_cerrar_menu") : t("c_abrir_menu")}
@@ -168,12 +181,12 @@ export function Navigation() {
         <div className="fixed inset-0 z-[200] md:hidden font-mono">
           <div className="absolute inset-0 bg-black/90 backdrop-blur-md" onClick={() => setIsOpen(false)} />
 
-          <div className="absolute top-1/2 left-1/2 flex w-[90vw] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-2xl">
+          <div ref={mobilePanel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="mobile-nav-title" className="absolute top-1/2 left-1/2 flex w-[90vw] max-w-sm -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-2xl">
 
             <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-alt)] px-6 py-4">
-              <span className="font-mono text-xs font-bold uppercase tracking-widest text-purple-500 dark:text-purple-300">
+              <h2 id="mobile-nav-title" className="font-mono text-xs font-bold uppercase tracking-widest text-[var(--accent-strong)] dark:text-purple-300">
                 {t("pn_navegacion")}
-              </span>
+              </h2>
               <button onClick={() => setIsOpen(false)} aria-label={t("c_cerrar_menu")} className="text-muted transition-colors hover:text-theme">
                 <X size={18} />
               </button>

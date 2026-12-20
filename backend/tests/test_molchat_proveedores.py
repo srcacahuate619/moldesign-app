@@ -161,6 +161,15 @@ def test_retirar_la_clave_revoca_todo(almacen):
     assert pcs.cargar_consentimientos(cuenta) == {}
 
 
+def test_un_activo_que_ya_no_esta_en_el_catalogo_no_cuenta(almacen):
+    cuenta = _cuenta()
+    pcs.save_active_provider("proveedor-retirado", cuenta)
+    assert proveedores.estado(cuenta)["activo"] is None
+    with pytest.raises(proveedores.ProveedorError) as exc:
+        proveedores.credencial(cuenta, None, "api.openai.com")
+    assert exc.value.detalle["motivo"] == "sin_proveedor_activo"
+
+
 def test_elegir_activo_exige_clave_y_autorizacion(almacen):
     cuenta = _cuenta()
     with pytest.raises(proveedores.ProveedorError) as exc:
@@ -233,6 +242,96 @@ def test_campos_desconocidos_se_rechazan(cliente):
     respuesta = cliente.put("/molchat-host/proveedores/openai/clave",
                             json={"api_key": CLAVE, "host_visto": "api.openai.com", "url": "x"})
     assert respuesta.status_code == 422
+
+
+def test_sincronizar_modelos_exige_consentimiento_y_cachea_en_json(almacen):
+    cuenta = _cuenta()
+    llamadas = []
+
+    def falso_fetch(entrada, api_key):
+        llamadas.append((entrada["id"], bool(api_key)))
+        if entrada["id"] == "openai":
+            return ["gpt-4.1-mini", "gpt-4o-mini"], None
+        return ["qwen2.5-14b"], None
+
+    # Sin clave: rechaza sin enviar nada por red
+    with pytest.raises(proveedores.ProveedorError) as exc:
+        proveedores.sincronizar_modelos_proveedor(cuenta, "openai", fetcher=falso_fetch)
+    assert exc.value.estado == 409
+    assert llamadas == []
+
+    # Con clave y autorización: descubre y guarda en JSON, sin cambiar el modelo elegido
+    proveedores.guardar_y_autorizar(cuenta, "openai", CLAVE, "api.openai.com")
+    vista = proveedores.sincronizar_modelos_proveedor(cuenta, "openai", fetcher=falso_fetch)
+    assert vista["modelos_disponibles"] == ["gpt-4.1-mini", "gpt-4o-mini"]
+    assert vista["modelo"] == ""
+    assert vista["modelos_actualizado_en"] is not None
+    assert vista["modelos_error"] is None
+    cache_path = pcs._STORE_DIR / "provider_models_cache.json"
+    assert cache_path.is_file()
+    assert CLAVE not in cache_path.read_text(encoding="utf-8")
+
+    # Cambiar modelo sin volver a pegar la clave
+    actualizada = proveedores.elegir_modelo(cuenta, "openai", "gpt-4o-mini")
+    assert actualizada["modelo"] == "gpt-4o-mini"
+
+    # Sincronizar todos sólo toca locales + remotos autorizados (no deepseek que no tiene clave)
+    llamadas.clear()
+    completo = proveedores.sincronizar_modelos_todos(cuenta, fetcher=falso_fetch)
+    assert sorted(p for p, _ in llamadas) == ["llama-server", "openai"]
+    local = next(p for p in completo["proveedores"] if p["id"] == "llama-server")
+    assert local["modelos_disponibles"] == ["qwen2.5-14b"]
+
+    # Retirar clave limpia también su caché de modelos
+    proveedores.retirar_clave(cuenta, "openai")
+    assert proveedores.estado(cuenta)["proveedores"][0]["modelos_disponibles"] == []
+
+
+def test_en_modo_sin_red_no_sale_nada_a_un_proveedor_remoto(almacen, monkeypatch):
+    cuenta = _cuenta()
+    proveedores.guardar_y_autorizar(cuenta, "openai", CLAVE, "api.openai.com")  # guardar es local
+    monkeypatch.setenv("MOLDESIGN_OFFLINE", "1")
+    consultados = []
+
+    def fetch(entrada, api_key):
+        consultados.append(entrada["id"])
+        return ["qwen2.5-14b"], None
+
+    with pytest.raises(proveedores.ProveedorError) as exc:
+        proveedores.credencial(cuenta, "openai", "api.openai.com")
+    assert exc.value.estado == 403 and exc.value.detalle == {"motivo": "modo_offline"}
+
+    with pytest.raises(proveedores.ProveedorError) as exc:
+        proveedores.sincronizar_modelos_proveedor(cuenta, "openai", fetcher=fetch)
+    assert exc.value.estado == 403 and exc.value.detalle == {"motivo": "modo_offline"}
+    assert consultados == []
+
+    proveedores.sincronizar_modelos_todos(cuenta, fetcher=fetch)
+    assert consultados == ["llama-server"]
+
+    # Lo local sigue funcionando.
+    assert proveedores.credencial(cuenta, "llama-server", "127.0.0.1")["api_key"] is None
+    vista = proveedores.sincronizar_modelos_proveedor(cuenta, "llama-server", fetcher=fetch)
+    assert vista["modelos_disponibles"] == ["qwen2.5-14b"]
+
+
+def test_sincronizar_no_elige_modelo_por_la_persona(almacen):
+    cuenta = _cuenta()
+    proveedores.guardar_y_autorizar(cuenta, "openai", CLAVE, "api.openai.com")
+    proveedores.sincronizar_modelos_proveedor(cuenta, "openai", fetcher=lambda e, k: (["gpt-4.1-mini"], None))
+    proveedores.sincronizar_modelos_todos(cuenta, fetcher=lambda e, k: (["modelo-a"], None))
+    filas = {f["id"]: f for f in proveedores.estado(cuenta)["proveedores"]}
+    assert filas["openai"]["modelo"] == "" and filas["llama-server"]["modelo"] == ""
+    assert not pcs.load_provider_config("openai", cuenta).get("model")
+
+
+def test_limpiar_modelos_filtra_meta_contributor_y_no_chat_openai():
+    meta = {"id": "meta", "familia": "meta"}
+    assert proveedores._limpiar_modelos(meta, ["muse-spark-1.3", "muse-spark-contributor"]) == ["muse-spark-1.3"]
+    openai = {"id": "openai", "familia": "openai_chat"}
+    assert proveedores._limpiar_modelos(openai, ["gpt-4.1", "text-embedding-3-small", "whisper-1", "gpt-4o-mini"]) == [
+        "gpt-4.1", "gpt-4o-mini"
+    ]
 
 
 @pytest.mark.skipif(not (Path(__file__).resolve().parents[2] / "tools" / "molchat").is_dir(),

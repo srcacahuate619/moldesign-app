@@ -19,18 +19,21 @@
  *     ritual={[{ n:"1", t:"Diseña", d:"con Ketcher" }, ...]}
  *     ctaHref="/evaluation"
  *     ctaLabel="Lanzar Pipeline"
- *     footerStatus="0 moléculas guardadas · bioteca local · v 2.0"
+ *     footerStatus="0 moléculas guardadas · bioteca local"
  *   />
  *
  * Composición con animaciones suaves: stagger fadeIn por secciones (orb →
- * headline → ritual → CTA → footer). Capaz de scrollear bien (min-h-screen).
+ * headline → ritual → CTA → footer). Se adapta al espacio disponible y puede crecer con su contenido.
  * Es puramente presentational + framer-motion.
  */
 
 import { ReactNode } from "react";
 import { motion } from "framer-motion";
+import Link from "next/link";
 import { Play, ChevronRight } from "lucide-react";
 import { ThinkingOrb, OrbState } from "./ThinkingOrb";
+
+const MotionLink = motion.create(Link);
 
 export interface RitualStep {
   n: string;
@@ -57,6 +60,7 @@ export interface EmptyStateProps {
   footerStatus?: string;
   /** Sub-line decorativa bajo el ThinkingOrb (ej: "sincronizando bioteca") */
   subline?: string;
+  className?: string;
 }
 
 /**
@@ -81,9 +85,10 @@ export function EmptyState({
   showCta = true,
   footerStatus,
   subline,
+  className = "min-h-[calc(100dvh-3.5rem-1px)]",
 }: EmptyStateProps) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--bg)] font-sans text-muted dark:bg-[#050508]">
+    <div className={`relative flex flex-col items-center justify-center overflow-hidden bg-[var(--surface-panel)] font-sans text-muted ${className}`}>
 
       {/* ── Glow ambiental purple radial (estático desde el fondo) ── */}
       <div
@@ -112,13 +117,13 @@ export function EmptyState({
         variants={containerStagger}
         initial="hidden"
         animate="show"
-        className="relative z-10 flex flex-col items-center gap-8 max-w-2xl px-6 text-center"
+        className="relative z-10 flex max-w-2xl flex-1 flex-col items-center justify-center gap-8 px-6 py-8 text-center"
       >
         {/* ThinkingOrb + subline */}
         <motion.div variants={itemVariants} className="flex flex-col items-center gap-6">
           <ThinkingOrb state={orbState} size="lg" />
           {subline && (
-            <p className="font-mono text-xs uppercase tracking-[0.4em] text-dim opacity-60 dark:text-white/60 motion-safe:animate-latido">
+            <p className="font-mono text-xs uppercase tracking-[0.4em] text-[var(--text-secondary)]">
               {subline}
             </p>
           )}
@@ -149,13 +154,13 @@ export function EmptyState({
             {ritual.map(s => (
               <div
                 key={s.n}
-                className="group rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-4 backdrop-blur-sm transition-all hover:border-purple-500/30 dark:border-white/5 dark:bg-white/[0.015]"
+                className="group rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 transition-colors hover:border-[var(--accent-strong)]"
               >
                 <div className="flex items-baseline gap-2 mb-1">
-                  <span className="font-mono text-xs font-bold text-purple-600 dark:text-purple-400">{s.n}</span>
+                  <span className="font-mono text-xs font-bold text-[var(--accent-strong)]">{s.n}</span>
                   <span className="text-sm font-black uppercase tracking-tight text-theme">{s.t}</span>
                 </div>
-                <p className="font-mono text-xs uppercase tracking-wider text-dim">{s.d}</p>
+                <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-secondary)]">{s.d}</p>
               </div>
             ))}
           </motion.div>
@@ -163,17 +168,17 @@ export function EmptyState({
 
         {/* CTA épico purple */}
         {showCta && ctaHref && ctaLabel && (
-          <motion.a
+          <MotionLink
             variants={itemVariants}
             href={ctaHref}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            className="group relative inline-flex items-center gap-3 rounded-xl border border-purple-400/30 bg-purple-600 px-8 py-4 font-mono text-xs font-bold uppercase tracking-[0.2em] text-white shadow-lg shadow-purple-950/50 transition-all hover:bg-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+            className="button-primary group relative inline-flex items-center gap-3 rounded-xl border border-transparent px-8 py-4 font-mono text-xs font-bold uppercase tracking-[0.2em] shadow-lg shadow-purple-950/50 transition-all"
           >
-            <Play size={14} className="fill-white" />
+            <Play size={14} className="fill-current" />
             {ctaLabel}
             <ChevronRight size={14} className="group-hover:translate-x-1 transition-transform" />
-          </motion.a>
+          </MotionLink>
         )}
       </motion.div>
 
@@ -183,9 +188,9 @@ export function EmptyState({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.9, duration: 0.6 }}
-          className="absolute bottom-6 left-0 right-0 z-10 flex justify-center"
+          className="relative z-10 flex justify-center px-4 pb-6 text-center"
         >
-          <p className="font-mono text-xs uppercase tracking-[0.3em] text-dim">
+          <p className="font-mono text-xs uppercase tracking-[0.3em] text-[var(--text-secondary)]">
             {footerStatus}
           </p>
         </motion.div>

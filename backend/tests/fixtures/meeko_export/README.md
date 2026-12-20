@@ -10,7 +10,7 @@ descartaba. Ver `backend/tests/test_lector_de_sdf_de_meeko.py`.
 
 ## Procedencia
 
-Generados el **2026-09-19** en `D:\moldesign-build` con el runtime distribuido
+Generados el **2026-09-19** en la raíz del repositorio con el runtime distribuido
 (`python-embed`, 3.11.9) y el Vina empaquetado:
 
 - Vina 1.2.7, `tools/vina/vina.exe`,

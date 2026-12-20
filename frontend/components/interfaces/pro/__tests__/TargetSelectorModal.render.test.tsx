@@ -73,6 +73,13 @@ function tarjeta(pdb: string): HTMLElement {
   return card;
 }
 
+it("localiza en inglés el tooltip de calibración del sitio", async () => {
+  vi.spyOn(window.navigator, "language", "get").mockReturnValue("en-US");
+  montar([receptor("1AAA")]);
+  expect(await screen.findByTitle("Ready for docking: the search box is calibrated and 15 active-site residues were identified."))
+    .toBeInTheDocument();
+});
+
 describe("catálogo de receptores: tarjeta de un receptor que no se puede preparar (QA1-003)", () => {
   const targets = [
     receptor("1AAA"),
@@ -95,7 +102,7 @@ describe("catálogo de receptores: tarjeta de un receptor que no se puede prepar
     montar(targets);
     const card = tarjeta("6S1Z");
     expect(within(card).getByText(/no puede construir este receptor/i)).toBeTruthy();
-    // La tarjeta ya lleva un <details> propio («Qué significa»): se busca el del texto técnico.
+    // Se busca el desplegable del texto técnico.
     const detalle = [...card.querySelectorAll("details")].find((d) => d.textContent?.includes("RuntimeError"));
     expect(detalle).toBeTruthy();
     expect(detalle?.open).toBe(false);
@@ -114,6 +121,49 @@ describe("catálogo de receptores: tarjeta de un receptor que no se puede prepar
 });
 
 describe("catálogo de demostración", () => {
+  it("la tarjeta no lleva la explicación larga del sitio: es la de la etiqueta «Sitio» de Evaluación", () => {
+    montar([receptor("1AAA")]);
+    // Decisión del propietario (2026-11-16): el desplegable «Qué significa» llenaba cada ficha.
+    expect(within(tarjeta("1AAA")).queryByText("Qué significa")).toBeNull();
+    expect(tarjeta("1AAA").querySelector("details")).toBeNull();
+  });
+
+  it("EC-01 una etiqueta con detalle no elige el receptor: ni al abrirla, ni dentro del diálogo, ni con su Escape", () => {
+    const onSelect = vi.fn();
+    const cerrar = vi.fn();
+    render(<AuthProvider><LanguageProvider>
+      <TargetSelectorModal isOpen onClose={cerrar} onSelect={onSelect} selectedTargetId={null}
+        targets={[receptor("8HFI", { seccion_catalogo: "verificado", verificacion: verificacionDePrueba })]} />
+    </LanguageProvider></AuthProvider>);
+    abrir(/Verificados/);
+    fireEvent.click(within(tarjeta("8HFI")).getByRole("button", { name: "Verificado · ρ = 0.41" }));
+    const detalle = screen.getByRole("dialog", { name: "Verificado" });
+    // El diálogo vive en un portal: React propaga su clic hasta la tarjeta.
+    fireEvent.click(within(detalle).getByText("Más información en:"));
+    fireEvent.keyDown(within(detalle).getByRole("button", { name: "Cerrar" }), { key: "Escape" });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(cerrar).not.toHaveBeenCalled();
+    // Controles positivos: Escape fuera del diálogo cierra el catálogo, y la tarjeta sigue eligiendo.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(cerrar).toHaveBeenCalledTimes(1);
+    fireEvent.click(tarjeta("8HFI"));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("8HFI");
+  });
+
+  it("EC-02 Escape cierra primero el formulario de subida y luego el catálogo", () => {
+    const cerrar = vi.fn();
+    render(<AuthProvider><LanguageProvider>
+      <TargetSelectorModal isOpen onClose={cerrar} targets={[receptor("1AAA")]} onSelect={vi.fn()} selectedTargetId={null} />
+    </LanguageProvider></AuthProvider>);
+    fireEvent.click(screen.getByRole("button", { name: /subir receptor/i }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(2);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(cerrar).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(cerrar).toHaveBeenCalledTimes(1);
+  });
+
   it("ofrece las tres secciones como pestañas, con la Demostración abierta de entrada", () => {
     montar([receptor("1AAA"), receptor("LOCAL", { is_private: true })]);
     expect(screen.getByRole("tablist", { name: "Secciones del catálogo" })).toBeTruthy();
@@ -170,17 +220,79 @@ describe("catálogo de demostración", () => {
     expect(pestana(/Demostración/).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Receptor 1AAA")).toBeTruthy();
   });
-  it("la evidencia verificada muestra rho, intervalo, n, panel y pose", () => {
-    montar([receptor("8HFI", { seccion_catalogo: "verificado", verificacion: verificacionDePrueba })]);
+  it("la tarjeta verificada lleva la etiqueta con ρ y su diálogo sólo enlaza al experimento sellado", () => {
+    const cerrar = vi.fn();
+    render(<AuthProvider><LanguageProvider>
+      <TargetSelectorModal isOpen onClose={cerrar} onSelect={vi.fn()} selectedTargetId={null}
+        targets={[receptor("8HFI", { seccion_catalogo: "verificado", verificacion: verificacionDePrueba })]} />
+    </LanguageProvider></AuthProvider>);
     abrir(/Verificados/);
-    const section = screen.getByRole("region", { name: "Verificados" });
-    expect(within(section).getByText("ρ = 0.41 (IC 95 %: 0.17–0.61; n = 57; Ki, CHEMBL853189)")).toBeTruthy();
-    expect(within(section).getByText("Pose del cristal reproducida en 4 de 5 semillas (RMSD ≤ 2 Å)")).toBeTruthy();
-    expect(within(section).getByText("Verificado")).toBeVisible();
-    expect(within(section).getByText(/Medido con exhaustividad 8, 9 poses y semilla 42/)).toBeVisible();
-    expect(within(section).getByText(/El receptor se acopló sin los iones del depósito/)).toBeVisible();
-    expect(within(section).getByText(/El panel es casi entero una serie de análogos/)).toBeVisible();
-    expect(within(section).getByText(/desplazamiento de \[3H\]nisoxetina; el pH, la temperatura/)).toBeVisible();
+    const card = tarjeta("8HFI");
+    // Decisión del propietario (2026-11-16/17): ni la tarjeta ni el diálogo llevan el texto entero.
+    expect(within(card).queryByText(/IC 95 %/)).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Verificado · ρ = 0.41" }));
+    const detalle = screen.getByRole("dialog", { name: "Verificado" });
+    expect(within(detalle).getByText("8HFI · Receptor 8HFI")).toBeVisible();
+    expect(within(detalle).queryByText(/Medido con exhaustividad/)).toBeNull();
+    const enlace = within(detalle).getByRole("link", { name: "CAL-PRUEBA-01" });
+    expect(enlace).toHaveAttribute("href", "/ciencia?exp=CAL-PRUEBA-01");
+    // Navegar cierra el diálogo y el catálogo: abiertos en la pestaña oculta bloquearían el desplazamiento.
+    fireEvent.click(enlace);
+    expect(screen.queryByRole("dialog", { name: "Verificado" })).toBeNull();
+    expect(cerrar).toHaveBeenCalledTimes(1);
+  });
+  it("en Verificados no aparece «Intentos publicados» aunque existan intentos en el catálogo", () => {
+    montar([receptor("8HFI", { seccion_catalogo: "verificado", verificacion: verificacionDePrueba, intentos_verificacion: [intentoPublicado] })]);
+    abrir(/Verificados/);
+    expect(screen.queryByRole("region", { name: "Intentos publicados" })).toBeNull();
+    expect(screen.queryByText(/Intentos publicados/)).toBeNull();
+    expect(screen.queryByText(/ρ = 0.13.*n = 57/)).toBeNull();
+    // La tarjeta no repite el intento.
+    expect(within(tarjeta("8HFI")).queryByText(/ρ = 0.13/)).toBeNull();
+  });
+  it.each(["es", "en"] as const)("en Verificados el texto explicativo vive en el botón «?» junto al título con enlace externo en %s", (locale) => {
+    vi.spyOn(window.navigator, "language", "get").mockReturnValue(locale === "es" ? "es-ES" : "en-US");
+    const cerrar = vi.fn();
+    render(<AuthProvider><LanguageProvider>
+      <TargetSelectorModal isOpen onClose={cerrar} onSelect={vi.fn()} selectedTargetId={null}
+        targets={[receptor("8HFI", { seccion_catalogo: "verificado", verificacion: verificacionDePrueba })]} />
+    </LanguageProvider></AuthProvider>);
+    abrir(locale === "es" ? /Verificados/ : /Verified/);
+    const texto = locale === "es"
+      ? /Receptores con la pose del cristal reproducida y una calibración medida frente a datos experimentales/
+      : /Receptors whose crystal pose was reproduced and whose calibration was measured against experimental data/;
+    // El párrafo no ocupa espacio inline debajo del encabezado.
+    expect(screen.queryByText(texto)).toBeNull();
+
+    const titulo = screen.getByRole("heading", { level: 3, name: locale === "es" ? "Verificados" : "Verified" });
+    const botonAyuda = within(titulo.parentElement!).getByRole("button", {
+      name: locale === "es" ? "Más información sobre Verificados" : "More information about Verified",
+    });
+    fireEvent.click(botonAyuda);
+
+    const dialogo = screen.getByRole("dialog", { name: locale === "es" ? "Verificados" : "Verified" });
+    expect(dialogo).toHaveTextContent(texto);
+    const enlace = within(dialogo).getByRole("link", {
+      name: locale === "es" ? "Saber más al respecto..." : "Learn more about this...",
+    });
+    expect(enlace).toHaveAttribute("href", "https://moldesign.amezcua-dev.com/ciencia/");
+    expect(enlace).toHaveAttribute("target", "_blank");
+    expect(enlace).toHaveAttribute("rel", "noopener noreferrer");
+
+    // Cerrar con botón devuelve el foco al «?».
+    fireEvent.click(within(dialogo).getByRole("button", { name: locale === "es" ? "Cerrar ayuda" : "Close help" }));
+    expect(screen.queryByRole("dialog", { name: locale === "es" ? "Verificados" : "Verified" })).toBeNull();
+    expect(botonAyuda).toHaveFocus();
+    expect(cerrar).not.toHaveBeenCalled();
+
+    // Escape cierra primero la ayuda y sólo el segundo Escape cierra el catálogo.
+    fireEvent.click(botonAyuda);
+    expect(screen.getByRole("dialog", { name: locale === "es" ? "Verificados" : "Verified" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: locale === "es" ? "Verificados" : "Verified" })).toBeNull();
+    expect(cerrar).not.toHaveBeenCalled();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(cerrar).toHaveBeenCalledTimes(1);
   });
   it("un aviso medido no impide elegir un receptor de demostración", () => {
     const select = vi.fn();
@@ -332,15 +444,14 @@ describe("catálogo de receptores: búsqueda por palabras (QA1-004)", () => {
 });
 
 describe("selector compartido: intento publicado real", () => {
-  it.each(["es", "en"] as const)("publica el NO_GO debajo del estado vacío y conserva la búsqueda en %s", async (locale) => {
+  it.each(["es", "en"] as const)("oculta «Intentos publicados» en Verificados y conserva la nota del intento en Demostración en %s", async (locale) => {
     vi.spyOn(window.navigator, "language", "get").mockReturnValue(locale === "es" ? "es-MX" : "en-US");
     const onSelect = vi.fn();
     montar([receptor("8HFI", { name: "Transportador de noradrenalina", intentos_verificacion: [intentoPublicado] }), receptor("1AAA")], onSelect);
     abrir(locale === "es" ? /Verificados/ : /Verified/);
-    const region = await screen.findByRole("region", { name: locale === "es" ? "Intentos publicados" : "Published attempts" });
-    const empty = screen.getByText(locale === "es" ? /Todavía no hay receptores verificados/ : /There are no verified receptors/);
-    expect(empty.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(region).getByText(/ρ = 0.13.*n = 57/)).toBeVisible();
+    expect(screen.getByText(locale === "es" ? /Todavía no hay receptores verificados/ : /There are no verified receptors/)).toBeVisible();
+    expect(screen.queryByRole("region", { name: locale === "es" ? "Intentos publicados" : "Published attempts" })).toBeNull();
+    expect(screen.queryByText(/ρ = 0.13.*n = 57/)).toBeNull();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "8HFI" } });
     // El receptor del intento sigue en la Demostración: se vuelve a su pestaña para elegirlo.
     abrir(locale === "es" ? /Demostración/ : /Demo/);

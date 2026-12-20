@@ -116,16 +116,19 @@ describe("tautómero personalizado", () => {
   it.each(["es", "en"] as const)("elige y aplica el modo en %s", async (locale) => {
     language.locale = locale;
     const apply = open();
-    const select = screen.getByRole("combobox", { name: locale === "es" ? "Tautómero del ligando" : "Ligand tautomer" });
+    // Radios y no un <select> desde el 2026-12-10: la lista nativa desbordaba la columna del modal.
+    const grupo = screen.getByRole("radiogroup", { name: locale === "es" ? "Tautómero del ligando" : "Ligand tautomer" });
     // Desde el 2026-10-10 el defecto es el tautómero escrito; el canónico de RDKit se elige.
-    expect(select).toHaveValue("entrada");
+    expect(within(grupo).getByRole("radio", { checked: true })).toHaveAttribute("value", "entrada");
     await screen.findAllByRole("checkbox");
-    fireEvent.change(select, { target: { value: "canonico" } });
+    fireEvent.click(within(grupo).getByRole("radio", { name: locale === "es" ? /Canónico de RDKit/ : /RDKit canonical/ }));
+    expect(within(grupo).getByRole("radio", { checked: true })).toHaveAttribute("value", "canonico");
     fireEvent.click(screen.getByRole("button", { name: locale === "es" ? /Aplicar/ : /Apply/ }));
     expect(apply.mock.calls[0][2].tautomerMode).toBe("canonico");
   });
   it("reabre el modo guardado personalizado", () => {
     open({ ...initial, tautomerMode: "entrada" } as AdvancedConfig);
-    expect(screen.getByRole("combobox", { name: "Tautómero del ligando" })).toHaveValue("entrada");
+    const grupo = screen.getByRole("radiogroup", { name: "Tautómero del ligando" });
+    expect(within(grupo).getByRole("radio", { checked: true })).toHaveAttribute("value", "entrada");
   });
 });

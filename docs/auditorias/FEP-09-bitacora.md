@@ -2,7 +2,7 @@
 
 ## Hito 0 — 2026-10-11, reconocimiento
 
-Worktree `D:\moldesign-build\.worktrees\fep09`, rama
+Worktree `.worktrees\fep09`, rama
 `sol/fep-09-sensibilidad`, base `f183e0af`. Clon de OpenFF verificado en
 `fd88824f9114244f95a14b485e6d6c96c1de716d`. Python de análisis 3.14.3,
 Python embebido 3.11.9; RDKit 2025.09.6 en ambos. Sin medidas del auditor.

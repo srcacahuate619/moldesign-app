@@ -4,6 +4,8 @@ import { presentError } from "../../lib/frontendError";
 
 import { useEffect, useId, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
+import { useKeepAliveActive } from "../../context/KeepAliveContext";
+import type { ConsultarResultadoDeLote } from "../../lib/resultadosDeLote";
 import { getEvaluationResult } from "../../lib/api";
 import type { EvidenceMolecule } from "../../lib/cohorts";
 import type { EvaluationResult } from "../../lib/types";
@@ -13,8 +15,11 @@ import { useCatalogoDeReceptores } from "../../hooks/useCatalogoDeReceptores";
 import { receptorPorPdbId, seccionDelReceptor } from "../../lib/seccionCatalogo";
 
 /** Sólo consulta el snapshot identificado. Una referencia antigua no abre la proyección actual. */
-export function BatchRowResult({ row, pdbId }: { row: EvidenceMolecule; pdbId?: string }) {
+export function BatchRowResult({ row, pdbId, consultarResultado }: {
+  row: EvidenceMolecule; pdbId?: string; consultarResultado?: ConsultarResultadoDeLote;
+}) {
   const { t } = useLanguage();
+  const activa = useKeepAliveActive();
   const id = useId();
   const catalogo = useCatalogoDeReceptores(Boolean(pdbId));
   const verificado = seccionDelReceptor(receptorPorPdbId(pdbId, catalogo)) === "verificado";
@@ -27,24 +32,36 @@ export function BatchRowResult({ row, pdbId }: { row: EvidenceMolecule; pdbId?: 
   const moleculeId = row.molecule_id;
   const detail = savedDetail?.identidad === identidad && savedDetail?.pdbId === pdbId && savedDetail?.moleculeId === moleculeId && savedDetail?.taskId === taskId ? savedDetail : null;
   useEffect(() => {
-    if (!consultar || !taskId || !moleculeId) return;
+    if (!activa || !consultar || !taskId || !moleculeId) return;
     let alive = true;
-    getEvaluationResult(moleculeId, taskId).then(
-      (result) => { if (alive) setDetail({ identidad, pdbId, moleculeId, taskId, result }); },
-      (error: unknown) => { if (alive) setDetail({ identidad, pdbId, moleculeId, taskId, error: error instanceof Error ? presentError(error, t) : null }); },
-    );
-    return () => { alive = false; };
-  }, [consultar, identidad, pdbId, moleculeId, taskId, t]);
+    const recibir = ({ result, error }: { result?: EvaluationResult; error?: unknown }) => {
+      if (!alive) return;
+      const ids = { identidad, pdbId, moleculeId, taskId };
+      setDetail(result ? { ...ids, result } : {
+        ...ids, error: error instanceof Error ? presentError(error, t) : null,
+      });
+    };
+    const dejarDeConsultar = consultarResultado?.(moleculeId, taskId, recibir);
+    if (!consultarResultado) {
+      void getEvaluationResult(moleculeId, taskId).then(result => recibir({ result }), error => recibir({ error }));
+    }
+    return () => {
+      alive = false;
+      dejarDeConsultar?.();
+    };
+  }, [activa, consultar, consultarResultado, identidad, pdbId, moleculeId, taskId, t]);
   const motivo = detail && detail.error !== undefined ? detail.error || t("lo_operacion_fallida") : undefined;
   return <div className="mt-2">
-    <InsigniaDelCatalogo compacta pdbId={pdbId} corrida={detail?.result} comprobando={!detail?.result} motivo={motivo} />
-    <button type="button" disabled={!taskId || !moleculeId}
-      title={!taskId ? t("lo_result_no_task") : undefined}
-      aria-expanded={expanded} aria-controls={id}
-      className="cursor-pointer text-xs underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-      onClick={() => { setExpanded((value) => !value); }}>
-      {t("lo_view_run_result")}
-    </button>
+    <div className="flex flex-wrap items-center gap-2 [&>[role=note]]:mt-0">
+      <InsigniaDelCatalogo compacta pdbId={pdbId} corrida={detail?.result} comprobando={!detail?.result} motivo={motivo} />
+      <button type="button" disabled={!taskId || !moleculeId}
+        title={!taskId ? t("lo_result_no_task") : undefined}
+        aria-expanded={expanded} aria-controls={id}
+        className="cursor-pointer text-xs underline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        onClick={() => { setExpanded((value) => !value); }}>
+        {t("lo_view_run_result")}
+      </button>
+    </div>
     {!taskId && <p className="mt-1 text-xs text-[var(--text-dim)]">{t("lo_result_no_task")}</p>}
     {expanded && <div id={id} className="mt-2 max-w-sm border border-[var(--border)] p-3">
       {detail === null ? <p role="status">{t("ca_recuperando_resultado")}</p> : motivo ?

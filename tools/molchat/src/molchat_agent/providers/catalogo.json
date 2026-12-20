@@ -16,17 +16,17 @@
       "que_sale": "El texto del chat y los resultados de MolDesign que el chat cita."
     },
     {
-      "id": "baseten-hackathon",
-      "nombre": "Baseten (Muse Spark Hackathon)",
+      "id": "opencode-go",
+      "nombre": "OpenCode Go",
       "familia": "openai_chat",
-      "base_url": "https://inference.baseten.co/v1",
+      "base_url": "https://opencode.ai/zen/go/v1",
       "requiere_clave": true,
       "remoto": true,
-      "modelo_por_defecto": "meta-models/muse-spark-open-1026",
-      "modelos_ejemplo": ["meta-models/muse-spark-open-1026"],
+      "modelo_por_defecto": "",
+      "modelos_ejemplo": ["deepseek-v4-pro", "glm-5.2", "kimi-k3", "minimax-m3"],
       "prefijo_clave": "",
-      "documentacion": "https://docs.baseten.co/",
-      "que_sale": "El texto del chat y los resultados de MolDesign que el chat cita."
+      "documentacion": "https://opencode.ai/docs/go",
+      "que_sale": "El texto del chat y los resultados de MolDesign que el chat cita. Usa la cuota fija de tu suscripción OpenCode Go."
     },
     {
       "id": "anthropic",

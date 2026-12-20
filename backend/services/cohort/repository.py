@@ -171,6 +171,7 @@ async def create_cohort(
         source_size_bytes=len(source_bytes),
         normalized_study_json=preflight.normalized_study.model_dump(mode="json"),
         preflight_snapshot_json=preflight.model_dump(mode="json"),
+        summary_json=preflight.summary.model_dump(mode="json"),
         provenance_json=build_provenance(created_at).model_dump(mode="json"),
         user_id=owner_id,
         created_at=created_at,
@@ -180,8 +181,26 @@ async def create_cohort(
     return cohorte
 
 
-#: Columnas del listado. El BLOB NO está: un listado no descarga archivos.
+#: Columnas del listado. Ni el BLOB ni el snapshot completo salen de SQLite:
+#: un listado sólo necesita `summary_json` (y recurre al snapshot únicamente
+#: para cohortes históricas v30 donde `summary_json` es NULL).
 _COLUMNAS_LISTADO = (
+    CohortORM.id,
+    CohortORM.name,
+    CohortORM.status,
+    CohortORM.cohort_fingerprint,
+    CohortORM.source_filename,
+    CohortORM.source_content_type,
+    CohortORM.source_sha256,
+    CohortORM.source_size_bytes,
+    CohortORM.normalized_study_json,
+    CohortORM.summary_json,
+    CohortORM.created_at,
+)
+
+#: Columnas del detalle. Tampoco lleva el BLOB: el detalle describe la cohorte,
+#: no la entrega.
+_COLUMNAS_DETALLE = (
     CohortORM.id,
     CohortORM.name,
     CohortORM.status,
@@ -193,15 +212,28 @@ _COLUMNAS_LISTADO = (
     CohortORM.normalized_study_json,
     CohortORM.preflight_snapshot_json,
     CohortORM.created_at,
-)
-
-#: Columnas del detalle. Tampoco lleva el BLOB: el detalle describe la cohorte,
-#: no la entrega.
-_COLUMNAS_DETALLE = (
-    *_COLUMNAS_LISTADO,
     CohortORM.schema_version,
     CohortORM.provenance_json,
 )
+
+
+async def load_preflight_snapshots(
+    db: AsyncSession, *, cohort_ids: list[uuid.UUID], owner_id: uuid.UUID
+) -> dict[uuid.UUID, Any]:
+    """Respaldo selectivo para cohortes históricas (v30) sin `summary_json`."""
+    if not cohort_ids:
+        return {}
+    snapshots: dict[uuid.UUID, Any] = {}
+    for start in range(0, len(cohort_ids), 500):
+        chunk = cohort_ids[start : start + 500]
+        resultado = await db.execute(
+            select(CohortORM.id, CohortORM.preflight_snapshot_json).where(
+                CohortORM.id.in_(chunk), CohortORM.user_id == owner_id
+            )
+        )
+        for cid, snap in resultado.all():
+            snapshots[cid] = snap
+    return snapshots
 
 
 async def list_cohorts(

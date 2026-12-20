@@ -144,7 +144,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "96e0aa3134454f59a8f8bc3ef365ae8412c3c5bd3e67490988e7e204acb6fed8",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1BN1\\prepared-001d2b8e324ee49cf2fbd9c47ceb70028c8f6f54c7ecad947630b7796f6728fd.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1BN1\\prepared-001d2b8e324ee49cf2fbd9c47ceb70028c8f6f54c7ecad947630b7796f6728fd.pdbqt"
       }
     },
     {
@@ -292,7 +292,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "30bf30638c37145d815069a24fe5fa633217e23d6dd787448978db5c44541581",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1C3R\\prepared-ecc89bc42d9743deb4dce75004b035e1aa62c3e82489b43fbce470bcd3c89401.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1C3R\\prepared-ecc89bc42d9743deb4dce75004b035e1aa62c3e82489b43fbce470bcd3c89401.pdbqt"
       }
     },
     {
@@ -440,7 +440,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "d9c800c206692ccc0a1cb8e825b9c628379fcba95100536a9925ba94b7c8fd5d",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1C3S\\prepared-dabf4c4c4eb1059eda6c87a9e62d876f6c61d9dd7be3f6dd6f28f1e416eb3c12.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1C3S\\prepared-dabf4c4c4eb1059eda6c87a9e62d876f6c61d9dd7be3f6dd6f28f1e416eb3c12.pdbqt"
       }
     },
     {
@@ -587,7 +587,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "4b9d918f972d5c5bc17891fd64a333ba6adeb545c2ae0c654fe639dcc6579843",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1J36\\prepared-5448a6ca7d1ad7128db01867eb47d220505b5b66276fd77919d17988e3fbd517.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1J36\\prepared-5448a6ca7d1ad7128db01867eb47d220505b5b66276fd77919d17988e3fbd517.pdbqt"
       }
     },
     {
@@ -729,7 +729,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "de4992c2ff5e27446fc9f651b44ef37846adbcc028aa08a4105a99a9b3ab82c1",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1J37\\prepared-72e53eb5861bf27687b19af1347e43c63f43371db19368ecadc49dade437a626.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1J37\\prepared-72e53eb5861bf27687b19af1347e43c63f43371db19368ecadc49dade437a626.pdbqt"
       }
     },
     {
@@ -873,7 +873,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "90eec6b062af905fb0b3527035d5805ba6e31be361cee004230f9c927520736c",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1T69\\prepared-bbe0ee9a83b0b371255148515f7ae07d575902c6958cbe2862da602ef0a66b0e.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1T69\\prepared-bbe0ee9a83b0b371255148515f7ae07d575902c6958cbe2862da602ef0a66b0e.pdbqt"
       }
     },
     {
@@ -1172,7 +1172,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "2c87b8c7c9d248cc3887d93c1776249fa77e676b6a1b86e7d72748f53ae46e89",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1W22\\prepared-2329fce415d431dc7d1f532c3d0b724d80958372086b604efbed56b8dc73d621.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1W22\\prepared-2329fce415d431dc7d1f532c3d0b724d80958372086b604efbed56b8dc73d621.pdbqt"
       }
     },
     {
@@ -1320,7 +1320,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "781c3a09e6874021e3951c6fc317d6909c88056f1e37ca5ba2e728dfe4ba1306",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1ZZ1\\prepared-dacad0f097217a860706443122db3316a716798f6e9466ac627feabad698ed3c.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\1ZZ1\\prepared-dacad0f097217a860706443122db3316a716798f6e9466ac627feabad698ed3c.pdbqt"
       }
     },
     {
@@ -1516,7 +1516,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "f91b4dd061f8ea4cd648ded083b57cc0af6dff9cb94045b823056387ad84eb74",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2A3W\\prepared-74130837678df5bb4b31c514a314cdc169e43dba7f7118347a96a30ae0726725.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2A3W\\prepared-74130837678df5bb4b31c514a314cdc169e43dba7f7118347a96a30ae0726725.pdbqt"
       }
     },
     {
@@ -1662,7 +1662,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "cfd8281ae7a6700e54259321b015b6986d98e67f2c8c3fe99e9de87719acf7d7",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2AW1\\prepared-d0e1f62ea96801ad44fdf5125e83ea10ba320d7ab8d915bcfd53b76a6cf3770b.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2AW1\\prepared-d0e1f62ea96801ad44fdf5125e83ea10ba320d7ab8d915bcfd53b76a6cf3770b.pdbqt"
       }
     },
     {
@@ -1808,7 +1808,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "f5809480e6a34f34c7c7de5dfdb5a140f00afc4705a3da0bc418863f9125f7d3",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2GH6\\prepared-67fd1d75c10e05405cecb62a2cae3338fbb1d179729f3869b03b9d2f1d76aeb9.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2GH6\\prepared-67fd1d75c10e05405cecb62a2cae3338fbb1d179729f3869b03b9d2f1d76aeb9.pdbqt"
       }
     },
     {
@@ -1955,7 +1955,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "f44c612a70116d8fcd600c656f700445a3d5e507cd20a886543447e151cc1701",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2JDI\\prepared-e3292a42e954be8d5b82092b3af2e20d9f844a4e04c0e74b15171e314f52189d.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2JDI\\prepared-e3292a42e954be8d5b82092b3af2e20d9f844a4e04c0e74b15171e314f52189d.pdbqt"
       }
     },
     {
@@ -2097,7 +2097,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "439b69b6a49dc850f420104d7ce24c7ccb66263d2751c3b017ab54f081642536",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2X8Z\\prepared-3ff294888dac6374663c17bac0d9c8b0708b3b327559731c9c8e915194f68971.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2X8Z\\prepared-3ff294888dac6374663c17bac0d9c8b0708b3b327559731c9c8e915194f68971.pdbqt"
       }
     },
     {
@@ -2244,7 +2244,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "d2125c2474c989aa5c2843223d4841e90b2d52258f9298fe723cb501c6bb8bc0",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2X90\\prepared-4c75a5dacd55f44f5aff243f10d7657dabd2aea96678a1bbd800e14a77da68a5.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\2X90\\prepared-4c75a5dacd55f44f5aff243f10d7657dabd2aea96678a1bbd800e14a77da68a5.pdbqt"
       }
     },
     {
@@ -2406,7 +2406,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "fbe0564c7050a515ad2153dc171f0c68cfe23b1b6eac279df9f22ae7adc0f542",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\3QXX\\prepared-0eb0b5559b0efb5a20ff8b352dc1a3ed6f3dfdfe73cdf36cb610a03c47a8a7fe.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\3QXX\\prepared-0eb0b5559b0efb5a20ff8b352dc1a3ed6f3dfdfe73cdf36cb610a03c47a8a7fe.pdbqt"
       }
     },
     {
@@ -2553,7 +2553,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "95f81540859861f92d0bcbb3e90b7ba69cce47444dc2ec024f928ea1788a9296",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4CA7\\prepared-499025bd353032409fdb0288649e110204cc0b5c8b2e97f7eef4814cd1168ed1.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4CA7\\prepared-499025bd353032409fdb0288649e110204cc0b5c8b2e97f7eef4814cd1168ed1.pdbqt"
       }
     },
     {
@@ -2700,7 +2700,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "e8170d1e062e0a8f1afb0e2c7f3abc3a2c802630c88808aca37026b65dad4264",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4CA8\\prepared-e48d0d8c723d2c622c946ed026081402607d9dd2573c13ec4492baa5f782823a.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4CA8\\prepared-e48d0d8c723d2c622c946ed026081402607d9dd2573c13ec4492baa5f782823a.pdbqt"
       }
     },
     {
@@ -2865,7 +2865,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "eb6516b63bd54d6b4bff2c5c9327ca161a9bdee7d5b969b481964bfd8abe212e",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4CVL\\prepared-e4304c4da6fea070e5c9f694dd5acc9ca43aa567cdf455998a30bd7b136a0d79.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4CVL\\prepared-e4304c4da6fea070e5c9f694dd5acc9ca43aa567cdf455998a30bd7b136a0d79.pdbqt"
       }
     },
     {
@@ -3023,7 +3023,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "28a48718f664603f54b5a5cf5f868df39a4a21a11dfe91d444e6dcd26340ced7",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4PHL\\prepared-81b36dd8675d1d0480a43c710abc788670f2fb417d2137e9a847191c6de01b82.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4PHL\\prepared-81b36dd8675d1d0480a43c710abc788670f2fb417d2137e9a847191c6de01b82.pdbqt"
       }
     },
     {
@@ -3173,7 +3173,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "4665a4b054bc5c906ffe3623a4de9a9bd784cc6b94010d017c77a4e470dfd51e",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4QA0\\prepared-41781a3b30ff7a4181d52cb389996c09456efbf999b5f3b732c16333d514d657.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4QA0\\prepared-41781a3b30ff7a4181d52cb389996c09456efbf999b5f3b732c16333d514d657.pdbqt"
       }
     },
     {
@@ -3327,7 +3327,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "688c1d0f0768212752135853debf6e6c6b320c9e36f5e394fd7d38d035094f81",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4QGE\\prepared-f1cb142a43e422b4e9ce8f6963a567932cd02346899973c9523a3a36e94855c5.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4QGE\\prepared-f1cb142a43e422b4e9ce8f6963a567932cd02346899973c9523a3a36e94855c5.pdbqt"
       }
     },
     {
@@ -3475,7 +3475,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "ab1760ac18b6d49b8466cd87be454cfb0014d03087838cdbc6ecdf40b033f77c",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4WUD\\prepared-584f8fa7bdbfc36ead9cdf4c95df6ed6a3b3b27d19c386a1cfc3257de6e5a2d5.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\4WUD\\prepared-584f8fa7bdbfc36ead9cdf4c95df6ed6a3b3b27d19c386a1cfc3257de6e5a2d5.pdbqt"
       }
     },
     {
@@ -3599,7 +3599,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "1e11beb13ea08bd9592a5a5d075df11480ec32bad208ac117f98eedaab5638fe",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5A2R\\prepared-76652d8574ecb50d90b59fe58c52a68554bb952583d8c12565a0c9a153ee367a.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5A2R\\prepared-76652d8574ecb50d90b59fe58c52a68554bb952583d8c12565a0c9a153ee367a.pdbqt"
       }
     },
     {
@@ -3764,7 +3764,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "a9dd7de0ce8ba346084171ceaaadf7014c7cbe6df49dd1b9e0a38dcbd93b93fd",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5E92\\prepared-ed016e67de3ec5a3577c87e8111c9857228be436567bb333b78f4f5e73bf3bf2.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5E92\\prepared-ed016e67de3ec5a3577c87e8111c9857228be436567bb333b78f4f5e73bf3bf2.pdbqt"
       }
     },
     {
@@ -4043,7 +4043,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "9e5ee095dd69cb96ea85c0bc843a23dd916ed614def6ac2b1b40de07cdcd998b",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5TY1\\prepared-adb3e9d64702648c433fa893c7a45a524aecdd629692905f1da6b61b3dad3a3d.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5TY1\\prepared-adb3e9d64702648c433fa893c7a45a524aecdd629692905f1da6b61b3dad3a3d.pdbqt"
       }
     },
     {
@@ -4192,7 +4192,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "b607bd9a887270072a0beb7c4cec13fcf45f7facd0a7224a7b7031dd051136f3",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5Z2R\\prepared-49eba40f99d4fc4970395bd53cafa1aef67573a7ae2baf395a9ddd2ac6671e1c.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\5Z2R\\prepared-49eba40f99d4fc4970395bd53cafa1aef67573a7ae2baf395a9ddd2ac6671e1c.pdbqt"
       }
     },
     {
@@ -4356,7 +4356,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "9c3341d528f613d236b5ce3db83c9d65c2d352c8a6123463d5533c24697e6dd6",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6E53\\prepared-04bedb4b83a35f6356fed5aa44ff46934ce1777a6ec7ff61ffc7a6dc62aa71dd.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6E53\\prepared-04bedb4b83a35f6356fed5aa44ff46934ce1777a6ec7ff61ffc7a6dc62aa71dd.pdbqt"
       }
     },
     {
@@ -4503,7 +4503,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "68abc1039067a6ba4c6aca2949eebff646d238097dfd32dc811b081f9502c4d0",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6HSK\\prepared-543dcaa58c45b09380100f3e4f18beaa34ca5eb21bf5c87a0c61c2bd8e5d472f.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6HSK\\prepared-543dcaa58c45b09380100f3e4f18beaa34ca5eb21bf5c87a0c61c2bd8e5d472f.pdbqt"
       }
     },
     {
@@ -4645,7 +4645,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "96012353771ce99aad6e7c5a68d5cf8cc4a45910f2d32adcdb76dc5449521996",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6KE5\\prepared-4ffafbd36aeaafc09ce7fd27a64a222ad8a09de15660c7f216f9633d69c694ec.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6KE5\\prepared-4ffafbd36aeaafc09ce7fd27a64a222ad8a09de15660c7f216f9633d69c694ec.pdbqt"
       }
     },
     {
@@ -4792,7 +4792,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "5c72875ed1130449dec82d50c68aaaa3496eb888541aa01c504e3a78b8e1b685",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6S1Y\\prepared-e903e5930f5700a96bf5e0193aeeac67016d4fe5119afa7c798fdd763bf825f2.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6S1Y\\prepared-e903e5930f5700a96bf5e0193aeeac67016d4fe5119afa7c798fdd763bf825f2.pdbqt"
       }
     },
     {
@@ -4938,7 +4938,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "4410a562f7a3842197ee63ad5a5f3eb4ccda28d18ad712af406c221009a95af2",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6S1Z\\prepared-16e65c0ca3be836b9056ca15a265165bfd28863ce99b16c5820242e02bce2ea7.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6S1Z\\prepared-16e65c0ca3be836b9056ca15a265165bfd28863ce99b16c5820242e02bce2ea7.pdbqt"
       }
     },
     {
@@ -5121,7 +5121,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "995f2381b2e600f4ffa8da7ebbb433cfb9a4dbfc8de83f779b1b8f94aea84c7f",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6USR\\prepared-aaa4e1b5178c2285a99c036aaecfe64275efea9e20e4f5bebe9a8c4d048617d0.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\6USR\\prepared-aaa4e1b5178c2285a99c036aaecfe64275efea9e20e4f5bebe9a8c4d048617d0.pdbqt"
       }
     },
     {
@@ -5271,7 +5271,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "f26eb5dd1b4c4aca982863038316841989658550807f6976efd1e13055583b97",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\7JVU\\prepared-d5988c84985eb331262c87b107ea560568c7b0de8861eea729907f3bc93cb1b2.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\7JVU\\prepared-d5988c84985eb331262c87b107ea560568c7b0de8861eea729907f3bc93cb1b2.pdbqt"
       }
     },
     {
@@ -5420,7 +5420,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "8dc7e5c16bc9a68b790af498acf1a2720a584f9411ddb7bd67e414f61970624a",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\7JVW\\prepared-d870ccf35f56e2659e28b7aec398ead23c2b1a8982cef1a42e555db0703c0420.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\7JVW\\prepared-d870ccf35f56e2659e28b7aec398ead23c2b1a8982cef1a42e555db0703c0420.pdbqt"
       }
     },
     {
@@ -5568,7 +5568,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "95267031b7c35c03c46fc308c9fa4f517314841f2b17edccfebf15429d6d61a7",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\7SGG\\prepared-4ea92aba66d99caa8ac2c557b47036b201957ff9e75c3493d326dc8e12b15747.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\7SGG\\prepared-4ea92aba66d99caa8ac2c557b47036b201957ff9e75c3493d326dc8e12b15747.pdbqt"
       }
     },
     {
@@ -5715,7 +5715,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "1368f03643f53f52ee876f3efdb61fcf301882e3edbc313f5e1550ccdc84ea80",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\8UBR\\prepared-5db47afee8a1003352121cb94964a9eca3ad7b428ea0979f9c633a5436290cd9.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\8UBR\\prepared-5db47afee8a1003352121cb94964a9eca3ad7b428ea0979f9c633a5436290cd9.pdbqt"
       }
     },
     {
@@ -5859,7 +5859,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "459ba47c7cb54243e104af7ee419157874625a62814ce9df7d36501e1f271f76",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\8WGR\\prepared-3310917043845342446f81df3eeafe068f44dfa01a39be54c83a463fc8d7bff5.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\8WGR\\prepared-3310917043845342446f81df3eeafe068f44dfa01a39be54c83a463fc8d7bff5.pdbqt"
       }
     },
     {
@@ -6007,7 +6007,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "c94c8b1d55f1ab3222adc84924730b5b24903e5e3f4fb49379f4c90517d9b6d7",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\9GKV\\prepared-93183902126753b61867281bad81490d717fcc57cab8256f45c33867aa7e4dae.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\9GKV\\prepared-93183902126753b61867281bad81490d717fcc57cab8256f45c33867aa7e4dae.pdbqt"
       }
     },
     {
@@ -6154,7 +6154,7 @@
       "catalog_preparation": {
         "state": "PREPARED",
         "sha256": "ffb7c1a3ae50772b41be3e36e0cae51a5f8d55fd2cf4cd140bb5c88bef2ee8a3",
-        "path": "D:\\mr1\\scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\9RJE\\prepared-1513caedd72e252f1e20f12f87e50fa6cea026dbabb40d998b7867459fe05f42.pdbqt"
+        "path": "scripts\\met01r1\\tmp\\_work\\capsules\\recon-1\\data\\targets\\9RJE\\prepared-1513caedd72e252f1e20f12f87e50fa6cea026dbabb40d998b7867459fe05f42.pdbqt"
       }
     }
   ],

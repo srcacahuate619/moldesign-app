@@ -49,7 +49,7 @@ export const evaluacion: ModuloDeTraduccion = {
     ev_post_hoc_badge: "a posteriori",
     ev_fuera_de_uso: "desactivado",
     ev_ver_en_solana_explorer: "Ver en Solana Explorer",
-    ev_descargar_informe: "Descargar informe de evaluación",
+    ev_descargar_informe: "Descargar PDF de esta corrida",
     ev_descargar_complejo_pdb: "Complejo .PDB",
     ev_guardar_en_moldex: "Guardar en MolDex",
     ev_registrar_integridad_solana: "Registrar integridad en Solana",
@@ -71,12 +71,14 @@ export const evaluacion: ModuloDeTraduccion = {
     ev_peso_no_reportado: "peso no reportado",
     ev_pesos_no_calibrados:
       "Pesos serializados por el pipeline · no representan confianza calibrada",
-    ev_vista_previa_informe: "Ver informe de evaluación",
+    ev_vista_previa_informe: "Ver PDF de esta corrida",
     ev_mmgbsa_ejecutar: "Ejecutar cálculo MM-GBSA",
     ev_mmgbsa_nombre_completo:
       "Mecánica molecular / área de superficie de Born generalizada",
     ev_mmgbsa_pose_a_refinar: "Pose a refinar",
     ev_mmgbsa_pose_numero: "Pose n.º {rank}",
+    ev_pose_visor: "Pose visible",
+    ev_pose_visor_todas: "Todas las poses ({count})",
     ev_mmgbsa_calculando_pasos:
       "Calculando con OpenMM… ({steps} pasos)",
     ev_mmgbsa_error_desconocido:
@@ -163,7 +165,7 @@ export const evaluacion: ModuloDeTraduccion = {
       + "muestra: no atestigua estas cifras. Moldex enseña las dos.",
 
     // ── Informe ───────────────────────────────────────────────────
-    ev_reporte_vista_previa: "Informe de evaluación — vista previa",
+    ev_reporte_vista_previa: "PDF de esta corrida — vista previa",
     ev_cerrar_vista_previa: "Cerrar vista previa del reporte",
 
     // ── MM-GBSA ───────────────────────────────────────────────────
@@ -200,6 +202,8 @@ export const evaluacion: ModuloDeTraduccion = {
 
     // ── Miscelánea de resultados ──────────────────────────────────
     ev_ums_historico: "UMS histórico",
+    ev_xgb_salida: "salida {value}",
+    ev_smarts_informativa: "SMARTS · informativa",
     ev_click_para_calcular: "Clic para calcular",
     ev_no_produjo_salida: "no produjo salida",
     ev_no_produjeron_salida: "no produjeron salida",
@@ -256,7 +260,7 @@ export const evaluacion: ModuloDeTraduccion = {
     ev_post_hoc_badge: "post hoc",
     ev_fuera_de_uso: "off",
     ev_ver_en_solana_explorer: "View in Solana Explorer",
-    ev_descargar_informe: "Download evaluation report",
+    ev_descargar_informe: "Download this run's PDF",
     ev_descargar_complejo_pdb: "PDB complex",
     ev_guardar_en_moldex: "Save to MolDex",
     ev_registrar_integridad_solana: "Record integrity on Solana",
@@ -278,12 +282,14 @@ export const evaluacion: ModuloDeTraduccion = {
     ev_pesos_no_calibrados:
       "Weights serialized by the pipeline · they do not represent calibrated "
       + "confidence",
-    ev_vista_previa_informe: "View evaluation report",
+    ev_vista_previa_informe: "View this run's PDF",
     ev_mmgbsa_ejecutar: "Run MM-GBSA calculation",
     ev_mmgbsa_nombre_completo:
       "Molecular Mechanics / Generalized Born Surface Area",
     ev_mmgbsa_pose_a_refinar: "Pose to refine",
     ev_mmgbsa_pose_numero: "Pose #{rank}",
+    ev_pose_visor: "Displayed pose",
+    ev_pose_visor_todas: "All poses ({count})",
     ev_mmgbsa_calculando_pasos:
       "Calculating with OpenMM… ({steps} steps)",
     ev_mmgbsa_error_desconocido:
@@ -362,7 +368,7 @@ export const evaluacion: ModuloDeTraduccion = {
       "The seal describes an earlier run of this molecule, not the one shown: "
       + "it does not attest these figures. Moldex shows both.",
 
-    ev_reporte_vista_previa: "Evaluation report — preview",
+    ev_reporte_vista_previa: "Run PDF — preview",
     ev_cerrar_vista_previa: "Close report preview",
 
     ev_mmgbsa_titulo: "MM-GBSA — binding ΔG estimate",
@@ -396,6 +402,8 @@ export const evaluacion: ModuloDeTraduccion = {
       + "will not include it.",
 
     ev_ums_historico: "Historical UMS",
+    ev_xgb_salida: "output {value}",
+    ev_smarts_informativa: "SMARTS · informational",
     ev_click_para_calcular: "Click to calculate",
     ev_no_produjo_salida: "produced no output",
     ev_no_produjeron_salida: "produced no output",

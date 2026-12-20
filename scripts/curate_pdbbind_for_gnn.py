@@ -20,7 +20,7 @@ from collections import Counter
 import numpy as np
 from rdkit import Chem
 
-ROOT = Path("D:/moldesign-build")
+ROOT = Path(__file__).resolve().parents[1]
 PDBBIND = ROOT / "data" / "pdbbind"
 GNN_V31 = ROOT / "data" / "gnn_v31"
 INDEX_PATH = PDBBIND / "INDEX_refined_data.2020"

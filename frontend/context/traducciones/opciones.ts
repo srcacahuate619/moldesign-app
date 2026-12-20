@@ -23,7 +23,7 @@ export const opciones: ModuloDeTraduccion = {
   es: {
     op_frontend_158: "moldesign_bioteca.{v0}",
     op_frontend_159: "No se pudieron exportar los datos locales.",
-    op_frontend_160: "¿Limpiar las preferencias y el historial local heredado? Los casos de estudio no se eliminarán.",
+    op_frontend_160: "¿Borrar las fichas, los receptores y el historial del almacenamiento local heredado? Los casos de estudio se conservan.",
     op_comprobando_motores: "Comprobando motores disponibles…",
     op_menu_theme_dark: "Tema oscuro",
     op_menu_theme_light: "Tema claro",
@@ -66,6 +66,7 @@ export const opciones: ModuloDeTraduccion = {
 
     // ── Bolsillo ──────────────────────────────────────────────────
     op_parametros_bolsillo: "Parámetros del bolsillo",
+    op_caja_sin_centro: "Este receptor no tiene un centro de caja guardado. Introduce las coordenadas para definirlo.",
     op_centro_grid: "Centro de la caja de búsqueda (Å)",
     op_dimensiones_grid: "Dimensiones de la caja de búsqueda (Å)",
     op_tamano_x: "Tamaño X",
@@ -162,6 +163,8 @@ export const opciones: ModuloDeTraduccion = {
     op_menu_close_options: "Cerrar opciones",
     op_menu_downloads: "Gestionar descargas",
     op_menu_data_backup: "Datos y respaldo",
+    op_menu_exportacion_heredada: "JSON y CSV exportan las fichas del Moldex local heredado.",
+    op_menu_heredados_borrados: "Se borraron los datos locales heredados.",
     op_menu_clear_legacy: "Limpiar datos locales heredados",
     op_menu_sounds: "Sonidos",
     op_menu_support: "Soporte y ayuda",
@@ -176,7 +179,7 @@ export const opciones: ModuloDeTraduccion = {
   en: {
     op_frontend_158: "moldesign_library.{v0}",
     op_frontend_159: "Local data could not be exported.",
-    op_frontend_160: "Clear preferences and legacy local history? Study cases will not be deleted.",
+    op_frontend_160: "Clear entries, receptors, and history from legacy local storage? Study cases are kept.",
     op_comprobando_motores: "Checking available engines…",
     op_menu_theme_dark: "Dark theme",
     op_menu_theme_light: "Light theme",
@@ -217,6 +220,7 @@ export const opciones: ModuloDeTraduccion = {
     op_no_aplica: "Does not apply to the selected engine",
 
     op_parametros_bolsillo: "Pocket parameters",
+    op_caja_sin_centro: "This receptor has no saved search box center. Enter coordinates to define it.",
     op_centro_grid: "Search box center (Å)",
     op_dimensiones_grid: "Search box dimensions (Å)",
     op_tamano_x: "Size X",
@@ -311,6 +315,8 @@ export const opciones: ModuloDeTraduccion = {
     op_menu_close_options: "Close options",
     op_menu_downloads: "Manage downloads",
     op_menu_data_backup: "Data and backup",
+    op_menu_exportacion_heredada: "JSON and CSV export entries from the legacy local Moldex library.",
+    op_menu_heredados_borrados: "Legacy local data was cleared.",
     op_menu_clear_legacy: "Clear legacy local data",
     op_menu_sounds: "Sounds",
     op_menu_support: "Support and help",

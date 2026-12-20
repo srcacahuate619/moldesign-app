@@ -49,6 +49,7 @@ class MolChatConfig:
     #: Claves de los proveedores del catálogo. En modo alojado no se usan: llegan
     #: por petición desde MolDesign, donde están guardadas por cuenta.
     openai_api_key: str | None = None
+    opencode_api_key: str | None = None
     deepseek_api_key: str | None = None
     nvidia_api_key: str | None = None
     cloud_stt_enabled: bool = False
@@ -93,6 +94,7 @@ class MolChatConfig:
             "gemini_api_key": secret(self.gemini_api_key),
             "gemini_model": self.gemini_model,
             "openai_api_key": secret(self.openai_api_key),
+            "opencode_api_key": secret(self.opencode_api_key),
             "deepseek_api_key": secret(self.deepseek_api_key),
             "nvidia_api_key": secret(self.nvidia_api_key),
             "cloud_stt_enabled": str(self.cloud_stt_enabled),
@@ -165,6 +167,7 @@ def load_config(env: Mapping[str, str] | None = None) -> MolChatConfig:
         gemini_api_key=secret("GEMINI_API_KEY"),
         gemini_model=text("GEMINI_MODEL", "gemini-2.5-flash"),
         openai_api_key=secret("OPENAI_API_KEY"),
+        opencode_api_key=secret("OPENCODE_API_KEY"),
         deepseek_api_key=secret("DEEPSEEK_API_KEY"),
         nvidia_api_key=secret("NVIDIA_API_KEY"),
         cloud_stt_enabled=flag("MOLCHAT_CLOUD_STT"),

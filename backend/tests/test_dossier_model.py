@@ -326,7 +326,7 @@ class TestPdf:
 
 class TestProyeccionDelCaso:
     def test_rechaza_rutas_locales(self):
-        for valor in ("C:\\Users\\Johan\\caso", "/home/johan/caso", "\\\\servidor\\share"):
+        for valor in ("C:\\Users\\usuario\\caso", "/home/usuario/caso", "\\\\servidor\\share"):
             with pytest.raises(ValueError):
                 CaseProjection.model_validate({"case_id": "c1", "name": valor})
 

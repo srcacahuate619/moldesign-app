@@ -17,7 +17,7 @@ describe.each(["es", "en"] as const)("nombre del motor en licencias en %s", loca
     state.locale = locale;
     render(<LegalModal isOpen onClose={vi.fn()} initialTab="licenses" />);
     const name = locale === "en" ? "Molcy engine" : "Motor Molcy";
-    expect(await screen.findByRole("heading", { name: new RegExp(name), level: 4 })).toHaveTextContent("a3d0d10");
+    expect(await screen.findByRole("heading", { name: new RegExp(name), level: 4 })).toHaveTextContent("ddda09d");
     if (locale === "en") expect(screen.queryByRole("heading", { name: /Motor Molcy/, level: 4 })).toBeNull();
   });
 });

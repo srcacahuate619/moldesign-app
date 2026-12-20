@@ -74,7 +74,7 @@ export function ComparacionDePosesEntreCorridas({
         <button
           type="button"
           onClick={() => setAbierto(true)}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-purple-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--accent-fill)] px-4 py-2 text-sm font-semibold text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-fill-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
         >
           <GitCompareArrows size={16} aria-hidden="true" />
           {t("pn_cmp3d_abrir")}

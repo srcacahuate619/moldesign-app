@@ -27,6 +27,23 @@ log = get_logger(__name__)
 _MODEL_SIZE = "tiny"
 _MODEL_DIR = Path(__file__).parent.parent.parent / "models" / "whisper"
 
+#: El dictado está DESHABILITADO en 1.0.4 (decisión del propietario, 2026-11-19).
+#: El modelo `tiny` no viaja en el instalador y `WhisperModel` lo descargaba de Hugging Face
+#: en el primer uso, sin que nadie lo pidiera: eso rompe la regla de que los pesos se
+#: descargan sólo a petición explícita, y además se escribía dentro de la carpeta de
+#: instalación (`models/whisper`), que en el MSIX es de sólo lectura. Mientras valga True,
+#: `load()` no importa ni descarga nada y el endpoint responde que está deshabilitado.
+#: Para volver a ofrecerlo hace falta antes una descarga explícita, como la de ESMFold.
+DICTADO_DESHABILITADO = True
+MOTIVO_DICTADO_DESHABILITADO = (
+    "La transcripción de voz está deshabilitada en esta versión: su modelo no viaja en el "
+    "instalador y no se descarga sin que lo pidas."
+)
+
+
+def dictado_habilitado() -> bool:
+    return not DICTADO_DESHABILITADO
+
 
 class WhisperTranscriber:
     def __init__(self):
@@ -39,6 +56,10 @@ class WhisperTranscriber:
         _MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
     def load(self) -> bool:
+        if DICTADO_DESHABILITADO:
+            # Ni import ni descarga: ver DICTADO_DESHABILITADO.
+            self._load_error = MOTIVO_DICTADO_DESHABILITADO
+            return False
         if self._ready:
             return True
         if self._load_error:

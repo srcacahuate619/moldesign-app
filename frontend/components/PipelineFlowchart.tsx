@@ -263,7 +263,7 @@ export function PipelineFlowchart() {
           {/* Header */}
           <div className="w-full flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
             <div className="text-center md:text-left">
-              <h2 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">
+              <h2 className="text-2xl md:text-3xl font-extrabold text-[var(--text)] tracking-tight">
                 {t("z_acelerador")} <span className="text-zinc-500 font-light">| {isFocused ? t("pn_flow_deep_focus") : t("auto_a187157bca8f")}</span>
               </h2>
               <p className="text-zinc-400 text-sm mt-2 max-w-2xl font-mono">
@@ -283,7 +283,7 @@ export function PipelineFlowchart() {
                       ? t("auto_c025cd216bcf")
                       : t("auto_7b77d6194b7b")
                 }
-                className={`w-10 h-10 flex items-center justify-center rounded-full transition-colors ${isFocused ? 'bg-red-900 hover:bg-red-800 text-white' : 'bg-zinc-800 hover:bg-zinc-700 text-white'}`}
+                className={`w-10 h-10 flex items-center justify-center rounded-full transition-colors ${isFocused ? 'bg-[var(--status-error-bg)] text-[var(--status-error-text)] hover:opacity-90' : 'bg-[var(--surface-raised)] text-[var(--text)] hover:bg-[var(--surface-panel)]'}`}
               >
                 {isFocused ? (
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -568,7 +568,7 @@ export function PipelineFlowchart() {
                   className="absolute inset-0 flex items-center justify-center pointer-events-none z-50"
                 >
                   <div 
-                    className={`pointer-events-auto bg-[#050505]/95 border ${selectedNode.type === 'error' ? 'border-red-900/40' : 'border-[#8c7a99]/40'} p-8 max-w-lg w-full relative shadow-[0_0_50px_rgba(140,122,153,0.15)] ring-1 ring-white/5 mx-4`}
+                    className={`pointer-events-auto bg-[var(--surface-panel)]/95 border ${selectedNode.type === 'error' ? 'border-red-900/40' : 'border-[#8c7a99]/40'} p-8 max-w-lg w-full relative shadow-[0_0_50px_rgba(140,122,153,0.15)] ring-1 ring-white/5 mx-4`}
                     onClick={(e) => e.stopPropagation()}
                   >
                     <div className={`absolute left-0 top-0 bottom-0 w-1 ${selectedNode.type === 'error' ? 'bg-gradient-to-b from-red-600 to-transparent' : 'bg-gradient-to-b from-[#8c7a99] to-transparent'}`} />
@@ -584,7 +584,7 @@ export function PipelineFlowchart() {
                       <span className={`text-[10px] font-mono ${selectedNode.type === 'error' ? 'text-red-500' : 'text-[#8c7a99]'} uppercase tracking-[0.2em]`}>
                         {t(getLevelName(selectedNode.ring))} · {selectedNode.type}
                       </span>
-                      <span className="text-2xl font-black text-white uppercase tracking-tight drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]">
+                      <span className="text-2xl font-black text-[var(--text)] uppercase tracking-tight drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]">
                         {t(selectedNode.label)} <span className="text-zinc-500 font-light text-xl">[{selectedNode.tag}]</span>
                       </span>
                     </div>

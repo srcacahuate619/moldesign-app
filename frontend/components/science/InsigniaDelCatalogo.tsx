@@ -6,14 +6,15 @@ import { useCatalogoDeReceptores } from "@/hooks/useCatalogoDeReceptores";
 import type { Target } from "@/lib/api";
 import { numeroOGuion } from "@/lib/formatoNumerico";
 import { claveDeCondicion, comparacionConElSello, intentosDelReceptor, receptorPorPdbId, seccionDelReceptor, type ParametrosDeCorrida, type VerificacionReceptor } from "@/lib/seccionCatalogo";
+import Link from "next/link";
 import { ResumenDeIntentos } from "./IntentosDeVerificacion";
 import { AyudaDeDemostracion } from "./AyudaDeDemostracion";
 import { ChipConDetalle } from "./ChipConDetalle";
 
-/** El mismo sello acompaña resultados y tarjetas del selector. */
-export function SelloVerificado({ verificacion: v, corrida, compacta = false, etiquetaAdicional, plegable = false }: { verificacion: VerificacionReceptor; corrida?: ParametrosDeCorrida | null; compacta?: boolean; etiquetaAdicional?: ReactNode; plegable?: boolean }) {
-  const { t } = useLanguage();
-  const { difiere, sinDeclarar } = comparacionConElSello(corrida, v);
+type Traductor = ReturnType<typeof useLanguage>["t"];
+
+/** Las cifras, la pose, los parámetros y las condiciones del sello, en ese orden. */
+function frasesDelSello(v: VerificacionReceptor, t: Traductor): string[] {
   const frases = [
     t("cat_cifras", { rho: numeroOGuion(v.calibracion.rho, 2), a: numeroOGuion(v.calibracion.ic95[0], 2), b: numeroOGuion(v.calibracion.ic95[1], 2), n: v.calibracion.n, endpoint: v.calibracion.endpoint, panel: v.calibracion.panel }),
     t("cat_pose", { ok: v.pose.semillas_rmsd_ok, semillas: v.pose.semillas }),
@@ -21,6 +22,39 @@ export function SelloVerificado({ verificacion: v, corrida, compacta = false, et
     ...v.condiciones.map((codigo) => t(claveDeCondicion(codigo), { codigo })),
   ];
   if (Array.isArray(v.pose.rmsd_top1_A) && v.pose.rmsd_top1_A.length) frases.push(t("cat_rmsd_semillas", { valores: v.pose.rmsd_top1_A.map((rmsd) => numeroOGuion(rmsd, 1)).join(", ") }));
+  return frases;
+}
+
+/**
+ * La tarjeta del catálogo lleva sólo la etiqueta con ρ, como la de demostración lleva
+ * la suya. Su diálogo es breve y remite al experimento sellado en la pestaña Ciencia
+ * (decisión del propietario, 2026-11-17): las cifras, condiciones e intentos viven allí.
+ * `alSalir` cierra lo que tenga abierto quien la pinta (el catálogo modal) antes de navegar.
+ */
+export function SelloEnTarjeta({ target, alSalir }: { target: Target; alSalir?: () => void }) {
+  const { t } = useLanguage();
+  const v = target.verificacion;
+  if (!v) return null;
+  return <ChipConDetalle
+    etiqueta={t("cat_verificado_compacta", { rho: numeroOGuion(v.calibracion.rho, 2) })}
+    titulo={t("cat_verificado")}
+    subtitulo={`${target.pdb_id} · ${target.name}`}
+  >
+    {(cerrar) => v.experimento ? <p>
+      {t("cat_mas_informacion_en")}{" "}
+      <Link href={`/ciencia?exp=${encodeURIComponent(v.experimento)}`} onClick={() => { cerrar(); alSalir?.(); }}
+        className="font-semibold text-[var(--accent-strong)] underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2">
+        {v.experimento}
+      </Link>
+    </p> : <p>{frasesDelSello(v, t)[0]}</p>}
+  </ChipConDetalle>;
+}
+
+/** El mismo sello acompaña resultados y tarjetas del selector. */
+export function SelloVerificado({ verificacion: v, corrida, compacta = false, etiquetaAdicional, plegable = false }: { verificacion: VerificacionReceptor; corrida?: ParametrosDeCorrida | null; compacta?: boolean; etiquetaAdicional?: ReactNode; plegable?: boolean }) {
+  const { t } = useLanguage();
+  const { difiere, sinDeclarar } = comparacionConElSello(corrida, v);
+  const frases = frasesDelSello(v, t);
   const avisos: string[] = [];
   if (difiere.some(campo => campo !== "receptor")) avisos.push(t("cat_parametros_distintos"));
   if (difiere.includes("receptor")) avisos.push(t("cat_receptor_distinto"));
@@ -41,7 +75,7 @@ export function SelloVerificado({ verificacion: v, corrida, compacta = false, et
         </ChipConDetalle>
         {etiquetaAdicional}
       </span>
-      {avisos.map((frase, index) => <span key={index} className="mt-1 block text-amber-300 [overflow-wrap:anywhere]">{frase}</span>)}
+      {avisos.map((frase, index) => <span key={index} className="mt-1 block text-[var(--status-warning-text)] [overflow-wrap:anywhere]">{frase}</span>)}
     </span>;
   }
   return <span role="note" className="mt-2 block text-sm leading-6 text-[var(--text-secondary)]">
@@ -65,7 +99,11 @@ export function InsigniaDelCatalogo({ pdbId, target, corrida, compacta = false, 
     const ayuda = motivo ? `${texto}. ${motivo}` : texto;
     return <span role="note" aria-label={ayuda} title={ayuda} className="mt-1 inline-flex max-w-full rounded border border-[var(--border-light)] px-2 py-0.5 text-xs font-semibold text-[var(--text)]">{texto}</span>;
   }
-  if (seccion === "verificado" && receptor?.verificacion) return <SelloVerificado verificacion={receptor.verificacion} corrida={corrida} compacta={compacta} etiquetaAdicional={etiquetaAdicional} plegable />;
+  if (seccion === "verificado" && receptor?.verificacion) return <>
+    <SelloVerificado verificacion={receptor.verificacion} corrida={corrida} compacta={compacta} etiquetaAdicional={etiquetaAdicional} plegable />
+    {!compacta && comprobando && <span role="status" className="mt-1 block text-xs text-[var(--text-secondary)]">{t("cat_verificado_compacta_comprobando")}</span>}
+    {!compacta && motivo && <span role="alert" className="mt-1 block text-xs text-[var(--text-secondary)]">{motivo}</span>}
+  </>;
   const ayuda = t(intentosDelReceptor(receptor).length ? "cat_intento_ayuda" : "cat_insignia_ayuda");
   if (compacta) {
     const textoCompleto = `${t("cat_demostracion")}. ${ayuda}`;

@@ -23,16 +23,29 @@ vi.mock("../../../../lib/proApi", () => ({
 }));
 vi.mock("../../../MoleculeViewer3D", () => ({
   MoleculeViewer3D: (props: {
-    poseData: string; overlayPoseData?: string; proteinData?: string; showPrimaryLigand?: boolean; showOverlayLigand?: boolean;
+    poseData?: string;
+    overlayPoseData?: string;
+    proteinData?: string;
+    hotspots?: string[];
+    hotspotsHit?: string[];
+    showPrimaryLigand?: boolean;
+    showOverlayLigand?: boolean;
+    multiPoses?: ReadonlyArray<{ rank: number; visible: boolean; color: string }>;
+    highlightedPoseRank?: number | null;
   }) => (
     <pre
       data-testid="pose-input"
       data-overlay={props.overlayPoseData ?? ""}
       data-protein={props.proteinData ?? ""}
+      data-hotspots={(props.hotspots ?? []).join(",")}
+      data-hotspots-hit={(props.hotspotsHit ?? []).join(",")}
       data-primario={String(props.showPrimaryLigand ?? true)}
       data-superpuesto={String(props.showOverlayLigand ?? true)}
+      data-multi-count={String(props.multiPoses?.length ?? 0)}
+      data-multi-visible={props.multiPoses?.filter((p) => p.visible).map((p) => p.rank).join(",") ?? ""}
+      data-multi-highlight={props.highlightedPoseRank == null ? "" : String(props.highlightedPoseRank)}
     >
-      {props.poseData}
+      {props.poseData ?? ""}
     </pre>
   ),
 }));
@@ -199,6 +212,69 @@ describe("la vista superpuesta", () => {
     expect(visores()).toHaveLength(2);
   });
 
+  it("cambiar de pose mantiene el tamaño fijo del diálogo, no desmonta el visor ni colapsa las medidas, y memoriza pares ya medidos", async () => {
+    abrir();
+    await superponer();
+    await screen.findByText("0.42 Å");
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("h-[min(92dvh,840px)]");
+
+    // Mientras la nueva medida está pendiente, el visor y la sección de medidas siguen montados (sin salto).
+    let resolver: (valor: unknown) => void = () => {};
+    api.run.mockImplementationOnce(() => new Promise((resolve) => { resolver = resolve; }));
+    const visorAntes = visores()[0];
+
+    const grupos = screen.getAllByRole("group", { name: "Poses de esta evaluación" });
+    fireEvent.click(within(grupos[1]).getByRole("button", { name: /Pose n\.º 3/ }));
+
+    expect(visores()[0]).toBe(visorAntes);
+    expect(visores()[0]).toHaveAttribute("data-overlay", expect.stringContaining("run-B-3"));
+    const seccionMedidas = screen.getByRole("region", { name: "Distancia y energía entre las dos poses" });
+    expect(seccionMedidas).toHaveAttribute("aria-busy", "true");
+    expect(seccionMedidas).toHaveTextContent("0.42 Å");
+
+    resolver({
+      ...medida("same"),
+      difference: {
+        b_minus_a_vina_kcal_mol: 1.2,
+        pose_rmsd_between_runs: { available: true, reason_code: null, rmsd_angstrom: 1.85, heavy_atoms: 10 },
+      },
+    });
+    expect(await screen.findByText("1.85 Å")).toBeInTheDocument();
+
+    // Volver a la pose 1 reutiliza la medida memorizada sin volver a consultar al backend.
+    const llamadasAntes = api.run.mock.calls.length;
+    fireEvent.click(within(grupos[1]).getByRole("button", { name: /Pose n\.º 1/ }));
+    expect(await screen.findByText("0.42 Å")).toBeInTheDocument();
+    expect(api.run).toHaveBeenCalledTimes(llamadasAntes);
+  });
+
+  it("la vista Todas las poses carga las 9 poses en un solo visor con visibilidad y resalte por pose", async () => {
+    abrir();
+    const botonTodas = screen.getByRole("button", { name: "Todas las poses" });
+    await waitFor(() => expect(botonTodas).toBeEnabled());
+    fireEvent.click(botonTodas);
+
+    expect(botonTodas).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(visores()).toHaveLength(1));
+    expect(visores()[0]).toHaveAttribute("data-multi-count", "9");
+    expect(visores()[0]).toHaveAttribute("data-multi-visible", "1,2,3,4,5,6,7,8,9");
+
+    // Desmarcar una pose la oculta sin desmontar el visor.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar la pose: Pose n.º 3" }));
+    expect(visores()[0]).toHaveAttribute("data-multi-visible", "1,2,4,5,6,7,8,9");
+
+    // «Solo n.º 1» deja únicamente la primera y la resalta; «Mostrar todas» restaura las 9.
+    fireEvent.click(screen.getByRole("button", { name: "Solo n.º 1" }));
+    expect(visores()[0]).toHaveAttribute("data-multi-visible", "1");
+    expect(visores()[0]).toHaveAttribute("data-multi-highlight", "1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar todas" }));
+    expect(visores()[0]).toHaveAttribute("data-multi-visible", "1,2,3,4,5,6,7,8,9");
+    expect(visores()[0]).toHaveAttribute("data-multi-highlight", "");
+  });
+
   it("si una evaluación no conserva sus archivos lo dice en su tarjeta y no dibuja la mitad", async () => {
     api.poses.mockImplementation(async (_m: string, taskId: string) => (taskId === "run-B" ? null : sdf(taskId)));
     abrir();
@@ -207,6 +283,32 @@ describe("la vista superpuesta", () => {
     fireEvent.click(botonSuperponer());
     expect(screen.queryByTestId("pose-input")).toBeNull();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("propaga los hotspots reales del resultado a los visores Lado a lado, Superpuestas y Todas las poses", async () => {
+    api.resultado.mockImplementation(async (_m: string, taskId: string) => ({
+      docking_poses: Array.from({ length: 9 }, (_, i) => ({ rank: i + 1, affinity: -7 + i * 0.1 })),
+      target_hotspots: [{ name: "A:ASP399", importance: 1 }, { name: "A:PHE135", importance: 0.8 }],
+      hotspots_hit: taskId === "run-A" ? ["A:ASP399"] : ["A:PHE135"],
+    }));
+    abrir();
+    await waitFor(() => expect(visores()).toHaveLength(2));
+    expect(visores()[0]).toHaveAttribute("data-hotspots", "A:ASP399,A:PHE135");
+    expect(visores()[0]).toHaveAttribute("data-hotspots-hit", "A:ASP399");
+    expect(visores()[1]).toHaveAttribute("data-hotspots-hit", "A:PHE135");
+
+    await superponer();
+    expect(visores()[0]).toHaveAttribute("data-hotspots", "A:ASP399,A:PHE135");
+    expect(visores()[0]).toHaveAttribute("data-hotspots-hit", "A:ASP399,A:PHE135");
+
+    // Al ocultar la pose derecha, sólo quedan los hotspots alcanzados por la izquierda.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar la pose: Derecha" }));
+    expect(visores()[0]).toHaveAttribute("data-hotspots-hit", "A:ASP399");
+
+    fireEvent.click(screen.getByRole("button", { name: "Todas las poses" }));
+    await waitFor(() => expect(visores()[0]).toHaveAttribute("data-multi-count", "9"));
+    expect(visores()[0]).toHaveAttribute("data-hotspots", "A:ASP399,A:PHE135");
+    expect(visores()[0]).toHaveAttribute("data-hotspots-hit", "A:ASP399");
   });
 });
 

@@ -126,7 +126,7 @@ export function LoginForm({
   };
 
   return (
-    <main className="flex min-h-[calc(100vh-8rem)] items-center justify-center">
+    <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center">
       <div className="w-full max-w-md space-y-6 rounded-2xl border border-surface-700 bg-surface-900/50 p-8 shadow-2xl backdrop-blur-md">
         <div className="space-y-2 text-center">
           <h1 className="text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 uppercase font-mono">
@@ -138,13 +138,13 @@ export function LoginForm({
         </div>
 
         {/* Badge cuenta local */}
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-2.5 text-xs text-emerald-400 font-medium">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+        <div className="flex items-center justify-center gap-2 rounded-xl border border-[var(--status-ok-text)] bg-[var(--status-ok-bg)] px-4 py-2.5 text-xs text-[var(--status-ok-text)] font-medium">
+          <span className="w-1.5 h-1.5 rounded-full bg-[var(--status-ok-text)] animate-pulse shrink-0" />
           {t("login_privacy_badge")}
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400 font-mono">
+          <div className="rounded-xl border border-red-500/20 bg-[var(--status-error-bg)] p-4 text-sm text-[var(--status-error-text)] font-mono">
             {error}
           </div>
         )}
@@ -155,8 +155,8 @@ export function LoginForm({
             onClick={() => { setMode("login"); }}
             className={`w-1/2 rounded-lg py-2 text-sm font-medium transition-all font-mono uppercase tracking-wider ${
               mode === "login"
-                ? "bg-surface-700 text-white shadow"
-                : "text-surface-400 hover:text-white"
+                ? "bg-surface-700 text-[var(--text)] shadow"
+                : "text-[var(--text-secondary)] hover:text-[var(--text)]"
             }`}
           >
             {t("login")}
@@ -166,8 +166,8 @@ export function LoginForm({
             onClick={() => { setMode("register"); }}
             className={`w-1/2 rounded-lg py-2 text-sm font-medium transition-all font-mono uppercase tracking-wider ${
               mode === "register"
-                ? "bg-brand-600 text-white shadow"
-                : "text-surface-400 hover:text-white"
+                ? "bg-[var(--accent-fill)] text-[var(--text-on-accent)] shadow"
+                : "text-[var(--text-secondary)] hover:text-[var(--text)]"
             }`}
           >
             {getRegisterText()}
@@ -182,8 +182,8 @@ export function LoginForm({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-xl border border-surface-700 bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-surface-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
-              placeholder="tu@email.com"
+              className="w-full rounded-xl border border-[var(--text-dim)] bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-[var(--text-secondary)] focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
+              placeholder={t("c_login_email_placeholder")}
             />
           </div>
 
@@ -195,20 +195,20 @@ export function LoginForm({
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full rounded-xl border border-surface-700 bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-surface-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
-                placeholder="usuario123"
+                className="w-full rounded-xl border border-[var(--text-dim)] bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-[var(--text-secondary)] focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
+                placeholder={t("c_login_username_placeholder")}
               />
             </div>
           )}
 
           <div className="space-y-2">
-            <label htmlFor="login-password" className="text-sm font-medium text-surface-300 font-mono">{t("login_password")}</label>
+            <label htmlFor="login-password" className="text-sm font-medium text-surface-300 font-mono">{t(mode === "register" ? "pg_auth_register_password" : "pg_auth_login_password")}</label>
             <input
               id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-surface-700 bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-surface-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
+              className="w-full rounded-xl border border-[var(--text-dim)] bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-[var(--text-secondary)] focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
               placeholder="••••••••"
             />
           </div>
@@ -221,7 +221,7 @@ export function LoginForm({
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full rounded-xl border border-surface-700 bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder-surface-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
+                className="w-full rounded-xl border border-[var(--text-dim)] bg-surface-800 px-4 py-3 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-[var(--text-secondary)] focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 font-mono"
                 placeholder="••••••••"
               />
             </div>
@@ -230,11 +230,11 @@ export function LoginForm({
           <button
             type="submit"
             disabled={busy || oauthStatus === "loading"}
-            className="w-full rounded-xl bg-brand-600 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 font-mono uppercase tracking-wider"
+            className="button-primary w-full rounded-xl py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed font-mono uppercase tracking-wider"
           >
             {busy || oauthStatus === "loading" ? (
               <span className="flex items-center justify-center gap-2">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
                 {mode === "login" ? "..." : "..."}
               </span>
             ) : mode === "login" ? (
@@ -258,7 +258,7 @@ export function LoginForm({
               <button
                 type="button"
                 disabled={busy || oauthStatus === "loading"}
-                className="flex w-full items-center justify-center gap-3 rounded-xl border border-surface-700 bg-surface-800 py-3 text-sm font-medium text-white transition-all hover:bg-surface-700 hover:border-surface-600 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-3 rounded-xl border border-surface-700 bg-surface-800 py-3 text-sm font-medium text-[var(--text)] transition-all hover:bg-surface-700 hover:border-surface-600 disabled:opacity-50"
                 onClick={onGoogleSignIn}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -273,10 +273,10 @@ export function LoginForm({
           </>
         )}
 
-        <p className="text-center text-[10px] text-surface-500 font-mono tracking-wide leading-normal">
+        <p className="text-center text-[10px] text-[var(--text-secondary)] font-mono tracking-wide leading-normal">
           {getWarningText()}
         </p>
       </div>
-    </main>
+    </div>
   );
 }

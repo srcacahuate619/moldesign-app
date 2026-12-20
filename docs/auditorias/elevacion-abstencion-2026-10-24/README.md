@@ -133,6 +133,6 @@ Antes, con una semilla y el mismo recorte, la misma franja tenía media 1,3 s y 
     python validar_abstencion.py <carpeta>  # validación del producto final
     python analizar_desajuste.py <carpeta>  # cuantiles, cortes y robustez
 
-Ejecutar con el Python embebido (`D:\moldesign-build\python-embed\python.exe`),
+Ejecutar con el Python embebido (`python-embed\python.exe`),
 con RDKit y el backend en el árbol del worktree. Los scripts leen los paneles de
 `scripts/artifacts_science` sin escribir en ellos.

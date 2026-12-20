@@ -193,7 +193,7 @@ if not (pdbqt.exists() and pdbqt.stat().st_size > 100) or _surgery_applied or _f
 ```
 Chain 'B' bbox does NOT contain curated center (84.25, 106.49, 89.97);
 keeping all 4 chains (no trim) so Vina can find the pocket.
-Receptor prepared: D:\moldesign-build\data\7E2Y_obabel.pdbqt (685805 bytes)
+Receptor prepared: data\7E2Y_obabel.pdbqt (685805 bytes)
 ```
 
 **Por qué esto no se vio en `moldesign-app` histórico**: el histórico **regeneraba el
@@ -322,7 +322,7 @@ pocket y la signal del clasificador es coerente. Resultados:
 ### Comando para 1 target
 
 ```powershell
-cd D:\moldesign-build
+cd la raíz del repositorio
 C:\Python314\python.exe -u scripts\benchmark_ef_vina.py `
     --target 7e2y `
     --n-mols 2500 `
@@ -339,7 +339,7 @@ C:\Python314\python.exe -u scripts\benchmark_ef_vina.py `
 ### Comando para correr los 5 targets en background
 
 ```powershell
-cd D:\moldesign-build
+cd la raíz del repositorio
 .\scripts\run_5targets_2500.ps1
 ```
 
@@ -357,7 +357,7 @@ Una vez que terminan los 5, comparar con histórico:
 
 ```powershell
 foreach ($t in @("5ht1a","cdk2","hiv_protease","er_alpha","ache")) {
-    $rep = "D:\moldesign-build\data\ef_report_$t.json"
+    $rep = "data\ef_report_$t.json"
     if (Test-Path $rep) {
         $r = Get-Content $rep -Raw | ConvertFrom-Json
         Write-Output ("{0,-15} EF@1%={1}  AUC={2}  N={3}" -f $t, $r.pipeline_complete.EF_1pct, $r.pipeline_complete.ROC_AUC, $r.pipeline_complete.n_total)
@@ -381,8 +381,8 @@ Referencia histórica (`metricas_experimentales.md`):
 
 ### Modificados
 
-- `D:\moldesign-build\rescoring\feature_extractor.py` — 2 inserts de `Chem.FastFindRings`
-- `D:\moldesign-build\scripts\benchmark_ef_vina.py`
+- `rescoring\feature_extractor.py` — 2 inserts de `Chem.FastFindRings`
+- `scripts\benchmark_ef_vina.py`
   - `composite` formula (line 1288)
   - Filtro unified scores (line 1311, 1362)
   - `_chain_bbox` + sanity check (line 451-518)
@@ -390,15 +390,15 @@ Referencia histórica (`metricas_experimentales.md`):
 
 ### Nuevos
 
-- `D:\moldesign-build\scripts\stacking_ef.py` — copiado desde `moldesign-app` para
+- `scripts\stacking_ef.py` — copiado desde `moldesign-app` para
   consumir checkpoints y reportar variantes (vina only / XGB / composite / stacking)
-- `D:\moldesign-build\docs\17_EF_BENCHMARK_FIXES.md` — este doc
+- `docs\17_EF_BENCHMARK_FIXES.md` — este doc
 
 ### Datasets + PDBs nuevos para los 5 targets
 
-- `D:\moldesign-build\data\3ert.pdb` (descargado de RCSB)
-- `D:\moldesign-build\data\1gpk.pdb` (descargado de RCSB)
-- `D:\moldesign-build\data\multitarget\{5ht1a,cdk2,hiv_protease,er_alpha,ache}\{actives.txt,decoys.smi}`
+- `data\3ert.pdb` (descargado de RCSB)
+- `data\1gpk.pdb` (descargado de RCSB)
+- `data\multitarget\{5ht1a,cdk2,hiv_protease,er_alpha,ache}\{actives.txt,decoys.smi}`
 
 ---
 
@@ -482,9 +482,9 @@ Referencia histórica (`metricas_experimentales.md`):
 
 ### Archivos generados
 
-- `D:\moldesign-build\data\benchmark_checkpoint_{5ht1a,cdk2,hiv_protease,er_alpha,factor_xa}.json` (5 archivos, ~90-92 MB cada uno)
-- `D:\moldesign-build\logs\full_<dataset>_20260724_*.log` (5 logs)
-- `D:\moldesign-build\logs\full_summary_20260724_123652.json` (summary consolidado)
+- `data\benchmark_checkpoint_{5ht1a,cdk2,hiv_protease,er_alpha,factor_xa}.json` (5 archivos, ~90-92 MB cada uno)
+- `logs\full_<dataset>_20260724_*.log` (5 logs)
+- `logs\full_summary_20260724_123652.json` (summary consolidado)
 
 ### Análisis de discrepancias
 
@@ -517,7 +517,7 @@ posiciones más correctas y enrichment más claro.
 Para re-analizar checkpoints sin re-dockar, usar `stacking_ef.py` con el target:
 
 ```powershell
-cd D:\moldesign-build
+cd la raíz del repositorio
 C:\Python314\python.exe scripts\stacking_ef.py --target 7E2Y
 C:\Python314\python.exe scripts\stacking_ef.py --target 3PP0
 C:\Python314\python.exe scripts\stacking_ef.py --target 1HSG

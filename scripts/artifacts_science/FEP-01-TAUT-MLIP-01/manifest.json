@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "experiment_id": "FEP-01-TAUT-MLIP-01",
+  "hypothesis": "¿Un modelo energético en GPU (AIMNet2 ωB97M-D3 en fase gas, xTB GFN2-ALPB en agua, y compuesto AIMNet2_gas + ΔG_solv_ALPB) recupera el tautómero elegido por los curadores de OpenFF en los 302 ligandos MULTIESTADO_REQUERIDO (y en especial en los 62 donde RDKit canónico discrepa), y permite podar candidatos fuera de 2–3 kcal/mol para elevar la resolución efectiva de FEP-01?",
+  "protocol": "Cohorte congelada de los 302 ligandos MULTIESTADO_REQUERIDO (1 518 tautómeros, 62 discrepantes curador vs canónico RDKit) de openforcefield/protein-ligand-benchmark (commit fd88824f, datos CC BY 4.0) enumerados localmente con backend/chem/declaracion_tautomeros.py (v2, RDKit 2025.09.6, maxTautomers=32). En Google Colab (NVIDIA L4, CUDA 13.0): 12 confórmeros ETKDGv3 -> top 3 MMFF94s deduplicados -> optimización geométrica con AIMNet2 (aimnet 0.2.6, ωB97M-D3, fmax=0.05 eV/Å, max_steps=150) + comprobación de conectividad H/pesados (detección de transferencia protónica) + puntos únicos xTB 6.8.0 GFN2 en gas y con solvatación implícita ALPB(agua) sobre las geometrías optimizadas con AIMNet2. Contraste de 4 modelos energéticos (MMFF94s gas, AIMNet2 gas, xTB GFN2-ALPB agua, AIMNet2_gas+ΔG_solv_ALPB) frente a la línea base RDKit canónico.",
+  "created_at": "2026-11-29T07:45:34.151737+00:00",
+  "status": "finished",
+  "git_state": {
+    "branch": "codex/release-hygiene",
+    "commit": "ebc1e78ba1df5c19bbc8fc8b81d02d6360d64f94",
+    "dirty": true
+  },
+  "environment": {
+    "os": "Windows",
+    "arch": "AMD64",
+    "cpu_count": 12,
+    "total_ram_mb": 32659,
+    "gpu": "NVIDIA GeForce GTX 1660 SUPER"
+  },
+  "seeds": 42,
+  "dependencies": {
+    "python_version": "3.11.9",
+    "packages": []
+  },
+  "gate": {
+    "description": "GO si algún modelo alcanza recall >= 0.90 del tautómero curado dentro de ΔE <= 3.0 kcal/mol en n=302, mejora Top-1 sobre RDKit canónico en los 62 discrepantes, mantiene recall >= 0.85 en los 240 coincidentes y reduce la mediana de candidatos supervivientes a <= 2 (con <= 5 % fallos técnicos). NO_GO si ningún modelo supera 0.80 de recall a 3.0 kcal/mol o >15 % de falsos descartes."
+  },
+  "decision": "GO",
+  "dataset_hashes": {
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/archivo_externo.json": "93186bf5befa6c06b2fa567d0463c5db84d11688418e3754e8e0538530be5d65",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/bundle_tautomeros.json": "a100ae5c888a66fdf716d959eba296c89125d634a95c1591568e3246ce23a5f3",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/cohorte_tautomeros.jsonl": "c892ab01eb75924372730b5168588dd92ca75e133d092efd3801c800c6d05d09",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/manifiesto_colab_sha256.json": "fd3b6e3c25806b254345bc12640f86a0df2ea98f23effa31ab8c06e2d07b50a1",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/prerregistro.json": "8f6a727ae633f105642d7a4704832ad698832abcf1de18df2ba3dafdd39e644d",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/procedencia_colab.json": "aa097c0a0f8d58b56843d8dd484b20de9b50e6c0b36d7343571dfc2c8d39087b",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/entrada/trabajos_tautomeros.csv": "07f81976615ead80f6eba1753ecf4ba3ad8021af0641e773b444066d4df87d85"
+  },
+  "assets_hashes": {
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/instrumento/c5_ejecucion.py": "e9fa10e74f3815f8f344d24827ef3648c7c92675445593b5973cfdcb482ec800",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/instrumento/c6_entrega.py": "ef91cede9604161ea3340f9a7ae0918323625be7052dc5526b79619946aa7ca3",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/instrumento/construir_notebook_tautomeros.py": "84650314552c2fe65ab4820ef101c95073348a065e38df27e7b03ad0d97cb309",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/instrumento/declaracion_tautomeros.py": "bf86b9d131013de5c954a411020854254cb1d68df546f131a1286356b6118f36",
+    "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/instrumento/preparar_bundle_tautomeros.py": "392ac0cd8c24a855ed2dc0ed6db773a4fe99cdb14dd1630d92dc851a33447be6"
+  },
+  "sealed": true,
+  "sealed_at": "2026-11-29T07:45:35.640600+00:00",
+  "decision_rationale": "GO por todos los criterios del prerregistro sobre los 302 ligandos MULTIESTADO_REQUERIDO de OpenFF (0 errores, 1 518 tautómeros): xTB 6.8.0 GFN2-ALPB(agua) sobre geometrías optimizadas con AIMNet2 obtiene 302/302 (100.0 %) recall a <=2 y <=3 kcal/mol (0 falsos descartes), 297/302 (98.34 %) Top-1 (58/62 = 93.55 % en los 62 discrepantes donde RDKit canónico acierta 0/62, y 239/240 = 99.58 % en los coincidentes) y colapsa 268/302 (88.74 %) a un único tautómero (268/268 correcto a 3 kcal/mol), elevando la resolución a tautómero único en FEP-08 de 18.2 % (67/369) a 90.8 % (335/369). AIMNet2+ALPB da 99.67 % recall (1 falso descarte en anión syk) y MMFF94s queda refutado (27.48 % recall, 219 falsos descartes). Condición crítica: xTB corrió como single-point sobre geometrías AIMNet2; validar localmente con tools/xtb 6.7.1 sin AIMNet2 antes de integrar en producto.",
+  "finished_at": "2026-11-29T07:45:37.783594+00:00",
+  "duration_seconds": 1813.0
+}

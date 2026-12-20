@@ -39,7 +39,7 @@ No verificado: afinidad experimental, toxicidad, actividad agonista/antagonista 
 
 ## Archivos y procedencia
 
-Descargas en `D:\moldesign-worktrees\sol-cierre-1-0-2-DATOS\rcsb`. `busqueda_P41595.json`, `candidatas.json`, `medidas_candidatas.json`, `validacion_candidatas.json`, `7SRQ_identidad.json` y CCD permiten rastrear esta medida. Para mmCIF se usa gemmi.make_pdb_string, primer modelo: sólo 9WNG/9WQB (PDB clásico da 404). Las coordenadas convertidas no son una segunda entrada.
+Descargas en `<worktree>\rcsb`. `busqueda_P41595.json`, `candidatas.json`, `medidas_candidatas.json`, `validacion_candidatas.json`, `7SRQ_identidad.json` y CCD permiten rastrear esta medida. Para mmCIF se usa gemmi.make_pdb_string, primer modelo: sólo 9WNG/9WQB (PDB clásico da 404). Las coordenadas convertidas no son una segunda entrada.
 
 | PDB | Fuente descargada | Fecha UTC | Bytes | SHA-256 |
 |---|---|---|---:|---|

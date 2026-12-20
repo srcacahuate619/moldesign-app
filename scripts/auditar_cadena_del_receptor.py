@@ -45,7 +45,7 @@ import gzip
 import json
 import pathlib
 
-RAIZ = pathlib.Path("D:/moldesign-build")
+RAIZ = pathlib.Path(__file__).resolve().parents[1]
 ESTRUCTURAS = RAIZ / "data" / "targets"
 
 catalogo = json.loads((RAIZ / "curated_targets.json").read_text(encoding="utf-8"))

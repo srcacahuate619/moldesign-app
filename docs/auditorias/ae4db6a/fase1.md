@@ -2,7 +2,7 @@
 
 Fecha: 2026-09-24  
 Auditoría base: `ae4db6a`; plan: `AUDIT/03_PLAN_DE_CORRECCION.md`, §Fase 1.  
-Trabajo: `D:\moldesign-build\.worktrees\audit-phase-1`, rama `codex/audit-phase-1`, desde el checkpoint local de fase 0 `fb3b315`.  
+Trabajo: `.worktrees\audit-phase-1`, rama `codex/audit-phase-1`, desde el checkpoint local de fase 0 `fb3b315`.  
 Checkpoint local: commit `2cb93e1` (`audit: phase 1 receptor and pose provenance`).  
 Publicación: ningún push, tag ni release. No se editó `scripts/artifacts_science/` ni la rama de desarrollo del worktree principal. Los temporales y los datos de ensayo se pusieron en D:.
 

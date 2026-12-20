@@ -7,7 +7,7 @@ Para contrastive pretraining: solo necesita estructura 3D, no dockeo.
 import sys, os, time, json
 from pathlib import Path
 
-sys.path.insert(0, str(Path("D:/moldesign-build/rescoring")))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rescoring"))
 
 import numpy as np
 import torch
@@ -20,7 +20,7 @@ from gnn_v2.data import (
     ELEM_TO_IDX, AD4_TO_ELEMENT, AMINO_ACIDS,
 )
 
-PROJECT_ROOT = Path("D:/moldesign-build")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = PROJECT_ROOT / "data" / "gnn_v31" / "curated_new"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { catalogo } from "@/context/traducciones/catalogo";
 import type { Target } from "@/lib/api";
 import { getEvaluationResult } from "@/lib/api";
+import { fetchBackend } from "@/lib/backendFetch";
 import type { EvaluationResult } from "@/lib/types";
 import type { MoldexMolecule } from "@/lib/moldex";
 import type { EvidenceMolecule } from "@/lib/cohorts";
@@ -17,14 +18,23 @@ vi.mock("@/context/LanguageContext", () => {
   return { useLanguage: () => ({ locale: "es", t }), Translated: ({ id }: { id: string }) => id };
 });
 vi.mock("@/lib/backendFetch", () => ({ fetchBackend: vi.fn().mockRejectedValue(new Error("sin imagen en esta prueba")) }));
-vi.mock("@/lib/api", () => ({ getEvaluationResult: vi.fn().mockResolvedValue({ affinity_kcal: -7, docking_poses: [], docking_protocol: { seed: 43 } }) }));
+vi.mock("@/lib/api", () => ({
+  getAuthHeaders: () => ({ Authorization: "Bearer sesión-de-prueba" }),
+  getEvaluationResult: vi.fn().mockResolvedValue({ affinity_kcal: -7, docking_poses: [], docking_protocol: { seed: 43 } }),
+}));
 
 describe("listas y detalles del catálogo", () => {
   it("Moldex pasa el hash de la procedencia de su corrida a la insignia compacta", () => {
     const molecule = { id: "m", entry_id: "corrida", name: "Ligando", smiles: "CCO", smiles_hash: "abcdef", target: { pdb_id: "8HFI" }, metrics: { score: null }, provenance: { receptor_sha256: "otro" } } as unknown as MoldexMolecule;
-    render(<MoldexCard molecule={molecule} onClick={() => {}} isSelected={false} onCompareToggle={() => {}} isComparing={false} />);
+    const view = render(<MoldexCard molecule={molecule} onClick={() => {}} isSelected={false} onCompareToggle={() => {}} isComparing={false} />);
     expect(screen.getByRole("note").title).toContain(catalogo.es.cat_receptor_distinto);
     expect(screen.queryByText(catalogo.es.cat_receptor_distinto)).toBeNull();
+    const request = vi.mocked(fetchBackend).mock.calls.filter(([path]) => path === "/chem/render/m").at(-1);
+    expect(request?.[1]?.headers).toMatchObject({ Authorization: "Bearer sesión-de-prueba" });
+    const signal = request?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    view.unmount();
+    expect(signal?.aborted).toBe(true);
   });
   it("la ficha de Moldex muestra sólo la etiqueta y conserva las condiciones de su corrida", () => {
     const molecule = { id: "m", entry_id: "corrida", name: "Ligando", smiles: "CCO", smiles_hash: "abcdef", target: { pdb_id: "8HFI" }, metrics: { score: null }, provenance: { docking_protocol: { exhaustiveness: 32 } } } as unknown as MoldexMolecule;

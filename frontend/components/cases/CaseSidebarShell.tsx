@@ -16,7 +16,9 @@
 // LO QUE EL RAÍL CONSERVA. Plegado NO desaparece: quedan el botón de abrir y
 // el de caso nuevo, y el número de casos. Un panel que se esfuma sin dejar
 // rastro obliga a buscar cómo recuperarlo, y esa búsqueda cuesta más que los
-// 48 px que ahorra.
+// 48 px que ahorra. Mientras la pantalla central enseña su «Crear un caso» (sin
+// casos, o sin ninguno abierto) no hay botón de caso nuevo en el raíl: el único
+// es el central (decisiones del propietario, 2026-11-16 y 2026-12-02).
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLanguage } from "../../context/LanguageContext";
@@ -77,6 +79,8 @@ export interface CaseSidebarShellProps {
   readonly onCreate: () => void;
   readonly createDisabled?: boolean;
   readonly createDisabledReason?: string;
+  /** Falso mientras el área central enseña su «Crear un caso»: un solo botón para la misma acción. */
+  readonly mostrarCrear?: boolean;
 }
 
 export function CaseSidebarShell({
@@ -85,6 +89,7 @@ export function CaseSidebarShell({
   onCreate,
   createDisabled = false,
   createDisabledReason,
+  mostrarCrear = true,
 }: CaseSidebarShellProps) {
   const { t } = useLanguage();
   // El primer render debe coincidir con el del servidor o la hidratación se
@@ -181,7 +186,7 @@ export function CaseSidebarShell({
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
           </button>
-          <button
+          {mostrarCrear && totalCasos > 0 && <button
             type="button"
             onClick={onCreate}
             disabled={createDisabled}
@@ -190,7 +195,7 @@ export function CaseSidebarShell({
             className="grid h-9 w-9 place-items-center rounded-md text-zinc-400 transition-colors hover:bg-surface-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </button>}
           {/* Plegado sigue diciendo cuántos casos hay: un panel oculto que no
               informa de nada invita a abrirlo sólo para comprobarlo. */}
           <span

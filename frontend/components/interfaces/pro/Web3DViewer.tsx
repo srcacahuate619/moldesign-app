@@ -376,35 +376,52 @@ type LigandAtom = { x: number; y: number; z: number; element: string };
 type LigandBond = { a: number; b: number; type: number };
 
 // Parsea un archivo SDF (Molfile V2000) → átomos + enlaces.
-// Usa la PRIMERA pose (el SDF de poses trae varias separadas por $$$$).
-function parseSdfLigand(sdf: string): { atoms: LigandAtom[]; bonds: LigandBond[] } {
-  const block = sdf.split("$$$$")[0] ?? sdf;
-  const lines = block.split(/\r?\n/);
-  if (lines.length < 4) return { atoms: [], bonds: [] };
-
-  const countsLine = lines[3] ?? "";
-  const nAtoms = parseInt(countsLine.slice(0, 3).trim(), 10) || 0;
-  const nBonds = parseInt(countsLine.slice(3, 6).trim(), 10) || 0;
+// Admite una pose o varias separadas por `$$$$` (cuando el usuario elige ver todas a la vez).
+export function parseSdfLigand(sdf: string): { atoms: LigandAtom[]; bonds: LigandBond[] } {
+  const blocks = sdf
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split(/^\$\$\$\$[ \t]*(?:\n|$)/m)
+    .filter((b) => b.trim().length > 0);
+  if (blocks.length === 0) return { atoms: [], bonds: [] };
 
   const atoms: LigandAtom[] = [];
-  for (let i = 0; i < nAtoms; i++) {
-    const line = lines[4 + i] ?? "";
-    const x = parseFloat(line.slice(0, 10));
-    const y = parseFloat(line.slice(10, 20));
-    const z = parseFloat(line.slice(20, 30));
-    const element = (line.slice(31, 34).trim() || "C").toUpperCase();
-    if (isNaN(x) || isNaN(y) || isNaN(z)) continue;
-    atoms.push({ x, y, z, element });
-  }
-
   const bonds: LigandBond[] = [];
-  for (let i = 0; i < nBonds; i++) {
-    const line = lines[4 + nAtoms + i] ?? "";
-    const a = parseInt(line.slice(0, 3).trim(), 10) - 1;
-    const b = parseInt(line.slice(3, 6).trim(), 10) - 1;
-    const type = parseInt(line.slice(6, 9).trim(), 10) || 1;
-    if (isNaN(a) || isNaN(b) || a < 0 || b < 0 || a >= atoms.length || b >= atoms.length) continue;
-    bonds.push({ a, b, type });
+
+  for (const block of blocks) {
+    const lines = block.split("\n");
+    if (lines.length < 4) continue;
+
+    // Respetar la línea 1 en blanco de RDKit/Meeko: localizar la línea de conteos
+    // V2000 en lugar de recortar saltos de línea iniciales (que desplazaban el encabezado).
+    const v2000Idx = lines.findIndex((line, idx) => idx <= 6 && line.includes("V2000"));
+    const countsIdx = v2000Idx >= 0 ? v2000Idx : 3;
+    const countsLine = lines[countsIdx] ?? "";
+    const nAtoms = parseInt(countsLine.slice(0, 3).trim(), 10) || 0;
+    const nBonds = parseInt(countsLine.slice(3, 6).trim(), 10) || 0;
+    if (nAtoms <= 0) continue;
+
+    const baseOffset = atoms.length;
+    let addedAtoms = 0;
+    for (let i = 0; i < nAtoms; i++) {
+      const line = lines[countsIdx + 1 + i] ?? "";
+      const x = parseFloat(line.slice(0, 10));
+      const y = parseFloat(line.slice(10, 20));
+      const z = parseFloat(line.slice(20, 30));
+      const element = (line.slice(31, 34).trim() || "C").toUpperCase();
+      if (isNaN(x) || isNaN(y) || isNaN(z)) continue;
+      atoms.push({ x, y, z, element });
+      addedAtoms++;
+    }
+
+    for (let i = 0; i < nBonds; i++) {
+      const line = lines[countsIdx + 1 + nAtoms + i] ?? "";
+      const a = parseInt(line.slice(0, 3).trim(), 10) - 1;
+      const b = parseInt(line.slice(3, 6).trim(), 10) - 1;
+      const type = parseInt(line.slice(6, 9).trim(), 10) || 1;
+      if (isNaN(a) || isNaN(b) || a < 0 || b < 0 || a >= addedAtoms || b >= addedAtoms) continue;
+      bonds.push({ a: baseOffset + a, b: baseOffset + b, type });
+    }
   }
 
   return { atoms, bonds };
@@ -875,6 +892,12 @@ function defaultCameraPos(center: [number, number, number], distance: number): [
   return [center[0] + distance * 0.8, center[1] + distance * 0.6, center[2] + distance];
 }
 
+const BOTONES_RATON_WEB3D = {
+  LEFT: THREE.MOUSE.ROTATE,
+  MIDDLE: THREE.MOUSE.DOLLY,
+  RIGHT: THREE.MOUSE.PAN,
+};
+
 function CameraRig({ center, distance, externalCamera, onCameraChange, active }: {
   center: [number, number, number];
   distance: number;
@@ -962,7 +985,18 @@ function CameraRig({ center, distance, externalCamera, onCameraChange, active }:
     alMoverLaCamara.current();
   });
 
-  return <OrbitControls ref={controlsRef} enableZoom enablePan makeDefault onChange={alMoverLaCamara.current} />;
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      enableRotate
+      enableZoom
+      enablePan
+      screenSpacePanning
+      mouseButtons={BOTONES_RATON_WEB3D}
+      makeDefault
+      onChange={alMoverLaCamara.current}
+    />
+  );
 }
 
 /** Vigila el contexto del lienzo: si se pierde y el navegador no lo devuelve, avisa. */
@@ -1262,7 +1296,8 @@ export default function Web3DViewer({ proteinData, poseData, interactions, hotsp
     <div
       ref={raiz}
       data-pantalla-completa={pantalla.activa ? "" : undefined}
-      className={pantalla.enVentana ? "fixed inset-0 z-[60] isolate overflow-hidden bg-[#05080f]" : "relative isolate h-full w-full overflow-hidden bg-[#05080f]"}
+      onContextMenu={(e) => e.preventDefault()}
+      className={pantalla.enVentana ? "fixed inset-0 z-[110] isolate overflow-hidden bg-[#05080f]" : "relative isolate h-full w-full overflow-hidden bg-[#05080f]"}
     >
       <Canvas
         camera={{ position: [focusCenter[0] + focusDistance * 0.8, focusCenter[1] + focusDistance * 0.6, focusCenter[2] + focusDistance], fov: 45 }}
@@ -1535,7 +1570,7 @@ export default function Web3DViewer({ proteinData, poseData, interactions, hotsp
       </div>
 
       {/* Popup de hotspot (ventana emergente explicativa) */}
-      {selectedInfo && selectedHotspot && (
+      {!optionsOpen && selectedInfo && selectedHotspot && (
         <div className="absolute right-3 top-14 z-20 w-[280px] max-w-[calc(100%-1.5rem)] overflow-hidden rounded-xl border border-purple-500/30 bg-[#0d1220]/95 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-purple-500/10">
             <span className="text-[11px] font-black text-purple-200 uppercase tracking-wider font-mono">

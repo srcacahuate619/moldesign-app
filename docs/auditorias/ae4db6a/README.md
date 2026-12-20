@@ -54,7 +54,7 @@ Otros documentos de este directorio:
 - Describen el estado al cerrar cada fase. Lo que se encontró después está en
   `verificacion_2026-09-26.md`, no en ellas. Por ejemplo, `fase0.md` dice que
   los cambios seguían sin commit; después se commitearon como `fb3b315`.
-- Las rutas `D:\moldesign-build\.worktrees\...` son los directorios de trabajo
+- Las rutas `.worktrees\...` son los directorios de trabajo
   locales donde se hizo cada fase.
 - **Material no publicado:**
   - la matriz `matrix_native_faseA.npz` y `predictions.jsonl` de SCORE-007:

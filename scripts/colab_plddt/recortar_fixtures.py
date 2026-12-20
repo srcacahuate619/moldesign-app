@@ -19,13 +19,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 ACTA = RAIZ / "docs" / "auditorias" / "convencion-plddt-boltz-chai-2026-11-15"
-ARCHIVO = Path(r"F:\Backups\moldesign-evidencia\2026-11-15-colab-plddt-boltz-chai")
+ARCHIVO = Path(os.environ.get("MOLDESIGN_ARCHIVO_EVIDENCIA", "evidencia-externa")) / "2026-11-15-colab-plddt-boltz-chai"
 SALIDA = RAIZ / "backend" / "tests" / "data" / "receptores_propios"
 PROCEDENCIA = "boltz_chai_procedencia.json"
 ULTIMO_RESIDUO = 90

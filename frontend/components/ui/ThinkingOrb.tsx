@@ -113,7 +113,7 @@ export function ThinkingOrb({ state = "idle", size = "md", label }: ThinkingOrbP
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0, opacity: 0 }}
               transition={{ type: "spring", stiffness: 300, damping: 15 }}
-              className="absolute text-white"
+              className="absolute text-[var(--text)]"
               width={px * 0.35} height={px * 0.35} viewBox="0 0 24 24"
               fill="none" stroke="currentColor" strokeWidth="2.5"
               strokeLinecap="round" strokeLinejoin="round"

@@ -122,7 +122,7 @@
 - **Chain trimming automatico**: detecta cadena dominante y extrae solo el sitio activo (reduce receptor 3-10x)
 - **Centros curados automaticos**: `curated_targets.csv` (80 targets) sobreescribe cualquier centro hardcodeado incorrecto
 - **5 centros corregidos**: 7E2Y (off 20A), 3PP0 (off 20A), 3ERT (off 3A), 5Z2R (off 42A), 6X1A (off 130A)
-- **Temp dir en D:\\moldesign-app\\tmp**: no más basura en disco C
+- **Temp dir en tmp**: no más basura en disco C
 
 ### Documentación
 - [SESSION_SUMMARY_v1.6.md](SESSION_SUMMARY_v1.6.md) — **Documento completo de la sesión**: bugs, resultados, arquitectura, lecciones, próximos pasos
@@ -501,10 +501,10 @@ Se entrenaron **dos familias completas de modelos ML** para reflejar las diferen
 
 | Archivo | Propósito |
 |---------|-----------|
-| `D:\ad-gpu-project\source\AutoDock-Vina-GPU-2.1\` | Source modificado (--cpu_only, --refine, --save-pose) |
-| `D:\ad-gpu-project\orchestrator.py` | GPU→CPU híbrido con fallback automático |
-| `D:\ad-gpu-project\batch_dock.py` | GPU batch docking via --ligand_directory |
-| `D:\ad-gpu-project\vina_hybrid.py` | Drop-in Vina CPU CLI replacement |
+| `<proyecto ad-gpu externo>\source\AutoDock-Vina-GPU-2.1\` | Source modificado (--cpu_only, --refine, --save-pose) |
+| `<proyecto ad-gpu externo>\orchestrator.py` | GPU→CPU híbrido con fallback automático |
+| `<proyecto ad-gpu externo>\batch_dock.py` | GPU batch docking via --ligand_directory |
+| `<proyecto ad-gpu externo>\vina_hybrid.py` | Drop-in Vina CPU CLI replacement |
 | `rescoring/model_router.py` | Router de modelos CPU/GPU con fallback |
 | `rescoring/train_pipeline_gpu.py` | Entrenamiento XGBoost con datos GPU |
 | `rescoring/gnn_v2/train_gpu.py` | Entrenamiento GNN-v2 con GPU |

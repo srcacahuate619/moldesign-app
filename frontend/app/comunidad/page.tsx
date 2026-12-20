@@ -76,7 +76,7 @@ export default function ComunidadPage() {
   );
 
   return (
-    <main className="min-h-screen bg-[var(--bg)] font-mono text-theme">
+    <div className="min-h-screen bg-[var(--bg)] font-mono text-theme">
       {/* Hero Header */}
       <section className="relative overflow-hidden border-b border-[var(--border)]">
         <div className="absolute inset-0 bg-gradient-to-b from-purple-900/[0.06] via-transparent to-transparent" />
@@ -321,6 +321,6 @@ export default function ComunidadPage() {
 
         </div>
       </div>
-    </main>
+    </div>
   );
 }

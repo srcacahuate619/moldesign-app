@@ -9,7 +9,7 @@ corrección podría quedarse corta. Aquí se cuenta, para cada complejo de la co
 cuántos devuelve con un tope de 5001: si ninguno llega a 5001, el tope no recortó nada.
 
 Necesita los SDF del cristal de PDBBind (no viajan en el repo). Uso:
-    python scripts/analisis_mf15ext_tope_automorfismos.py --datos D:/moldesign-build/data
+    python scripts/analisis_mf15ext_tope_automorfismos.py --datos data
 """
 from __future__ import annotations
 

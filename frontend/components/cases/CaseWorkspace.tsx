@@ -17,8 +17,8 @@
 //   · abrir o crear un caso lleva directamente a la EVALUACIÓN real;
 //   · sólo hay dos modos, y el segundo —Informe— se REVELA cuando existe una
 //     corrida completada cuyo `molecule_id` se ha recuperado de verdad;
-//   - el contexto de investigacion acompana al dossier y, antes de tener
-//     resultados, queda disponible en una seccion desplegable de Evaluacion.
+//   - el contexto de investigación acompaña exclusivamente al dossier del caso
+//     (decisión UX 2026-11-26: no duplica ni estorba en Evaluación).
 // CUATRO DECISIONES QUE NO SON COSMÉTICAS:
 //
 // 1. AISLAMIENTO. El runner se monta con `key={activeCase.id}`. Al cambiar de
@@ -42,17 +42,19 @@ import { useLanguage } from "../../context/LanguageContext";
 import { etapaDeEvaluacionChat, marcarEtapaDeEvaluacionChat } from "../../lib/evaluacionDesdeChat";
 import resultStyles from "../interfaces/pro/ResultPanels.module.css";
 import dynamic from "next/dynamic";
-import { AlertTriangle, ArrowLeft, ChevronDown, FileText, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, FileText, History, RotateCcw, X } from "lucide-react";
 
-import { useCases } from "../../context/CaseContext";
+import { useCases, type CaseOperationScope } from "../../context/CaseContext";
 import { registerNativeJobDestinationResolver } from "../../lib/nativeJobNotifications";
 import { KeepAliveContext, useKeepAliveActive } from "../../context/KeepAliveContext";
 import {
   CaseError,
   type CaseRecoveryAction,
+  type CaseRun,
   type CaseStudyKind,
   type CaseView,
   relacionDeLaCorridaActiva,
+  runMatchesInputs,
   structuralSystemIsSealed,
   type ReportableResult,
   type ReportRecoveryState,
@@ -65,9 +67,10 @@ import { CaseSidebar } from "./CaseSidebar";
 import { CaseSidebarShell } from "./CaseSidebarShell";
 import { describePendingDetails } from "./caseContextLabels";
 import { CaseReportView } from "./CaseReportView";
-import { CaseContextPanel } from "./CaseContextPanel";
 import { CreateCaseDialog } from "./CreateCaseDialog";
 import { EngineStatusBar } from "../EngineStatusBar";
+import { emitActivityNotification } from "../../lib/activityNotifications";
+import { alternarFijado, guardarFijados, leerFijados } from "../../lib/cases/fijados";
 
 // El historial de corridas se carga SÓLO al abrirlo: es un panel que no pinta
 // nada mientras está cerrado y trae consigo el cliente del resultado.
@@ -95,16 +98,40 @@ export function CaseWorkspace() {
   const { t, locale } = useLanguage();
   const {
     ownerUserId, cases, activeCase, loading, error, saveState, hasLiveWork,
-    repository, createCase, selectCase, updateContext, setActiveView, setArchived,
-    forgetCase, relocateCase, openExistingFolder, initializeFolder, revealInFileManager,
+    repository, createCase, selectCase, updateContext, setActiveView, setArchived, renameCase,
+    forgetCase, deleteCase, relocateCase, openExistingFolder, initializeFolder, revealInFileManager,
     setLiveWork, setActiveRun, retrySave, dismissError,
     setInputs, setPreflight, recordDecision, setDisposition,
     repairCase, acceptRelocation, unregisteredRun, retryRegisterRun, registerRun,
   } = useCases();
+  // Los avisos de casos van a la campana, no a una franja sobre el área de
+  // trabajo (decisión del propietario, 2026-12-01). Se queda en franja sólo el
+  // guardado fallido: es un estado vigente con su «Reintentar», no un aviso.
+  const avisoEnviado = useRef<string | null>(null);
+  const bandaDeGuardado = Boolean(error) && saveState === "error";
+  useEffect(() => {
+    if (!error || saveState === "error") {
+      avisoEnviado.current = null;
+      return;
+    }
+    if (avisoEnviado.current === error) return;
+    avisoEnviado.current = error;
+    emitActivityNotification({
+      id: `case-notice:${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      source: "general",
+      status: "error",
+      titleKey: "ca_aviso_casos",
+      message: error,
+      progress: null,
+      href: typeof window === "undefined" ? "/" : window.location.pathname,
+    });
+    dismissError();
+  }, [error, saveState, dismissError]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const creandoDesdeChat = useRef(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [runHistoryOpen, setRunHistoryOpen] = useState(false);
+  const runHistoryOpener = useRef<HTMLButtonElement>(null);
   const navigationState = useRef({ ownerUserId, activeCase, hasLiveWork });
   navigationState.current = { ownerUserId, activeCase, hasLiveWork };
   const cargandoSmiles = useRef(false);
@@ -132,6 +159,7 @@ export function CaseWorkspace() {
   const closeRunHistory = useCallback(() => {
     nativeSequence.current += 1;
     settleNative(false);
+    runHistoryOpener.current = null;
     setNativeSelection(null);
     setRunHistoryOpen(false);
   }, [settleNative]);
@@ -151,6 +179,7 @@ export function CaseWorkspace() {
       return new Promise<boolean>(resolve => {
         const selection = { caseId: record.id, taskId: destination.taskId!, sequence };
         pendingNative.current = { ...selection, resolve, timer: setTimeout(() => settleNative(false), 10000) };
+        runHistoryOpener.current = null;
         setNativeSelection(selection);
         setRunHistoryOpen(true);
         setActiveView("evaluation");
@@ -202,6 +231,14 @@ export function CaseWorkspace() {
   const [recoveryRef, setRecoveryRef] = useState<
     { caseId: string; state: ReportRecoveryState } | null
   >(null);
+  /**
+   * Corrida anterior elegida desde el historial para inspeccionarla completa en
+   * Evaluación. No reordena ni modifica `runs[]`: al volver a la más reciente o
+   * lanzar una evaluación nueva (que se añade al final del historial), se limpia.
+   */
+  const [viewedHistoricalRun, setViewedHistoricalRun] = useState<
+    { caseId: string; taskId: string } | null
+  >(null);
 
   const capabilities = repository.capabilities;
   const storageLabel = localizeCaseStorageLabel(repository, t);
@@ -211,6 +248,38 @@ export function CaseWorkspace() {
   const routeActive = useKeepAliveActive();
 
   const activeCaseId = activeCase?.id ?? null;
+  const selectedHistoricalRun =
+    activeCase &&
+    viewedHistoricalRun &&
+    viewedHistoricalRun.caseId === activeCase.id &&
+    viewedHistoricalRun.taskId !== activeCase.activeRun?.taskId
+      ? activeCase.runs.find((run) => run.taskId === viewedHistoricalRun.taskId)
+      : undefined;
+  const displayedRun = selectedHistoricalRun ?? activeCase?.activeRun;
+  const isViewingHistoricalRun = Boolean(selectedHistoricalRun);
+
+  const handleRunRegistered = useCallback(
+    async (run: CaseRun, scope?: CaseOperationScope): Promise<boolean> => {
+      setViewedHistoricalRun(null);
+      return registerRun(run, scope);
+    },
+    [registerRun],
+  );
+
+  const handleOpenRunInEvaluation = useCallback(
+    (run: CaseRun) => {
+      if (!activeCase || hasLiveWork) return;
+      if (run.taskId === activeCase.activeRun?.taskId) {
+        setViewedHistoricalRun(null);
+      } else {
+        setViewedHistoricalRun({ caseId: activeCase.id, taskId: run.taskId });
+      }
+      if (activeCase.activeView === "report") {
+        setActiveView("evaluation");
+      }
+    },
+    [activeCase, hasLiveWork, setActiveView],
+  );
   const reportable = reportRef && reportRef.caseId === activeCaseId ? reportRef.result : null;
   const recoveryState: ReportRecoveryState =
     recoveryRef && recoveryRef.caseId === activeCaseId ? recoveryRef.state : "idle";
@@ -249,7 +318,11 @@ export function CaseWorkspace() {
    * Se calcula aquí, una vez, para la advertencia en Evaluación y la vista
    * del informe: las dos tienen que decir lo mismo.
    */
-  const runRelation = activeCase ? relacionDeLaCorridaActiva(activeCase) : "desconocida";
+  const runRelation = activeCase
+    ? isViewingHistoricalRun && displayedRun
+      ? runMatchesInputs(displayedRun, activeCase.preflight?.fingerprint ?? null)
+      : relacionDeLaCorridaActiva(activeCase)
+    : "desconocida";
 
   /**
    * Una corrida NUEVA cierra el informe anterior.
@@ -275,13 +348,13 @@ export function CaseWorkspace() {
     // preferencia anterior: cuando esa corrida termine se ofrecerá el informe
     // nuevo, sin saltar automáticamente a él.
     if (
-      activeCase.activeRun?.executionState === "completed" &&
+      displayedRun?.executionState === "completed" &&
       (recoveryState === "idle" || recoveryState === "recovering")
     ) {
       return;
     }
     setActiveView("evaluation");
-  }, [activeCase, recoveryState, reportable, setActiveView]);
+  }, [activeCase, displayedRun?.executionState, recoveryState, reportable, setActiveView]);
 
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const drawerOpenerRef = useRef<HTMLElement | null>(null);
@@ -667,6 +740,18 @@ export function CaseWorkspace() {
     ? t("ca_trabajo_en_curso_bloquea")
     : undefined;
 
+  // «Fijados»: preferencia de la persona sobre su lista, por cuenta (ver `lib/cases/fijados.ts`). Vive aquí y no en
+  // el panel porque el panel se pinta dos veces (columna y cajón móvil) y los dos tienen que ver lo mismo.
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  useEffect(() => setPinnedIds(leerFijados(ownerUserId)), [ownerUserId]);
+  const togglePin = useCallback((id: string) => {
+    setPinnedIds((previous) => {
+      const next = alternarFijado(previous, id);
+      guardarFijados(ownerUserId, next);
+      return next;
+    });
+  }, [ownerUserId]);
+
   /**
    * `onCollapse` sólo existe en escritorio: en el cajón móvil el panel ya se
    * cierra con su propia X, y ofrecer dos formas de cerrarlo en el mismo sitio
@@ -681,7 +766,12 @@ export function CaseWorkspace() {
       onCreate={() => setDialogOpen(true)}
       onArchive={(id, archived) => void setArchived(id, archived)}
       onReveal={capabilities.canRevealInFileManager ? (id) => void revealInFileManager(id) : undefined}
+      onDelete={repository.deleteCase ? (id) => void deleteCase(id) : undefined}
       onRecover={handleRecover}
+      onRename={renameCase}
+      pinnedIds={pinnedIds}
+      onTogglePin={togglePin}
+      showCreate={Boolean(activeCase)}
       canReveal={capabilities.canRevealInFileManager}
       workLocked={hasLiveWork}
       workLockedReason={workLockedReason}
@@ -724,6 +814,7 @@ export function CaseWorkspace() {
         onCreate={() => setDialogOpen(true)}
         createDisabled={hasLiveWork}
         createDisabledReason={workLockedReason}
+        mostrarCrear={Boolean(activeCase)}
       >
         {({ plegar }) => renderSidebar(plegar)}
       </CaseSidebarShell>
@@ -745,7 +836,7 @@ export function CaseWorkspace() {
       </div>
 
       {sidebarOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div className="fixed inset-0 z-[110] flex lg:hidden">
           <div
             className="absolute inset-0 bg-black/60"
             onClick={() => setSidebarOpen(false)}
@@ -757,44 +848,42 @@ export function CaseWorkspace() {
             role="dialog"
             aria-modal="true"
             aria-label={t("ca_sidebar_cases")}
-            className="relative z-10 flex w-[85vw] max-w-[300px]"
+            className="relative z-10 flex w-[85vw] max-w-[300px] flex-col bg-surface-950"
           >
-            <div className="min-w-0 flex-1">{sidebar}</div>
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label={t("ca_cerrar_panel")}
-              className="absolute right-1 top-1 rounded p-1.5 text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className="m-1 self-end rounded p-1.5 text-zinc-400 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
+            <div className="min-h-0 min-w-0 flex-1">{sidebar}</div>
           </div>
         </div>
       )}
 
-      <main data-case-workspace="true" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div data-case-workspace="true" className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Estado del motor de cálculo. Sólo aparece cuando hay algo que decir:
             arrancando, no instalado, o caído con su razón y su reintento. */}
         <EngineStatusBar />
 
-        {error && (
+        {bandaDeGuardado && (
           <div
             role="alert"
-            className="flex items-start gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-base leading-6 text-amber-200 font-sans"
+            className="flex items-start gap-2 border-b border-[var(--border)] bg-[var(--status-warning-bg)] px-4 py-2 text-base leading-6 text-[var(--status-warning-text)] font-sans"
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               {error}
             </span>
-            {saveState === "error" && (
-              <button
-                type="button"
-                onClick={() => void retrySave()}
-                className="shrink-0 whitespace-nowrap rounded border border-amber-500/40 px-2 py-0.5 text-sm hover:text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              >
-                {t("c_reintentar")}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void retrySave()}
+              className="shrink-0 whitespace-nowrap rounded border border-amber-500/40 px-2 py-0.5 text-sm hover:text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            >
+              {t("c_reintentar")}
+            </button>
             <button
               type="button"
               onClick={dismissError}
@@ -811,7 +900,7 @@ export function CaseWorkspace() {
         {unregisteredRun && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-base leading-6 text-red-200 font-sans"
+            className="flex flex-wrap items-center gap-2 border-b border-red-500/30 bg-[var(--status-error-bg)] px-4 py-2 text-base leading-6 text-[var(--status-error-text)] font-sans"
           >
             <span className="min-w-0 flex-1">
               {t("ca_corrida_arranco")} <strong>{t("ca_id_no_guardado")}</strong>{t("auto_d970f808cba3")}{" "}
@@ -889,10 +978,10 @@ export function CaseWorkspace() {
                   const { token, displayPath } = pendingFolder;
                   setPendingFolder(null);
                   // El nombre por defecto sale de la carpeta REAL, no del token.
-                  const suggested = displayPath.split(/[\\/]/).pop() || "Caso nuevo";
+                  const suggested = displayPath.split(/[\\/]/).pop() || t("ca_new_case_title");
                   await initializeFolder(token, suggested, "explore-hypothesis");
                 }}
-                className="rounded-md border border-brand-500/40 bg-brand-600 px-3 py-1 text-sm font-medium text-white hover:bg-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                className="button-primary rounded-md border border-[var(--border-light)]  px-3 py-1 text-sm font-medium   focus-visible:outline-none focus-visible:ring-2 "
               >
                 {t("ca_inicializar_como_caso")}
               </button>
@@ -925,45 +1014,92 @@ export function CaseWorkspace() {
             {/* Cabecera y acciones reservan espacio fuera del scroll del caso.
                 Ningún título ni control de resultados queda debajo de ellos. */}
             <header data-case-header="true" className={`${resultStyles.caseHeader} shrink-0 border-b border-surface-800 bg-surface-950 px-4 py-3 sm:px-6`}>
-              <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1 basis-72">
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h1 id="case-title" className="min-w-0 truncate text-base font-semibold tracking-tight text-zinc-100">
-                      {activeCase.name}
-                    </h1>
-                    <span className="whitespace-nowrap rounded border border-surface-700 px-1.5 py-0.5 font-sans text-sm uppercase tracking-wider text-zinc-400">
-                      {t(`ca_case_status_${activeCase.status}`)}
-                    </span>
-                    {activeCase.activeRun && (
-                      <span className={resultStyles.runStrip + " inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 font-sans text-zinc-400 leading-5"}>
-                        <span>{activeRunPendingRegistration ? t("auto_262949a66911") : t("ca_workspace_run_registered")}</span>
-                        <code title={activeCase.activeRun.taskId} className="min-w-0 max-w-full font-mono [overflow-wrap:anywhere]">{activeCase.activeRun.taskId}</code>
-                        <span>· {{
-                          idle: t("ca_run_state_idle"),
-                          submitted: t("ca_run_state_submitted"),
-                          running: t("ca_run_state_running"),
-                          interrupted: t("ca_run_state_interrupted"),
-                          completed: t("ca_run_state_completed"),
-                          failed: t("ca_run_state_failed"),
-                          cancelled: t("ca_run_state_cancelled"),
-                        }[activeCase.activeRun.executionState]}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="flex min-w-0 flex-1 basis-72 flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="min-w-0 max-w-full">
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <h1 id="case-title" className="min-w-0 truncate text-base font-semibold tracking-tight text-zinc-100">
+                        {activeCase.name}
+                      </h1>
+                      <span className="whitespace-nowrap rounded border border-surface-700 px-1.5 py-0.5 font-sans text-sm uppercase tracking-wider text-zinc-400">
+                        {t(`ca_case_status_${activeCase.status}`)}
                       </span>
-                    )}
+                      {displayedRun && (
+                        <span className={resultStyles.runStrip + " inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1 font-sans text-zinc-400 leading-5"}>
+                          {!isViewingHistoricalRun && (
+                            <span>
+                              {activeRunPendingRegistration
+                                ? t("auto_262949a66911")
+                                : t("ca_workspace_run_registered")}
+                            </span>
+                          )}
+                          <code title={displayedRun.taskId} className="min-w-0 max-w-full font-mono [overflow-wrap:anywhere]">{displayedRun.taskId}</code>
+                          <span>· {{
+                            idle: t("ca_run_state_idle"),
+                            submitted: t("ca_run_state_submitted"),
+                            running: t("ca_run_state_running"),
+                            interrupted: t("ca_run_state_interrupted"),
+                            completed: t("ca_run_state_completed"),
+                            failed: t("ca_run_state_failed"),
+                            cancelled: t("ca_run_state_cancelled"),
+                          }[displayedRun.executionState]}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className={resultStyles.caseMeta}>
+                      <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-sm text-zinc-400">
+                        <div className="flex min-w-0 gap-1.5">
+                          <dt className="sr-only">{t("ca_workspace_storage")}</dt>
+                          <dd className="min-w-0 [overflow-wrap:anywhere]">
+                            {activeCase.storage.mode === "folder"
+                              ? displayCasePath(activeCase.storage.path)
+                              : t("ca_workspace_storage_browser")}
+                          </dd>
+                        </div>
+                        <div className="flex gap-1.5" data-case-header-date={isViewingHistoricalRun ? "historical" : "case"}>
+                          <dt>
+                            {selectedHistoricalRun
+                              ? t("ca_workspace_run_date_label")
+                              : t("auto_5dfeeb357031")}
+                          </dt>
+                          <dd>
+                            {formatTimestamp(
+                              selectedHistoricalRun
+                                ? (selectedHistoricalRun.finishedAt ?? selectedHistoricalRun.startedAt)
+                                : activeCase.updatedAt,
+                              locale,
+                            )}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
                   </div>
-                  <div className={resultStyles.caseMeta}><dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-sm text-zinc-400">
-                    <div className="flex min-w-0 gap-1.5">
-                      <dt className="sr-only">{t("ca_workspace_storage")}</dt>
-                      <dd className="min-w-0 [overflow-wrap:anywhere]">
-                        {activeCase.storage.mode === "folder"
-                          ? displayCasePath(activeCase.storage.path)
-                          : t("ca_workspace_storage_browser")}
-                      </dd>
+                  {isViewingHistoricalRun && selectedHistoricalRun && (
+                    <div
+                      data-historical-run-controls={selectedHistoricalRun.taskId}
+                      className="flex shrink-0 flex-col items-stretch gap-1"
+                    >
+                      <span
+                        role="status"
+                        data-historical-run-badge={selectedHistoricalRun.taskId}
+                        title={t("ca_history_viewing_banner_branch")}
+                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300"
+                      >
+                        <History className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {t("ca_history_viewing_badge")}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={hasLiveWork}
+                        onClick={() => setViewedHistoricalRun(null)}
+                        title={t("ca_history_viewing_banner_branch")}
+                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--accent-strong)]/50 bg-[var(--accent-fill)]/15 px-2.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--accent-strong)] transition-colors hover:border-[var(--accent-strong)] hover:bg-[var(--accent-fill)]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        {t("ca_history_back_to_latest")}
+                      </button>
                     </div>
-                    <div className="flex gap-1.5">
-                      <dt>{t("auto_5dfeeb357031")}</dt>
-                      <dd>{formatTimestamp(activeCase.updatedAt, locale)}</dd>
-                    </div>
-                  </dl></div>
+                  )}
                 </div>
 
                                 <div className="min-w-0 max-w-full">
@@ -994,31 +1130,8 @@ export function CaseWorkspace() {
               data-case-scroll="true"
               className={`evaluation-scrollbar min-h-0 flex-1 overscroll-contain ${reportable && view === "report" ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}
             >
-            {!reportable && (
-              <section className="border-b border-surface-800 px-4 py-2 sm:px-6">
-                <details className="group">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400">
-                    <span>{t("ca_context_questions_heading")}</span>
-                    <span className="flex items-center gap-2 text-xs font-normal text-zinc-400">
-                      {describePendingDetails(activeCase.context, t)}
-                      <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-                    </span>
-                  </summary>
-                  <div className="border-t border-surface-800">
-                    <CaseContextPanel
-                      context={activeCase.context}
-                      saveState={saveState}
-                      onChange={updateContext}
-                      onRetry={retrySave}
-                      embedded
-                      variant="panel"
-                    />
-                  </div>
-                </details>
-              </section>
-            )}
             {/* La atribución de una corrida anterior se conserva visible en Evaluación. */}
-            {reportable && view === "evaluation" && runRelation !== "corresponde" && (
+            {reportable && view === "evaluation" && !isViewingHistoricalRun && runRelation !== "corresponde" && (
               <div className="flex flex-wrap items-center gap-2 border-b border-surface-800 bg-surface-900 px-4 py-2 text-base leading-6 text-zinc-300 sm:px-6 font-sans">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-brand-400" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
@@ -1032,11 +1145,11 @@ export function CaseWorkspace() {
             {reportUnrecoverable && (
               <p
                 role="status"
-                className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-base leading-6 text-amber-200 sm:px-6 font-sans"
+                className="border-b border-[var(--border)] bg-[var(--status-warning-bg)] px-4 py-2 text-base leading-6 text-[var(--status-warning-text)] sm:px-6 font-sans"
               >
                 {t("auto_265b259a1293")}{" "}
                 <strong>{t("ca_resultado_no_recuperado")}</strong>{t("auto_99b5f43f6422")}{" "}
-                <code className="break-all font-mono">{activeCase.activeRun?.taskId}</code>
+                <code className="break-all font-mono">{displayedRun?.taskId}</code>
               </p>
             )}
 
@@ -1064,16 +1177,22 @@ export function CaseWorkspace() {
                     caseId={activeCase.id}
                     caseRuns={activeCase.runs}
                     activeRun={activeCase.activeRun}
+                    selectedRun={selectedHistoricalRun}
+                    onClearSelectedRun={() => setViewedHistoricalRun(null)}
                     onLiveWorkChange={setLiveWork}
                     onActiveRunChange={setActiveRun}
-                    onRunRegistered={registerRun}
+                    onRunRegistered={handleRunRegistered}
                     onReportableChange={handleReportableChange}
                     onReportRecoveryChange={handleRecoveryChange}
                     inputs={activeCase.inputs}
                     structuralSystem={activeCase.structuralSystem}
                     structuralSystemSealed={structuralSystemIsSealed(activeCase)}
                     runCount={activeCase.runs.length}
-                    onOpenRunHistory={() => { setNativeSelection(null); setRunHistoryOpen(true); }}
+                    onOpenRunHistory={(opener) => {
+                      runHistoryOpener.current = opener;
+                      setNativeSelection(null);
+                      setRunHistoryOpen(true);
+                    }}
                     onInputsChange={setInputs}
                     preflight={activeCase.preflight}
                     onPreflightChange={setPreflight}
@@ -1105,7 +1224,7 @@ export function CaseWorkspace() {
                       trozos justo donde importa que sea fiel. */}
                   <CaseReportView
                     key={activeCase.id}
-                    caseRecord={activeCase}
+                    caseRecord={isViewingHistoricalRun && displayedRun ? { ...activeCase, activeRun: displayedRun } : activeCase}
                     reportable={reportable}
                     runRelation={runRelation}
                     pendingDetails={describePendingDetails(activeCase.context, t)}
@@ -1115,7 +1234,7 @@ export function CaseWorkspace() {
                     onRetryContextSave={retrySave}
                     disposition={activeCase.disposition}
                     dispositions={activeCase.dispositions}
-                    showDisposition={activeCase.activeRun?.executionState === "completed"}
+                    showDisposition={!isViewingHistoricalRun && activeCase.activeRun?.executionState === "completed"}
                     onDispositionSubmit={setDisposition}
                   />
                 </div>
@@ -1125,7 +1244,7 @@ export function CaseWorkspace() {
           </>
         )}
         <div id="evaluation-actions-outlet" className="shrink-0"/>
-      </main>
+      </div>
 
 
       {activeCase && runHistoryOpen && (
@@ -1136,8 +1255,11 @@ export function CaseWorkspace() {
           onRequestedRunSelected={requestedRunSelected}
           structuralSystem={activeCase.structuralSystem}
           currentFingerprint={activeCase.preflight?.fingerprint ?? null}
-          activeTaskId={activeCase.activeRun?.taskId}
+          activeTaskId={displayedRun?.taskId}
+          onOpenInEvaluation={handleOpenRunInEvaluation}
+          liveWorkActive={hasLiveWork}
           onClose={closeRunHistory}
+          opener={runHistoryOpener}
         />
       )}
 

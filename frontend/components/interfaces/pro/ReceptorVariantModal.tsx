@@ -2,7 +2,8 @@
 
 
 import { useLanguage } from "@/context/LanguageContext";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { FlaskConical, Loader2, X } from "lucide-react";
 
 import { createTargetVariant, type Target } from "../../../lib/api";
@@ -33,7 +34,7 @@ export function ReceptorVariantModal({ parent, onClose, onSuccess }: ReceptorVar
     String(parent.grid_size_z ?? 20),
   ], [parent]);
 
-  const [name, setName] = useState(`${parent.name} · variante`);
+  const [name, setName] = useState(() => t("pn_variante_nombre_inicial", { nombre: parent.name }));
   const [chain, setChain] = useState(parent.chain || "A");
   const [center, setCenter] = useState(defaultCenter);
   const [size, setSize] = useState(defaultSize);
@@ -41,13 +42,8 @@ export function ReceptorVariantModal({ parent, onClose, onSuccess }: ReceptorVar
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [busy, onClose]);
+  const panelRef = useRef<HTMLFormElement>(null);
+  useModalFocus(panelRef, { onClose, canClose: !busy });
 
   const setCoordinate = (
     setter: (values: string[]) => void,
@@ -93,38 +89,40 @@ export function ReceptorVariantModal({ parent, onClose, onSuccess }: ReceptorVar
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
       <form
+        ref={panelRef}
+        tabIndex={-1}
         onSubmit={submit}
         role="dialog"
         aria-modal="true"
         aria-labelledby="variant-title"
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-purple-500/25 bg-zinc-950 shadow-2xl"
+        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--border-light)] bg-[var(--surface-panel)] shadow-2xl"
       >
-        <header className="flex items-start justify-between border-b border-zinc-800 px-5 py-4">
+        <header className="flex items-start justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex gap-3">
-            <span className="rounded-lg border border-purple-500/25 bg-purple-500/10 p-2 text-purple-300">
+            <span className="rounded-lg border border-[var(--border-light)] bg-[var(--surface-raised)] p-2 text-[var(--accent-strong)]">
               <FlaskConical className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h2 id="variant-title" className="text-sm font-semibold text-white">{t("pn_variante_titulo")}</h2>
-              <p className="mt-1 text-xs text-zinc-400">
+              <h2 id="variant-title" className="text-sm font-semibold text-[var(--text)]">{t("pn_variante_titulo")}</h2>
+              <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 {t("auto_2def3ff0a99f")} {parent.name} ({parent.pdb_id}{t("auto_1765f4131521")}
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label={t("c_cerrar")} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-900 hover:text-white">
+          <button type="button" onClick={onClose} disabled={busy} aria-label={t("c_cerrar")} className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]">
             <X className="h-4 w-4" />
           </button>
         </header>
 
         <div className="space-y-5 p-5">
           <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
-            <label className="text-xs text-zinc-400">
-              <span className="mb-1.5 block font-medium text-zinc-300">{t("pn_variante_nombre")}</span>
-              <input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} className="w-full rounded-lg border border-zinc-800 bg-black px-3 py-2 text-zinc-100 outline-none focus:border-purple-500/50" />
+            <label className="text-xs text-[var(--text-secondary)]">
+              <span className="mb-1.5 block font-medium text-[var(--text)]">{t("pn_variante_nombre")}</span>
+              <input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-[var(--text)] outline-none focus:border-[var(--border-light)]" />
             </label>
-            <label className="text-xs text-zinc-400">
-              <span className="mb-1.5 block font-medium text-zinc-300">{t("c_cadena")}</span>
-              <input value={chain} onChange={(event) => setChain(event.target.value)} maxLength={4} className="w-full rounded-lg border border-zinc-800 bg-black px-3 py-2 text-zinc-100 outline-none focus:border-purple-500/50" />
+            <label className="text-xs text-[var(--text-secondary)]">
+              <span className="mb-1.5 block font-medium text-[var(--text)]">{t("c_cadena")}</span>
+              <input value={chain} onChange={(event) => setChain(event.target.value)} maxLength={4} className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-[var(--text)] outline-none focus:border-[var(--border-light)]" />
             </label>
           </div>
 
@@ -133,13 +131,13 @@ export function ReceptorVariantModal({ parent, onClose, onSuccess }: ReceptorVar
               [t("auto_1daed134ce8c"), center, setCenter],
               [t("auto_a3f6d7df9f9f"), size, setSize],
             ].map(([label, values, setter]) => (
-              <fieldset key={label as string} className="rounded-xl border border-zinc-800 p-3">
-                <legend className="px-1 text-xs font-medium text-zinc-300">{label as string}</legend>
+              <fieldset key={label as string} className="rounded-xl border border-[var(--border)] p-3">
+                <legend className="px-1 text-xs font-medium text-[var(--text)]">{label as string}</legend>
                 <div className="mt-1 grid grid-cols-3 gap-2">
                   {(values as string[]).map((value, index) => (
-                    <label key={index} className="text-[10px] uppercase text-zinc-500">
+                    <label key={index} className="text-[10px] uppercase text-[var(--text-secondary)]">
                       {"XYZ"[index]}
-                      <input type="number" step="0.1" value={value} onChange={(event) => setCoordinate(setter as (values: string[]) => void, values as string[], index, event.target.value)} className="mt-1 w-full rounded border border-zinc-800 bg-black px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-purple-500/50" />
+                      <input type="number" step="0.1" value={value} onChange={(event) => setCoordinate(setter as (values: string[]) => void, values as string[], index, event.target.value)} className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1.5 text-xs text-[var(--text)] outline-none focus:border-[var(--border-light)]" />
                     </label>
                   ))}
                 </div>
@@ -147,20 +145,20 @@ export function ReceptorVariantModal({ parent, onClose, onSuccess }: ReceptorVar
             ))}
           </div>
 
-          <label className="block text-xs text-zinc-400">
-            <span className="mb-1.5 block font-medium text-zinc-300">{t("pn_variante_metales")}</span>
-            <input value={cofactors} onChange={(event) => setCofactors(event.target.value)} placeholder={t("auto_32224014a333")} className="w-full rounded-lg border border-zinc-800 bg-black px-3 py-2 text-zinc-100 outline-none focus:border-purple-500/50" />
-            <span className="mt-1.5 block leading-relaxed text-zinc-500">
+          <label className="block text-xs text-[var(--text-secondary)]">
+            <span className="mb-1.5 block font-medium text-[var(--text)]">{t("pn_variante_metales")}</span>
+            <input value={cofactors} onChange={(event) => setCofactors(event.target.value)} placeholder={t("auto_32224014a333")} className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-[var(--text)] outline-none focus:border-[var(--border-light)]" />
+            <span className="mt-1.5 block leading-relaxed text-[var(--text-secondary)]">
               {t("pn_variante_separados")}
             </span>
           </label>
 
-          {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-300">{error}</p>}
+          {error && <p role="alert" className="rounded-lg border border-[var(--status-error-text)] bg-[var(--status-error-bg)] px-3 py-2 text-xs text-[var(--status-error-text)]">{error}</p>}
         </div>
 
-        <footer className="flex justify-end gap-2 border-t border-zinc-800 px-5 py-4">
-          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-zinc-800 px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-900 disabled:opacity-50">{t("c_cancelar")}</button>
-          <button type="submit" disabled={busy} className="inline-flex items-center gap-2 rounded-lg border border-purple-500/40 bg-purple-600 px-4 py-2 text-xs font-medium text-white hover:bg-purple-500 disabled:opacity-50">
+        <footer className="flex justify-end gap-2 border-t border-[var(--border)] px-5 py-4">
+          <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs text-[var(--text)] hover:bg-[var(--surface-raised)] disabled:opacity-50">{t("c_cancelar")}</button>
+          <button type="submit" disabled={busy} className="button-primary inline-flex items-center gap-2 rounded-lg border border-[var(--border-light)]  px-4 py-2 text-xs font-medium   ">
             {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
             {busy ? t("auto_744d1b5d3397") : t("pn_variante_crear")}
           </button>

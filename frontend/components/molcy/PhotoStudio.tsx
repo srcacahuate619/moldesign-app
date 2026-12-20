@@ -206,21 +206,21 @@ export function PhotoStudio({ job, renderer, device, cpuThreads, onJob }: Props)
 
     {lista && <div className="space-y-6 border-t border-[var(--border)] p-5">
       <section aria-labelledby="molcy-tomas-title">
-        <p className="mb-1 font-mono text-[10px] tracking-[0.18em] text-[var(--text-dim)]">{t("cy_photo_suggested_eyebrow")}</p>
+        <p className="mb-1 font-mono text-[10px] tracking-[0.18em] text-[var(--text-secondary)]">{t("cy_photo_suggested_eyebrow")}</p>
         <h3 id="molcy-tomas-title" className="text-sm font-bold">{t("cy_photo_suggested")}</h3>
         <ul className={`mt-3 grid gap-2 ${orientacion === "vertical" ? "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6" : "grid-cols-2 sm:grid-cols-3"}`}>
           {momentos.map(m => {
             const activo = Boolean(seleccion && !seleccion.libre && seleccion.fotograma === m.fotograma && !fotoVista);
             return <li key={m.id} className="min-w-0">
               <button type="button" aria-pressed={activo} onClick={() => { setElegido({ fotograma: m.fotograma, libre: false }); setFotoVista(null); }}
-                className={`flex w-full cursor-pointer flex-col gap-1 border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] ${activo ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)]" : "border-[var(--border)] hover:border-[var(--border-light)]"}`}>
+                className={`flex w-full cursor-pointer flex-col gap-1 border p-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] ${activo ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)]" : "border-[var(--border)] hover:border-[var(--accent-strong)]"}`}>
                 <span className={`block w-full overflow-hidden bg-[var(--bg-alt)] ${orientacion === "vertical" ? "aspect-[9/16]" : "aspect-video"}`}>
                   {miniaturas[String(m.fotograma)] &&
                     // eslint-disable-next-line @next/next/no-img-element -- miniatura local de la sesión
                     <img src={miniaturas[String(m.fotograma)]} alt="" className="h-full w-full object-cover" />}
                 </span>
                 <span className="block text-[11px] font-semibold leading-4">{nombre(m)}</span>
-                <span className="block font-mono text-[10px] text-[var(--text-dim)]">{t("cy_photo_frame_short", { frame: m.fotograma })}</span>
+                <span className="block font-mono text-[10px] text-[var(--text-secondary)]">{t("cy_photo_frame_short", { frame: m.fotograma })}</span>
               </button>
             </li>;
           })}
@@ -253,8 +253,8 @@ export function PhotoStudio({ job, renderer, device, cpuThreads, onJob }: Props)
             return <button key={r} type="button" aria-pressed={resolucion === r} onClick={() => setResolucion(r)}
               className={`border px-3 py-3 text-left text-xs ${resolucion === r ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)]" : "border-[var(--border)]"}`}>
               <span className="block font-bold">{t(`cy_photo_res_${r}`)}</span>
-              <span className="mt-1 block font-mono text-[10px] text-[var(--text-dim)]">{w} × {h}</span>
-              <span className="block text-[10px] text-[var(--text-muted)]">{t("cy_photo_print", { size: tamanoImpreso(w, h, locale) })}</span>
+              <span className="mt-1 block font-mono text-[10px] text-[var(--text-secondary)]">{w} × {h}</span>
+              <span className="block text-[10px] text-[var(--text-secondary)]">{t("cy_photo_print", { size: tamanoImpreso(w, h, locale) })}</span>
             </button>;
           })}
         </div>
@@ -263,11 +263,11 @@ export function PhotoStudio({ job, renderer, device, cpuThreads, onJob }: Props)
             ? t("cy_photo_estimate", { time: duracion(estimacion.estimado_s), count: estimacion.muestras })
             : t("cy_photo_estimate_first")}
         </p>
-        {gpuNoVale && <p className="mt-2 text-xs text-amber-300">{renderer?.motivo_foto_gpu || t("cy_photo_gpu_missing")}</p>}
-        {espacio?.disponible === false && <p role="alert" className="mt-2 text-xs text-red-400">
+        {gpuNoVale && <p className="mt-2 text-xs text-[var(--status-warning-text)]">{renderer?.motivo_foto_gpu || t("cy_photo_gpu_missing")}</p>}
+        {espacio?.disponible === false && <p role="alert" className="mt-2 text-xs text-[var(--status-error-text)]">
           {t("cy_space_low", { free: (espacio.libre_bytes / 2 ** 30).toFixed(1), required: (espacio.necesario_bytes / 2 ** 30).toFixed(1) })}</p>}
         <button type="button" onClick={() => pedir("foto")} disabled={!puedeTomar}
-          className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 bg-[var(--accent-strong)] px-4 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--text-muted)]">
+          className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 button-primary px-4 py-3 text-sm font-bold disabled:cursor-not-allowed">
           <Camera size={16} aria-hidden="true" />{t("cy_photo_take", { width: ancho, height: alto })}
         </button>
         <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{t("cy_photo_mark_note")}</p>
@@ -282,7 +282,7 @@ export function PhotoStudio({ job, renderer, device, cpuThreads, onJob }: Props)
           <span className="mt-1 block text-[var(--text-muted)]">{t("cy_photo_slow_cpu_4k")}</span>}
       </p>}
       {!operacion && ultima && ultima.estado !== "completo" &&
-        <p role="alert" className="text-amber-300">{ultima.estado === "cancelado" ? t("cy_photo_cancelled") : (ultima.motivo || t("cy_photo_failed"))}</p>}
+        <p role="alert" className="text-[var(--status-warning-text)]">{ultima.estado === "cancelado" ? t("cy_photo_cancelled") : (ultima.motivo || t("cy_photo_failed"))}</p>}
     </div>}
 
     {fotos.length > 0 && <section aria-labelledby="molcy-fotos-title" className="border-t border-[var(--border)] p-5">
@@ -310,6 +310,6 @@ export function PhotoStudio({ job, renderer, device, cpuThreads, onJob }: Props)
         </li>)}
       </ul>
     </section>}
-    {error && <p role="alert" className="border-t border-[var(--border)] px-5 py-3 text-xs text-red-400">{error}</p>}
+    {error && <p role="alert" className="border-t border-[var(--border)] px-5 py-3 text-xs text-[var(--status-error-text)]">{error}</p>}
   </div>;
 }

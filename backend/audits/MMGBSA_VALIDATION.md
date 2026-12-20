@@ -13,7 +13,7 @@ semilla 20260917, **no poses experimentales ni resultados de docking**.
 
 **23/24 comparaciones pasan** los criterios declarados. El clorobenceno con
 LCPO no pasa y sigue como bloqueo explícito de activación. Los archivos raw de
-las seis iteraciones permanecen separados en E:/MolDesign-science/2026-09-17;
+las seis iteraciones permanecen separados en <archivo de ciencia>/2026-09-17;
 no se borraron los experimentos fallidos.
 
 | Ligando | Átomos con H | Ángulos | Vacío | GBn2 | GBn2+LCPO |
@@ -99,7 +99,7 @@ Los resultados históricos no fueron recalculados ni reescritos.
 
 - Referencias compactas: `backend/audits/amber_reference/`, con prmtop, inpcrd,
   SDF, energías/fuerzas independientes, hashes y manifiesto.
-- Entorno y archivos grandes: `E:/MolDesign-science/2026-09-17` y distribución
+- Entorno y archivos grandes: `<archivo de ciencia>/2026-09-17` y distribución
   WSL `MolDesign-Science-20260917`, almacenada allí.
 - Lock de 259 paquetes con URLs/builds/MD5; versiones, hashes de origen y licencias
   declaradas de las dependencias principales en reference-packages.json.

@@ -28,7 +28,7 @@ Uso
 
 Se le puede indicar dónde están los archivos grandes si no viven en el árbol:
 
-    python scripts/publicar_modelos_hf.py --raiz-archivos D:/moldesign-app
+    python scripts/publicar_modelos_hf.py --raiz-archivos <raíz del repositorio>
 """
 
 from __future__ import annotations

@@ -130,13 +130,13 @@ defendibles y el GPCR no arrastre el promedio.
 
 ### Tareas
 
-1. `D:\moldesign-build\README.md` (root) con:
+1. `README.md` (root) con:
    - Qué es MolDesign (1 párrafo).
    - Quickstart: clone → install deps → run benchmark → mirá tabla.
    - Badges (CI, license, paper).
    - Link a `docs/` internos.
-2. `D:\moldesign-build\LICENSE` (AGPL-3.0 full text) en root.
-3. `D:\moldesign-build\LICENSE-MODELS` (MolDesign Model License v1.1, source-available) para `.pth`, `.gguf`, seed `.db`.
+2. `LICENSE` (AGPL-3.0 full text) en root.
+3. `LICENSE-MODELS` (MolDesign Model License v1.1, source-available) para `.pth`, `.gguf`, seed `.db`.
 4. `.gitignore` más agresivo:
    - Excluir `tools/xtb/`, `tools/vina/*.exe`, `tools/**/*.bin`, `tools/**/*.dll`.
    - Excluir `rescoring/trained_models/*.pth`, `rescoring/artifacts/*.pth` (source-available).
@@ -147,7 +147,7 @@ defendibles y el GPCR no arrastre el promedio.
    - ESMFold: weights via huggingface.
 6. `scripts/run_5targets_2500.ps1` portabilidad:
    - `python = python` (en PATH) en vez de `C:\Python314\python.exe`.
-   - Paths relativos: `$PSScriptRoot/..` en vez de `D:\moldesign-build`.
+   - Paths relativos: `$PSScriptRoot/..` en vez de la raíz del repositorio.
 7. `.github/workflows/ci.yml` — correr `pytest rescoring/tests/` en push y PR.
 8. `.github/ISSUE_TEMPLATE/` — templates bug report, feature request, paper reproduction.
 9. `.github/PULL_REQUEST_TEMPLATE.md` — checklist para contribuidores.

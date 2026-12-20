@@ -21,8 +21,8 @@ describe("etiquetas localizadas del espacio de casos", () => {
 
   it("traduce los nombres visibles de las dos vistas sin cambiar el idioma base", () => {
     expect(caseViewLabel("evaluation", translate("en"))).toBe("Evaluation");
-    expect(caseViewLabel("report", translate("en"))).toBe("Dossier");
+    expect(caseViewLabel("report", translate("en"))).toBe("Case dossier");
     expect(caseViewLabel("evaluation", translate("es"))).toBe("Evaluación");
-    expect(caseViewLabel("report", translate("es"))).toBe("Dossier");
+    expect(caseViewLabel("report", translate("es"))).toBe("Dossier del caso");
   });
 });

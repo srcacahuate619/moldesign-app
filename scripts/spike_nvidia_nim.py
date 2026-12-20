@@ -11,7 +11,7 @@ Qué envía: sólo datos PÚBLICOS (secuencia de la proteasa del VIH-1, indinavi
 de RCSB). Nada del usuario ni de ningún caso.
 
 La clave: variable de entorno NVIDIA_API_KEY o un archivo FUERA del repositorio (--key-file; por defecto
-D:\\moldesign-dev-data\\secretos\\nvidia.key). Nunca se imprime ni se guarda, y todo lo que se escribe a disco
+una ruta fuera del repositorio, `MOLDESIGN_NVIDIA_CLAVE`). Nunca se imprime ni se guarda, y todo lo que se escribe a disco
 pasa por `redactar`. Un archivo de clave dentro del repositorio se rechaza.
 
     python scripts/spike_nvidia_nim.py --dry-run                 # sin red ni clave: sólo comprueba las cargas
@@ -32,8 +32,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
-CLAVE_POR_DEFECTO = Path(r"D:\moldesign-dev-data\secretos\nvidia.key")
-SALIDA = Path(r"D:\moldesign-dev-data\spike-nvidia")
+CLAVE_POR_DEFECTO = Path(os.environ.get("MOLDESIGN_NVIDIA_CLAVE", str(Path.home() / ".moldesign" / "nvidia.key")))
+SALIDA = Path(__file__).resolve().parents[1] / "dist" / "spike-nvidia"
 
 # SUPOSICIONES a confirmar con la clave (la documentación pública sólo describe el contenedor propio).
 BASE_URL = "https://health.api.nvidia.com/v1"

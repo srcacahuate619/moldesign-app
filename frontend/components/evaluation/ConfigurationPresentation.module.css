@@ -85,8 +85,35 @@
 .stages dd p { color: var(--text-muted); font-size: 13px; margin-top: 3px; }
 .oneTime { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .oneTime p { color: var(--text-muted); margin-top: 6px; }
+.estimateSummary,.estimateDetail { min-width: 0; }
+/* Comprobación previa sin informe: una franja arriba y la estimación debajo, a lo ancho,
+   con el resumen a la izquierda y el desglose a la derecha. Antes la columna de la
+   comprobación reservaba dos tercios del panel para una sola frase. */
+.columns:has([data-preflight-empty]) { grid-template-columns: minmax(0,1fr); gap: 20px; }
+.columns:has([data-preflight-empty]) .durationColumn { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 20px; }
+.columns:has([data-preflight-empty]) .estimate { display: grid; grid-template-columns: minmax(220px,.8fr) minmax(0,2fr); gap: 16px 40px; align-items: start; }
+.columns:has([data-preflight-empty]) .breakdown { margin-top: 0; border-top: 0; padding-top: 0; }
+.columns:has([data-preflight-empty]) .stages { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); column-gap: 24px; }
+.columns:has([data-preflight-empty]) .stages > div { border-bottom: 0; padding-bottom: 0; }
+.columns:has([data-preflight-empty]) .oneTime { margin-top: 16px; }
+/* Estado vacío de Evaluación (2026-12-10): comprobación previa | duración | de qué se compone, en tres
+   columnas separadas por una línea. La estimación se abre con display: contents para que su resumen y su
+   desglose sean columnas de la rejilla. Las reglas repiten el :has() de arriba para ganarle en especificidad. */
+.columns.emptyColumns,.columns.emptyColumns:has([data-preflight-empty]) { grid-template-columns: minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.3fr); gap: 0; text-align: left; }
+.columns.emptyColumns:not(:has([data-configuration-estimate])) { grid-template-columns: minmax(0,1fr); }
+.columns.emptyColumns .durationColumn,.columns.emptyColumns:has([data-preflight-empty]) .durationColumn,
+.columns.emptyColumns .estimate,.columns.emptyColumns:has([data-preflight-empty]) .estimate { display: contents; }
+.columns.emptyColumns > div { padding-right: 32px; }
+.columns.emptyColumns .estimateSummary,.columns.emptyColumns .estimateDetail { min-width: 0; padding-inline: 32px; border-left: 1px solid var(--border); }
+.columns.emptyColumns .estimateDetail { padding-right: 0; }
+.columns.emptyColumns .breakdown,.columns.emptyColumns:has([data-preflight-empty]) .breakdown { margin-top: 0; border-top: 0; padding-top: 0; }
+@container(max-width:860px) {
+  .columns.emptyColumns,.columns.emptyColumns:has([data-preflight-empty]) { grid-template-columns: minmax(0,1fr); }
+  .columns.emptyColumns > div { padding-right: 0; }
+  .columns.emptyColumns .estimateSummary,.columns.emptyColumns .estimateDetail { padding: 20px 0 0; margin-top: 20px; border-left: 0; border-top: 1px solid var(--border); }
+}
 .warning { margin-block: 12px; border-left: 3px solid var(--cf-warning); padding-left: 12px; color: var(--cf-warning); }
-@container(max-width:860px) { .columns { grid-template-columns: minmax(0,1fr); gap: 24px; } .durationColumn { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 24px; } }
+@container(max-width:860px) { .columns { grid-template-columns: minmax(0,1fr); gap: 24px; } .durationColumn { border-left: 0; padding-left: 0; border-top: 1px solid var(--border); padding-top: 24px; } .columns:has([data-preflight-empty]) .estimate { display: block; } .columns:has([data-preflight-empty]) .breakdown { margin-top: 24px; } }
 @container(max-width:560px) { .inputFacts > div { grid-template-columns: minmax(0,1fr); gap: 6px; } .systemHeader { display: grid; } .axisTable th,.axisTable td { padding-inline: 4px; font-size: 13px; } }
 @container(max-width:400px) { .protocolFacts,.protocolFacts[data-has-conformers=false] { grid-template-columns: minmax(0,1fr); grid-template-rows: none; grid-auto-flow: row; gap: 10px; } .protocolFacts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; } }
 @container(max-width:900px) { .toggle[data-configuration-toggle] { grid-template-columns: minmax(0,1fr) 18px; gap: 12px; } .systemCompact { grid-column: 1 / -1; grid-row: 2; } .toggleChevron { grid-column: 2; } }

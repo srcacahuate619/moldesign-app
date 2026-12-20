@@ -8,7 +8,7 @@ from services.targets.errores_subida import desde_preparacion
 
 DETALLE_CON_RESIDUO = (
     "Traceback (most recent call last):\n"
-    '  File "C:\\Users\\Johan\\AppData\\Local\\Temp\\moldesign\\receptor.pdb", line 1\n'
+    '  File "C:\\Users\\usuario\\AppData\\Local\\Temp\\moldesign\\receptor.pdb", line 1\n'
     "RuntimeError: interrupted residues in PDB: {'A:438'}\n"
 )
 

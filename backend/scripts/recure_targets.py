@@ -47,8 +47,8 @@ GRID_DIFF_MAX = 10.0     # diferencia > 10 Å entre grid DB y detectado → corr
 
 def find_local_pdb(pdb_id: str) -> Path | None:
     pdb_id = pdb_id.upper()
-    for base in (Path(r"D:\moldesign-build\data\target_library"),
-                 Path(r"D:\moldesign-build\data\targets")):
+    for base in (_ROOT.parent / "data" / "target_library",
+                 _ROOT.parent / "data" / "targets"):
         for p in base.rglob("*.pdb"):
             if p.stem.split("_")[0].upper() == pdb_id:
                 return p
@@ -90,7 +90,7 @@ async def main() -> int:
     args = ap.parse_args()
 
     # Cargar catálogo
-    catalog_path = Path(r"D:\moldesign-build\curated_targets.json")
+    catalog_path = _ROOT.parent / "curated_targets.json"
     rows = json.loads(catalog_path.read_text(encoding="utf-8"))
     print(f"Catálogo: {len(rows)} targets", flush=True)
 

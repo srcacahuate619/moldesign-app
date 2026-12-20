@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_at_utc": "2026-09-10T20:06:47.626491+00:00",
-  "product_root": "D:/moldesign-build",
+  "product_root": ".",
   "directorio": "frontend/src-tauri/resources/data/targets",
   "conteos_fisicos": {
     "ficheros_totales": 411,

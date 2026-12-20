@@ -161,7 +161,7 @@ flowchart TD
 - ProDy: parseo mejorado de PDB (opcional)
 
 **Archivos:** `services/docking/vina_service.py`, `services/docking/preparer.py`
-**Modulo GPU:** `D:\ad-gpu-project\` — Ver [10_VINA_GPU_HYBRID.md](10_VINA_GPU_HYBRID.md)
+**Modulo GPU:** `<proyecto ad-gpu externo>\` — Ver [10_VINA_GPU_HYBRID.md](10_VINA_GPU_HYBRID.md)
 
 ---
 

@@ -2,9 +2,9 @@ r"""CAL-D-01-R4-2, piloto: ¿completa 4-67 contra 8T69 con el producto actual y 
 
 Importa sin modificarlo el arnés de R4 (`scripts/cal_d01r4/cal_d01r4.py`, activo sellado) y usa su cápsula de API.
 No imprime ni lee el score, el RMSD ni la pose: los guarda en `crudo.json` para no ver el resultado de un compuesto
-del panel antes de registrar el panel completo. Registro previo: D:\moldesign-audits\CAL_D_01_R4_2\REGISTRO_PREVIO_PILOTO.md.
+del panel antes de registrar el panel completo. Registro previo: moldesign-audits/CAL_D_01_R4_2/REGISTRO_PREVIO_PILOTO.md (carpeta hermana del repositorio).
 
-    python-embed\python.exe scripts\cal_d01r4_2\piloto_467.py --salida D:\moldesign-audits\CAL_D_01_R4_2\piloto
+    python-embed\python.exe scripts\cal_d01r4_2\piloto_467.py --salida ..\moldesign-audits\CAL_D_01_R4_2\piloto
 """
 from __future__ import annotations
 

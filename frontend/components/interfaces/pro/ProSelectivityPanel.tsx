@@ -5,6 +5,7 @@ import { presentError } from "../../../lib/frontendError";
 import React, { useState, useEffect, useRef, useId } from "react";
 import { useLanguage } from "../../../context/LanguageContext";
 import { createPortal } from "react-dom";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { ShieldCheck, Play, RefreshCw, AlertTriangle, CheckCircle2, ShieldAlert, Cpu, Activity, BookOpen, Sparkles, X, Info, Loader2 } from "lucide-react";
 import { dockSingleAntiTarget, saveSelectivityResults } from "../../../lib/proApi";
 import { getEvaluationResult } from "../../../lib/api";
@@ -269,12 +270,15 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
   };
 
   // Modal para t("pr_sel_saber_mas")
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailTitle = useId();
   const [selectedDetail, setSelectedDetail] = useState<{
     at: AntiTargetInfo;
     aff: number | null;
     isDanger: boolean;
     thresh: number;
   } | null>(null);
+  useModalFocus(detailRef, { open: isActive && selectedDetail !== null, onClose: () => setSelectedDetail(null) });
   useEffect(() => {
     if (!isActive) setSelectedDetail(null);
   }, [isActive]);
@@ -472,8 +476,12 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
             // Los decimales que distinguen el valor de su corte: con uno fijo, −7,04 frente a −7,0 se escribía «−7,0 … −7,0».
             const escrito = valorYCorte(aff, thresh);
             safetyFlags.push(`ALERTA ${r.name || at.name}: Afinidad potente (${escrito.valor} kcal/mol) rebasó el umbral crítico (${escrito.corte} kcal/mol). Riesgo: ${r.risk || at.risk}${sinAdjudicar ? AVISO_SITIO_NO_ADJUDICADO : ""}`);
-            safetyMessages.push(frontendMessage(sinAdjudicar ? "pr_sel_alert_sin_adjudicar" : "pr_sel_alert", { name: r.name || at.name, affinity: escrito.valor, threshold: escrito.corte,
-              risk: (r.risk || at.riskOrigin !== "frontend") ? (r.risk || at.risk) : antiTargetFieldMessage(at.pdb_id, "risk", at.risk) }));
+            safetyMessages.push(frontendMessage(sinAdjudicar ? "pr_sel_alert_sin_adjudicar" : "pr_sel_alert", {
+              name: r.name || at.name,
+              affinity: escrito.valor,
+              threshold: escrito.corte,
+              risk: antiTargetFieldMessage(at.pdb_id, "risk", r.risk || at.risk, r.risk ? "backend" : at.riskOrigin),
+            }));
           }
           if (aff < worstOffAffinity) {
             worstOffAffinity = aff;
@@ -712,10 +720,10 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
   return (
     <div className="space-y-4 font-sans text-sm sm:text-sm">
       {resultReadError && (
-        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-950/25 px-3 py-2 text-base leading-6 text-amber-100">
+        <div role="alert" className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 text-base leading-6 text-[var(--status-warning-text)]">
           <p>{resultReadError}</p>
           <button type="button" onClick={() => setResultReadAttempt((value) => value + 1)}
-            className="mt-2 min-h-11 rounded-lg border border-current/30 px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300">
+            className="mt-2 min-h-11 rounded-lg border border-current/30 px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
             {t("ev_reintentar_recuperacion")}
           </button>
         </div>
@@ -726,19 +734,19 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
       {persistencia === "fallido" && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-500/40 bg-amber-950/25 px-3 py-2 font-mono text-sm text-amber-200"
+          className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 font-mono text-sm text-[var(--status-warning-text)]"
         >
           <span className="font-bold uppercase tracking-wider">{t("pr_sel_sin_guardar")}</span>{" "}
           {t("auto_49e5b55bba06")}
-          {errorAlGuardar ? <span className="text-amber-300"> ({errorAlGuardar})</span> : null}
+          {errorAlGuardar ? <span className="text-[var(--status-warning-text)]"> ({errorAlGuardar})</span> : null}
         </div>
       )}
 
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
         <div className="flex min-w-0 items-center gap-2 font-sans">
-          <ShieldCheck size={18} className="text-purple-400" />
-          <span className="font-black uppercase tracking-wider text-zinc-200 text-sm sm:text-sm">
+          <ShieldCheck size={18} className="text-[var(--accent-strong)]" />
+          <span className="font-black uppercase tracking-wider text-[var(--text)] text-sm sm:text-sm">
             {t("pr_sel_titulo")}
           </span>
         </div>
@@ -750,7 +758,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
       {ampliacionNoDisponible !== null && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-500/40 bg-amber-950/25 px-3 py-2 font-sans text-base leading-6 text-amber-100"
+          className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 font-sans text-base leading-6 text-[var(--status-warning-text)]"
         >
           <strong className="font-semibold">{t("pr_sel_ampliacion_no_disponible_titulo")}</strong>{" "}
           {t("pr_sel_ampliacion_no_disponible", { motivo: ampliacionNoDisponible })}
@@ -759,8 +767,8 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
 
       {/* v1.7.4: banner de background — el pipeline ya lanzó el subprocess */}
       {bgWaiting && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-purple-500/25 bg-purple-950/30 px-3.5 py-2.5 font-mono text-sm text-purple-200">
-          <Loader2 size={14} className="animate-spin text-purple-300 shrink-0" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--border-light)] bg-[var(--surface-raised)] px-3.5 py-2.5 font-mono text-sm text-[var(--accent-strong)]">
+          <Loader2 size={14} className="animate-spin text-[var(--accent-strong)] shrink-0" />
           <span>
             {t("pr_sel_en_background")}
           </span>
@@ -768,7 +776,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
       )}
 
       {/* Global Metrics Gauge Card */}
-      <div className="bg-black/40 p-4 rounded-xl border border-white/10 space-y-3.5">
+      <div className="bg-[var(--surface-raised)] p-4 rounded-xl border border-[var(--border)] space-y-3.5">
         <div className="flex items-center gap-4">
           <div
             className="shrink-0 w-16 h-16 rounded-2xl border-2 flex items-center justify-center flex-col shadow-inner"
@@ -783,13 +791,13 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
                   ? t("pr_sel_completed")
                   : "—"}
             </span>
-            <span className="text-sm text-zinc-400 font-sans uppercase font-bold leading-tight">
+            <span className="text-sm text-[var(--text-secondary)] font-sans uppercase font-bold leading-tight">
               {deltaDeltaG !== null ? "kcal/mol" : t("c_estado")}
             </span>
           </div>
 
           <div className="flex-1 min-w-0">
-            <span className="text-sm font-sans text-zinc-400 uppercase tracking-widest block mb-0.5 font-bold">
+            <span className="text-sm font-sans text-[var(--text-secondary)] uppercase tracking-widest block mb-0.5 font-bold">
               {t("pr_sel_resumen")}
             </span>
             <p className="text-base sm:text-base font-bold leading-6 font-sans" data-selectivity-color={ratioColor} style={{ color: ratioColor }}>
@@ -799,15 +807,15 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
                 partir de la diferencia de scores. Convertir esa diferencia en una
                 razón de unión no está validado; se dice lo que es. */}
             {deltaDeltaG !== null && (
-              <p className="mt-1 font-sans text-base leading-6 text-zinc-300">
+              <p className="mt-1 font-sans text-base leading-6 text-[var(--text)]">
                 {t("pr_sel_margen_no_es_razon", { incertidumbre: INCERTIDUMBRE_VINA_KCAL })}
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 mt-1.5 font-mono text-sm text-zinc-400">
-              <span>{t("pn_anti_cobertura_registrada")} <strong className="text-zinc-200">{completedCount}/{panel.length}</strong> {t("pr_sel_evaluated")}</span>
+            <div className="flex flex-wrap items-center gap-3 mt-1.5 font-mono text-sm text-[var(--text-secondary)]">
+              <span>{t("pn_anti_cobertura_registrada")} <strong className="text-[var(--text)]">{completedCount}/{panel.length}</strong> {t("pr_sel_evaluated")}</span>
               {onTargetAffinity !== null && onTargetAffinity !== undefined && (
-                <span>{t("auto_7b9af481625f")} <strong className="text-purple-300">{onTargetAffinity.toFixed(1)} kcal/mol</strong></span>
+                <span>{t("auto_7b9af481625f")} <strong className="text-[var(--accent-strong)]">{onTargetAffinity.toFixed(1)} kcal/mol</strong></span>
               )}
             </div>
 
@@ -818,7 +826,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
             {noEvaluadas.length > 0 && (
               <p
                 role="status"
-                className="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] px-2.5 py-2 text-base leading-6 text-amber-100 font-sans"
+                className="mt-2 rounded-lg border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-2.5 py-2 text-base leading-6 text-[var(--status-warning-text)] font-sans"
               >
                 <strong className="font-semibold">{t("pr_sel_incomplete_coverage")}</strong>{" "}
                 {noEvaluadas.length === 1 ? t("auto_fff211e08ae8") : t("pr_frontend_101", { v0: noEvaluadas.length })}
@@ -829,9 +837,9 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="w-full bg-zinc-900 h-2 rounded-full overflow-hidden border border-white/5">
+        <div className="w-full bg-[var(--surface-raised)] h-2 rounded-full overflow-hidden border border-[var(--border)]">
           <div
-            className="h-full bg-purple-500 transition-all duration-300"
+            className="h-full bg-[var(--accent-fill)] transition-all duration-300"
             style={{ width: `${panel.length > 0 ? (completedCount / panel.length) * 100 : 0}%` }}
           />
         </div>
@@ -840,19 +848,19 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
         {evaluatedCount > 0 && (
           <div>
             {safetyFlags.length > 0 ? (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 p-3.5 space-y-1.5 font-mono text-sm">
-                <span className="font-bold text-rose-300 uppercase tracking-wider block mb-1 flex items-center gap-2">
-                  <AlertTriangle size={15} className="text-rose-400" /> {safetyFlags.length} {t("auto_6b882e73c6d3")}
+              <div className="rounded-xl border border-[var(--status-error-text)] bg-[var(--status-error-bg)] p-3.5 space-y-1.5 font-mono text-sm">
+                <span className="font-bold text-[var(--status-error-text)] uppercase tracking-wider block mb-1 flex items-center gap-2">
+                  <AlertTriangle size={15} className="text-[var(--status-error-text)]" /> {safetyFlags.length} {t("auto_6b882e73c6d3")}
                 </span>
                 {safetyMessages.map((flag, idx) => (
-                  <div key={idx} className="text-rose-200 leading-6 font-sans font-medium text-base">
+                  <div key={idx} className="text-[var(--status-error-text)] leading-6 font-sans font-medium text-base">
                     • {flag.render(t)}
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-3.5 font-mono text-sm text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <div className="rounded-xl border border-[var(--status-ok-text)] bg-[var(--status-ok-bg)] p-3.5 font-mono text-sm text-[var(--status-ok-text)] flex items-center gap-2">
+                <CheckCircle2 size={16} className="text-[var(--status-ok-text)] shrink-0" />
                 <span className="font-bold">{t("pr_sel_sin_conclusion")}</span>
               </div>
             )}
@@ -860,22 +868,22 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
         )}
       </div>
 
-      {Object.keys(resultsMap).length > 0 && <div className="space-y-1 text-sm text-zinc-300" role="status">
+      {Object.keys(resultsMap).length > 0 && <div className="space-y-1 text-sm text-[var(--text)]" role="status">
         <p className="break-words text-base leading-6">{t("pn_anti_pedidas", { ids: Object.keys(resultsMap).join(", ") })}</p>
         <p className="break-words text-base leading-6">{t("pn_anti_acopladas", { ids: Object.values(resultsMap).filter((row) => typeof row.affinity === "number" && Number.isFinite(row.affinity)).map((row) => row.pdb_id).join(", ") || t("pn_anti_cero") })}</p>
       </div>}
 
       {/* Anti-Targets 1-by-1 Cards List */}
-      <div className="grid min-w-0 items-stretch gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
-        <aside className="min-w-0 rounded-xl border border-white/10 bg-black/30 p-4">
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+        <aside className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
           <AntiDianasSelector catalogo targets={anti.targets} selected={idsElegidos} onChange={setSeleccion} error={anti.error} onRetry={anti.retry} disabled={seleccionBloqueada} />
         </aside>
         {/* En dos columnas, el catálogo fija la altura; las tarjetas crecen dentro de su scroll. */}
-        <section aria-label={t("pr_sel_anti_targets")} className="flex min-h-0 min-w-0 flex-col gap-3 lg:[contain:size]">
+        <section aria-label={t("pr_sel_anti_targets")} className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <h3 id={panelTitleId} className="text-base font-semibold text-zinc-100">{t("pr_sel_anti_targets")}</h3>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm leading-6 text-zinc-300" role="status">
+              <h3 id={panelTitleId} className="text-base font-semibold text-[var(--text)]">{t("pr_sel_anti_targets")}</h3>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm leading-6 text-[var(--text)]" role="status">
                 <span>{t("pn_anti_panel_seleccionadas", { n: idsParaEvaluar.length })}</span>
                 <span>{t("pn_anti_panel_evaluadas", { n: seleccionadasEvaluadas })}</span>
                 {resultadosAnteriores > 0 && <span>{t("pn_anti_panel_anteriores", { n: resultadosAnteriores })}</span>}
@@ -883,11 +891,11 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
             </div>
             <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={seleccionBloqueada} onClick={() => setMostrarSubida(true)} title={t("cat_anti_propias_texto")}
-              className="inline-flex min-h-11 items-center rounded-lg border border-zinc-600 px-3 py-2 text-sm font-semibold text-zinc-100 transition-colors hover:bg-zinc-800 active:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400">
+              className="inline-flex min-h-11 items-center rounded-lg border border-[var(--border)] px-3 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-raised)] active:bg-[var(--surface-raised)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
               {t("cat_anti_subir")}
             </button>
             <button type="button" onClick={handleRunAll} disabled={!moleculeId || seleccionBloqueada || idsParaEvaluar.length === 0 || ampliacionNoDisponible !== null}
-              className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-purple-500 active:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+              className="button-primary inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg  px-3 py-2 text-sm font-semibold  transition-colors   disabled:cursor-not-allowed  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 "
               title={bgWaiting ? t("auto_225f4287b89f") : undefined}>
               {bgWaiting ? <><Loader2 size={16} className="shrink-0 animate-spin" aria-hidden="true" />{t("pr_sel_pipeline_running")}</>
                 : isRunning ? <><RefreshCw size={16} className="shrink-0 animate-spin" aria-hidden="true" />{t("pr_sel_evaluating_progress", { completed: seleccionadasEvaluadas, total: idsParaEvaluar.length })}</>
@@ -895,12 +903,12 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
             </button>
             </div>
           </div>
-          <p className="text-base leading-6 text-zinc-300">{t("pn_anti_panel_ayuda")}</p>
+          <p className="text-base leading-6 text-[var(--text)]">{t("pn_anti_panel_ayuda")}</p>
 
         <div role="group" aria-labelledby={panelTitleId} tabIndex={0}
-          className="custom-scrollbar min-h-0 max-h-[36rem] space-y-3 overflow-y-auto overscroll-auto p-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400 lg:max-h-none lg:flex-1">
+          className="custom-scrollbar max-h-[36rem] space-y-3 overflow-y-auto p-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-strong)] lg:max-h-none lg:overflow-visible">
         {panel.length === 0 && (
-          <p role="status" className="rounded-xl border border-white/10 bg-black/40 p-3 font-sans text-base text-zinc-400 leading-6">
+          <p role="status" className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 font-sans text-base text-[var(--text-secondary)] leading-6">
             {t("pn_anti_panel_vacio")}
           </p>
         )}
@@ -919,36 +927,36 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
               key={at.pdb_id}
               className={`p-4 rounded-xl border transition-all duration-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 ${
                 isDanger
-                  ? "border-rose-500/40 bg-rose-950/30"
+                  ? "border-[var(--status-error-text)] bg-[var(--status-error-bg)]"
                   : hasAffinity
-                  ? "border-emerald-500/30 bg-emerald-950/20"
-                  : "border-white/10 bg-black/40"
+                  ? "border-[var(--status-ok-text)] bg-[var(--status-ok-bg)]"
+                  : "border-[var(--border)] bg-[var(--surface-raised)]"
               }`}
             >
               <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-bold text-zinc-200 text-sm px-2 py-0.5 rounded bg-zinc-800 border border-white/10">
+                  <span className="font-mono font-bold text-[var(--text)] text-sm px-2 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border)]">
                     {at.pdb_id}
                   </span>
-                  <span className="font-bold text-white text-sm sm:text-sm truncate">{at.name}</span>
-                  <span className="text-sm font-sans px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-indigo-500/30 font-bold uppercase">
+                  <span className="font-bold text-[var(--text)] text-sm sm:text-sm truncate">{at.name}</span>
+                  <span className="text-sm font-sans px-2 py-0.5 rounded bg-[var(--surface-raised)] text-[var(--accent-strong)] border border-[var(--border-light)] font-bold uppercase">
                     {at.category}
                   </span>
-                  {!idsElegidos.includes(at.pdb_id) && <span className="text-sm text-zinc-400">{t("pn_anti_resultado_anterior")}</span>}
+                  {!idsElegidos.includes(at.pdb_id) && <span className="text-sm text-[var(--text-secondary)]">{t("pn_anti_resultado_anterior")}</span>}
                   {hasAffinity && (
-                    <span className={`text-sm font-sans px-2 py-0.5 rounded font-bold uppercase ${isDanger ? "bg-rose-500/20 text-rose-300 border border-rose-500/30" : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"}`}>
+                    <span className={`text-sm font-sans px-2 py-0.5 rounded font-bold uppercase ${isDanger ? "bg-[var(--status-error-bg)] text-[var(--status-error-text)] border border-[var(--status-error-text)]" : "bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] border border-[var(--status-ok-text)]"}`}>
                       {isDanger ? t("auto_5542e5a19746") : t("auto_1351ada0b9c9")}
                     </span>
                   )}
                 </div>
-                <p className="text-base text-zinc-300 font-sans leading-6">{at.riskOrigin === "frontend" ? antiTargetFieldText(at.pdb_id, "risk", at.risk, t) : at.risk}</p>
+                <p className="text-base text-[var(--text)] font-sans leading-6">{antiTargetFieldText(at.pdb_id, "risk", at.risk, t, at.riskOrigin)}</p>
                 <div className="flex flex-wrap items-center gap-3 text-sm font-mono">
-                  <span className="text-zinc-400">
-                    {t("pr_sel_umbral_minimo")} <strong className="text-zinc-200">{(hasAffinity ? valorYCorte(aff, thresh).corte : thresh.toFixed(1))} kcal/mol</strong>
+                  <span className="text-[var(--text-secondary)]">
+                    {t("pr_sel_umbral_minimo")} <strong className="text-[var(--text)]">{(hasAffinity ? valorYCorte(aff, thresh).corte : thresh.toFixed(1))} kcal/mol</strong>
                   </span>
                   <button
                     onClick={() => setSelectedDetail({ at, aff, isDanger, thresh })}
-                    className="text-purple-400 hover:text-purple-300 flex items-center gap-1 font-bold underline cursor-pointer text-sm"
+                    className="text-[var(--accent-strong)] hover:text-[var(--accent-strong)] flex items-center gap-1 font-bold underline cursor-pointer text-sm"
                   >
                     <BookOpen size={12} />
                     {t("pr_sel_saber_mas")}
@@ -959,20 +967,20 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
               {/* Status & Single Run Button */}
               <div className="flex items-center gap-3 shrink-0 self-end sm:self-center font-mono">
                 <div className="text-right">
-                  <span className="text-sm text-zinc-400 block uppercase font-sans font-semibold">{t("se_cmp_affinity")}</span>
+                  <span className="text-sm text-[var(--text-secondary)] block uppercase font-sans font-semibold">{t("se_cmp_affinity")}</span>
                   {isTargetRunning ? (
-                    <span className="text-amber-400 font-bold animate-pulse text-sm flex items-center gap-1.5">
+                    <span className="text-[var(--status-warning-text)] font-bold animate-pulse text-sm flex items-center gap-1.5">
                       <RefreshCw size={13} className="animate-spin" /> {t("pr_sel_evaluating")}
                     </span>
                   ) : hasAffinity ? (
-                    <span className={`text-sm font-black ${isDanger ? "text-rose-400" : "text-emerald-400"}`}>
+                    <span className={`text-sm font-black ${isDanger ? "text-[var(--status-error-text)]" : "text-[var(--status-ok-text)]"}`}>
                       {valorYCorte(aff, thresh).valor} kcal/mol
                     </span>
                   ) : (
-                    <span className="text-zinc-400 text-sm font-bold">{t("pr_sel_sin_evaluar")}</span>
+                    <span className="text-[var(--text-secondary)] text-sm font-bold">{t("pr_sel_sin_evaluar")}</span>
                   )}
                   {avisoDeReevaluacion[at.pdb_id] && (
-                    <span role="status" className="mt-1 block max-w-[16rem] font-sans text-sm leading-snug text-amber-300">
+                    <span role="status" className="mt-1 block max-w-[16rem] font-sans text-sm leading-snug text-[var(--status-warning-text)]">
                       {t("pr_sel_reevaluacion_fallida", { motivo: avisoDeReevaluacion[at.pdb_id] })}
                     </span>
                   )}
@@ -981,7 +989,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
                 <button
                   onClick={() => handleRunSingle(at)}
                   disabled={!moleculeId || seleccionBloqueada || isTargetRunning || ampliacionNoDisponible !== null}
-                  className="min-h-11 px-3.5 py-1.5 rounded-xl border border-white/10 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-sans font-bold text-sm uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                  className="min-h-11 px-3.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] hover:bg-[var(--surface-panel)] text-[var(--text)] font-sans font-bold text-sm uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
                   {hasAffinity ? t("pr_sel_reevaluate") : t("pr_sel_evaluate")}
                 </button>
@@ -1002,44 +1010,51 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
           onClick={() => setSelectedDetail(null)}
         >
           <div
-            className="bg-zinc-950 border border-purple-500/20 rounded-2xl p-6 max-w-lg w-full shadow-2xl relative text-left space-y-4 max-h-[85vh] overflow-y-auto custom-scrollbar"
+            ref={detailRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={detailTitle}
+            className="bg-[var(--surface-panel)] border border-[var(--border-light)] rounded-2xl p-6 max-w-lg w-full shadow-2xl relative text-left space-y-4 max-h-[85vh] overflow-y-auto custom-scrollbar"
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
+              aria-label={t("c_cerrar")}
               onClick={() => setSelectedDetail(null)}
-              className="absolute top-4 right-4 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              className="absolute top-4 right-4 text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors cursor-pointer"
             >
               <X size={18} />
             </button>
 
             {/* Modal Header */}
-            <div className="flex items-center gap-2.5 border-b border-white/10 pb-3 font-mono">
-              <span className="font-bold text-zinc-200 text-sm px-2 py-0.5 rounded bg-zinc-800 border border-white/10">
+            <div className="flex items-center gap-2.5 border-b border-[var(--border)] pb-3 font-mono">
+              <span className="font-bold text-[var(--text)] text-sm px-2 py-0.5 rounded bg-[var(--surface-raised)] border border-[var(--border)]">
                 {selectedDetail.at.pdb_id}
               </span>
-              <h3 className="text-sm sm:text-base font-bold uppercase text-white truncate">
+              <h3 id={detailTitle} className="text-sm sm:text-base font-bold uppercase text-[var(--text)] truncate">
                 {selectedDetail.at.name}
               </h3>
-              <span className="text-sm font-sans px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-indigo-500/30 font-bold uppercase">
+              <span className="text-sm font-sans px-2 py-0.5 rounded bg-[var(--surface-raised)] text-[var(--accent-strong)] border border-[var(--border-light)] font-bold uppercase">
                 {selectedDetail.at.category}
               </span>
             </div>
 
             {/* Computed Status & Estimated Ki */}
             <div className="grid grid-cols-2 gap-3 font-mono text-sm">
-              <div className="bg-black/50 p-3 rounded-xl border border-white/10 space-y-0.5">
-                <span className="text-zinc-400 block font-bold uppercase text-sm">{t("auto_a0e03dfc2c9a")}</span>
+              <div className="bg-[var(--surface-raised)] p-3 rounded-xl border border-[var(--border)] space-y-0.5">
+                <span className="text-[var(--text-secondary)] block font-bold uppercase text-sm">{t("auto_a0e03dfc2c9a")}</span>
                 {selectedDetail.aff !== null && selectedDetail.aff !== undefined ? (
-                  <span className={`text-sm font-black ${selectedDetail.isDanger ? "text-rose-400" : "text-emerald-400"}`}>
+                  <span className={`text-sm font-black ${selectedDetail.isDanger ? "text-[var(--status-error-text)]" : "text-[var(--status-ok-text)]"}`}>
                     {valorYCorte(selectedDetail.aff, selectedDetail.thresh).valor} kcal/mol
                   </span>
                 ) : (
-                  <span className="text-zinc-400 font-bold">{t("pr_sel_sin_evaluar")}</span>
+                  <span className="text-[var(--text-secondary)] font-bold">{t("pr_sel_sin_evaluar")}</span>
                 )}
               </div>
 
-              <div className="bg-black/50 p-3 rounded-xl border border-white/10 space-y-0.5">
-                <span className="text-zinc-400 block font-bold uppercase text-sm">
+              <div className="bg-[var(--surface-raised)] p-3 rounded-xl border border-[var(--border)] space-y-0.5">
+                <span className="text-[var(--text-secondary)] block font-bold uppercase text-sm">
                   {t("pr_sel_concentracion")}
                 </span>
                 {selectedDetail.aff !== null && selectedDetail.aff !== undefined ? (
@@ -1047,24 +1062,24 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
                     const banda = bandaDeConcentracion(selectedDetail.aff);
                     return (
                       <>
-                        <span className="text-sm font-black text-purple-300">
+                        <span className="text-sm font-black text-[var(--accent-strong)]">
                           {banda.inferior} – {banda.superior}
                         </span>
-                        <span className="block text-sm leading-relaxed text-zinc-400">
+                        <span className="block text-sm leading-relaxed text-[var(--text-secondary)]">
                           {t("auto_2033c07d6b2e")} {banda.ordenes.toFixed(1)} {t("auto_d1728e225254")}{INCERTIDUMBRE_VINA_KCAL} kcal/mol.
                         </span>
                       </>
                     );
                   })()
                 ) : (
-                  <span className="text-zinc-400 font-bold">—</span>
+                  <span className="text-[var(--text-secondary)] font-bold">—</span>
                 )}
               </div>
             </div>
 
             {/* La advertencia va PEGADA al número, no en un pie de página.
                 Separarla del dato es lo que permite leer el dato sin ella. */}
-            <p className="rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3 text-base leading-6 text-amber-100 font-sans">
+            <p className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] p-3 text-base leading-6 text-[var(--status-warning-text)] font-sans">
               <strong className="font-semibold">{t("pr_sel_no_es_ki")}</strong>{" "}
               {t("auto_3a94369c8527")}{INCERTIDUMBRE_VINA_KCAL} {t("auto_e2dcdd634166")}
             </p>
@@ -1076,21 +1091,21 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
             {!selectedDetail.at.targetFunction && !selectedDetail.at.bioDetails && !selectedDetail.at.mitigationSar && (
               <div className="space-y-2">
                 {selectedDetail.at.risk && (
-                  <p className="text-base text-zinc-300 leading-6 font-sans bg-rose-950/20 p-3 rounded-xl border border-rose-500/20">
-                    {selectedDetail.at.riskOrigin === "frontend" ? antiTargetFieldText(selectedDetail.at.pdb_id, "risk", selectedDetail.at.risk, t) : selectedDetail.at.risk}
+                  <p className="text-base text-[var(--text)] leading-6 font-sans bg-[var(--status-error-bg)] p-3 rounded-xl border border-[var(--status-error-text)]">
+                    {antiTargetFieldText(selectedDetail.at.pdb_id, "risk", selectedDetail.at.risk, t, selectedDetail.at.riskOrigin)}
                   </p>
                 )}
-                <p className="text-base text-zinc-400 leading-6 font-sans">{t("pn_anti_sin_ficha")}</p>
+                <p className="text-base text-[var(--text-secondary)] leading-6 font-sans">{t("pn_anti_sin_ficha")}</p>
               </div>
             )}
 
             {/* Function & Pathophysiology */}
             {selectedDetail.at.targetFunction && (
               <div className="space-y-2">
-                <h4 className="text-base font-sans font-bold uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                <h4 className="text-base font-sans font-bold uppercase tracking-wider text-[var(--accent-strong)] flex items-center gap-1.5">
                   <Activity size={14} /> {t("pr_sel_funcion_biologica")}
                 </h4>
-                <p className="text-base text-zinc-300 leading-6 font-sans bg-black/30 p-3 rounded-xl border border-white/5">
+                <p className="text-base text-[var(--text)] leading-6 font-sans bg-[var(--surface-raised)] p-3 rounded-xl border border-[var(--border)]">
                   {antiTargetFieldText(selectedDetail.at.pdb_id, "targetFunction", selectedDetail.at.targetFunction, t)}
                 </p>
               </div>
@@ -1098,10 +1113,10 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
 
             {selectedDetail.at.bioDetails && (
               <div className="space-y-2">
-                <h4 className="text-base font-sans font-bold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+                <h4 className="text-base font-sans font-bold uppercase tracking-wider text-[var(--status-error-text)] flex items-center gap-1.5">
                   <AlertTriangle size={14} /> {t("pr_sel_relevancia_clinica")}
                 </h4>
-                <p className="text-base text-zinc-300 leading-6 font-sans bg-rose-950/20 p-3 rounded-xl border border-rose-500/20">
+                <p className="text-base text-[var(--text)] leading-6 font-sans bg-[var(--status-error-bg)] p-3 rounded-xl border border-[var(--status-error-text)]">
                   {antiTargetFieldText(selectedDetail.at.pdb_id, "bioDetails", selectedDetail.at.bioDetails, t)}
                 </p>
               </div>
@@ -1110,10 +1125,10 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
             {/* Medicinal Chemistry Mitigation SAR */}
             {selectedDetail.at.mitigationSar && (
               <div className="space-y-2">
-                <h4 className="text-base font-sans font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                <h4 className="text-base font-sans font-bold uppercase tracking-wider text-[var(--status-ok-text)] flex items-center gap-1.5">
                   <Sparkles size={14} /> {t("pr_sel_optimizacion")}
                 </h4>
-                <p className="text-base text-zinc-300 leading-6 font-sans bg-emerald-950/20 p-3 rounded-xl border border-emerald-500/20">
+                <p className="text-base text-[var(--text)] leading-6 font-sans bg-[var(--status-ok-bg)] p-3 rounded-xl border border-[var(--status-ok-text)]">
                   {antiTargetFieldText(selectedDetail.at.pdb_id, "mitigationSar", selectedDetail.at.mitigationSar, t)}
                 </p>
               </div>

@@ -42,12 +42,12 @@ falla. Por eso la justificación está aquí y no dentro del JSON.
 
 ## Dónde aterrizan los artefactos
 
-En la **raíz de producción**, `E:\rel` por defecto, que está deliberadamente
+En la **raíz de producción**, `<releases>` por defecto, que está deliberadamente
 fuera del árbol de desarrollo **y en otro disco físico**. Cada envío estrena su
 propia carpeta:
 
 ```
-E:\rel\
+<releases>\
   devcert.pfx                ← el mismo para todas las versiones; no se commitea
   v1.0.2.0\
     layout\
@@ -179,12 +179,12 @@ las mismas puertas que el NSIS.
 ## Cómo validar
 
 ```bash
-python scripts/accept_msix_store.py --msix E:\rel\v<version>\<paquete>.msix
+python scripts/accept_msix_store.py --msix <releases>\v<version>\<paquete>.msix
 ```
 
 ## Firma
 
-El certificado de desarrollo (`E:\rel\devcert.pfx`) existe **sólo** para
+El certificado de desarrollo (`<releases>\devcert.pfx`) existe **sólo** para
 poder instalar y probar en esta máquina: Windows exige que el sujeto coincida
 exactamente con `Package/Identity/Publisher`. **No se distribuye ni se
 commitea.** El paquete que se envía a Partner Center no se firma localmente: lo

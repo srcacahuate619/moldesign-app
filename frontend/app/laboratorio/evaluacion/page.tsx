@@ -46,7 +46,7 @@ export default function EvaluationLab() {
   const [scenario, setScenario] = useState("real");
   const [focus, setFocus] = useState(0);
   const result = useMemo(() => sample(scenario, t("rr_sample_critical")), [scenario, t]);
-  return <main className="mx-auto w-full max-w-[1500px] space-y-7 px-4 pb-16 pt-8 sm:px-8">
+  return <div className="mx-auto w-full max-w-[1500px] space-y-7 px-4 pb-16 pt-8 sm:px-8">
     <header className="max-w-[90ch]"><h1 className="font-display text-3xl font-semibold text-zinc-100">{t("rr_lab_title")}</h1><p className="mt-3 text-base leading-7 text-zinc-300">{t("rr_lab_note")}</p></header>
     <ResultReadingPresentation>
     <div className="grid max-w-md content-center gap-2 text-sm text-zinc-300"><label htmlFor="reading-scenario">{t("rx_lab_escenario")}</label><select id="reading-scenario" value={scenario} onChange={e => setScenario(e.target.value)} className="min-h-11 min-w-0 rounded-lg border border-white/15 bg-surface-900 px-3">{["real","revisar","incompleto","minimo","critico"].map(id => <option key={id} value={id}>{t(id === "real" ? "rr_lab_real" : id === "critico" ? "rr_lab_critical" : `rx_lab_${id}`)}</option>)}</select></div>
@@ -54,5 +54,5 @@ export default function EvaluationLab() {
     <EvaluationEvidencePanel result={result} target={null} compact onOpenPhysicalControls={() => setFocus(value => value + 1)}/>
     <ProAnalysisTabs status={null} structuralEvidenceResult={result} selectivityResult={null} moleculeId={null} taskId={result.task_id} physicalFocusRequest={focus} provenanceSlot={<EvaluationEvidencePanel result={result} target={null} provenanceOnly/>} />
     <EvaluationActionBar unavailableReason={t("rr_lab_actions_unavailable")}/>
-  </ResultReadingPresentation></main>;
+  </ResultReadingPresentation></div>;
 }

@@ -282,9 +282,9 @@ if __name__ == "__main__":
     n_active = cuts["vina_only"]["n_active"]
 
     box_info = {"box_source": "curated_csv", "box_center": "N/A", "box_size": 22.0}
-    if os.path.exists(f"D:/moldesign-build/data/ef_report_{args.target}.json"):
+    if os.path.exists(Path(__file__).resolve().parents[1] / "data" / f"ef_report_{args.target}.json"):
         try:
-            with open(f"D:/moldesign-build/data/ef_report_{args.target}.json", encoding="utf-8") as f:
+            with open(Path(__file__).resolve().parents[1] / "data" / f"ef_report_{args.target}.json", encoding="utf-8") as f:
                 rep = json.load(f)
             box_info["box_source"] = rep.get("box_source", "curated_csv")
             box_info["box_center"] = str(rep.get("box_center", "N/A"))

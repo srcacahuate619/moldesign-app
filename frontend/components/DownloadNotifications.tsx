@@ -3,7 +3,8 @@ import { useLanguage } from "@/context/LanguageContext";
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R5 V4 */
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Bell, CheckCircle2, CircleAlert, Download, Inbox, LoaderCircle, PackageOpen, X } from "lucide-react";
 
 import { useDownload } from "@/hooks/useDownload";
@@ -62,16 +63,16 @@ function iconoDelEstado(status: ActivityNotification["status"]) {
 }
 
 function tonoDelEstado(status: ActivityNotification["status"]): string {
-  return status === "success" ? "text-emerald-400" : status === "error" ? "text-red-400" : status === "info" ? "text-purple-300"
-    : "animate-spin text-purple-300 motion-reduce:animate-none";
+  return status === "success" ? "text-[var(--status-ok-text)]" : status === "error" ? "text-[var(--status-error-text)]" : status === "info" ? "text-[var(--accent-strong)]"
+    : "animate-spin text-[var(--accent-strong)] motion-reduce:animate-none";
 }
 
 function bordeDelEstado(status: ActivityNotification["status"]): string {
-  return status === "success" ? "border-l-emerald-400" : status === "error" ? "border-l-red-400" : "border-l-purple-400";
+  return status === "success" ? "border-l-[var(--status-ok-text)]" : status === "error" ? "border-l-[var(--status-error-text)]" : "border-l-[var(--border-light)]";
 }
 
 function barraDelEstado(status: ActivityNotification["status"]): string {
-  return status === "success" ? "bg-emerald-400/70" : status === "error" ? "bg-red-400/70" : "bg-purple-400/70";
+  return status === "success" ? "bg-[var(--status-ok-text)]" : status === "error" ? "bg-[var(--status-error-text)]" : "bg-[var(--accent-fill)]";
 }
 
 function enVuelo(status: string | undefined): boolean {
@@ -232,6 +233,19 @@ export function DownloadNotifications() {
   const unreadCount = activity.filter((item) => !item.read).length;
   const enCurso = activity.some((item) => item.status === "in_progress");
   const itemDelAviso = aviso && !open ? activity.find((item) => item.id === aviso.id) : undefined;
+  const [avisoPosicion, setAvisoPosicion] = useState({ top: 0, right: 0 });
+  const avisoId = itemDelAviso?.id;
+  useLayoutEffect(() => {
+    if (!avisoId) return;
+    const posicionar = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setAvisoPosicion({ top: rect.bottom + 10, right: window.innerWidth - rect.right });
+    };
+    posicionar();
+    window.addEventListener("resize", posicionar);
+    return () => window.removeEventListener("resize", posicionar);
+  }, [avisoId, user?.username, t]);
 
   // El aviso se va solo; pasar el ratón por encima o enfocarlo lo detiene.
   useEffect(() => {
@@ -302,7 +316,7 @@ export function DownloadNotifications() {
       if (!panelRef.current?.contains(event.target as Node) && !triggerRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setOpen(false); triggerRef.current?.focus(); }
+      if (event.key === "Escape" && !event.defaultPrevented) { setOpen(false); triggerRef.current?.focus(); }
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", escape);
@@ -318,12 +332,12 @@ export function DownloadNotifications() {
       <button ref={triggerRef} type="button"
         aria-label={triggerLabel}
         aria-expanded={open} aria-haspopup="dialog" onClick={togglePanel}
-        className="relative min-h-11 min-w-11 rounded-lg p-2 text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 active:bg-white/[0.08]">
+        className="relative min-h-11 min-w-11 rounded-lg p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] active:bg-[var(--surface-raised)]">
         {/* Se mece una vez por aviso nuevo: la `key` vuelve a montar el icono y reinicia la animación. */}
         <Bell key={campana} size={17} aria-hidden="true" className={campana > 0 ? "origin-top motion-safe:animate-campana" : undefined} />
-        {unreadCount > 0 && <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-purple-500 px-1 text-[10px] font-bold text-white">{Math.min(99, unreadCount)}</span>}
+        {unreadCount > 0 && <span className="button-primary absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full  px-1 text-[10px] font-bold ">{Math.min(99, unreadCount)}</span>}
         {/* Algo sigue bajando aunque ya se haya leído: un punto, no un número. */}
-        {unreadCount === 0 && enCurso && <span data-testid="actividad-en-curso" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-purple-400 ring-2 ring-[var(--bg)]" />}
+        {unreadCount === 0 && enCurso && <span data-testid="actividad-en-curso" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[var(--accent-fill)] ring-2 ring-[var(--bg)]" />}
       </button>
 
       {/* Lo lee un lector de pantalla; el aviso visible lleva botones y no puede ser la región viva. */}
@@ -339,58 +353,59 @@ export function DownloadNotifications() {
           <span className="flex min-w-0 flex-1 items-start gap-2.5 text-left">
             <Icon size={16} className={`mt-0.5 shrink-0 ${tonoDelEstado(itemDelAviso.status)}`} aria-hidden="true" />
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-zinc-100">{title}</span>
-              {message && <span className="mt-0.5 line-clamp-2 block break-words text-xs leading-relaxed text-zinc-400">{message}</span>}
-              {otros > 0 && <span className="mt-1.5 block text-[11px] font-semibold text-purple-300">{t(otros === 1 ? "nt_avisos_mas_uno" : "nt_avisos_mas_varios", { count: otros })}</span>}
+              <span className="block text-sm font-semibold text-[var(--text)]">{title}</span>
+              {message && <span className="mt-0.5 line-clamp-2 block break-words text-xs leading-relaxed text-[var(--text-secondary)]">{message}</span>}
+              {otros > 0 && <span className="mt-1.5 block text-[11px] font-semibold text-[var(--accent-strong)]">{t(otros === 1 ? "nt_avisos_mas_uno" : "nt_avisos_mas_varios", { count: otros })}</span>}
             </span>
           </span>
         );
         const alPulsar = () => { marcarLeido(itemDelAviso.id); setAviso(null); };
-        return (
+        return createPortal(
           <div key={aviso.vuelta} data-testid="aviso-de-actividad" role="group" aria-label={t("nt_aviso_nuevo")}
             onMouseEnter={() => setPausado(true)} onMouseLeave={() => setPausado(false)}
             onFocus={() => setPausado(true)}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPausado(false); }}
-            style={{ "--aviso-duracion": `${duracionDelAviso(itemDelAviso.status)}ms` } as React.CSSProperties}
-            className="absolute right-0 top-[calc(100%+10px)] z-[215] w-[min(92vw,340px)] motion-safe:animate-aviso-entra">
+            style={{ ...avisoPosicion, "--aviso-duracion": `${duracionDelAviso(itemDelAviso.status)}ms` } as React.CSSProperties}
+            className="fixed z-[100000] w-[min(92vw,340px)] motion-safe:animate-aviso-entra">
             {/* Apunta a la campana: el aviso sale de ella. */}
-            <span aria-hidden="true" className="absolute -top-[5px] right-[17px] h-2.5 w-2.5 rotate-45 border-l border-t border-zinc-700 bg-zinc-950" />
-            <div className={`relative overflow-hidden rounded-xl border border-zinc-700 border-l-2 bg-zinc-950 shadow-2xl shadow-black/60 ${bordeDelEstado(itemDelAviso.status)}`}>
+            <span aria-hidden="true" className="absolute -top-[5px] right-[17px] h-2.5 w-2.5 rotate-45 border-l border-t border-[var(--border)] bg-[var(--surface-panel)]" />
+            <div className={`relative overflow-hidden rounded-xl border border-[var(--border)] border-l-2 bg-[var(--surface-panel)] shadow-2xl shadow-black/60 ${bordeDelEstado(itemDelAviso.status)}`}>
               <div className="flex items-start gap-1 py-2.5 pl-3 pr-1">
                 {itemDelAviso.fileId
-                  ? <button type="button" onClick={() => void mostrarArchivo(itemDelAviso)} title={t("nt_archivo_mostrar")} className="flex min-w-0 flex-1 cursor-pointer rounded py-0.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{cuerpo}</button>
-                  : <Link href={activityHref(itemDelAviso)} onClick={alPulsar} className="flex min-w-0 flex-1 rounded py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{cuerpo}</Link>}
-                <button type="button" aria-label={t("nt_cerrar_aviso")} onClick={() => setAviso(null)} className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400"><X size={13} aria-hidden="true" /></button>
+                  ? <button type="button" onClick={() => void mostrarArchivo(itemDelAviso)} title={t("nt_archivo_mostrar")} className="flex min-w-0 flex-1 cursor-pointer rounded py-0.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">{cuerpo}</button>
+                  : <Link href={activityHref(itemDelAviso)} onClick={alPulsar} className="flex min-w-0 flex-1 rounded py-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">{cuerpo}</Link>}
+                <button type="button" aria-label={t("nt_cerrar_aviso")} onClick={() => setAviso(null)} className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"><X size={13} aria-hidden="true" /></button>
               </div>
-              {fileError === itemDelAviso.id && <p role="alert" className="px-3 pb-3 text-xs text-amber-300">{t("nt_archivo_no_disponible")} <Link href={activityHref(itemDelAviso)} onClick={alPulsar} className="underline">{t("nt_ver_origen")}</Link></p>}
+              {fileError === itemDelAviso.id && <p role="alert" className="px-3 pb-3 text-xs text-[var(--status-warning-text)]">{t("nt_archivo_no_disponible")} <Link href={activityHref(itemDelAviso)} onClick={alPulsar} className="underline">{t("nt_ver_origen")}</Link></p>}
               {/* Cuenta atrás: se para mientras el ratón o el foco están en el aviso. Sin animaciones, no sale. */}
-              <div aria-hidden="true" className={`h-0.5 bg-zinc-800 motion-reduce:hidden ${pausado ? "opacity-0" : ""}`}>
+              <div aria-hidden="true" className={`h-0.5 bg-[var(--surface-raised)] motion-reduce:hidden ${pausado ? "opacity-0" : ""}`}>
                 {!pausado && <div className={`h-full origin-left animate-aviso-tiempo ${barraDelEstado(itemDelAviso.status)}`} />}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         );
       })()}
 
       {open && (
-        <div ref={panelRef} role="dialog" aria-label={t("op_activity_notifications")} className="absolute right-0 top-[calc(100%+10px)] z-[220] w-[min(92vw,390px)] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3">
-            <div><p className="text-sm font-bold text-white">{t("op_activity")}</p><p className="mt-0.5 text-xs text-zinc-400">{t("auto_30fa396b093a")}</p></div>
+        <div ref={panelRef} role="dialog" aria-modal="false" aria-label={t("op_activity_notifications")} className="absolute right-0 top-[calc(100%+10px)] z-[220] w-[min(92vw,390px)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-panel)] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+            <div><p className="text-sm font-bold text-[var(--text)]">{t("op_activity")}</p><p className="mt-0.5 text-xs text-[var(--text-secondary)]">{t("auto_30fa396b093a")}</p></div>
             <div className="flex items-center gap-1">
-              {activity.length > 0 && <button type="button" onClick={borrarTodo} className="min-h-11 whitespace-nowrap rounded px-2.5 text-xs font-semibold text-zinc-400 hover:bg-white/[0.05] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{t("nt_borrar_todo")}</button>}
-              <button type="button" aria-label={t("op_activity_close")} onClick={() => setOpen(false)} className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400"><X size={15} aria-hidden="true" /></button>
+              {activity.length > 0 && <button type="button" onClick={borrarTodo} className="min-h-11 whitespace-nowrap rounded px-2.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">{t("nt_borrar_todo")}</button>}
+              <button type="button" aria-label={t("op_activity_close")} onClick={() => setOpen(false)} className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"><X size={15} aria-hidden="true" /></button>
             </div>
           </div>
           <div className="max-h-[min(65dvh,460px)] overflow-y-auto p-2 custom-scrollbar">
             {activity.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-                <Inbox size={22} className="text-zinc-600" aria-hidden="true" />
-                <p className="text-sm font-semibold text-zinc-300">{t("nt_actividad_vacia")}</p>
-                <p className="text-xs leading-relaxed text-zinc-500">{t("nt_actividad_vacia_msg")}</p>
+                <Inbox size={22} className="text-[var(--text-secondary)]" aria-hidden="true" />
+                <p className="text-sm font-semibold text-[var(--text)]">{t("nt_actividad_vacia")}</p>
+                <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{t("nt_actividad_vacia_msg")}</p>
               </div>
             ) : (
               <section aria-labelledby="recent-activity">
-                <h2 id="recent-activity" className="px-2 py-1.5 text-xs font-bold uppercase tracking-wider text-zinc-400">{t("op_descargas_actividad_reciente")}</h2>
+                <h2 id="recent-activity" className="px-2 py-1.5 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">{t("op_descargas_actividad_reciente")}</h2>
                 {activity.map((item) => {
                   const { title, message } = textos(item);
                   const Icon = iconoDelEstado(item.status);
@@ -400,36 +415,36 @@ export function DownloadNotifications() {
                     <div className="flex min-w-0 flex-1 items-start gap-2.5">
                       <Icon size={16} className={`mt-0.5 shrink-0 ${tono}`} aria-hidden="true" />
                       <div className="min-w-0 flex-1 text-left">
-                        <p className="text-sm font-semibold text-zinc-100">{title}</p>
-                        <p className="mt-1 break-words text-xs leading-relaxed text-zinc-400">{message}</p>
+                        <p className="text-sm font-semibold text-[var(--text)]">{title}</p>
+                        <p className="mt-1 break-words text-xs leading-relaxed text-[var(--text-secondary)]">{message}</p>
                         {/* La barra de un modelo se lee en vivo del gestor de descargas, no del aviso guardado. */}
                         {avance && avance.total > 0 && <>
-                          <div role="progressbar" aria-label={title} aria-valuenow={avance.porcentaje} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-1 overflow-hidden rounded bg-zinc-800"><div className="h-full bg-purple-500 transition-[width] duration-300" style={{ width: `${avance.porcentaje}%` }} /></div>
-                          <p className="mt-1 font-mono text-[11px] text-zinc-500">{avance.verificando ? t("nt_modelo_verificando") : `${formatearBytes(avance.descargados)} / ${formatearBytes(avance.total)} · ${avance.porcentaje} %`}</p>
+                          <div role="progressbar" aria-label={title} aria-valuenow={avance.porcentaje} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-1 overflow-hidden rounded bg-[var(--surface-raised)]"><div className="h-full bg-[var(--accent-fill)] transition-[width] duration-300" style={{ width: `${avance.porcentaje}%` }} /></div>
+                          <p className="mt-1 font-mono text-[11px] text-[var(--text-secondary)]">{avance.verificando ? t("nt_modelo_verificando") : `${formatearBytes(avance.descargados)} / ${formatearBytes(avance.total)} · ${avance.porcentaje} %`}</p>
                         </>}
-                        {item.status === "in_progress" && !(avance && avance.total > 0) && item.progress == null && <div role="progressbar" aria-label={title} className="mt-2 h-1 overflow-hidden rounded bg-zinc-800"><div className="h-full w-1/2 animate-pulse bg-purple-500 motion-reduce:animate-none" /></div>}
+                        {item.status === "in_progress" && !(avance && avance.total > 0) && item.progress == null && <div role="progressbar" aria-label={title} className="mt-2 h-1 overflow-hidden rounded bg-[var(--surface-raised)]"><div className="h-full w-1/2 animate-pulse bg-[var(--accent-fill)] motion-reduce:animate-none" /></div>}
                         {/* Sólo lo que sigue en curso lleva barra: una terminada al 100 % parecía seguir descargando. */}
-                        {item.status === "in_progress" && !item.moduleId && item.progress != null && <div role="progressbar" aria-label={title} aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-1 overflow-hidden rounded bg-zinc-800"><div className="h-full bg-purple-500" style={{ width: `${item.progress}%` }} /></div>}
+                        {item.status === "in_progress" && !item.moduleId && item.progress != null && <div role="progressbar" aria-label={title} aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-1 overflow-hidden rounded bg-[var(--surface-raised)]"><div className="h-full bg-[var(--accent-fill)]" style={{ width: `${item.progress}%` }} /></div>}
                       </div>
                     </div>
                   );
                   return (
-                    <div key={item.id} className="rounded-lg border border-transparent px-3 py-2.5 hover:border-zinc-800 hover:bg-white/[0.025]">
+                    <div key={item.id} className="rounded-lg border border-transparent px-3 py-2.5 hover:border-[var(--border)] hover:bg-[var(--surface-raised)]">
                       <div className="flex items-start gap-2">
                         {item.fileId
-                          ? <button type="button" onClick={() => void mostrarArchivo(item)} title={t("nt_archivo_mostrar")} className="min-w-0 flex-1 cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{row}</button>
-                          : <Link href={activityHref(item)} onClick={() => { marcarLeido(item.id); setOpen(false); }} className="min-w-0 flex-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400">{row}</Link>}
-                        <button type="button" onClick={() => dismiss(item.id)} aria-label={t("nt_descartar", { title })} className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400"><X size={13} aria-hidden="true" /></button>
+                          ? <button type="button" onClick={() => void mostrarArchivo(item)} title={t("nt_archivo_mostrar")} className="min-w-0 flex-1 cursor-pointer rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">{row}</button>
+                          : <Link href={activityHref(item)} onClick={() => { marcarLeido(item.id); setOpen(false); }} className="min-w-0 flex-1 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">{row}</Link>}
+                        <button type="button" onClick={() => dismiss(item.id)} aria-label={t("nt_descartar", { title })} className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"><X size={13} aria-hidden="true" /></button>
                       </div>
-                      {fileError === item.id && <p role="alert" className="mt-2 text-xs text-amber-300">{t("nt_archivo_no_disponible")} <Link href={activityHref(item)} onClick={() => setOpen(false)} className="underline">{t("nt_ver_origen")}</Link></p>}
+                      {fileError === item.id && <p role="alert" className="mt-2 text-xs text-[var(--status-warning-text)]">{t("nt_archivo_no_disponible")} <Link href={activityHref(item)} onClick={() => setOpen(false)} className="underline">{t("nt_ver_origen")}</Link></p>}
                     </div>
                   );
                 })}
               </section>
             )}
           </div>
-          <div className="border-t border-zinc-800">
-            <Link href="/launcher" onClick={() => setOpen(false)} className="flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-xs font-bold text-purple-300 hover:bg-purple-500/[0.06] hover:text-purple-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-purple-400"><PackageOpen size={14} aria-hidden="true" /> {t("op_menu_downloads")}</Link>
+          <div className="border-t border-[var(--border)]">
+            <Link href="/launcher" onClick={() => setOpen(false)} className="flex min-h-11 items-center justify-center gap-2 whitespace-nowrap text-xs font-bold text-[var(--accent-strong)] hover:bg-[var(--surface-raised)] hover:text-[var(--accent-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--accent-strong)]"><PackageOpen size={14} aria-hidden="true" /> {t("op_menu_downloads")}</Link>
           </div>
         </div>
       )}

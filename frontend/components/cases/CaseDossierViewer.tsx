@@ -178,7 +178,7 @@ export function CaseDossierViewer({
     // `caseId` está en las dependencias aunque no se use dentro: cambiar de
     // caso DEBE tirar la petición en vuelo y pedir el dossier del caso nuevo,
     // incluso en el caso improbable de que dos casos compartieran molécula.
-  }, [moleculeId, caseId, attempt, publishUrl, locale, t]);
+  }, [moleculeId, reportable.taskId, caseId, attempt, publishUrl, locale, t]);
 
   // Revocación al desmontar. Va aparte del efecto de carga: aquel revoca al
   // sustituir, éste al desaparecer.
@@ -287,14 +287,14 @@ export function CaseDossierViewer({
       aria-label={t("ca_dossier_caso")}
       data-dossier-fullscreen={fullscreen || undefined}
       className={fullscreen
-        ? "fixed inset-0 z-[200] flex h-[100dvh] w-screen flex-col overflow-hidden bg-surface-950 font-sans"
-        : "relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border border-surface-800 bg-surface-950 font-sans"}
+        ? "fixed inset-0 z-[200] flex h-[100dvh] w-screen flex-col overflow-hidden bg-[var(--surface-panel)] font-sans"
+        : "relative flex min-h-0 w-full flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] font-sans xl:h-full"}
     >
       {/* ── Barra de acciones ────────────────────────────────────────── */}
-      <div className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-surface-800 bg-surface-900 px-4 py-3">
+      <div className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <FileText className="h-4 w-4 shrink-0 text-brand-400" aria-hidden="true" />
-          <span className="truncate font-mono text-xs tracking-wider text-surface-300">
+          <FileText className="h-4 w-4 shrink-0 text-[var(--accent-strong)]" aria-hidden="true" />
+          <span className="truncate font-mono text-xs tracking-wider text-[var(--text)]">
             {pdfName ?? dossierPdfFilename(caseRecord.name)}
           </span>
         </div>
@@ -306,7 +306,7 @@ export function CaseDossierViewer({
             aria-pressed={fullscreen}
             aria-label={t(fullscreen ? "ca_dossier_reducir" : "ca_dossier_expandir")}
             title={t(fullscreen ? "ca_dossier_reducir" : "ca_dossier_expandir")}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded-md border border-surface-700 bg-surface-800 px-3 font-sans text-sm font-semibold text-surface-200 transition-colors hover:bg-surface-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+            className="flex h-11 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
           >
             {fullscreen ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
             <span>{t(fullscreen ? "ca_dossier_reducir" : "ca_dossier_expandir")}</span>
@@ -315,7 +315,7 @@ export function CaseDossierViewer({
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-surface-800 px-3 font-sans text-sm font-semibold text-surface-200 transition-colors hover:bg-surface-700 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -329,24 +329,24 @@ export function CaseDossierViewer({
             type="button"
             onClick={downloadPdf}
             disabled={!pdfBlob}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-surface-800 px-3 font-sans text-sm font-semibold text-surface-200 transition-colors hover:bg-brand-500 hover:text-surface-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3 w-3" aria-hidden="true" />
-            <span>{t("z_descargar_pdf")}</span>
+            <span>{t("ca_dossier_descargar_pdf")}</span>
           </button>
 
           <button
             type="button"
             onClick={exportPackage}
             disabled={packaging}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-surface-800 px-3 font-sans text-sm font-semibold text-surface-200 transition-colors hover:bg-brand-500 hover:text-surface-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {packaging ? (
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
             ) : (
               <FileArchive className="h-3 w-3" aria-hidden="true" />
             )}
-            <span>{packaging ? t("auto_60b6d132c62d") : t("c_exportar_zip")}</span>
+            <span>{packaging ? t("auto_60b6d132c62d") : t("ca_dossier_paquete_zip")}</span>
           </button>
         </div>
       </div>
@@ -356,33 +356,32 @@ export function CaseDossierViewer({
       {packageSaved && (
         <p
           role="status"
-          className="border-b border-surface-800 bg-surface-900/60 px-4 py-2 text-sm leading-6 text-zinc-400"
+          className="shrink-0 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-2 text-sm leading-6 text-[var(--text-secondary)]"
         >
-          {t("ca_dossier_descargado")} <code className="font-mono text-zinc-300">{packageSaved}</code>{t("ca_dossier_manifiesto")}
+          {t("ca_dossier_descargado")} <code className="font-mono text-[var(--text)]">{packageSaved}</code>{t("ca_dossier_manifiesto")}
         </p>
       )}
 
       {packageError && (
         <p
           role="alert"
-          className="border-b border-red-500/20 bg-red-500/5 px-4 py-2 text-sm leading-6 text-red-300"
+          className="shrink-0 border-b border-[var(--status-error-text)] bg-[var(--status-error-bg)] px-4 py-2 text-sm leading-6 text-[var(--status-error-text)]"
         >
-          {t("auto_96129f3bbb7a")} {packageError}
+          {t("ca_dossier_exportar_error")} {packageError}
         </p>
       )}
 
       {/* ── Cuerpo ───────────────────────────────────────────────────── */}
-      {/* `min-h-[28rem]`: sin ella, la vista previa medía 53 px a 1024×768 y 16 px a 1024×700 (el mínimo de la ventana):
-          todo el cuerpo es absoluto y el contenedor no tenía con qué crecer. Con la altura mínima, una ventana baja
-          hace scroll en la página; no deja un dossier ilegible. */}
-      <div className="relative min-h-[28rem] flex-1 bg-surface-950">
+      {/* `min-h-[32rem]` por debajo de `xl`: garantiza un marco legible del PDF cuando el contexto se apila debajo.
+          En `xl` el visor ocupa la columna lateral completa (`xl:h-full`) y `xl:min-h-[18rem]` evita recortes en ventanas bajas. */}
+      <div className="relative min-h-[32rem] flex-1 bg-[var(--surface-panel)] xl:min-h-[18rem]">
         {loading && (
           <div
             role="status"
             className="absolute inset-0 flex flex-col items-center justify-center gap-3"
           >
-            <Loader2 className="h-8 w-8 animate-spin text-brand-500" aria-hidden="true" />
-            <span className="font-sans text-sm text-surface-400">
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--accent-strong)]" aria-hidden="true" />
+            <span className="font-sans text-sm text-[var(--text-secondary)]">
               {t("ca_dossier_generando")}
             </span>
           </div>
@@ -390,15 +389,15 @@ export function CaseDossierViewer({
 
         {state === "error" && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-            <AlertCircle className="h-10 w-10 text-red-400" aria-hidden="true" />
-            <div className="font-bold text-red-400">{t("ca_dossier_fallo")}</div>
-            <p role="alert" className="max-w-md text-sm leading-relaxed text-surface-400">
+            <AlertCircle className="h-10 w-10 text-[var(--status-error-text)]" aria-hidden="true" />
+            <div className="font-bold text-[var(--status-error-text)]">{t("ca_dossier_fallo")}</div>
+            <p role="alert" className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
               {error}
             </p>
             <button
               type="button"
               onClick={refresh}
-              className="mt-1 flex h-11 items-center gap-2 rounded bg-surface-800 px-4 font-sans text-sm font-semibold text-surface-200 transition-colors hover:bg-surface-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+              className="mt-1 flex h-11 items-center gap-2 rounded bg-[var(--surface-raised)] px-4 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
             >
               <RefreshCw className="h-3 w-3" aria-hidden="true" />
               {t("c_reintentar")}

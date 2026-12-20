@@ -62,6 +62,20 @@ describe("softwareCatalog", () => {
     expect(cards.find((card) => card.name === "Molecular Nodes")?.availability).toBe("Opcional");
   });
 
+  it("declara MolChat con su GPL, como programa aparte y con el commit del manifiesto", () => {
+    const manifiesto = JSON.parse(readFileSync(resolve(__dirname, "../../../tools/molchat/molchat-manifest.json"), "utf-8"));
+    const commit = String(manifiesto.fuente.commit).slice(0, 7);
+    const cards = SOFTWARE_SECTIONS.flatMap((section) => section.cards);
+    const fila = LICENSE_HIGHLIGHTS.find((item) => item.name === "MolChat");
+    const ficha = cards.find((card) => card.name === "MolChat");
+    expect(fila?.license).toBe("GPL-3.0-or-later");
+    expect(fila?.attention).toBe("copyleft");
+    expect(fila?.linkage).toBe("subproceso");
+    expect(fila?.version).toBe(commit);
+    expect(ficha?.availability).toBe("Incluido");
+    expect(ficha?.version).toBe(commit);
+  });
+
   it("nombra las bibliotecas con copyleft del runtime que el SBOM inventaría", () => {
     for (const [nombre, licencia] of [
       ["Meeko", "LGPL-2.1-or-later"],
@@ -83,14 +97,14 @@ describe("softwareCatalog", () => {
     const catalog = cards.find((card) => card.name === "Catálogo MolDesign");
 
     expect(rcsb?.license).toBe("CC0 1.0");
-    expect(rcsb?.version).toBe("380 estructuras");
-    expect(rcsb?.role).toContain("380 receptores curados");
+    expect(rcsb?.version).toBe("381 estructuras");
+    expect(rcsb?.role).toContain("381 receptores curados");
     expect(rcsb?.attention).toBeUndefined();
     expect(uniprot?.license).toBe("CC BY 4.0");
     expect(uniprot?.attention).toBe("attribution");
     expect(uniprot?.role).toContain("Fuente: UniProtKB;");
     expect(uniprot?.role).toContain("traducción/adaptación al español: MolDesign");
-    expect(catalog?.version).toBe("380 receptores curados");
+    expect(catalog?.version).toBe("381 receptores curados");
     expect(catalog?.description).toContain("hotspots");
     expect(catalog?.credit).toContain("RCSB y UniProt no certifican");
   });

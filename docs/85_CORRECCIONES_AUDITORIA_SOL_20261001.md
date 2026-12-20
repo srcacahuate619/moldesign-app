@@ -7,11 +7,11 @@ contratos afectados y pruebas de verificación.
 
 **Fuentes de auditoría:**
 
-- `D:\moldesign-audits\AUDIT_moldesign_ae4db6a\devops_sol\informe_devops_sol.md`
+- `<auditorías>\AUDIT_moldesign_ae4db6a\devops_sol\informe_devops_sol.md`
   (SOL-01 a SOL-16)
-- `D:\moldesign-audits\AUDIT_moldesign_ae4db6a\devops_sol\informe_devops_sol_casos_40.md`
+- `<auditorías>\AUDIT_moldesign_ae4db6a\devops_sol\informe_devops_sol_casos_40.md`
   (CAS-01 a CAS-07)
-- `D:\moldesign-audits\AUDIT_moldesign_ae4db6a\devops_sol\informe_devops_sol_evaluacion_ampliada.md`
+- `<auditorías>\AUDIT_moldesign_ae4db6a\devops_sol\informe_devops_sol_evaluacion_ampliada.md`
   (AMP-01 a AMP-11)
 
 ## Jerarquía de principios

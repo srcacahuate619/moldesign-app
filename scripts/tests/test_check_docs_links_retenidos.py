@@ -36,6 +36,26 @@ def test_retenido_declarado_pasa_y_roto_sin_declarar_falla(tmp_path, monkeypatch
     assert rotos == ["NO_EXISTE.md"]
 
 
+def test_omitido_del_arbol_publico_pasa_y_su_vecino_roto_falla(tmp_path, monkeypatch):
+    """Lo interno que la punta pública omite (omitidos_del_arbol_publico.txt) cuenta como retenido, carpetas incluidas."""
+    mod = _modulo()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "docs" / "INDEX.md").write_text(
+        "[registro](verificacion/cierre/log.md) y [nota](SESION.md) y [roto](verificacion_no/x.md) y [bien](INDEX.md)\n",
+        encoding="utf-8")
+    (tmp_path / "scripts" / "omitidos_del_arbol_publico.txt").write_text(
+        "# omitidos\ndocs/verificacion/\ndocs/SESION.md\n", encoding="utf-8")
+    monkeypatch.setattr(mod, "ROOT", tmp_path)
+    monkeypatch.setattr(mod, "DOCS", tmp_path / "docs")
+    monkeypatch.setattr(mod, "RETENIDOS", tmp_path / "scripts" / "retenidos_del_publico.txt")
+    monkeypatch.setattr(mod, "OMITIDOS", tmp_path / "scripts" / "omitidos_del_arbol_publico.txt")
+
+    rotos = [destino for _, _, destino in mod.find_broken_links()]
+
+    assert rotos == ["verificacion_no/x.md"]
+
+
 def test_una_ruta_absoluta_es_un_enlace_roto_aunque_exista_aqui(tmp_path, monkeypatch):
     mod = _modulo()
     (tmp_path / "docs").mkdir()

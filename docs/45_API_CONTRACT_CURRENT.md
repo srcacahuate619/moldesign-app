@@ -6,10 +6,10 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 
 ## Identidad del snapshot
 
-- Paths: **144**
-- Operaciones HTTP: **152**
+- Paths: **147**
+- Operaciones HTTP: **155**
 - Versión declarada: `1.0.4`
-- SHA-256: `cf92a06d6aac99faa27e431c761d8fa6b34ea6a5c93f28b42e5df12ccb3441db`
+- SHA-256: `481c7ea081f74947c7f6347ba97bd5ca2971d837e020162bd5f0e1d342ad2dbe`
 - Schema completo: [api/openapi-current.json](api/openapi-current.json)
 - Regenerar: `python scripts/generate_openapi_contract.py --write`
 - Verificar en CI: `python scripts/generate_openapi_contract.py --check`
@@ -104,8 +104,11 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 | `POST` | `/molchat-host/properties` | `propiedades_molchat_host_properties_post` | Propiedades | MolChatHost |
 | `GET` | `/molchat-host/proveedores` | `proveedores_de_cuenta_molchat_host_proveedores_get` | Proveedores De Cuenta | MolChatHost |
 | `PUT` | `/molchat-host/proveedores/activo` | `elegir_activo_molchat_host_proveedores_activo_put` | Elegir Activo | MolChatHost |
+| `POST` | `/molchat-host/proveedores/modelos/sincronizar` | `sincronizar_todos_modelos_molchat_host_proveedores_modelos_sincronizar_post` | Sincronizar Todos Modelos | MolChatHost |
 | `DELETE` | `/molchat-host/proveedores/{proveedor}/clave` | `retirar_clave_molchat_host_proveedores__proveedor__clave_delete` | Retirar Clave | MolChatHost |
 | `PUT` | `/molchat-host/proveedores/{proveedor}/clave` | `guardar_clave_molchat_host_proveedores__proveedor__clave_put` | Guardar Clave | MolChatHost |
+| `PUT` | `/molchat-host/proveedores/{proveedor}/modelo` | `elegir_modelo_molchat_host_proveedores__proveedor__modelo_put` | Elegir Modelo | MolChatHost |
+| `POST` | `/molchat-host/proveedores/{proveedor}/modelos/sincronizar` | `sincronizar_modelos_de_proveedor_molchat_host_proveedores__proveedor__modelos_sincronizar_post` | Sincronizar Modelos De Proveedor | MolChatHost |
 | `POST` | `/molchat-host/session` | `sesion_nueva_molchat_host_session_post` | Sesion Nueva | MolChatHost |
 | `GET` | `/molchat-host/status` | `estado_molchat_host_status_get` | Estado | MolChatHost |
 | `GET` | `/molcy/addon` | `estado_addon_molcy_addon_get` | Estado Addon | Molcy |

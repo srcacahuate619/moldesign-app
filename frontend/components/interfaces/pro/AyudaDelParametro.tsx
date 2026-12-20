@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useId, useRef } from "react";
-import { X } from "lucide-react";
+import React, { useId, useRef } from "react";
+import { useModalFocus } from "@/hooks/useModalFocus";
+import { ArrowUpRight, X } from "lucide-react";
 
 import { useLanguage } from "../../../context/LanguageContext";
+import { ExternalLink } from "../../ui/ExternalLink";
 
 /**
  * Ayuda de un parámetro: el texto que antes ocupaba sitio permanente en el diálogo de
@@ -16,6 +18,11 @@ export interface TemaDeAyuda {
   titulo: string;
   /** Párrafos en orden. Llegan ya traducidos. */
   parrafos: readonly string[];
+  /** Enlace externo opcional al pie de la ayuda. */
+  enlace?: {
+    texto: string;
+    href: string;
+  };
 }
 
 // El signo no se traduce. No se usa `auto_5bab61eb5317`, que vale «?» en español pero en inglés
@@ -37,7 +44,7 @@ export function BotonAyuda({
       aria-haspopup="dialog"
       aria-label={t("op_ayuda_sobre", { tema: tema.titulo })}
       onClick={(event) => onAbrir(tema, event.currentTarget)}
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 font-mono text-xs font-bold text-zinc-400 transition-colors hover:border-purple-500/40 hover:text-white cursor-pointer focus-visible:outline-2 focus-visible:outline-purple-400"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 font-mono text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-purple-500/40 hover:text-[var(--text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-purple-400"
     >
       <span aria-hidden="true">{SIGNO_DE_AYUDA}</span>
     </button>
@@ -60,37 +67,23 @@ export function DialogoDeAyuda({
   const { t } = useLanguage();
   const idTitulo = useId();
   const botonCerrar = useRef<HTMLButtonElement>(null);
-  // El efecto depende sólo del origen: con `onCerrar` en las dependencias, un padre que
-  // pasa una función nueva en cada render movería el foco en cada pulsación.
-  const cerrar = useRef(onCerrar);
-  cerrar.current = onCerrar;
-
-  useEffect(() => {
-    botonCerrar.current?.focus();
-    const alTeclear = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cerrar.current();
-      }
-    };
-    document.addEventListener("keydown", alTeclear);
-    return () => {
-      document.removeEventListener("keydown", alTeclear);
-      origen?.focus();
-    };
-  }, [origen]);
+  const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef(origen);
+  useModalFocus(panel, { onClose: onCerrar, initialFocus: botonCerrar, opener });
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" role="presentation">
       <div className="absolute inset-0 bg-black/70" onClick={onCerrar} />
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={idTitulo}
         className="relative w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-purple-500/30 bg-zinc-950 p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
-          <h2 id={idTitulo} className="text-base font-bold font-mono uppercase tracking-wider text-white">
+          <h2 id={idTitulo} className="text-base font-bold font-mono uppercase tracking-wider text-[var(--text)]">
             {tema.titulo}
           </h2>
           <button
@@ -98,7 +91,7 @@ export function DialogoDeAyuda({
             type="button"
             onClick={onCerrar}
             aria-label={t("op_ayuda_cerrar")}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-400 transition-colors hover:border-purple-500/30 hover:text-white cursor-pointer"
+            className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:text-[var(--text)] cursor-pointer"
           >
             <X size={14} />
           </button>
@@ -110,6 +103,17 @@ export function DialogoDeAyuda({
             </p>
           ))}
         </div>
+        {tema.enlace && (
+          <div className="mt-4 border-t border-zinc-800/80 pt-3">
+            <ExternalLink
+              href={tema.enlace.href}
+              className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-purple-300 underline decoration-purple-400/50 underline-offset-4 transition-colors hover:text-purple-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+            >
+              {tema.enlace.texto}
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </ExternalLink>
+          </div>
+        )}
       </div>
     </div>
   );

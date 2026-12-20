@@ -1,7 +1,7 @@
 /**
  * Monta el tráiler de la Microsoft Store a partir de las tomas de `capturas.mjs`.
  *
- *   node scripts/trailer-store/montar.mjs --tomas D:\moldesign-qa\trailer-es\tomas --salida D:\moldesign-qa\trailer-es\montaje
+ *   node scripts/trailer-store/montar.mjs --tomas <carpeta de tomas> --salida <carpeta de montaje>
  *
  * Tres pasos, cada uno reutiliza lo anterior si ya existe (`--rehacer` los repite):
  *   1. `plan.json`: la escaleta (los seis pasos del tutorial de Inicio, con sus títulos) sobre las tomas reales.

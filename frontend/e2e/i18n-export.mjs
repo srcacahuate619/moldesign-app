@@ -195,7 +195,8 @@ try {
     await open(page, route, name);
   }
   await open(page, "/evaluation", "abrir caso");
-  await page.getByRole("button", { name: /new case|create case/i }).first().click();
+  // Sin casos sólo existe el botón central, «Create a case» (PROP-01): la barra lateral ya no ofrece «New case».
+  await page.getByRole("button", { name: /new case|create (a )?case/i }).first().click();
   await scan(page, "diálogo nuevo caso");
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name", { exact: true }).fill("I18N QA");

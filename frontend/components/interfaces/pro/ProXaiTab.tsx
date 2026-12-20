@@ -13,8 +13,9 @@ interface Props {
   moleculeId?: string | null;
   taskId?: string | null;
   poses?: readonly {rank:number}[] | null;
+  visible?: boolean;
 }
 
-export function ProXaiTab({ moleculeId, taskId, poses }: Props) {
-  return <ContactMapPanel key={`${moleculeId??""}:${taskId??""}`} moleculeId={moleculeId} taskId={taskId} poses={poses}/>;
+export function ProXaiTab({ moleculeId, taskId, poses, visible }: Props) {
+  return <ContactMapPanel key={`${moleculeId??""}:${taskId??""}`} moleculeId={moleculeId} taskId={taskId} poses={poses} visible={visible}/>;
 }

@@ -14,7 +14,18 @@ vi.mock("@/hooks/useCatalogoDeReceptores", () => ({ useCatalogoDeReceptores: moc
 beforeEach(() => { mocks.locale = "es"; mocks.catalogo.mockReturnValue(null); });
 
 describe("selector de receptores de Molcy", () => {
-  it.each(["es", "en"] as const)("muestra el intento publicado y la tarjeta de demostración al buscar en %s", (locale) => {
+  it("CY-08 la ficha del receptor elegido se distingue de las demás, no sólo su botón", () => {
+    render(<CatalogoReceptoresMolcy sources={[
+      { id: "1AAA", nombre: "Elegido", disponible: true, motivo: null },
+      { id: "2BBB", nombre: "Otro", disponible: true, motivo: null },
+    ]} selected="1AAA" onSelect={() => {}} onUpload={() => {}} />);
+    const ficha = (nombre: string) => screen.getByRole("button", { name: nombre }).parentElement!;
+    expect(screen.getByRole("button", { name: "Elegido · 1AAA" })).toHaveAttribute("aria-pressed", "true");
+    expect(ficha("Elegido · 1AAA")).toHaveClass("border-[var(--accent-strong)]");
+    expect(ficha("Otro · 2BBB")).not.toHaveClass("border-[var(--accent-strong)]");
+    expect(ficha("Otro · 2BBB")).toHaveClass("border-[var(--border)]");
+  });
+  it.each(["es", "en"] as const)("muestra la tarjeta de demostración al buscar en %s, sin «Intentos publicados» en Verificados", (locale) => {
     mocks.locale = locale;
     mocks.catalogo.mockReturnValue([{ pdb_id: "8HFI", name: "Transportador", intentos_verificacion: [intentoPublicado] } as Target]);
     const onSelect = vi.fn();
@@ -26,11 +37,12 @@ describe("selector de receptores de Molcy", () => {
     expect(demo.queryByText(locale === "es" ? "Verificado" : "Verified", { exact: true })).toBeNull();
     fireEvent.click(demo.getByRole("button", { name: "Transportador · 8HFI" }));
     expect(onSelect).toHaveBeenCalledWith("8HFI");
+    // Decisión del propietario (2026-12-01): en Molcy se elige qué filmar; los intentos viven en Evaluación y Ciencia.
     fireEvent.click(screen.getByRole("tab", { name: locale === "es" ? "Verificados" : "Verified" }));
-    const attempts = screen.getByRole("region", { name: locale === "es" ? "Intentos publicados" : "Published attempts" });
-    expect(within(attempts).getByText(/ρ = 0.13.*n = 57/)).toBeVisible();
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ausente" } });
     expect(screen.queryByRole("region", { name: locale === "es" ? "Intentos publicados" : "Published attempts" })).toBeNull();
+    expect(screen.queryByText(/ρ = 0.13.*n = 57/)).toBeNull();
+    expect(screen.queryByText(catalogo[locale].cat_intentos_plegados.replace("{n}", "1"))).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ausente" } });
     expect(screen.queryByRole("button", { name: "Transportador · 8HFI" })).toBeNull();
   });
   it("agrupa las fuentes antiguas, conserva su disponibilidad y abre la subida existente", () => {
@@ -60,16 +72,18 @@ describe("selector de receptores de Molcy", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Hay coincidencias en: Mis Receptores.");
     expect(screen.getByRole("searchbox")).toHaveValue("LOCAL");
   });
-  it("el sello completo del selector de Molcy conserva las cifras y condiciones al buscar", () => {
+  it("el sello del selector de Molcy se conserva al buscar: etiqueta con ρ y enlace a su experimento", () => {
     mocks.catalogo.mockReturnValue([{ pdb_id: "8HFI", seccion_catalogo: "verificado", verificacion: verificacionDePrueba } as Target]);
     render(<CatalogoReceptoresMolcy sources={[{ id: "8HFI", nombre: "Transportador", disponible: true, motivo: null }]} selected="" onSelect={() => {}} onUpload={() => {}} />);
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "8HFI" } });
     fireEvent.click(screen.getByRole("tab", { name: "Verificados" }));
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Verificados"]);
     const section = within(screen.getByRole("region", { name: "Verificados" }));
-    expect(section.getByText(/ρ = 0.41/)).toBeVisible();
-    expect(section.getByText(/Medido con exhaustividad 8, 9 poses y semilla 42/)).toBeVisible();
-    expect(section.getByText(catalogo.es.cat_cond_serie)).toBeVisible();
+    // Decisión del propietario (2026-11-16/17): etiqueta con ρ; las cifras viven en el experimento sellado.
+    expect(section.queryByText(/Medido con exhaustividad/)).toBeNull();
+    fireEvent.click(section.getByRole("button", { name: "Verificado · ρ = 0.41" }));
+    const detalle = within(screen.getByRole("dialog", { name: "Verificado" }));
+    expect(detalle.getByRole("link", { name: "CAL-PRUEBA-01" })).toHaveAttribute("href", "/ciencia?exp=CAL-PRUEBA-01");
   });
   it("permite cambiar de sección con el teclado y enfoca la pestaña activa", () => {
     render(<CatalogoReceptoresMolcy sources={[]} selected="" onSelect={() => {}} onUpload={() => {}} />);

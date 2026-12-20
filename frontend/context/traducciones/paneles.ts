@@ -24,6 +24,7 @@ import type { ModuloDeTraduccion } from "./index";
 export const paneles: ModuloDeTraduccion = {
   es: {
     pn_molcy_source_credit: "MolDesign · código fuente: github.com/srcacahuate619/moldesign-molcy",
+    pn_molchat_source_credit: "MolDesign · código fuente: github.com/srcacahuate619/moldesign-molchat",
     pe_bloqueado_desc: "Falta evidencia imprescindible o hay un defecto estructural bloqueante.",
     pe_accion: "Acción recomendada",
     pe_ultima_completada: "Se audita la evaluación seleccionada; su identificador aparece arriba. Cambiarla no modifica el caso.",
@@ -214,8 +215,8 @@ export const paneles: ModuloDeTraduccion = {
     pn_about_card_3dmol_description: "Visualización molecular 3D de estructuras, receptores, ligandos y complejos.",
     pn_about_card_ketcher_description: "Editor químico 2D para dibujar, importar y exportar estructuras moleculares.",
     pn_about_card_solana_description: "Integración opcional para registrar certificados; no constituye por sí misma protección de propiedad intelectual.",
-    pn_about_card_rcsb_version: "CC0 1.0 · 380 estructuras",
-    pn_about_card_rcsb_description: "Aporta las estructuras y los metadatos estructurales base del catálogo: los 380 archivos .pdb.gz distribuidos proceden directamente de RCSB PDB.",
+    pn_about_card_rcsb_version: "CC0 1.0 · 381 estructuras",
+    pn_about_card_rcsb_description: "Aporta las estructuras y los metadatos estructurales base del catálogo: los 381 archivos .pdb.gz del catálogo proceden directamente de RCSB PDB.",
     pn_about_card_rcsb_credit: "Dominio público (CC0 1.0) · cita científica recomendada: la entrada PDB concreta y sus autores originales",
     pn_about_card_uniprot_description: "Fuente de las descripciones funcionales de los receptores, tomadas del comentario FUNCTION y traducidas al español.",
     pn_about_card_uniprot_credit: "Atribución requerida · Fuente: UniProtKB; traducción/adaptación al español: MolDesign",
@@ -224,9 +225,13 @@ export const paneles: ModuloDeTraduccion = {
     pn_about_card_methods_description: "Vina, Meeko, Dimorphite-DL, PoseBusters, ESMFold, xTB, RTMScore, ADMET-AI y TabPFN conservan sus autores y referencias metodológicas.",
     pn_about_card_methods_credit: "Las citas científicas no sustituyen los avisos de licencia",
     pn_about_card_catalog_name: "Catálogo MolDesign",
-    pn_about_card_catalog_version: "380 receptores curados",
+    pn_about_card_catalog_version: "381 receptores curados",
     pn_about_card_catalog_description: "Curación de MolDesign sobre las estructuras de RCSB: caja de búsqueda, hotspots, selección de cadena, familia estructural y estado. Esa capa es cálculo propio, no una afirmación de RCSB ni de UniProt.",
     pn_about_card_catalog_credit: "Curación y cálculo: MolDesign · estructuras CC0 de RCSB PDB · descripciones CC BY 4.0 de UniProtKB · RCSB y UniProt no certifican los resultados de MolDesign",
+    pn_about_card_previas_name: "Vistas previas del catálogo",
+    pn_about_card_previas_version: "381 bucles de 3 s",
+    pn_about_card_previas_description: "La animación que aparece al pasar el cursor por un receptor del catálogo. Molcy la renderizó en Blender con Molecular Nodes a partir de las coordenadas del wwPDB: el sitio activo con el ligando del depósito, o el receptor solo. No es un resultado de docking.",
+    pn_about_card_previas_credit: "Render: motor Molcy (GPL-3.0-or-later), Blender y Molecular Nodes · coordenadas CC0 del wwPDB · procedencia en receptores/previas/manifiesto.json",
     pn_about_card_dimorphite_description: "Protona el ligando al pH elegido (7,4 por defecto) antes de prepararlo.",
     pn_about_card_gemmi_description: "Lee las estructuras mmCIF/PDBx de los receptores que subes.",
     pn_about_card_posebusters_description: "Comprueba la validez física de las poses: geometría del ligando y contactos con la proteína.",
@@ -234,6 +239,7 @@ export const paneles: ModuloDeTraduccion = {
     pn_about_card_esmfold_description: "Pliega péptidos para que Vina los acople. Sus pesos (8,4 GB) se descargan a petición; el código viaja con Transformers.",
     pn_about_card_reportlab_description: "Genera los PDF del dossier y de los certificados.",
     pn_about_card_molcy_name: "Motor Molcy",
+    pn_about_card_molchat_description: "Asistente de laboratorio. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte que habla con MolDesign por HTTP local. Arranca sin proveedor de IA activo.",
     pn_about_card_molcy_description: "Dibuja los vídeos y las fotos de Molcy dentro de Blender. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte.",
     pn_about_card_blender_description: "Ejecuta el motor de Molcy. No viaja en el instalador: MolDesign lo descarga a petición de la Blender Foundation y verifica su SHA-256.",
     pn_about_card_molecular_nodes_version: "la que instala Blender Extensions",
@@ -364,6 +370,7 @@ export const paneles: ModuloDeTraduccion = {
     pn_v2d_que_caja:
       "Todavía no hay pose: muestra los residuos a {distancia} Å o menos del centro "
       + "de la caja de búsqueda y el esqueleto del receptor.",
+    pn_v2d_solo_caja: "Caja de búsqueda de esta evaluación.",
     pn_v2d_que_esqueleto: "Muestra el esqueleto del receptor.",
     pn_v2d_gestos: "Arrastra para girar, usa la rueda para acercar y haz doble clic para reencuadrar.",
     pn_v2d_aria:
@@ -516,6 +523,15 @@ export const paneles: ModuloDeTraduccion = {
     pn_cmp3d_modo: "Vista",
     pn_cmp3d_modo_lado: "Lado a lado",
     pn_cmp3d_modo_sup: "Superpuestas",
+    pn_cmp3d_modo_todas: "Todas las poses",
+    pn_cmp3d_todas_titulo: "Todas las poses ({count})",
+    pn_cmp3d_todas_mostrar_todas: "Mostrar todas",
+    pn_cmp3d_todas_solo_top1: "Solo n.º 1",
+    pn_cmp3d_todas_resaltar: "Resaltar pose n.º {rank}",
+    pn_cmp3d_todas_quitar_resalte: "Quitar resalte de pose n.º {rank}",
+    pn_cmp3d_todas_visibles: "{visible} de {total} visibles",
+    pn_cmp3d_todas_nota: "Se muestran todas las poses guardadas de esta evaluación con sus coordenadas originales sobre el mismo receptor preparado. Que se agrupen a simple vista refleja convergencia del muestreo, pero no valida ninguna pose.",
+    pn_cmp3d_todas_sin_visibles: "Activa al menos una pose en el panel derecho para verla en el bolsillo.",
     pn_cmp3d_izquierda: "Izquierda",
     pn_cmp3d_derecha: "Derecha",
     pn_cmp3d_sup_leyenda: "Ligandos superpuestos",
@@ -580,8 +596,12 @@ export const paneles: ModuloDeTraduccion = {
     pn_flow_deep_focus: "Enfoque profundo",
     pn_flow_pipeline_completed: "Pipeline completado",
     pn_pdf_dossier_name: "INFORME_{id}.PDF",
+    pn_pdf_recibo_name: "Recibo de certificación · {id}",
+    pn_pdf_corrida_name: "PDF de esta corrida · {id}",
     pn_pdf_fullscreen: "Pantalla completa",
     pn_pdf_download: "DESCARGAR",
+    pn_pdf_download_receipt: "Descargar recibo",
+    pn_pdf_download_run: "Descargar PDF",
     pn_pdf_register_integrity: "Registrar integridad",
     pn_reproducibility_title: "Reproducibilidad",
     pn_ml_rescore_label: "Rescoring por ML",
@@ -589,6 +609,7 @@ export const paneles: ModuloDeTraduccion = {
 
     // ── Variante de receptor ──────────────────────────────────────
     pn_variante_titulo: "Nueva variante de preparación",
+    pn_variante_nombre_inicial: "{nombre} · variante",
     pn_variante_nombre: "Nombre de la variante",
     pn_variante_metales: "Metales y cofactores que deben conservarse",
     pn_variante_separados:
@@ -611,14 +632,17 @@ export const paneles: ModuloDeTraduccion = {
       "¿Encontraste un error o tienes una propuesta? Escríbenos e incluye los "
       + "pasos para reproducirlo.",
     pn_apoyar: "Apoyar el proyecto",
+    pn_direccion_copiada: "Dirección copiada",
     pn_apoyar_detalle:
-      "MolDesign es software libre. Si te resulta útil, puedes apoyar su "
+      "MolDesign es gratuito para uso no comercial y su código es público. Si te resulta útil, puedes apoyar su "
       + "mantenimiento con una donación en SOL.",
     pn_solana_opcional:
       "Red Solana. La certificación y las donaciones son funciones opcionales.",
 
     // ── Traspaso del invitado ─────────────────────────────────────
     pn_traspaso_titulo: "Trabajo hecho como invitado",
+    pn_traspaso_error: "No se pudo traspasar:",
+    pn_traspaso_reintentar: ". No se movió nada; puedes reintentarlo.",
     pn_traspaso_requiere_escritorio: "El traspaso del invitado requiere el escritorio.",
     pn_traspaso_tienes:
       "Tienes trabajo hecho como invitado en este equipo",
@@ -685,6 +709,7 @@ export const paneles: ModuloDeTraduccion = {
   },
   en: {
     pn_molcy_source_credit: "MolDesign · source code: github.com/srcacahuate619/moldesign-molcy",
+    pn_molchat_source_credit: "MolDesign · source code: github.com/srcacahuate619/moldesign-molchat",
     pe_bloqueado_desc: "Essential evidence is missing or a structural defect blocks progress.",
     pe_accion: "Recommended action",
     pe_ultima_completada: "The selected evaluation is audited; its identifier appears above. Changing it does not modify the case.",
@@ -868,8 +893,8 @@ export const paneles: ModuloDeTraduccion = {
     pn_about_card_3dmol_description: "3D molecular visualization of structures, receptors, ligands, and complexes.",
     pn_about_card_ketcher_description: "2D chemical editor for drawing, importing, and exporting molecular structures.",
     pn_about_card_solana_description: "Optional integration for recording certificates; it does not by itself protect intellectual property.",
-    pn_about_card_rcsb_version: "CC0 1.0 · 380 structures",
-    pn_about_card_rcsb_description: "Provides the catalog's base structures and structural metadata: the 380 distributed .pdb.gz files come directly from RCSB PDB.",
+    pn_about_card_rcsb_version: "CC0 1.0 · 381 structures",
+    pn_about_card_rcsb_description: "Provides the catalog's base structures and structural metadata: the catalog's 381 .pdb.gz files come directly from RCSB PDB.",
     pn_about_card_rcsb_credit: "Public domain (CC0 1.0) · recommended scientific citation: the specific PDB entry and its original authors",
     pn_about_card_uniprot_description: "Source of receptor functional descriptions, taken from the FUNCTION comment and translated into Spanish.",
     pn_about_card_uniprot_credit: "Attribution required · Source: UniProtKB; translation/adaptation into Spanish: MolDesign",
@@ -878,9 +903,13 @@ export const paneles: ModuloDeTraduccion = {
     pn_about_card_methods_description: "Vina, Meeko, Dimorphite-DL, PoseBusters, ESMFold, xTB, RTMScore, ADMET-AI, and TabPFN retain their authors and methodological references.",
     pn_about_card_methods_credit: "Scientific citations do not replace license notices",
     pn_about_card_catalog_name: "MolDesign catalog",
-    pn_about_card_catalog_version: "380 curated receptors",
+    pn_about_card_catalog_version: "381 curated receptors",
     pn_about_card_catalog_description: "MolDesign curation of RCSB structures: search box, hotspots, chain selection, structural family, and status. This layer is computed by MolDesign; it is not a claim by RCSB or UniProt.",
     pn_about_card_catalog_credit: "Curation and computation: MolDesign · CC0 structures from RCSB PDB · CC BY 4.0 descriptions from UniProtKB · RCSB and UniProt do not certify MolDesign results",
+    pn_about_card_previas_name: "Catalog previews",
+    pn_about_card_previas_version: "381 three-second loops",
+    pn_about_card_previas_description: "The animation that plays when you hover over a catalog receptor. Molcy rendered it in Blender with Molecular Nodes from wwPDB coordinates: the active site with the ligand from the PDB entry, or the receptor alone. It is not a docking result.",
+    pn_about_card_previas_credit: "Rendering: Molcy engine (GPL-3.0-or-later), Blender and Molecular Nodes · CC0 coordinates from the wwPDB · provenance in receptores/previas/manifiesto.json",
     pn_about_card_dimorphite_description: "Protonates the ligand at the chosen pH (7.4 by default) before it is prepared.",
     pn_about_card_gemmi_description: "Reads the mmCIF/PDBx structures of the receptors you upload.",
     pn_about_card_posebusters_description: "Checks the physical validity of poses: ligand geometry and contacts with the protein.",
@@ -888,6 +917,7 @@ export const paneles: ModuloDeTraduccion = {
     pn_about_card_esmfold_description: "Folds peptides so that Vina can dock them. Its weights (8.4 GB) are downloaded on request; the code ships with Transformers.",
     pn_about_card_reportlab_description: "Generates the PDFs of the dossier and the certificates.",
     pn_about_card_molcy_name: "Molcy engine",
+    pn_about_card_molchat_description: "Laboratory assistant. MolDesign's own work, released under GPL-3.0-or-later, and run as a separate program that talks to MolDesign over local HTTP. It starts with no active AI provider.",
     pn_about_card_molcy_description: "Draws Molcy's videos and photos inside Blender. It is MolDesign's own work, released under GPL-3.0-or-later, and runs as a separate program.",
     pn_about_card_blender_description: "Runs the Molcy engine. It does not ship with the installer: MolDesign downloads it on request from the Blender Foundation and verifies its SHA-256.",
     pn_about_card_molecular_nodes_version: "the version Blender Extensions installs",
@@ -1017,6 +1047,7 @@ export const paneles: ModuloDeTraduccion = {
     pn_v2d_que_caja:
       "There is no pose yet: shows the residues within {distancia} Å of the center "
       + "of the search box and the receptor backbone.",
+    pn_v2d_solo_caja: "Search box for this evaluation.",
     pn_v2d_que_esqueleto: "Shows the receptor backbone.",
     pn_v2d_gestos: "Drag to rotate, use the wheel to zoom and double-click to reset the view.",
     pn_v2d_aria:
@@ -1163,6 +1194,15 @@ export const paneles: ModuloDeTraduccion = {
     pn_cmp3d_modo: "View",
     pn_cmp3d_modo_lado: "Side by side",
     pn_cmp3d_modo_sup: "Overlaid",
+    pn_cmp3d_modo_todas: "All poses",
+    pn_cmp3d_todas_titulo: "All poses ({count})",
+    pn_cmp3d_todas_mostrar_todas: "Show all",
+    pn_cmp3d_todas_solo_top1: "Top-1 only",
+    pn_cmp3d_todas_resaltar: "Highlight pose #{rank}",
+    pn_cmp3d_todas_quitar_resalte: "Clear highlight on pose #{rank}",
+    pn_cmp3d_todas_visibles: "{visible} of {total} visible",
+    pn_cmp3d_todas_nota: "All saved poses from this evaluation are shown with their original coordinates on the same prepared receptor. Visual clustering reflects sampling convergence, not pose validity.",
+    pn_cmp3d_todas_sin_visibles: "Enable at least one pose in the right panel to view it in the pocket.",
     pn_cmp3d_izquierda: "Left",
     pn_cmp3d_derecha: "Right",
     pn_cmp3d_sup_leyenda: "Overlaid ligands",
@@ -1227,14 +1267,19 @@ export const paneles: ModuloDeTraduccion = {
     pn_flow_deep_focus: "Deep focus",
     pn_flow_pipeline_completed: "Pipeline completed",
     pn_pdf_dossier_name: "REPORT_{id}.PDF",
+    pn_pdf_recibo_name: "Certification receipt · {id}",
+    pn_pdf_corrida_name: "Run PDF · {id}",
     pn_pdf_fullscreen: "Full screen",
     pn_pdf_download: "DOWNLOAD",
+    pn_pdf_download_receipt: "Download receipt",
+    pn_pdf_download_run: "Download PDF",
     pn_pdf_register_integrity: "Record integrity",
     pn_reproducibility_title: "Reproducibility",
     pn_ml_rescore_label: "ML rescoring",
     pn_evaluated_label: "Evaluated",
 
     pn_variante_titulo: "New preparation variant",
+    pn_variante_nombre_inicial: "{nombre} · variant",
     pn_variante_nombre: "Variant name",
     pn_variante_metales: "Metals and cofactors that must be kept",
     pn_variante_separados:
@@ -1255,13 +1300,16 @@ export const paneles: ModuloDeTraduccion = {
       "Found a bug or have a suggestion? Write to us and include the steps to "
       + "reproduce it.",
     pn_apoyar: "Support the project",
+    pn_direccion_copiada: "Address copied",
     pn_apoyar_detalle:
-      "MolDesign is free software. If you find it useful, you can support its "
+      "MolDesign is free for noncommercial use and its source code is public. If you find it useful, you can support its "
       + "maintenance with a donation in SOL.",
     pn_solana_opcional:
       "Solana network. Certification and donations are optional features.",
 
     pn_traspaso_titulo: "Work done as a guest",
+    pn_traspaso_error: "Could not transfer:",
+    pn_traspaso_reintentar: ". Nothing moved; you can try again.",
     pn_traspaso_requiere_escritorio: "Guest transfer requires the desktop app.",
     pn_traspaso_tienes: "You have work done as a guest on this machine",
     pn_traspaso_ahora_no: "Not now",

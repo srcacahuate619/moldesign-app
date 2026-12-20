@@ -2,10 +2,15 @@
 from __future__ import annotations
 import os
 import subprocess
+import threading
 import time
 from pathlib import Path
 
 from utils.procesos import BANDERAS_SIN_VENTANA
+
+# Molecular Nodes sincroniza sus wheels al arrancar Blender. Windows mantiene
+# cargados los .pyd hasta que sale el último proceso del render.
+turno_blender = threading.Lock()
 
 
 def carpeta_de_proceso() -> str:
@@ -98,6 +103,18 @@ def run_owned(cmd, *, env, stdout, cancel, on_start, timeout, cwd, cpu_rate=None
     """Lanza `cmd` y lo vigila. `cwd` es obligatorio: un proceso del motor no hereda la carpeta del backend (ver `carpeta_de_proceso`)."""
     if cpu_rate is not None and (type(cpu_rate) is not int or not 1 <= cpu_rate <= 7500):
         raise ValueError("El límite CPU del render debe dejar al menos un 25% para otras aplicaciones.")
+    while not turno_blender.acquire(timeout=0.2):
+        if cancel.is_set():
+            raise InterruptedError("Render cancelado por el usuario.")
+    try:
+        if cancel.is_set():
+            raise InterruptedError("Render cancelado por el usuario.")
+        return _ejecutar(cmd, env, stdout, cancel, on_start, timeout, cwd, cpu_rate, monitor)
+    finally:
+        turno_blender.release()
+
+
+def _ejecutar(cmd, env, stdout, cancel, on_start, timeout, cwd, cpu_rate, monitor):
     process = subprocess.Popen(cmd, env=env, stdout=stdout, stderr=subprocess.STDOUT, cwd=str(cwd),
                                creationflags=BANDERAS_SIN_VENTANA, start_new_session=os.name != "nt")
     try:

@@ -4,11 +4,11 @@ Fecha: 2026-09-24/25 (America/Mexico_City). Auditoría base: `ae4db6a7aef0f4c14a
 
 ## Rama y alcance
 
-- Rama: `codex/audit-phase-3`, worktree `D:\moldesign-build\.worktrees\audit-phase-3`.
+- Rama: `codex/audit-phase-3`, worktree `.worktrees\audit-phase-3`.
 - Padre local de fase 2: `65a9db3dc810499fe3b1e7b5a07c7259ebaa2c8e`.
 - Commit local de fase 3: `33204b062313c2aa8ae40e70eff0e3b5dba4c0fe`.
 - Árbol de trabajo limpio al cerrar. No hubo `push` ni integración a `main`; la decisión corresponde al auditor.
-- Los temporales de las pruebas se dirigieron a `D:\moldesign-build\.worktrees\audit-phase-3\.tmp` mediante `TEMP`, `TMP`, `TMPDIR`, `XDG_CACHE_HOME` y `MPLCONFIGDIR`; se desactivó la escritura automática de bytecode. Se evitó otra suite monolítica después del reinicio del equipo.
+- Los temporales de las pruebas se dirigieron a `.tmp` mediante `TEMP`, `TMP`, `TMPDIR`, `XDG_CACHE_HOME` y `MPLCONFIGDIR`; se desactivó la escritura automática de bytecode. Se evitó otra suite monolítica después del reinicio del equipo.
 
 ## Cambios y motivos
 
@@ -63,7 +63,7 @@ El panel normal, streaming e individual repite exhaustiveness, número de poses 
 
 - Pytest dirigido, con temporales en D:: AD/manifiesto/entrenador **50 pasaron**; batch/cohortes **143 pasaron, 1 omitida**; PDF/reporte/M5 **50 pasaron, 5 omitidas**; rescoring/contrato de features/API **52 pasaron**; selectividad/protocolo **47 pasaron**; dossier/pipeline/M5 **199 pasaron, 1 omitida** y un fallo de compatibilidad de fixture detectado, corregido y repetido (**3 pasaron**). Otros grupos dirigidos de API/esquema/scoring **61 pasaron**, y el grupo final de runtime/fase 3/manifiesto **22 pasaron**. Estos grupos se solapan; no son un total único de la suite.
 - `generate_model_manifest.py --check`: manifiesto v5 verificado. `build_applicability_domain.py --check`: artefacto reproducido byte a byte. `generate_goldens.py --check`: **8 corridas doradas** verificadas. `check_stacking_weights_ui.py --check`: 7 familias verificadas. `git diff --check`: sin errores.
-- El primer intento del gate de goldens señaló `m5_zn_replay.json` porque en el worktree faltaban tres checkpoints de datos ignorados por Git; el generador los declaraba ausentes. Se copiaron los tres archivos existentes de `D:\moldesign-build\data\` al worktree en D: (217 MB en total, ignorados por Git), se repitió el gate y pasó sin editar ningún golden.
+- El primer intento del gate de goldens señaló `m5_zn_replay.json` porque en el worktree faltaban tres checkpoints de datos ignorados por Git; el generador los declaraba ausentes. Se copiaron los tres archivos existentes de `data\` al worktree en D: (217 MB en total, ignorados por Git), se repitió el gate y pasó sin editar ningún golden.
 - No se ejecutó la suite completa tras el reinicio ni se fabricó instalador. `frontend/` de este worktree no tiene `node_modules`, `out/` ni `src-tauri/resources`, por lo que `smoke:prod` no podría inspeccionar un artefacto de esta rama. La aceptación de empaquetado queda pendiente para el auditor cuando materialice el runtime y haga la build en un entorno con espacio. En particular, la nueva entrada crítica AD de `bundle_helper.py` fue revisada y sus pruebas de código pasaron, pero no se afirma verificación sobre un instalador.
 
 ## Decisiones abiertas para revisión

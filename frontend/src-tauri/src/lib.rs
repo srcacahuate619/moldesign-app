@@ -15,9 +15,10 @@ use backend::{
     shutdown_for_app_exit, BackendStatus,
 };
 use cases::{
-    case_create, case_default_parent_directory, case_forget, case_initialize, case_list_authorized,
-    case_open_token, case_pick_directory, case_pick_parent_directory, case_read,
-    case_registry_health, case_relocate, case_repair, case_reveal, case_write, CaseRegistry,
+    case_create, case_default_parent_directory, case_delete, case_forget, case_initialize,
+    case_list_authorized, case_open_token, case_pick_directory, case_pick_parent_directory,
+    case_read, case_registry_health, case_relocate, case_repair, case_reveal, case_write,
+    CaseRegistry,
 };
 use downloader::{
     active_downloads, cancel_download, download_model, extract_archive, file_exists,
@@ -500,6 +501,7 @@ pub fn run() {
             case_write,
             case_list_authorized,
             case_forget,
+            case_delete,
             case_reveal,
             molcy_pick_output_dir,
             file_downloads::file_download_reveal,

@@ -1,0 +1,94 @@
+# Rutas que el árbol público NO lleva porque son del desarrollo interno.
+#
+# Diferencia con retenidos_del_publico.txt:
+#   - retenidos: material que nunca puede llegar al público (manuscritos, deck,
+#     registros internos). La guarda pre-push lo busca en todo el historial.
+#   - omitidos: material interno que no hace falta a un tercero (registros crudos de
+#     verificación, encargos y entregas entre agentes, rondas de trabajo, bitácoras de
+#     sesión, reubicaciones de discos). Parte ya se publicó en versiones anteriores, así
+#     que sigue en el historial público y la guarda no puede vigilarlo: por eso se
+#     omite sólo de la PUNTA de cada instantánea pública.
+#
+# Al construir la instantánea pública: quitar del índice las rutas de las dos listas.
+# Una entrada que acaba en «/» es una carpeta entera. check_docs_links.py acepta como
+# enlaces válidos los que apuntan aquí: están rotos en el público por decisión.
+
+# Registros crudos de verificación de builds y sellados (1.0.2)
+docs/verificacion/
+
+# Encargos y entregas entre agentes
+docs/encargos/
+docs/entregas/
+
+# Rondas de trabajo de agentes sobre el frontend, con su herramienta de un solo uso
+# (inventario.json se publica: lo leen las pruebas del detector de castellano fijo)
+docs/auditorias/i18n-frontend-2026-10-25/evidencia/
+docs/auditorias/i18n-frontend-2026-10-25/herramientas/
+docs/auditorias/i18n-frontend-2026-10-25/ARCHIVO_EVIDENCIA.md
+docs/auditorias/i18n-frontend-2026-10-25/INFORME_FASE_A.md
+docs/auditorias/i18n-frontend-2026-10-25/INFORME_FASE_B.md
+docs/auditorias/i18n-frontend-2026-10-25/INFORME_FASE_C.md
+docs/auditorias/i18n-frontend-2026-10-25/INFORME_FINAL.md
+docs/auditorias/i18n-frontend-2026-10-25/PROGRESO.md
+docs/auditorias/i18n-frontend-2026-10-25/RECORRIDO.md
+docs/auditorias/i18n-frontend-2026-10-25/REVISION_A1.md
+docs/auditorias/i18n-frontend-2026-10-25/glosario.md
+docs/auditorias/i18n-frontend-2026-10-25/lo_que_no_pude.md
+docs/auditorias/i18n-frontend-2026-10-25/observaciones.md
+docs/auditorias/frontend-ux-1.0.4/
+frontend/scripts/probar-regresion-i18n.mjs
+
+# Notas de sesión, orquestación y reconocimientos internos
+docs/auditorias/reconocimiento-cierre-1.0.4-2026-11-18.md
+docs/61_PLAN_CIERRE_APP_ORQUESTACION_CLAUDE.md
+docs/SESSION_SUMMARY_v1.6.md
+docs/REUBICACIONES_2026-10-11.md
+
+# Registros de ejecución local con rutas de la máquina
+validation/results/logs/
+
+# Scripts de depuración y lanzadores de un solo uso, con rutas de la máquina de desarrollo
+scripts/legacy/
+scripts/bench_dictado/
+scripts/debug_ace_dock.py
+scripts/debug_ace_init.py
+scripts/debug_checkpoint.py
+scripts/debug_rescore.py
+scripts/debug_smina_output.py
+scripts/debug_step_by_step.py
+scripts/inspect_checkpoint.py
+scripts/check_clgnn_format.py
+scripts/test_exact_loop.py
+scripts/test_gnn_v3_silent_fail.py
+scripts/test_smina.py
+scripts/test_smina_final.py
+scripts/test_smina_quick.py
+scripts/test_smina_speed.py
+scripts/test_threadpool.py
+scripts/run_5ht1a_full_chained.ps1
+scripts/run_5targets_150_dry.ps1
+scripts/run_5targets_2500.ps1
+scripts/run_ace_cmd.bat
+scripts/run_ace_overnight.ps1
+scripts/run_ace_v2.ps1
+scripts/run_ace_v3.py
+scripts/run_curation_overnight.ps1
+scripts/run_mmp9_overnight.ps1
+scripts/run_overnight.ps1
+scripts/create_portable_release.ps1
+scripts/moldesign_setup.iss
+scripts/dump_db_targets.py
+scripts/qa_molcy_maduracion.py
+scripts/qa_molcy_maduracion.cjs
+scripts/qa_molcy_reproduccion.cjs
+scripts/qa_molcy_usuario_nuevo.py
+backend/scripts/fix_unprepared_targets.py
+backend/scripts/validate_pipeline_fase1.py
+# Genera las figuras de un manuscrito retenido
+backend/scripts/generate_molpocket_figures.py
+
+# Resúmenes de sesiones de trabajo
+docs/SESSION_SUMMARY_v1.3.md
+docs/SESSION_SUMMARY_v1.4.md
+docs/SESSION_SUMMARY_v1.5.md
+docs/SESSION_SUMMARY_v1.7.md

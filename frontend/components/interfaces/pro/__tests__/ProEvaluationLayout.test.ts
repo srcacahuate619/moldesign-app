@@ -19,6 +19,10 @@ describe("layout de los controles estructurales de Evaluación", () => {
     const systemIndex = source.indexOf("{!reviewingResult && systemPanel}");
     expect(receptorIndex).toBeGreaterThan(-1);
     expect(systemIndex).toBeGreaterThan(receptorIndex);
+    // El selector «Receptor elegido» va directamente bajo el visor 3D (simétrico al SMILES),
+    // y las etiquetas de catálogo, sitio y pose quedan debajo de él.
+    const insigniaIndex = source.indexOf("<InsigniaDelCatalogo");
+    expect(insigniaIndex).toBeGreaterThan(receptorIndex);
     expect(configurationCss).toMatch(/\.system\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/);
   });
   it("no monta Molstar ni Web3D cuando WebGL no esta disponible", () => {
@@ -54,5 +58,23 @@ describe("layout de los controles estructurales de Evaluación", () => {
     const fallo = source.slice(source.indexOf("const alFallarElVisor"), source.indexOf("const reintentarVisor3D"));
     expect(fallo.indexOf("reiniciarComprobacionWebGL()")).toBeGreaterThan(-1);
     expect(fallo.indexOf("reiniciarComprobacionWebGL()")).toBeLessThan(fallo.indexOf("siguienteVisor("));
+  });
+
+  it("mantiene «Configuración y comprobación previa» plegado por defecto hasta que el usuario hace clic", () => {
+    expect(source).toContain("const [configurationOpen, setConfigurationOpen] = useState(false);");
+    expect(source).toContain('open={configurationOpen}');
+    expect(source).not.toContain('open={!reviewingResult || configurationOpen}');
+    expect(source).toContain('onToggle={event => setConfigurationOpen(event.currentTarget.open)}');
+  });
+
+  it("sin resultados, la comprobación previa y la duración van en el estado vacío y no en el desplegable", () => {
+    // Decisión del propietario, 2026-12-10: tres columnas dentro de «Sin resultados todavía».
+    expect(source).toContain("const preparacionEnEstadoVacio = showResults && !showProcessing && !failed && realResult === null && !silentResultLoss && !resultRecovery;");
+    expect(source).toContain("{panelDeConfiguracion && <details ref={configurationRef}");
+    expect(source).toContain("{canRunEvaluation && <ConfigurationPresentation>{contenidoDePreparacion(true)}</ConfigurationPresentation>}");
+    expect(source).toContain("{contenidoDePreparacion(false)}");
+    // Nunca en los dos sitios a la vez: el panel sólo existe cuando el estado vacío no está.
+    expect(source).toMatch(/const panelDeConfiguracion = !preparacionEnEstadoVacio/);
+    expect(configurationCss).toMatch(/\.columns\.emptyColumns,\.columns\.emptyColumns:has\(\[data-preflight-empty\]\) \{ grid-template-columns: minmax\(0,1\.1fr\) minmax\(0,\.8fr\) minmax\(0,1\.3fr\)/);
   });
 });

@@ -1,0 +1,76 @@
+{
+  "schema": "moldesign.bundle_tautomeros_mlip/1",
+  "creado_utc": "2026-11-29T06:35:07.274237+00:00",
+  "moldesign_commit": "ebc1e78ba1df5c19bbc8fc8b81d02d6360d64f94",
+  "moldesign_dirty": true,
+  "openff_plb_commit": "fd88824f9114244f95a14b485e6d6c96c1de716d",
+  "openff_plb_licencia": "CC BY 4.0 (datos) / MIT (código)",
+  "declaracion_tautomeros_sha256": "27e764b7aff1df1d6c0ce73b0489eccb6514b84f53d340fb369d00a151e21a22",
+  "n_ligandos": 302,
+  "n_discrepantes": 62,
+  "n_candidatos_totales": 1518,
+  "piloto_sugerido": [
+    "cdk2__lig_1h1q",
+    "cdk8__lig_44",
+    "syk__lig_CHEMBL3265019",
+    "tnks2__lig_1b",
+    "tyk2__lig_ejm_55",
+    "ptp1b__lig_23468"
+  ],
+  "meta": {
+    "rdkit_version": "2025.09.6",
+    "declaracion_tautomeros_version": 2,
+    "max_tautomeros": 32,
+    "totales": {
+      "ligandos_totales": 369,
+      "estado_MULTIESTADO_REQUERIDO": 302,
+      "discrepantes_curador_vs_canonico": 62,
+      "candidatos_totales": 1518,
+      "coincidentes_curador_y_canonico": 240,
+      "estado_RESUELTO_UNICO": 67
+    },
+    "por_diana": {
+      "cdk2": 10,
+      "cdk8": 31,
+      "cmet": 2,
+      "eg5": 8,
+      "mcl1": 18,
+      "p38": 29,
+      "pde2": 21,
+      "pfkfb3": 32,
+      "ptp1b": 22,
+      "shp2": 23,
+      "syk": 44,
+      "thrombin": 22,
+      "tnks2": 27,
+      "tyk2": 13
+    },
+    "discrepantes_por_diana": {
+      "cdk2": 10,
+      "cdk8": 19,
+      "syk": 15,
+      "tnks2": 18
+    },
+    "cargas": {
+      "-1": 24,
+      "-2": 22,
+      "0": 199,
+      "1": 56,
+      "2": 1
+    },
+    "elementos": {
+      "Br": 26,
+      "C": 6163,
+      "Cl": 100,
+      "F": 124,
+      "I": 1,
+      "N": 1218,
+      "O": 716,
+      "S": 71
+    }
+  },
+  "archivos_sha256": {
+    "cohorte_tautomeros.jsonl": "c892ab01eb75924372730b5168588dd92ca75e133d092efd3801c800c6d05d09",
+    "prerregistro.json": "8f6a727ae633f105642d7a4704832ad698832abcf1de18df2ba3dafdd39e644d"
+  }
+}

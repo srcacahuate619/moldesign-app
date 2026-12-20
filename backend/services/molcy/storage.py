@@ -17,6 +17,22 @@ from typing import Any
 from utils.local_storage import data_dir
 
 
+class UbicacionNoDisponible(ValueError):
+    """El trabajo apunta a un caso o a una carpeta de salida que ya no se alcanza.
+
+    No es un fallo del render: sus archivos pueden seguir en otro sitio (la Papelera, un disco desconectado). El
+    historial lo enseña como «no disponible» y deja que la persona decida quitarlo del archivo; antes salía como
+    «El render falló» y no se podía eliminar (2026-12-02).
+
+    `causa`: «caso» (el caso no está en el registro), «salida_ausente» (la carpeta autorizada no existe, p. ej. un
+    disco desconectado) o «salida_desconocida» (esta instalación no reconoce la carpeta).
+    """
+
+    def __init__(self, mensaje: str, causa: str):
+        super().__init__(mensaje)
+        self.causa = causa
+
+
 def _json(path: Path) -> dict[str, Any]:
     value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
@@ -128,7 +144,7 @@ def raiz_trabajo(user_id: str, job_id: str) -> Path:
             return _carpeta_de_salida(carpeta(link["salida_id"]), link.get("carpeta"))
         case = next((c for c in casos(user_id) if c["id"] == link.get("case_id")), None)
         if case is None:
-            raise ValueError("El caso de este vídeo no está disponible. Abre su carpeta desde Casos.")
+            raise UbicacionNoDisponible("El caso de este vídeo no está disponible. Abre su carpeta desde Casos.", "caso")
         return _carpeta_del_caso(case, link.get("carpeta"))
     except OSError as exc:
         raise ValueError("No se pudo leer la ubicación del trabajo.") from exc
@@ -217,3 +233,14 @@ def retirar_indice(user_id: str, job_id: str) -> None:
     if pointer.is_file():
         pointer.unlink()
         index.rmdir()
+
+
+def creado_del_indice(user_id: str, job_id: str) -> float | None:
+    """Cuándo se creó el trabajo, según su índice: `ubicacion.json` se escribe al crearlo y no se reescribe.
+
+    Sólo sirve para ordenar y fechar un trabajo cuyo `estado.json` ya no se alcanza.
+    """
+    try:
+        return (indice_trabajo(user_id, job_id) / "ubicacion.json").stat().st_mtime
+    except OSError:
+        return None

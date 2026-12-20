@@ -14,14 +14,16 @@ type Ubicacion = { carpeta_datos: string; base_de_datos: string };
 export function MoldexUbicacion() {
   const { t } = useLanguage();
   const [ubicacion, setUbicacion] = useState<Ubicacion | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"consultar" | "abrir" | null>(null);
 
   const alAbrir = (abierto: boolean) => {
     if (!abierto || ubicacion) return;
-    requestAuthenticatedJson<Ubicacion>("/moldex/ubicacion").then(setUbicacion).catch(() => setError(true));
+    setError(null);
+    requestAuthenticatedJson<Ubicacion>("/moldex/ubicacion").then(setUbicacion).catch(() => setError("consultar"));
   };
   const abrir = () => {
-    requestAuthenticatedJson<Ubicacion>("/moldex/ubicacion/abrir", { method: "POST" }).catch(() => setError(true));
+    setError(null);
+    requestAuthenticatedJson<Ubicacion>("/moldex/ubicacion/abrir", { method: "POST" }).catch(() => setError("abrir"));
   };
 
   return (
@@ -45,7 +47,7 @@ export function MoldexUbicacion() {
           </button>
         </>
       )}
-      {error && <p role="alert" className="mt-2 text-red-400">{t("mx_donde_guarda_error")}</p>}
+      {error && <p role="alert" className="mt-2 text-[var(--status-error-text)]">{t(error === "abrir" ? "mx_abrir_carpeta_error" : "mx_donde_guarda_error")}</p>}
     </details>
   );
 }

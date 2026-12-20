@@ -295,7 +295,7 @@ guarda ve un sello nuevo sin procedencia e ignora uno anterior al corte. `git di
 ## Lote S2 de esta sesión (56 registros, IDs < 105)
 
 **Fecha:** 2026-10-22. Los 63 registros con ID ≥ 105 los cierra Sol en un encargo aparte
-(`D:\moldesign-audits\FASE_1B_lote_sol\`), que se calificará antes de integrar.
+(`<auditorías>\FASE_1B_lote_sol\`), que se calificará antes de integrar.
 
 Cada registro se verificó contra el código y los artefactos sellados. Los que piden una cifra
 nueva tienen un analizador que lee sólo salidas selladas y una prueba con control negativo;
@@ -379,7 +379,7 @@ el texto va a la sección «Correcciones» de cada paper. Ningún artefacto sell
 
 ## Lote de Sol (63 registros, IDs ≥ 105)
 
-**Entrega:** `D:\moldesign-audits\FASE_1B_lote_sol\` (INFORME.md, ledger_cierre.json). Sol trabajó
+**Entrega:** `<auditorías>\FASE_1B_lote_sol\` (INFORME.md, ledger_cierre.json). Sol trabajó
 en un worktree de sólo lectura; la integración es de esta sesión.
 
 **Calificación** contra la clave sellada antes del encargo (`clave-fase-1b-lote-sol-2026-10-22.md`,

@@ -37,7 +37,7 @@ vi.mock("react-virtuoso", () => ({
   ),
 }));
 vi.mock("../MoleculeViewer3D", () => ({ MoleculeViewer3D: () => null }));
-vi.mock("../MolecularComparison", () => ({ default: () => null }));
+vi.mock("../interfaces/pro/PoseComparisonDialog", () => ({ PoseComparisonDialog: () => null }));
 vi.mock("../PDFReportViewer", () => ({ PDFReportViewer: () => null }));
 vi.mock("../CertificationModal", () => ({ CertificationModal: () => null }));
 // La tarjeta se sustituye por un botón por ficha: lo que se prueba es la identidad
@@ -57,7 +57,7 @@ vi.mock("../MoldexCard", () => ({
   ),
 }));
 
-import { getMoldex, getPoseFile, getProteinFile } from "../../lib/api";
+import { downloadCertificate, downloadComplexFile, getMoldex, getPoseFile, getProteinFile } from "../../lib/api";
 import type { MoldexMolecule } from "../../lib/moldex";
 import MoldexPage from "../../app/moldex/page";
 
@@ -95,6 +95,22 @@ describe("Moldex: una ficha por evaluación guardada", () => {
     state.locale = "es";
   });
 
+  it.each([
+    ["Descargar recibo PDF", downloadCertificate],
+    ["Descargar complejo 3D (PDB)", downloadComplexFile],
+  ] as const)("MX-01 permite reintentar %s sin perder la selección", async (etiqueta, descargar) => {
+    vi.mocked(getMoldex).mockResolvedValue(catalogo(ficha("run-A", 40)));
+    vi.mocked(descargar).mockRejectedValueOnce(new Error("Descarga de prueba fallida"));
+    render(<MoldexPage />);
+    const boton = await screen.findByRole("button", { name: etiqueta });
+    fireEvent.click(boton);
+    expect(await screen.findByText("Descarga de prueba fallida")).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("ficha-run-A")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: etiqueta }));
+    await waitFor(() => expect(screen.queryByText("Descarga de prueba fallida")).not.toBeInTheDocument());
+    expect(vi.mocked(descargar)).toHaveBeenLastCalledWith("mol-1", "general", "run-A");
+  });
+
   it("muestra una ficha por evaluación aunque compartan molécula", async () => {
     vi.mocked(getMoldex).mockResolvedValue(catalogo(ficha("run-B", 55), ficha("run-A", 40)));
 
@@ -102,6 +118,18 @@ describe("Moldex: una ficha por evaluación guardada", () => {
 
     expect(await screen.findByTestId("ficha-run-A")).toBeInTheDocument();
     expect(screen.getByTestId("ficha-run-B")).toBeInTheDocument();
+  });
+
+  it("añade la página siguiente sin perder la ficha activa", async () => {
+    vi.mocked(getMoldex)
+      .mockResolvedValueOnce({ ...catalogo(ficha("run-B", 55), ficha("run-A", 40)), total: 101, has_next: true })
+      .mockResolvedValueOnce({ ...catalogo(ficha("run-C", 50)), total: 101, offset: 100 });
+    render(<MoldexPage />);
+    fireEvent.click(await screen.findByTestId("ficha-run-A"));
+    fireEvent.click(screen.getByRole("button", { name: "Cargar más fichas" }));
+    expect(await screen.findByTestId("ficha-run-C")).toBeInTheDocument();
+    expect(screen.getByTestId("ficha-run-A")).toHaveAttribute("aria-pressed", "true");
+    expect(getMoldex).toHaveBeenLastCalledWith(undefined, 100, 100);
   });
 
   it("carga la pose de la CORRIDA de la ficha seleccionada, no la de la última evaluación", async () => {

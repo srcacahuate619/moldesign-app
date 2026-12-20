@@ -30,7 +30,8 @@ import { ProveedoresIA } from "../ai/ProveedoresIA";
 import { AboutModal } from "./AboutModal";
 import { LegalModal } from "./LegalModal";
 import { useAuth } from "../../lib/auth";
-import { getUserItem, removeUserItem, setUserItem } from "../../lib/userStorage";
+import { getUserItem, removeUserItem } from "../../lib/userStorage";
+import { isSoundMuted, setSoundMuted } from "../../lib/sounds";
 import { PRODUCT } from "@/lib/softwareCatalog";
 
 interface OptionsMenuProps {
@@ -65,7 +66,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   const { theme, toggleTheme } = useTheme();
   const { t, locale, setLocale, currentLanguage } = useLanguage();
   const [soundsMuted, setSoundsMuted] = useState(true);
-  const [soundsVolume, setSoundsVolume] = useState(0.5);
+  const [legacyCleared, setLegacyCleared] = useState(false);
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -73,12 +74,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
 
   useEffect(() => {
     setMounted(true);
-    const muted = getUserItem("moldesign_sounds_muted", user?.user_id);
-    const volume = getUserItem("moldesign_sounds_volume", user?.user_id);
-    setSoundsMuted(true);
-    setSoundsVolume(0.5);
-    if (muted !== null) setSoundsMuted(muted === "true");
-    if (volume !== null) setSoundsVolume(Number.parseFloat(volume));
+    setSoundsMuted(isSoundMuted(user?.user_id));
   }, [user?.user_id]);
 
   useEffect(() => {
@@ -86,6 +82,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
     setLegalOpen(false);
     setAboutOpen(false);
     setShowLangPicker(false);
+    setLegacyCleared(false);
     setActiveView("options");
   }, [isOpen]);
 
@@ -95,10 +92,10 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   }, [isOpen, triggerRef]);
 
   useEffect(() => {
-    if (!isOpen || childModalOpen) return;
+    if (!isOpen) return;
     const frame = window.requestAnimationFrame(() => firstControlRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
-  }, [activeView, childModalOpen, isOpen]);
+  }, [activeView, isOpen]);
 
   useEffect(() => {
     if (!isOpen || childModalOpen) return;
@@ -133,12 +130,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   const toggleSounds = () => {
     const next = !soundsMuted;
     setSoundsMuted(next);
-    if (user) setUserItem("moldesign_sounds_muted", String(next), user.user_id);
-  };
-
-  const handleVolume = (value: number) => {
-    setSoundsVolume(value);
-    if (user) setUserItem("moldesign_sounds_volume", String(value), user.user_id);
+    if (user) setSoundMuted(next, user.user_id);
   };
 
   const exportData = (format: ExportFormat) => {
@@ -178,6 +170,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
     removeUserItem("moldesign_moldex", user?.user_id);
     removeUserItem("moldesign_custom_targets", user?.user_id);
     removeUserItem("moldesign_evaluation_history", user?.user_id);
+    setLegacyCleared(true);
   };
 
   if (!mounted) return null;
@@ -185,7 +178,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   const portal = createPortal(
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-x-0 bottom-0 top-14 z-[150] font-sans">
+        <div className="fixed inset-0 z-[150] font-sans">
           <motion.div
             aria-hidden="true"
             initial={{ opacity: 0 }}
@@ -204,7 +197,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: -400, opacity: 0 }}
             transition={{ type: "spring", damping: 26, stiffness: 300 }}
-            className="absolute inset-y-0 left-0 flex w-[380px] max-w-[92vw] flex-col overflow-hidden border-r border-[var(--border)] bg-[var(--bg-secondary)] shadow-[8px_0_40px_rgba(0,0,0,0.3)]"
+            className="absolute bottom-0 left-0 top-14 flex w-[380px] max-w-[92vw] flex-col overflow-hidden border-r border-[var(--border)] bg-[var(--bg-secondary)] shadow-[8px_0_40px_rgba(0,0,0,0.3)]"
           >
             <header className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -338,24 +331,6 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
                           <span className={`h-3.5 w-3.5 rounded-full ${soundsMuted ? "bg-[var(--text-dim)]" : "bg-purple-400"}`} />
                         </span>
                       </button>
-                      {!soundsMuted && (
-                        <label className="flex items-center gap-3">
-                          <span className="w-8 text-right font-mono text-[11px] text-[var(--text-dim)]">
-                            {Math.round(soundsVolume * 100)}%
-                          </span>
-                          <span className="sr-only">{t("pn_volumen_sonidos")}</span>
-                          <input
-                            type="range"
-                            min="0"
-                            max="1"
-                            step="0.05"
-                            value={soundsVolume}
-                            onChange={(event) => handleVolume(Number.parseFloat(event.target.value))}
-                            className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-[var(--bg-alt)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
-                            style={{ accentColor: "#a78bfa" }}
-                          />
-                        </label>
-                      )}
                     </div>
                   </section>
 
@@ -391,6 +366,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
 
                   <section>
                     <h3 className={sectionLabelClass}>{t("op_menu_data_backup")}</h3>
+                    <p className="mb-2 text-xs text-[var(--text-secondary)]">{t("op_menu_exportacion_heredada")}</p>
                     <div className="space-y-1">
                       <button type="button" onClick={() => exportData("json")} className={optionButtonClass}>
                         <span className="flex items-center gap-3">
@@ -408,10 +384,11 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
                       </button>
                       <button type="button" onClick={deleteLegacyData} className={optionButtonClass}>
                         <span className="flex items-center gap-3">
-                          <Trash2 size={16} className="text-red-400" aria-hidden="true" />
-                          <span className="text-sm font-medium text-red-400">{t("op_menu_clear_legacy")}</span>
+                          <Trash2 size={16} className="text-[var(--status-error-text)]" aria-hidden="true" />
+                          <span className="text-sm font-medium text-[var(--status-error-text)]">{t("op_menu_clear_legacy")}</span>
                         </span>
                       </button>
+                      <p role="status" className="text-xs text-[var(--text-secondary)]">{legacyCleared ? t("op_menu_heredados_borrados") : ""}</p>
                     </div>
                   </section>
 

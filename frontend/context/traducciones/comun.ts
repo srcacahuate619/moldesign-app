@@ -101,6 +101,8 @@ export const comun: ModuloDeTraduccion = {
 
     // ── Login ─────────────────────────────────────────────────────
     c_login_email: "Correo electrónico",
+    c_login_email_placeholder: "tu@email.com",
+    c_login_username_placeholder: "usuario123",
   },
   en: {
     c_engine_idle: "Engine idle",
@@ -181,5 +183,7 @@ export const comun: ModuloDeTraduccion = {
 
     // ── Login ─────────────────────────────────────────────────────
     c_login_email: "Email",
+    c_login_email_placeholder: "you@email.com",
+    c_login_username_placeholder: "user123",
   },
 };

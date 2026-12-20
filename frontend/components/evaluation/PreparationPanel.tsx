@@ -56,10 +56,10 @@ const STATE_LABEL: Record<PreflightControlState, string> = {
 };
 
 const STATE_STYLE: Record<PreflightControlState, string> = {
-  bloquea: "border-red-500/40 text-red-300",
-  advertencia: "border-amber-500/40 text-amber-300",
-  no_evaluado: "border-surface-600 text-zinc-400",
-  pasa: "border-emerald-500/30 text-emerald-300",
+  bloquea: "border-[var(--status-error-text)] text-[var(--status-error-text)]",
+  advertencia: "border-[var(--status-warning-text)] text-[var(--status-warning-text)]",
+  no_evaluado: "border-[var(--border)] text-[var(--text-secondary)]",
+  pasa: "border-[var(--status-ok-text)] text-[var(--status-ok-text)]",
 };
 
 function dockingMethodKey(engine: string, route: string): string {
@@ -115,7 +115,7 @@ function ControlRow({
 }) {
   const { t } = useLanguage();
   return (
-    <li className="border-b border-surface-800 py-4 last:border-b-0">
+    <li className="border-b border-[var(--border)] py-4 last:border-b-0">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span
           className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${STATE_STYLE[control.state]}`}
@@ -123,24 +123,24 @@ function ControlRow({
           <StateIcon state={control.state} />
           {t(STATE_LABEL[control.state])}
         </span>
-        <span className="min-w-0 text-sm font-semibold text-zinc-100">{control.title}</span>
+        <span className="min-w-0 text-sm font-semibold text-[var(--text)]">{control.title}</span>
       </div>
-      <p className="mt-2 break-words text-sm font-medium leading-6 text-zinc-100">{control.observation}</p>
-      <p className="mt-1 break-words text-sm leading-6 text-zinc-300">{control.reason}</p>
+      <p className="mt-2 break-words text-sm font-medium leading-6 text-[var(--text)]">{control.observation}</p>
+      <p className="mt-1 break-words text-sm leading-6 text-[var(--text)]">{control.reason}</p>
 
       {/* Sólo las advertencias admiten decisión. Un bloqueante técnico no se
           reconoce: se arregla, o la corrida falla igual. */}
       {control.state === "advertencia" && (
         <div className="mt-2">
           {acknowledged ? (
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--status-ok-text)]">
               {t("pr_revisada_aceptada")}
             </p>
           ) : (
             <button
               type="button"
               onClick={() => onAcknowledge(control.code)}
-              className="rounded border border-surface-700 px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:border-surface-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              className="rounded border border-[var(--border)] px-2.5 py-1 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
             >
               {t("pr_marcar_revisada")}
             </button>
@@ -193,24 +193,27 @@ export function PreparationPanel({
   return (
     <section
       aria-labelledby="preparation-panel-title"
-      className={configuration ? configurationStyles.preflight : "w-full max-w-[1600px] border-y border-surface-800 bg-surface-950/60 px-4 py-3 sm:px-6"}
+      className={configuration ? configurationStyles.preflight : "w-full max-w-[1600px] border-y border-[var(--border)] bg-[var(--surface-panel)] px-4 py-3 sm:px-6"}
       data-configuration-preflight={configuration || undefined}
+      // Sin informe todavía, el panel sólo dice «pendiente»: la disposición de
+      // la configuración se compacta en vez de reservarle media pantalla vacía.
+      data-preflight-empty={!visible && !persisted ? true : undefined}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2
             id="preparation-panel-title"
-            className="text-sm font-semibold tracking-tight text-zinc-100"
+            className="text-sm font-semibold tracking-tight text-[var(--text)]"
           >
             {t("pr_preparacion_titulo")}
           </h2>
           <Ayuda titulo={t("pr_preparacion_titulo")}>{t("pr_preparacion_explicacion")}</Ayuda>
           {!loading && !visible && !persisted && !error && (
-            <span className="text-xs font-mono text-zinc-400">{t("pr_comprobacion_pendiente")}</span>
+            <span className="text-xs font-mono text-[var(--text-secondary)]">{t("pr_comprobacion_pendiente")}</span>
           )}
         </div>
 
-        <span className="text-xs font-mono text-zinc-300">
+        <span className="text-xs font-mono text-[var(--text)]">
           {t(conformacionesEfectivas === 1 ? "pr_conformeros_resumen_uno" : "pr_conformeros_resumen_varios", { cantidad: conformacionesEfectivas })}
         </span>
       </div>
@@ -220,50 +223,50 @@ export function PreparationPanel({
           ya no existe (antes, quien no lo pulsaba se quedaba con «Evaluar»
           deshabilitado sin saber por qué). */}
       {loading && (
-        <p role="status" className="mt-3 flex items-center gap-2 text-sm font-medium leading-6 text-zinc-300">
+        <p role="status" className="mt-3 flex items-center gap-2 text-sm font-medium leading-6 text-[var(--text)]">
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           {t("auto_338dc7ae83f6")}
         </p>
       )}
       {!loading && !visible && !persisted && !error && (
-        <p role="status" className="mt-1 text-sm font-medium leading-6 text-zinc-300">
+        <p role="status" className="mt-1 text-sm font-medium leading-6 text-[var(--text)]">
           {t("pr_comprobacion_automatica")}
         </p>
       )}
 
       {error && (
-        <p role="alert" className="mt-3 text-xs leading-relaxed text-amber-300">
+        <p role="alert" className="mt-3 text-xs leading-relaxed text-[var(--status-warning-text)]">
           {error}
         </p>
       )}
 
       {stale && report && (
-        <p role="status" className="mt-3 text-xs leading-relaxed text-amber-300">
+        <p role="status" className="mt-3 text-xs leading-relaxed text-[var(--status-warning-text)]">
           {t("pr_inputs_cambiaron")}
         </p>
       )}
 
       {!visible && persisted && (
-        <div className={configuration ? undefined : "mt-4 border-t border-surface-800 pt-3"}>
+        <div className={configuration ? undefined : "mt-4 border-t border-[var(--border)] pt-3"}>
           {configuration ? <ConfigurationInputs summary={persisted} /> : (<dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("pr_preflight_receptor")}</dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100">{localizeReceptorLabel(receptorFromSummary(persisted), t)}</dd>
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("pr_preflight_receptor")}</dt>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]">{localizeReceptorLabel(receptorFromSummary(persisted), t)}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("pr_preflight_ligand")}</dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100" title={persisted.ligandLabel}>
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("pr_preflight_ligand")}</dt>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]" title={persisted.ligandLabel}>
                 {persisted.ligandLabel}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("pr_preflight_effective_box")}</dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100">{gridLabelForSummary(persisted, t)}</dd>
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("pr_preflight_effective_box")}</dt>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]">{gridLabelForSummary(persisted, t)}</dd>
             </div>
             {persisted.executionConfig && (
               <div className="min-w-0">
-                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("se_gen_protocol")}</dt>
-                <dd className="truncate text-sm font-semibold text-zinc-100">
+                <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("se_gen_protocol")}</dt>
+                <dd className="truncate text-sm font-semibold text-[var(--text)]">
                   {persisted.executionConfig.dockingEngine} · {t("c_exhaustividad")} {persisted.executionConfig.exhaustiveness} ·{" "}
                   {persisted.executionConfig.numPoses} {t("auto_f3d3bbae83b6")} {persisted.executionConfig.seed}
                 </dd>
@@ -271,20 +274,20 @@ export function PreparationPanel({
             )}
           </dl>)}
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${persisted.blockers.length > 0 ? STATE_STYLE.bloquea : "border-surface-700 text-zinc-300"}`}>
+            <span className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${persisted.blockers.length > 0 ? STATE_STYLE.bloquea : "border-[var(--border)] text-[var(--text)]"}`}>
               {persisted.blockers.length} {t(persisted.blockers.length === 1 ? "pr_preflight_blocker_one" : "pr_preflight_blocker_many")}
             </span>
-            <span className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${persisted.warnings.length > 0 ? STATE_STYLE.advertencia : "border-surface-700 text-zinc-300"}`}>
+            <span className={`rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${persisted.warnings.length > 0 ? STATE_STYLE.advertencia : "border-[var(--border)] text-[var(--text)]"}`}>
               {persisted.warnings.length} {t(persisted.warnings.length === 1 ? "pr_preflight_warning_one" : "pr_preflight_warning_many")}
             </span>
-            <span className="rounded border border-surface-700 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-300">
+            <span className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-[var(--text)]">
               {persisted.notEvaluated.length} {t("se_phys_count_skip")}
             </span>
-            {!configuration && <span className="font-mono text-[11px] font-medium text-zinc-400">
+            {!configuration && <span className="font-mono text-[11px] font-medium text-[var(--text-secondary)]">
               {t("pr_preflight_fingerprint")} {persisted.fingerprint.replace("sha256:", "").slice(0, 12)}…
             </span>}
           </div>
-          {configuration ? <ConfigurationMetadata fingerprint={persisted.fingerprint} note={t("pr_resumen_guardado")} /> : <p className="mt-2 text-sm leading-6 text-zinc-300">
+          {configuration ? <ConfigurationMetadata fingerprint={persisted.fingerprint} note={t("pr_resumen_guardado")} /> : <p className="mt-2 text-sm leading-6 text-[var(--text)]">
             {t("pr_resumen_guardado")}
           </p>}
         </div>
@@ -295,29 +298,29 @@ export function PreparationPanel({
           {/* ── Resumen compacto ─────────────────────────────────────── */}
           {configuration ? <ConfigurationInputs report={visible} /> : (<dl className="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("pr_preflight_receptor")}</dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100">
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("pr_preflight_receptor")}</dt>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]">
                 {visible.receptor.pdb_id} {t("auto_da63fdf7d65b")} {visible.receptor.chain}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("se_gen_protocol")}</dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100">
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("se_gen_protocol")}</dt>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]">
               {visible.effective_config.docking_engine} · {t("c_exhaustividad")} {visible.effective_config.exhaustiveness} ·{" "}
                 {visible.effective_config.num_poses} {t("auto_f3d3bbae83b6")} {visible.effective_config.seed}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">
                 {t("pr_ligando_canonico")}
               </dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100" title={visible.ligand.canonical_smiles ?? undefined}>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]" title={visible.ligand.canonical_smiles ?? undefined}>
                 {visible.ligand.canonical_smiles ?? t("c_no_definido")}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">{t("pr_preflight_effective_box")}</dt>
-              <dd className="truncate text-sm font-semibold text-zinc-100">
+              <dt className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">{t("pr_preflight_effective_box")}</dt>
+              <dd className="truncate text-sm font-semibold text-[var(--text)]">
                 ({visible.effective_config.grid_center.map((v) => v.toFixed(1)).join(", ")}) ·{" "}
                 {visible.effective_config.grid_size[0].toFixed(1)} Å
               </dd>
@@ -326,19 +329,19 @@ export function PreparationPanel({
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span
-              className={`whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${blockers > 0 ? STATE_STYLE.bloquea : "border-surface-700 text-zinc-300"}`}
+              className={`whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${blockers > 0 ? STATE_STYLE.bloquea : "border-[var(--border)] text-[var(--text)]"}`}
             >
               {blockers} {t(blockers === 1 ? "pr_preflight_blocker_one" : "pr_preflight_blocker_many")}
             </span>
             <span
-              className={`whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${warnings > 0 ? STATE_STYLE.advertencia : "border-surface-700 text-zinc-300"}`}
+              className={`whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide ${warnings > 0 ? STATE_STYLE.advertencia : "border-[var(--border)] text-[var(--text)]"}`}
             >
               {warnings} {t(warnings === 1 ? "pr_preflight_warning_one" : "pr_preflight_warning_many")}
             </span>
-            <span className="whitespace-nowrap rounded border border-surface-700 px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-zinc-300">
+            <span className="whitespace-nowrap rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[11px] font-bold uppercase tracking-wide text-[var(--text)]">
               {notEvaluated} {t("se_phys_count_skip")}
             </span>
-            {!configuration && <span className="whitespace-nowrap font-mono text-[11px] font-medium text-zinc-400">
+            {!configuration && <span className="whitespace-nowrap font-mono text-[11px] font-medium text-[var(--text-secondary)]">
               {t("pr_preflight_fingerprint")} {visible.input_fingerprint.replace("sha256:", "").slice(0, 12)}…
             </span>}
           </div>
@@ -350,7 +353,7 @@ export function PreparationPanel({
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
             aria-controls={detailId}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-surface-700 px-2.5 py-1 text-xs text-zinc-300 transition-colors hover:border-surface-600 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text)] transition-colors hover:border-[var(--border)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
           >
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`}
@@ -365,26 +368,26 @@ export function PreparationPanel({
               <section aria-labelledby={`${detailId}-diff`}>
                 <h3
                   id={`${detailId}-diff`}
-                  className="text-sm font-semibold uppercase tracking-wide text-zinc-200"
+                  className="text-sm font-semibold uppercase tracking-wide text-[var(--text)]"
                 >
                   {t("pr_de_la_fuente")}
                 </h3>
                 {visible.preparation_diff.state === "evaluado" && visible.preparation_diff.removed ? (
                   <>
-                    <p className="mt-1.5 text-sm leading-6 text-zinc-300">
+                    <p className="mt-1.5 text-sm leading-6 text-[var(--text)]">
                       {visible.preparation_diff.reason}
                     </p>
                     <div className="mt-2 overflow-x-auto">
                       <table className="w-full min-w-[28rem] border-collapse text-sm">
                         <thead>
-                          <tr className="border-b border-surface-700 text-left font-mono text-[11px] font-semibold uppercase tracking-wide text-zinc-300">
+                          <tr className="border-b border-[var(--border)] text-left font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--text)]">
                             <th className="py-2 pr-3">{t("pr_preflight_species")}</th>
                             <th className="py-2 pr-3">{t("pr_preflight_source")}</th>
                             <th className="py-2 pr-3">{t("pr_preflight_after_filtering")}</th>
                             <th className="py-2">{t("pr_preflight_removed")}</th>
                           </tr>
                         </thead>
-                        <tbody className="font-medium text-zinc-100">
+                        <tbody className="font-medium text-[var(--text)]">
                           {(
                             [
                               [t("auto_808cfa7d641c"), "atom_records"],
@@ -398,11 +401,11 @@ export function PreparationPanel({
                             const routeInput = visible.preparation_diff.route_input?.[key] ?? 0;
                             const removed = source - routeInput;
                             return (
-                              <tr key={key} className="border-b border-surface-800/60 last:border-b-0">
+                              <tr key={key} className="border-b border-[var(--border)] last:border-b-0">
                                 <td className="py-1.5 pr-3">{label}</td>
                                 <td className="py-1.5 pr-3 font-mono">{source}</td>
                                 <td className="py-1.5 pr-3 font-mono">{routeInput}</td>
-                                <td className={`py-1.5 font-mono font-semibold ${removed > 0 ? "text-amber-300" : "text-zinc-400"}`}>
+                                <td className={`py-1.5 font-mono font-semibold ${removed > 0 ? "text-[var(--status-warning-text)]" : "text-[var(--text-secondary)]"}`}>
                                   {removed > 0 ? `−${removed}` : "0"}
                                 </td>
                               </tr>
@@ -412,20 +415,20 @@ export function PreparationPanel({
                       </table>
                     </div>
                     {removedSpecies.length > 0 && (
-                      <div className="mt-4 rounded-lg border border-surface-700 bg-surface-900/70 p-3">
-                        <h4 className="text-sm font-semibold text-zinc-100">{t("pr_especies_retiradas")}</h4>
-                        <p className="mt-1 text-xs font-medium leading-5 text-zinc-300">
+                      <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+                        <h4 className="text-sm font-semibold text-[var(--text)]">{t("pr_especies_retiradas")}</h4>
+                        <p className="mt-1 text-xs font-medium leading-5 text-[var(--text)]">
                           {t("pr_codigos_residuo")}
                         </p>
                         <ul className="mt-2 flex flex-wrap gap-2">
                           {removedSpecies.map((species) => (
                             <li
                               key={`${species.category}-${species.residue_code}`}
-                              className="rounded-md border border-surface-700 bg-black/30 px-2.5 py-1.5 text-xs text-zinc-200"
+                              className="rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1.5 text-xs text-[var(--text)]"
                             >
-                              <strong className="font-mono text-zinc-50">{species.residue_code}</strong>
-                              <span className="text-zinc-400"> · {t(SPECIES_CATEGORY_KEY[species.category])} · </span>
-                              <span className="font-semibold text-zinc-100">
+                              <strong className="font-mono text-[var(--text)]">{species.residue_code}</strong>
+                              <span className="text-[var(--text-secondary)]"> · {t(SPECIES_CATEGORY_KEY[species.category])} · </span>
+                              <span className="font-semibold text-[var(--text)]">
                                 {species.atom_count} {species.atom_count === 1 ? t("auto_7613e1aefca5") : t("pn_atomos")}
                               </span>
                             </li>
@@ -435,7 +438,7 @@ export function PreparationPanel({
                     )}
                   </>
                 ) : (
-                  <p className="mt-1.5 text-sm leading-6 text-zinc-300">
+                  <p className="mt-1.5 text-sm leading-6 text-[var(--text)]">
                     {t("pr_preflight_not_evaluated")} {visible.preparation_diff.reason}
                   </p>
                 )}
@@ -445,13 +448,13 @@ export function PreparationPanel({
               <section aria-labelledby={`${detailId}-policy`}>
                 <h3
                   id={`${detailId}-policy`}
-                  className="text-sm font-semibold uppercase tracking-wide text-zinc-200"
+                  className="text-sm font-semibold uppercase tracking-wide text-[var(--text)]"
                 >
                   {t("pr_politica_preparacion")}
                 </h3>
-                <dl className="mt-2 space-y-2 text-sm text-zinc-100">
+                <dl className="mt-2 space-y-2 text-sm text-[var(--text)]">
                   <div className="flex flex-wrap gap-x-2">
-                    <dt className="font-semibold text-zinc-300">{t("pr_metodo")}</dt>
+                    <dt className="font-semibold text-[var(--text)]">{t("pr_metodo")}</dt>
                     <dd className="font-medium">
                       {t(dockingMethodKey(
                         visible.effective_config.docking_engine,
@@ -460,11 +463,11 @@ export function PreparationPanel({
                     </dd>
                   </div>
                   <div className="flex flex-wrap gap-x-2">
-                    <dt className="font-semibold text-zinc-300">{t("auto_7b6e6012ac40")}</dt>
+                    <dt className="font-semibold text-[var(--text)]">{t("auto_7b6e6012ac40")}</dt>
                     <dd className="font-medium">{t("pr_aguas_eliminadas")}</dd>
                   </div>
                   <div className="flex flex-wrap gap-x-2">
-                    <dt className="font-semibold text-zinc-300">{t("auto_2e487d8b1546")}</dt>
+                    <dt className="font-semibold text-[var(--text)]">{t("auto_2e487d8b1546")}</dt>
                     <dd className="font-medium">
                       {visible.effective_config.heteroatom_policy.cofactors_whitelist_declared.length > 0
                         ? t("pr_preflight_declared_cofactors", {
@@ -474,8 +477,8 @@ export function PreparationPanel({
                     </dd>
                   </div>
                   <div className="flex flex-wrap gap-x-2">
-                    <dt className="font-semibold text-zinc-300">{t("pr_cofactores_reconocidos")}</dt>
-                    <dd className="min-w-0 break-words font-mono text-xs font-medium text-zinc-100">
+                    <dt className="font-semibold text-[var(--text)]">{t("pr_cofactores_reconocidos")}</dt>
+                    <dd className="min-w-0 break-words font-mono text-xs font-medium text-[var(--text)]">
                       {visible.effective_config.heteroatom_policy.organic_cofactors_kept.join(", ")}
                     </dd>
                   </div>
@@ -486,7 +489,7 @@ export function PreparationPanel({
               <section aria-labelledby={`${detailId}-controls`}>
                 <h3
                   id={`${detailId}-controls`}
-                  className="text-sm font-semibold uppercase tracking-wide text-zinc-200"
+                  className="text-sm font-semibold uppercase tracking-wide text-[var(--text)]"
                 >
                   {t("pr_preflight_controls")}
                 </h3>

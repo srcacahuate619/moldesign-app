@@ -61,6 +61,7 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
   useEffect(() => {
     if (initialSmiles !== undefined && initialSmiles !== textSmiles) {
       setTextSmiles(initialSmiles);
+      setMolfile(null);
     }
   }, [initialSmiles, textSmiles]);
 

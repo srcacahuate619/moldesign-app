@@ -7,13 +7,13 @@ print("HISTORICAL AUDIT — Abandoned tasks tracker")
 print("="*65)
 
 # 1. MSYS2 Smina build
-smina_src = Path("D:/ad-gpu-project/source/smina")
+smina_src = Path(__file__).resolve().parents[1].parent / "ad-gpu-project" / "source" / "smina"
 if smina_src.exists():
     build = smina_src / "build"
     print(f"[MSYS2 Smina] Source exists at {smina_src}")
     print(f"  Build dir: {'EXISTS' if build.exists() else 'NOT CREATED'} (compilation never completed)")
 else:
-    print(f"[MSYS2 Smina] Source NOT found at D:/ad-gpu-project/source/smina")
+    print(f"[MSYS2 Smina] Source NOT found at {smina_src}")
 
 # 2. 4NY4.pdb re-download
 pdb_4ny4 = Path("data/4NY4.pdb")

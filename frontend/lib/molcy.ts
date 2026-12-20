@@ -105,7 +105,9 @@ export type MolcyAddon = { estado: "inactivo" | "instalando" | "completo" | "fal
 export type MolcyJob = {
   ajustes?: MolcyAjustes;
   id: string;
-  estado: "en_cola" | "renderizando" | "completo" | "fallido" | "cancelado";
+  /** `no_disponible`: su caso o su carpeta de salida ya no se alcanzan (no es un render fallido); ver `causa`. */
+  estado: "en_cola" | "renderizando" | "completo" | "fallido" | "cancelado" | "no_disponible";
+  causa?: string;
   motivo?: string;
   video_sha256?: string;
   fuente?: { origen?: "moldex" | "receptor"; id?: string; molecule_id?: string; task_id?: string | null;
@@ -363,7 +365,7 @@ function objeto(value: unknown): value is Record<string, unknown> {
 }
 function trabajo(value: unknown): boolean {
   if (!(objeto(value) && typeof value.id === "string" &&
-    ["en_cola", "renderizando", "completo", "fallido", "cancelado"].includes(String(value.estado)))) return false;
+    ["en_cola", "renderizando", "completo", "fallido", "cancelado", "no_disponible"].includes(String(value.estado)))) return false;
   if (value.tipo === undefined) return true;
   // Una sesión de fotos dibuja tomas y fotos: si sus listas no son legibles, no se dibuja nada.
   return value.tipo === "fotos" &&

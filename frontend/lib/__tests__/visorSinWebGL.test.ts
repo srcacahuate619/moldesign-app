@@ -106,6 +106,14 @@ describe("leer la pose", () => {
 });
 
 describe("construir la escena", () => {
+  it("EC-12 dibuja las doce aristas de una caja sin inventar átomos", () => {
+    const escena = construirEscena({ caja: { centerX: 10, centerY: -4, centerZ: 2, sizeX: 20, sizeY: 22, sizeZ: 24 } });
+    expect(escena?.centro).toEqual([10, -4, 2]);
+    expect(escena?.caja).toHaveLength(12 * 6);
+    expect(escena?.cuenta.atomosDelReceptor).toBe(0);
+    expect(escena?.cuenta.atomosDelLigando).toBe(0);
+  });
+
   it("sin receptor ni pose no hay escena", () => {
     expect(construirEscena({})).toBeNull();
     expect(construirEscena({ pdb: "", sdf: "   " })).toBeNull();

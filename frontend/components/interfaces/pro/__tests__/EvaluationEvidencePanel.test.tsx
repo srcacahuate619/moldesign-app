@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EvaluationResult } from "../../../../lib/types";
+import { ResultReadingPresentation } from "../ResultReadingPresentation";
 import { EvaluationEvidencePanel } from "../EvaluationEvidencePanel";
 
 function resultWithProvenance(overrides: Partial<EvaluationResult> = {}): EvaluationResult {
@@ -145,5 +146,42 @@ describe("compact summary chosen by the owner", () => {
     expect(screen.getByText("Critical warning must remain visible.").closest("details")).toBeNull();
     fireEvent.click(screen.getByText("1 aviso heredado sin severidad declarada"));
     expect(legacy).toBeVisible();
+  });
+
+  it("aclara cuántas poses se pidieron a Vina cuando se guardaron menos modos que el máximo configurado", () => {
+    const { rerender } = render(
+      <ResultReadingPresentation>
+        <EvaluationEvidencePanel
+          compact
+          target={null}
+          result={resultWithProvenance({
+            docking_poses: [
+              { rank: 1, affinity: -3.65, rmsd_lb: 0, rmsd_ub: 0 },
+              { rank: 2, affinity: -3.20, rmsd_lb: 1.5, rmsd_ub: 2.3 },
+              { rank: 3, affinity: -2.90, rmsd_lb: 2.2, rmsd_ub: 3.1 },
+            ],
+          })}
+        />
+      </ResultReadingPresentation>,
+    );
+    expect(screen.getByText("de hasta 9 pedidas a Vina")).toBeInTheDocument();
+
+    rerender(
+      <ResultReadingPresentation>
+        <EvaluationEvidencePanel
+          compact
+          target={null}
+          result={resultWithProvenance({
+            docking_poses: Array.from({ length: 9 }, (_, i) => ({
+              rank: i + 1,
+              affinity: -7 + i * 0.2,
+              rmsd_lb: i,
+              rmsd_ub: i + 0.5,
+            })),
+          })}
+        />
+      </ResultReadingPresentation>,
+    );
+    expect(screen.queryByText(/pedidas a Vina/)).toBeNull();
   });
 });

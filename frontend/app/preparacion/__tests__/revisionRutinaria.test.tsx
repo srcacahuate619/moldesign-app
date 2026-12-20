@@ -32,7 +32,8 @@ vi.mock("@/lib/cases/factory", () => ({ crearRepositorioDeCasos: () => repositor
 vi.mock("@/lib/dossier", async (load) => ({ ...await load<object>(), requestPreparacion: mocks.request }));
 vi.mock("@/context/LanguageContext", async (load) => {
   const real = await load<typeof import("@/context/LanguageContext")>();
-  const t = (key: string) => real.TRANSLATIONS[mocks.locale][key] ?? key;
+  const t = (key: string, valores?: Record<string, string | number>) =>
+    real.interpolar(real.TRANSLATIONS[mocks.locale][key] ?? key, valores);
   return { ...real, useLanguage: () => ({ locale: mocks.locale, t }) };
 });
 import PreparacionPage from "../page";

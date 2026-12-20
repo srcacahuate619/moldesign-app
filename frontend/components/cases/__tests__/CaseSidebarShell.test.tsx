@@ -78,6 +78,20 @@ describe("panel de casos plegable", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  it("plegado y sin ningún caso, el raíl no ofrece crear: el único botón es el de la pantalla central", () => {
+    montar({ totalCasos: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar el panel de casos" }));
+    expect(screen.getByText("0")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crear un caso" })).toBeNull();
+  });
+
+  it("plegado y con el «Crear un caso» central a la vista, el raíl tampoco lo repite", () => {
+    montar({ totalCasos: 7, mostrarCrear: false });
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar el panel de casos" }));
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Crear un caso" })).toBeNull();
+  });
+
   it("con trabajo vivo, crear desde el raíl está bloqueado y dice por qué", () => {
     const onCreate = vi.fn();
     montar({

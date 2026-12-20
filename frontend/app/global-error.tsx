@@ -1,6 +1,7 @@
 "use client";
 
-import { presentError } from "../lib/frontendError";
+import { presentError, type Translate } from "../lib/frontendError";
+import { getUserItem } from "../lib/userStorage";
 
 // =====================================================================
 // global-error — la red que impide la pantalla en blanco
@@ -18,14 +19,14 @@ import { presentError } from "../lib/frontendError";
 //
 // `global-error.tsx` es el único punto del App Router que captura eso, y por
 // contrato reemplaza al layout raíz entero — por eso lleva sus propios `<html>`
-// y `<body>` y no puede apoyarse en providers, temas ni traducciones: cuando
-// esto se pinta, puede que ninguno de ellos haya llegado a montarse.
+// y `<body>`. Lee la preferencia guardada porque los providers de tema e
+// idioma pueden seguir sin montar al llegar a este fallback.
 //
 // Los estilos van en línea a propósito. Si el fallo fuera la propia hoja de
 // estilos, un fallback que dependa de ella sería otra pantalla en blanco.
 
-import { useEffect } from "react";
-import { useLanguage } from "../context/LanguageContext";
+import { useEffect, useState } from "react";
+import { interpolar, TRANSLATIONS } from "../context/LanguageContext";
 
 export default function GlobalError({
   error,
@@ -34,7 +35,15 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const { t } = useLanguage();
+  const [locale, setLocale] = useState<"es" | "en">("es");
+  useEffect(() => {
+    const guardado = getUserItem("moldesign_locale");
+    setLocale(guardado === "es" || guardado === "en"
+      ? guardado
+      : navigator.language.split("-")[0] === "en" ? "en" : "es");
+  }, []);
+  const t: Translate = (key, values) =>
+    interpolar(TRANSLATIONS[locale][key] || TRANSLATIONS.es[key] || key, values);
   useEffect(() => {
     // Queda en la consola del WebView y en el log del plugin de Tauri, que es
     // lo que un usuario puede adjuntar en un reporte.
@@ -42,7 +51,7 @@ export default function GlobalError({
   }, [error]);
 
   return (
-    <html lang={t("auto_09cd68a2a77b")}>
+    <html lang={locale}>
       <body
         style={{
           margin: 0,

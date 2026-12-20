@@ -417,3 +417,28 @@ describe("Preparación: decisiones del investigador", () => {
       .toBeInTheDocument();
   });
 });
+
+describe("PR-07 la lista de casos y el foco de una decisión", () => {
+  it("si la lista de casos falla se puede reintentar sin recargar la pestaña", async () => {
+    mocks.locale = "es";
+    mocks.list.mockRejectedValueOnce(new Error("sin conexión")).mockResolvedValue([{ id: "case", name: "Caso" }]);
+    render(<PreparacionPage />);
+    expect(await screen.findByText(/No se pudieron leer los casos/)).toHaveClass("text-[var(--status-error-text)]");
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByRole("option", { name: "Caso" })).toBeInTheDocument();
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["con «Cancelar»", () => fireEvent.click(screen.getByRole("button", { name: "Cancelar" }))],
+    ["con Escape", () => fireEvent.keyDown(screen.getByRole("textbox", { name: /Justificación/ }), { key: "Escape" })],
+  ])("al cerrar la decisión %s el foco vuelve al botón que la abrió", async (_como, cerrar) => {
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: "Asumir esta incertidumbre" }));
+    expect(screen.getByRole("textbox", { name: /Justificación/ })).toBeInTheDocument();
+    cerrar();
+    const boton = await screen.findByRole("button", { name: "Asumir esta incertidumbre" });
+    expect(screen.queryByRole("textbox", { name: /Justificación/ })).toBeNull();
+    expect(boton).toHaveFocus();
+  });
+});

@@ -6,9 +6,9 @@
  * tutorial señala. Se ejecuta contra una cápsula de QA (backend real, export estático, datos nuevos), una NUEVA por
  * idioma, porque el primer paso es la pestaña Evaluación sin ningún caso:
  *
- *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula D:\moldesign-qa\tutorial-es
+ *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula <carpeta de la cápsula>
  *   cd frontend && node scripts/capturas-tutorial-molcy.mjs --idioma es --app http://localhost:13015 --backend http://127.0.0.1:18015
- *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula D:\moldesign-qa\tutorial-es --down
+ *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula <carpeta de la cápsula> --down
  *
  * y lo mismo con `en` en otra carpeta. Al llegar a Molcy instala el Blender de MolDesign y Molecular Nodes por la API de
  * la cápsula, como haría ese usuario (unos 400 MB de blender.org).

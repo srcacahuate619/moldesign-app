@@ -170,6 +170,18 @@ html[data-dibujo="software"] [class*="animate-"] {
   --border-light: #3f3f46;
   --accent: #8c7a99;
   --accent-strong: #a78bfa;
+  /* T-01, paso 1. Pilotos de acceso, estado vacío y acción principal de Molcy. */
+  --surface-panel: #111115;
+  --surface-raised: #1a1b23;
+  --accent-fill: #6d28d9;
+  --accent-fill-hover: #5b21b6;
+  --text-on-accent: #ffffff;
+  --status-ok-bg: #052e24;
+  --status-ok-text: #6ee7b7;
+  --status-warning-bg: #3b2605;
+  --status-warning-text: #fde68a;
+  --status-error-bg: #450a0a;
+  --status-error-text: #fecaca;
   /* Categorías del registro científico (lib/registro.ts). En oscuro, los 400
      de siempre; en claro, los 700: el 400 daba 1,84:1 (verde) y 2,65:1 (rojo)
      sobre #fafafa. */
@@ -193,6 +205,17 @@ html[data-dibujo="software"] [class*="animate-"] {
   --border-light: #d4d4d8;
   --accent: #7c3aed;
   --accent-strong: #6d28d9;
+  --surface-panel: #f0f0f3;
+  --surface-raised: #ffffff;
+  --accent-fill: #a78bfa;
+  --accent-fill-hover: #c4b5fd;
+  --text-on-accent: #160a2b;
+  --status-ok-bg: #ecfdf5;
+  --status-ok-text: #065f46;
+  --status-warning-bg: #fffbeb;
+  --status-warning-text: #854d0e;
+  --status-error-bg: #fef2f2;
+  --status-error-text: #991b1b;
   --categoria-hallazgo: #047857;
   --categoria-refutacion: #b91c1c;
   --categoria-medicion: #1d4ed8;
@@ -211,6 +234,21 @@ html[data-dibujo="software"] [class*="animate-"] {
 .border-theme { border-color: var(--border); }
 .border-light { border-color: var(--border-light); }
 
+/* Acciones de los tres pilotos. El color del texto acompaña al fondo de acento. */
+.button-primary {
+  background-color: var(--accent-fill);
+  color: var(--text-on-accent);
+}
+.button-primary:hover:not(:disabled) { background-color: var(--accent-fill-hover); }
+.button-primary:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+.button-primary:disabled {
+  background-color: var(--surface-raised);
+  color: var(--text-secondary);
+}
+
 /* ── Typography System ──────────────────────────────────────── */
 /* Unified sizes: same font, same size, everywhere. */
 .text-title { @apply text-lg md:text-xl font-bold tracking-tight; }
@@ -220,7 +258,6 @@ html[data-dibujo="software"] [class*="animate-"] {
 .text-meta { @apply text-[10px] font-mono; }
 
 /* ── Light overrides for dark-only classes ─────────────────── */
-.light .text-white:not([class*="dark:"]) { color: var(--text) !important; }
 .light .text-zinc-100:not([class*="dark:"]) { color: var(--text) !important; }
 .light .text-zinc-200:not([class*="dark:"]) { color: var(--text) !important; }
 .light .text-zinc-300:not([class*="dark:"]) { color: var(--text) !important; }
@@ -456,7 +493,7 @@ html[data-zoom="150"] { zoom: 1.5; }
 .molchat-burbuja {
   display: flex; align-items: center; gap: 10px; max-width: min(340px, calc(100vw - 110px));
   padding: 9px 14px; border-radius: 18px; cursor: pointer; text-align: left;
-  font-size: 13px; line-height: 1.35; color: var(--text-primary);
+  font-size: 13px; line-height: 1.35; color: var(--text);
   background: color-mix(in srgb, var(--accent) 16%, var(--bg-secondary));
   border: 1.5px solid color-mix(in srgb, var(--accent) 70%, transparent);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
@@ -464,15 +501,15 @@ html[data-zoom="150"] { zoom: 1.5; }
 }
 .molchat-burbuja > span:first-child { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .molchat-burbuja--attention { border-color: var(--accent); }
-.molchat-burbuja--error { border-color: #ef4444; }
-.molchat-burbuja--done { border-color: color-mix(in srgb, #22c55e 70%, transparent); }
+.molchat-burbuja--error { border-color: var(--status-error-text); }
+.molchat-burbuja--done { border-color: var(--status-ok-text); }
 .molchat-burbuja-puntos { display: inline-flex; gap: 4px; flex: none; }
 .molchat-burbuja-puntos i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: molchat-escribe 1.2s ease-in-out infinite; }
 .molchat-burbuja-puntos i:nth-child(2) { animation-delay: 0.15s; }
 .molchat-burbuja-puntos i:nth-child(3) { animation-delay: 0.3s; }
 .molchat-burbuja-marca { position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--bg-secondary); }
-.molchat-burbuja-marca--attention { background: #facc15; }
-.molchat-burbuja-marca--error { background: #ef4444; }
+.molchat-burbuja-marca--attention { background: var(--status-warning-text); }
+.molchat-burbuja-marca--error { background: var(--status-error-text); }
 @keyframes molchat-escribe {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
   30% { transform: translateY(-4px); opacity: 1; }
@@ -558,10 +595,10 @@ html[data-zoom="150"] { zoom: 1.5; }
   display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 6px;
   padding: 2px 6px; border-radius: 6px; font-size: 12px; color: var(--text-secondary);
 }
-.molchat-plan-molecula[data-estado="running"] { color: var(--text-primary); background: color-mix(in srgb, var(--molchat-violeta) 20%, transparent); }
-.molchat-plan-molecula[data-estado="done"] { color: var(--text-primary); }
+.molchat-plan-molecula[data-estado="running"] { color: var(--text); background: color-mix(in srgb, var(--molchat-violeta) 20%, transparent); }
+.molchat-plan-molecula[data-estado="done"] { color: var(--text); }
 .molchat-plan-molecula[data-estado="done"] .molchat-plan-vina { animation: molchat-plan-llega 900ms ease-out; }
-.molchat-plan-molecula[data-cumple] { color: var(--text-primary); background: color-mix(in srgb, #22c55e 20%, transparent); }
+.molchat-plan-molecula[data-cumple] { color: var(--text); background: color-mix(in srgb, #22c55e 20%, transparent); }
 .molchat-plan-molecula[data-cumple] svg { color: #22c55e; }
 .molchat-plan-molecula[data-estado="skipped"] { opacity: 0.55; }
 .molchat-plan-nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

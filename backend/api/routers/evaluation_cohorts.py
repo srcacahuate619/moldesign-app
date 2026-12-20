@@ -56,6 +56,7 @@ registro que nadie puede usar.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from datetime import datetime, timezone
@@ -84,6 +85,7 @@ from services.cohort.schemas import (
     CohortRecord,
     CohortSourceFile,
     CohortStudy,
+    CohortSummary,
 )
 from services.cohort.taxonomy import READY
 from utils.logger import get_logger
@@ -164,7 +166,7 @@ async def _leer_archivo(file: UploadFile) -> tuple[bytes, ParsedFile]:
             f"El archivo supera el límite de {MAX_COHORT_FILE_BYTES // (1024 * 1024)} MB.",
         )
 
-    lectura = read_cohort_file(file.filename or "", contenido)
+    lectura = await asyncio.to_thread(read_cohort_file, file.filename or "", contenido)
     if len(lectura.rows) > MAX_COHORT_ROWS:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -221,6 +223,35 @@ def _snapshot(fila: Any) -> CohortPreflightResult:
         ) from exc
 
 
+def _resumen_de_listado(
+    fila: Any, legacy_snapshots: dict[uuid.UUID, Any]
+) -> CohortSummary:
+    """Valida `summary_json` directamente en v31+; cae al snapshot sólo en v30."""
+    summary_raw = getattr(fila, "summary_json", None)
+    if summary_raw is not None:
+        try:
+            return CohortSummary.model_validate(summary_raw)
+        except ValidationError as exc:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                (
+                    "Esta cohorte se congeló con una versión del contrato de comprobación "
+                    "previa que este build ya no sabe leer. No se devuelve a medias."
+                ),
+            ) from exc
+    snap_raw = legacy_snapshots.get(fila.id)
+    try:
+        return CohortPreflightResult.model_validate(snap_raw).summary
+    except ValidationError as exc:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            (
+                "Esta cohorte se congeló con una versión del contrato de comprobación "
+                "previa que este build ya no sabe leer. No se devuelve a medias."
+            ),
+        ) from exc
+
+
 @router.post(
     "/preflight",
     summary="Comprobación previa de una cohorte (no ejecuta docking ni la persiste)",
@@ -246,7 +277,8 @@ async def cohort_preflight(
         )
     contenido, lectura = await _leer_archivo(file)
 
-    resultado = build_cohort_preflight(
+    resultado = await asyncio.to_thread(
+        build_cohort_preflight,
         study=definicion,
         filename=file.filename or "",
         content=contenido,
@@ -311,7 +343,8 @@ async def create_cohort(
     ahora = cohort_repo.utc_now()
 
     # SIEMPRE se recalcula. Nunca se acepta un resultado del cliente.
-    resultado = build_cohort_preflight(
+    resultado = await asyncio.to_thread(
+        build_cohort_preflight,
         study=definicion,
         filename=file.filename or "",
         content=contenido,
@@ -410,13 +443,24 @@ async def list_cohorts(
     owner_id = await cohort_repo.resolve_owner_id(db, current_user)
     filas = await cohort_repo.list_cohorts(db, owner_id=owner_id, limit=limit)
 
+    legacy_ids = [
+        fila.id for fila in filas if getattr(fila, "summary_json", None) is None
+    ]
+    legacy_snapshots = (
+        await cohort_repo.load_preflight_snapshots(
+            db, cohort_ids=legacy_ids, owner_id=owner_id
+        )
+        if legacy_ids
+        else {}
+    )
+
     listado: list[CohortListItem] = []
     for fila in filas:
         estudio = fila.normalized_study_json or {}
         receptor = (estudio.get("receptor") or {}).get("pdb_id", "")
         motor = (estudio.get("config") or {}).get("docking_engine", "")
-        # Sólo el resumen del snapshot. Las filas se quedan en la base.
-        resumen = _snapshot(fila).summary
+        # Sólo el resumen (`summary_json` en v31+; snapshot sólo en legacy v30).
+        resumen = _resumen_de_listado(fila, legacy_snapshots)
         listado.append(
             CohortListItem(
                 id=fila.id,

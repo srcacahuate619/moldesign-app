@@ -49,8 +49,8 @@ from utils.structural import MAX_LIGAND_ATOMS, MIN_LIGAND_ATOMS, SKIP_HETATM
 
 DEFAULT_DB = Path.home() / "MolDesign" / "data" / "moldesign_local.db"
 # PDBs HOLO con ligando cocristalizado (ground truth real). Árbol del repo:
-# D:\moldesign-build\data\target_library\<familia>\<PDB>.pdb (307 holo) +
-# D:\moldesign-build\data\targets\<PDB>.pdb (111, ~106 holo). Relativo al
+# data\target_library\<familia>\<PDB>.pdb (307 holo) +
+# data\targets\<PDB>.pdb (111, ~106 holo). Relativo al
 # script (backend/scripts/ -> repo_root/data/...). NO usar ~/MolDesign/data/targets
 # (esos son PDBs APO preparados para Vina; los únicos HETATM son MSE/SEP =
 # selenometionina/fosfoserina, aminoácidos modificados, NO ligandos).

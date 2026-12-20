@@ -51,9 +51,9 @@ export function EvaluationActionBar({ onDownloadReport, onViewReport, onDownload
   const actions: { key: string; label: string; short: string; icon: typeof FileText; action?: () => void | Promise<void>; disabled?: boolean; title?: string }[] = [
     { key: "report", label: t("ev_descargar_informe"), short: t("rr_action_download_short"), icon: FileText, action: onDownloadReport },
     { key: "preview", label: t("ev_vista_previa_informe"), short: t("rr_action_view_short"), icon: Eye, action: onViewReport },
-    { key: "complex", label: t("ev_descargar_complejo_pdb"), short: t("ev_descargar_complejo_pdb"), icon: Download, action: onDownloadComplex },
+    { key: "complex", label: t("ev_descargar_complejo_pdb"), short: t("rr_action_complex_short"), icon: Download, action: onDownloadComplex },
     { key: "save", label: isSaved ? t("auto_6edd056bba4f") : t("ev_guardar_en_moldex"), short: isSaved ? t("rr_action_saved_short") : t("rr_action_save_short"), icon: isSaved ? Check : Save, action: onSave },
-    { key: "integrity", label: integrityAction?.label ?? t("ev_registrar_integridad_solana"), short: integrityAction?.label ?? t("ev_registrar_integridad_solana"), icon: ShieldCheck, action: integrityAction?.onClick, disabled: integrityAction?.disabled, title: integrityAction?.title },
+    { key: "integrity", label: integrityAction?.label ?? t("ev_registrar_integridad_solana"), short: integrityAction && integrityAction.state !== "sin-sello" ? integrityAction.label : t("rr_action_integrity_short"), icon: ShieldCheck, action: integrityAction?.onClick, disabled: integrityAction?.disabled, title: integrityAction?.title },
   ];
   return <>
     {standalone && <div className={styles.spacer} aria-hidden="true"/>}

@@ -1716,3 +1716,141 @@ fn a_case_can_be_created_under_the_default_parent_and_cannot_escape_it() {
         core_create_owned(&parent, "../fuera", "x", "explore-hypothesis", NOW, "owner").is_err()
     );
 }
+
+// ── Envío de carpeta a la Papelera (EC-14) ───────────────────────────
+
+#[cfg(windows)]
+#[test]
+fn folder_for_recycling_accepts_owned_registered_case() {
+    let parent = temp_dir("recycle_ok");
+    let registry = CaseRegistry::load_from(Some(parent.join("registro.json")));
+    let (id, case_dir, _) = core_create_owned(
+        &parent,
+        "Caso reciclable",
+        "Caso reciclable",
+        "explore-hypothesis",
+        NOW,
+        "owner-a",
+    )
+    .unwrap();
+    registry.register(&id, case_dir.clone()).unwrap();
+
+    let resolved = folder_for_recycling(&registry, &id, "owner-a").unwrap();
+    assert_eq!(resolved, case_dir);
+
+    let _ = fs::remove_dir_all(parent);
+}
+
+#[cfg(windows)]
+#[test]
+fn folder_for_recycling_rejects_unregistered_and_foreign_owners() {
+    let parent = temp_dir("recycle_owner");
+    let registry = CaseRegistry::load_from(Some(parent.join("registro.json")));
+
+    let err_unreg = folder_for_recycling(&registry, "desconocido", "owner-a").unwrap_err();
+    assert!(err_unreg.starts_with("UNAUTHORIZED"), "{err_unreg}");
+
+    let (id, case_dir, manifest) = core_create_owned(
+        &parent,
+        "Caso ajeno",
+        "Caso ajeno",
+        "explore-hypothesis",
+        NOW,
+        "owner-a",
+    )
+    .unwrap();
+    registry.register(&id, case_dir.clone()).unwrap();
+
+    for bad_owner in ["owner-b", "", "   "] {
+        let err = folder_for_recycling(&registry, &id, bad_owner).unwrap_err();
+        assert!(err.starts_with("UNAUTHORIZED"), "{bad_owner:?}: {err}");
+    }
+
+    // Un manifiesto heredado sin ownerUserId tampoco se puede reciclar.
+    let mut legacy: serde_json::Value = serde_json::from_str(&manifest).unwrap();
+    legacy.as_object_mut().unwrap().remove("ownerUserId");
+    legacy["schemaVersion"] = serde_json::json!(5);
+    write_manifest_atomic(&case_dir, &serde_json::to_string_pretty(&legacy).unwrap()).unwrap();
+    let err_legacy = folder_for_recycling(&registry, &id, "owner-a").unwrap_err();
+    assert!(err_legacy.starts_with("UNAUTHORIZED"), "{err_legacy}");
+
+    let _ = fs::remove_dir_all(parent);
+}
+
+#[cfg(windows)]
+#[test]
+fn folder_for_recycling_rejects_nested_case_and_mismatched_manifest() {
+    let parent = temp_dir("recycle_nested");
+    let registry = CaseRegistry::load_from(Some(parent.join("registro.json")));
+
+    let (outer_id, outer_dir, _) = core_create_owned(
+        &parent,
+        "Exterior",
+        "Exterior",
+        "explore-hypothesis",
+        NOW,
+        "owner-a",
+    )
+    .unwrap();
+    registry.register(&outer_id, outer_dir.clone()).unwrap();
+
+    let (inner_id, inner_dir, _) = core_create_owned(
+        &outer_dir,
+        "Interior",
+        "Interior",
+        "explore-hypothesis",
+        NOW,
+        "owner-a",
+    )
+    .unwrap();
+    registry.register(&inner_id, inner_dir.clone()).unwrap();
+
+    let err_nested = folder_for_recycling(&registry, &outer_id, "owner-a").unwrap_err();
+    assert!(
+        err_nested.contains("contiene otro caso registrado"),
+        "{err_nested}"
+    );
+
+    // Quitando el anidado, un manifiesto con otro case_id también se rechaza.
+    registry.forget(&inner_id).unwrap();
+    let intruder = initial_manifest_owned(
+        "otro-id",
+        "Intruso",
+        "explore-hypothesis",
+        NOW,
+        &outer_dir,
+        "owner-a",
+    );
+    write_manifest_atomic(&outer_dir, &intruder).unwrap();
+    let err_id = folder_for_recycling(&registry, &outer_id, "owner-a").unwrap_err();
+    assert!(err_id.contains("pertenece a otro caso"), "{err_id}");
+
+    let _ = fs::remove_dir_all(parent);
+}
+
+#[cfg(windows)]
+#[test]
+fn folder_for_recycling_rejects_missing_folder_and_recycle_reports_nonexistent_path() {
+    let parent = temp_dir("recycle_missing");
+    let registry = CaseRegistry::load_from(Some(parent.join("registro.json")));
+    let (id, case_dir, _) = core_create_owned(
+        &parent,
+        "Desaparecido",
+        "Desaparecido",
+        "explore-hypothesis",
+        NOW,
+        "owner-a",
+    )
+    .unwrap();
+    registry.register(&id, case_dir.clone()).unwrap();
+    fs::remove_dir_all(&case_dir).unwrap();
+
+    assert!(folder_for_recycling(&registry, &id, "owner-a").is_err());
+
+    // Control negativo directo sobre `recycle::send` sin contaminar la Papelera:
+    // una ruta inexistente debe devolver IO_ERROR limpio.
+    let err = recycle::send(&parent.join("no-existe-jamás")).unwrap_err();
+    assert!(err.starts_with("IO_ERROR"), "{err}");
+
+    let _ = fs::remove_dir_all(parent);
+}

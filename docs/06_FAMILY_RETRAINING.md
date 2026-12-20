@@ -67,14 +67,14 @@ El clasificador de familias estructurales (`structural_family.py`) estaba **roto
 
 ```powershell
 # 1.1 Feature cache (features pre-computados, evita extracción 3D)
-scp -r <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/feature_cache_v4/ D:\moldesign-app\data\pdbbind\feature_cache_v4\
+scp -r <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/feature_cache_v4/ data\pdbbind\feature_cache_v4\
 
 # 1.2 INDEX file (metadatos de afinidad)
-scp <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/INDEX_refined_data.2020 D:\moldesign-app\data\pdbbind\
+scp <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/INDEX_refined_data.2020 data\pdbbind\
 
 # 1.3 (Opcional) Si el feature_cache no existe o no es compatible,
 #     descargar los PDBs completos:
-# scp -r <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/ D:\moldesign-app\data\pdbbind\
+# scp -r <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/ data\pdbbind\
 ```
 
 > **Credenciales**: Usar las credenciales configuradas en `.env` o `~/.ssh/config`. No hardcodear passwords.
@@ -84,7 +84,7 @@ scp <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/INDEX_refined_
 ## Paso 2: Verificar entorno local
 
 ```powershell
-cd D:\moldesign-app
+cd la raíz del repositorio
 .\scripts\install_deps.ps1 -CheckOnly
 ```
 
@@ -98,7 +98,7 @@ Debe confirmar:
 ### Estructura de directorios esperada
 
 ```
-D:\moldesign-app\
+la raíz del repositorio
 ├── data\
 │   └── pdbbind\
 │       ├── feature_cache_v4\     ← bajar del servidor
@@ -125,7 +125,7 @@ D:\moldesign-app\
 
 ## Paso 3: Crear y ejecutar script de entrenamiento
 
-### 3.1 Crear `D:\moldesign-app\rescoring\train_families.py`
+### 3.1 Crear `rescoring\train_families.py`
 
 ```python
 """
@@ -324,7 +324,7 @@ Tiempo estimado de extracción: **20-40 minutos** para 752 complejos.
 ### 3.3 Ejecutar
 
 ```powershell
-cd D:\moldesign-app\rescoring
+cd rescoring
 .\venv\Scripts\python.exe train_families.py
 ```
 
@@ -333,7 +333,7 @@ cd D:\moldesign-app\rescoring
 ## Paso 4: Convertir modelos .joblib → .json
 
 ```powershell
-cd D:\moldesign-app\rescoring
+cd rescoring
 .\venv\Scripts\python.exe -c "
 from pathlib import Path
 from model_manager import ModelManager
@@ -473,7 +473,7 @@ request_data = RescoreRequest(
 ## Paso 7: Re-ejecutar Spearman benchmark
 
 ```powershell
-cd D:\moldesign-app
+cd la raíz del repositorio
 python scripts\spearman_5ht1a.py
 ```
 
@@ -490,7 +490,7 @@ Con el modelo GPCR-specific para 5-HT1A, el Spearman esperado:
 ## Paso 8: Ejecutar validación completa E2E
 
 ```powershell
-cd D:\moldesign-app
+cd la raíz del repositorio
 python scripts\validate_pipeline.py -n 5
 ```
 
@@ -509,7 +509,7 @@ Debe mostrar:
 | `rescoring/model_manager.py` | **MODIFICAR** | family_models dict + routing |
 | `backend/services/docking/rescoring_client.py` | **MODIFICAR** | target_family en request |
 | `backend/services/docking/queue_handler.py` | **MODIFICAR** | target_family al llamar rescoring |
-| `data/pdbbind/feature_cache_v4/` | **DESCARGAR** | Del servidor (192.168.1.64) |
+| `data/pdbbind/feature_cache_v4/` | **DESCARGAR** | Del servidor (el servidor de laboratorio) |
 | `data/pdbbind/INDEX_refined_data.2020` | **DESCARGAR** | Del servidor |
 | `rescoring/artifacts/family_map.json` | ✅ Existe | 865 PDB IDs clasificados |
 | `rescoring/structural_family.py` | ✅ Actualizado | CURATED_FAMILIES 865 entradas |
@@ -610,10 +610,10 @@ Debe mostrar:
 
 ```powershell
 # 1. Descargar datos del servidor (~5 min)
-scp -r <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/feature_cache_v4/ D:\moldesign-app\data\pdbbind\feature_cache_v4\
+scp -r <USER>@<SERVER_IP>:/home/<USER>/molecular-design/data/pdbbind/feature_cache_v4/ data\pdbbind\feature_cache_v4\
 
 # 2. Ejecutar entrenamiento (~10 min)
-cd D:\moldesign-app\rescoring
+cd rescoring
 .\venv\Scripts\python.exe train_families.py
 
 # 3. Convertir modelos (~1 min)
@@ -624,7 +624,7 @@ cd D:\moldesign-app\rescoring
 .\venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8001
 
 # 5. Ejecutar benchmark
-cd D:\moldesign-app
+cd la raíz del repositorio
 python scripts\spearman_5ht1a.py
 ```
 

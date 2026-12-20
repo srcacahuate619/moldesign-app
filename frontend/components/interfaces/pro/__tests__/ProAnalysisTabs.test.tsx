@@ -69,14 +69,12 @@ const RESULT = {
 
 describe("ProAnalysisTabs", () => {
   it("separa cuatro áreas y conserva las acciones post-docking reales", () => {
-    const onRequestMmgbsa = vi.fn();
     const onComparePoses = vi.fn();
     render(
       <ProAnalysisTabs
         status={{ result: RESULT } as any}
         selectivityResult={null}
         moleculeId="mol-1"
-        onRequestMmgbsa={onRequestMmgbsa}
         onComparePoses={onComparePoses}
       />,
     );
@@ -104,7 +102,7 @@ describe("ProAnalysisTabs", () => {
     fireEvent.click(compareSummary);
     fireEvent.change(screen.getByLabelText("Pose B"), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: /Abrir comparación 3D/i }));
-    expect(onComparePoses).toHaveBeenCalledWith(1, 3);
+    expect(onComparePoses).toHaveBeenCalledWith(1, 3, screen.getByRole("button", { name: /Abrir comparación 3D/i }));
 
     const physicalSummary = screen.getAllByText("Evidencia estructural").find(element => element.tagName === "SUMMARY")!;
     fireEvent.click(physicalSummary);
@@ -115,10 +113,7 @@ describe("ProAnalysisTabs", () => {
     fireEvent.click(screen.getByRole("tab", { name: /^Análisis$/ }));
     expect(screen.getByText("selectividad real")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /^MM-GBSA:/i }));
-    expect(screen.getByText(/parametrización legacy no supera la guardia/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "No disponible" })).toBeDisabled();
-    expect(onRequestMmgbsa).not.toHaveBeenCalled();
+    expect(screen.queryByRole("tab", { name: /^MM-GBSA:/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: /^SAR:/i }));
     expect(screen.getByText("SAR existente")).toBeInTheDocument();
@@ -133,10 +128,22 @@ describe("Análisis · pestaña «Modelos»", () => {
     return within(screen.getByRole("tablist", { name: "Métodos de análisis avanzado" }));
   };
 
+  it("ER-04 Explicabilidad se monta al abrirla por primera vez y se conserva al cambiar de método", () => {
+    const metodos = abrirAnalisis(RESULT);
+    expect(screen.queryByText("explicabilidad real")).not.toBeInTheDocument();
+    fireEvent.click(metodos.getByRole("tab", { name: /^Explicabilidad:/ }));
+    expect(screen.getByText("explicabilidad real")).toBeVisible();
+    fireEvent.click(metodos.getByRole("tab", { name: /^Modelos:/ }));
+    // Oculta, no desmontada: el mapa de contactos no se vuelve a calcular al volver.
+    expect(screen.getByText("explicabilidad real")).not.toBeVisible();
+    fireEvent.click(metodos.getByRole("tab", { name: /^Explicabilidad:/ }));
+    expect(screen.getByText("explicabilidad real")).toBeVisible();
+  });
+
   it("N01 va entre SAR y Explicabilidad y abre las fichas de la corrida, no el mapa de contactos", () => {
     const metodos = abrirAnalisis({ ...RESULT, ml_pki: 6.3, xgb_score: 0.05, in_applicability_domain: true });
     expect(metodos.getAllByRole("tab").map(tab => tab.id.replace("advanced-tab-", ""))).toEqual([
-      "selectivity", "mmgbsa", "admet", "sar", "models", "xai",
+      "selectivity", "admet", "sar", "models", "xai",
     ]);
     fireEvent.click(metodos.getByRole("tab", { name: /^Modelos:/ }));
     expect(screen.getByRole("tabpanel", { name: /Modelos/ })).toBeInTheDocument();

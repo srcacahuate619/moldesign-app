@@ -1,0 +1,472 @@
+{
+ "id": "FEP-01-TAUT-MLIP-01",
+ "meta": {
+  "titulo": "¿Puede una energía elegir el tautómero de un ligando? Recupera la elección de los curadores de OpenFF, con geometrías de AIMNet2",
+  "entradilla": "En los 302 ligandos de OpenFF que Preparación deja con varios tautómeros, la energía de xTB en agua sobre geometrías de AIMNet2 mantiene el elegido por los curadores dentro de 3 kcal/mol en 302 de 302. Mide acuerdo con los curadores, no equilibrio experimental, y el producto no lo usa."
+ },
+ "bloques": [
+  {
+   "tipo": "parrafo",
+   "frag": [
+    {
+     "t": "GO, con una condición abierta.",
+     "m": "fuerte"
+    },
+    {
+     "t": " Se cumplieron los criterios del registro previo. El cálculo de xTB se hizo como punto único sobre geometrías optimizadas con AIMNet2 en una GPU de Google Colab: ",
+     "m": null
+    },
+    {
+     "t": "no está medido con el xTB que viaja en MolDesign ni sin AIMNet2",
+     "m": "fuerte"
+    },
+    {
+     "t": ", así que no se integra en el producto.",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "encabezado",
+   "nivel": 2,
+   "frag": [
+    {
+     "t": "Qué se midió",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "parrafo",
+   "frag": [
+    {
+     "t": "FEP-01-DECL",
+     "m": "codigo"
+    },
+    {
+     "t": " dejó la mayoría de los ligandos con varios tautómeros declarados y ninguno elegido. Aquí se pregunta si una energía puede descartar candidatos. La cohorte son 302 ligandos de OpenFF ",
+     "m": null
+    },
+    {
+     "t": "protein-ligand-benchmark",
+     "m": "codigo"
+    },
+    {
+     "t": " (1 518 tautómeros), con la enumeración del producto. La referencia es el tautómero que eligieron los curadores de OpenFF. En 240 coincide con el canónico de RDKit y en 62 no.",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "tabla",
+   "cabecera": [
+    [
+     {
+      "t": "Modelo",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "Primero = curador (n = 302)",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "En los 62 discrepantes",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "Curador a ≤ 3 kcal/mol",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "Quedan con un solo candidato a ≤ 3 kcal/mol (correctos)",
+      "m": null
+     }
+    ]
+   ],
+   "alineacion": [
+    "izquierda",
+    "derecha",
+    "derecha",
+    "derecha",
+    "derecha"
+   ],
+   "filas": [
+    [
+     [
+      {
+       "t": "RDKit canónico (línea base)",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "240",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "0",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "240",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "no aplica",
+       "m": null
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "t": "MMFF94s en gas",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "69",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "1",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "83",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "238 (48)",
+       "m": null
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "t": "AIMNet2 en gas",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "296",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "58",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "300",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "277 (275)",
+       "m": null
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "t": "AIMNet2 + solvatación ALPB de xTB",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "297",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "58",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "301",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "278 (277)",
+       "m": null
+      }
+     ]
+    ],
+    [
+     [
+      {
+       "t": "xTB GFN2-ALPB en agua",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "297",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "58",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "302",
+       "m": null
+      }
+     ],
+     [
+      {
+       "t": "268 (268)",
+       "m": null
+      }
+     ]
+    ]
+   ]
+  },
+  {
+   "tipo": "parrafo",
+   "frag": [
+    {
+     "t": "La línea base acierta 240 y 0 por construcción: los dos grupos se definen por si coincide o no con el curador.",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "encabezado",
+   "nivel": 2,
+   "frag": [
+    {
+     "t": "Qué dice",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "lista",
+   "ordenada": false,
+   "items": [
+    [
+     {
+      "t": "Podar con la energía de xTB en agua no descartó ningún tautómero curado",
+      "m": "fuerte"
+     },
+     {
+      "t": " a 3 kcal/mol, ni a 2. A 3 kcal/mol quedan 268 ligandos con un único candidato, y es el del curador en los 268.",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "Los 5 casos en que el primero no es el del curador",
+      "m": "fuerte"
+     },
+     {
+      "t": " están a 0,09–0,52 kcal/mol: cuatro de ",
+      "m": null
+     },
+     {
+      "t": "syk",
+      "m": "codigo"
+     },
+     {
+      "t": " y uno de ",
+      "m": null
+     },
+     {
+      "t": "tnks2",
+      "m": "codigo"
+     },
+     {
+      "t": ".",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "MMFF94s no sirve para esto:",
+      "m": "fuerte"
+     },
+     {
+      "t": " deja fuera del margen de 3 kcal/mol el tautómero curado en 219 ligandos.",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "Sumando los 67 ligandos que ya tenían un solo candidato, quedarían con uno 335 de 369 (90,8 %) a 3 kcal/mol, frente a 67 (18,2 %). Es una proyección con esta referencia, no un estado del producto.",
+      "m": null
+     }
+    ]
+   ]
+  },
+  {
+   "tipo": "encabezado",
+   "nivel": 2,
+   "frag": [
+    {
+     "t": "Qué no dice",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "lista",
+   "ordenada": false,
+   "items": [
+    [
+     {
+      "t": "No dice qué tautómero domina en agua.",
+      "m": "fuerte"
+     },
+     {
+      "t": " La referencia es una decisión de curadores, no constantes experimentales.",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "No son 302 casos independientes.",
+      "m": "fuerte"
+     },
+     {
+      "t": " Vienen de 14 series de análogos, y los 62 discrepantes de sólo cuatro (",
+      "m": null
+     },
+     {
+      "t": "cdk2",
+      "m": "codigo"
+     },
+     {
+      "t": ", ",
+      "m": null
+     },
+     {
+      "t": "cdk8",
+      "m": "codigo"
+     },
+     {
+      "t": ", ",
+      "m": null
+     },
+     {
+      "t": "syk",
+      "m": "codigo"
+     },
+     {
+      "t": ", ",
+      "m": null
+     },
+     {
+      "t": "tnks2",
+      "m": "codigo"
+     },
+     {
+      "t": ").",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "No dice que el producto pueda hacerlo hoy.",
+      "m": "fuerte"
+     },
+     {
+      "t": " Las geometrías salen de AIMNet2, que no viaja en MolDesign, y el xTB medido es 6.8.0; el empaquetado es 6.7.1. Falta medirlo con ese binario desde geometrías que el producto pueda generar.",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "No cubre la protonación",
+      "m": "fuerte"
+     },
+     {
+      "t": ", que sigue siendo una decisión aparte.",
+      "m": null
+     }
+    ],
+    [
+     {
+      "t": "No demuestra que elegir el tautómero así cambie un resultado de docking ni de energía libre.",
+      "m": null
+     }
+    ]
+   ]
+  },
+  {
+   "tipo": "encabezado",
+   "nivel": 2,
+   "frag": [
+    {
+     "t": "Cómo reproducirlo",
+     "m": null
+    }
+   ]
+  },
+  {
+   "tipo": "parrafo",
+   "frag": [
+    {
+     "t": "El experimento sellado está en ",
+     "m": null
+    },
+    {
+     "t": "scripts/artifacts_science/FEP-01-TAUT-MLIP-01/",
+     "m": "codigo"
+    },
+    {
+     "t": ", con la cohorte congelada, el instrumento, las versiones del entorno de Colab, una línea por ligando y las dos desviaciones declaradas: la plataforma y la paralelización a mitad de la corrida. Los generadores del cuaderno están en ",
+     "m": null
+    },
+    {
+     "t": "scripts/colab_tautomeros_mlip/",
+     "m": "codigo"
+    },
+    {
+     "t": ".",
+     "m": null
+    }
+   ]
+  }
+ ],
+ "fuente": "docs/papers/FEP-01-TAUT-MLIP-01.md"
+}

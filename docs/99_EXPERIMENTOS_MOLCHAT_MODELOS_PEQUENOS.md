@@ -3,7 +3,7 @@
 > **Nota de reubicación (2026-10-11).** Los pesos descargados (`descargas/`) se movieron a F: el 2026-10-10. El worktree `molchat-lab` sigue vivo. Índice: [REUBICACIONES_2026-10-11.md](REUBICACIONES_2026-10-11.md).
 
 **Estado:** los experimentos (secciones 1 a 4) son exploración en la rama
-`claude/molchat-lab` (worktree `D:\moldesign-worktrees\molchat-lab`, desde
+`claude/molchat-lab` (worktree `<worktree>`, desde
 `ff38be1c`) y no cambian la aplicación. Los arreglos de MolChat (secciones 5 y 6)
 se integraron en `codex/release-hygiene` en tres commits: `e0fca2dc` (guardián de
 SMILES), `e2d05af2` («acoplar») y `4437f282` (comprobación previa). Medido el
@@ -49,7 +49,7 @@ API de Hugging Face (o el `digest` de GitHub para el ejecutable).
 | `yujieq/MolScribe` @ `a0189776b7` | `real.zip` | 183 667 975 | `c6ebed6c1eec3167…` |
 | `ggml-org/whisper.cpp` @ `b5130` | `whisper-bin-x64.zip` | 8 573 270 | `f9ec6c52a2e949b6…` |
 
-Los archivos viven en `D:\moldesign-dev-data\molchat-lab\descargas\` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\dev-data\molchat-lab) (fuera del
+Los archivos viven en `<datos de desarrollo>\molchat-lab\descargas\` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\dev-data\molchat-lab) (fuera del
 repositorio y fuera de `models/llm`, para que la aplicación no los liste como
 modelos de chat); los resultados en `…\molchat-lab\resultados\`.
 

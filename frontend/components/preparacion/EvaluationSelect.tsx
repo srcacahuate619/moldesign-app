@@ -11,13 +11,15 @@ export type EvaluationOption = {
 };
 
 /** El UUID ocupa su propio renglón, también en el valor seleccionado. */
-export function EvaluationSelect({ id, label, hintId, value, options, placeholder, disabled, onChange }: {
+export function EvaluationSelect({ id, label, hintId, value, options, placeholder, unavailable, reasonsLabel, disabled, onChange }: {
   id: string;
   label: string;
   hintId: string;
   value: string;
   options: EvaluationOption[];
   placeholder: string;
+  unavailable: string;
+  reasonsLabel: string;
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
@@ -27,7 +29,9 @@ export function EvaluationSelect({ id, label, hintId, value, options, placeholde
   const list = useRef<HTMLDivElement>(null);
   const selected = options.find((option) => option.value === value);
   const available = options.filter((option) => !option.disabledReason);
-  const expanded = open && !disabled;
+  const noneAvailable = options.length > 0 && available.length === 0;
+  const selectionDisabled = disabled || noneAvailable;
+  const expanded = open && !selectionDisabled;
   const activeIndex = options.findIndex((option) => option.value === activeValue);
 
   useEffect(() => {
@@ -89,9 +93,8 @@ export function EvaluationSelect({ id, label, hintId, value, options, placeholde
 
   const rows = (option: EvaluationOption) => (
     <>
-      <span className="flex min-w-0 items-baseline gap-1 pr-4 text-xs leading-5">
-        <span className="min-w-0 truncate">{option.summary}</span>
-        <span className="shrink-0">· {option.mode}</span>
+      <span className="block pr-4 text-xs leading-5">
+        {option.summary} · {option.mode}
       </span>
       <span className="mt-1 block font-mono text-xs leading-5 text-[var(--text-muted)] [overflow-wrap:anywhere]">{option.value}</span>
       {option.disabledReason && <span className="mt-1 block text-[11px] leading-4 text-[var(--text-dim)]">{option.disabledReason}</span>}
@@ -108,19 +111,27 @@ export function EvaluationSelect({ id, label, hintId, value, options, placeholde
         type="button"
         role="combobox"
         aria-labelledby={`${id}-label`}
-        aria-describedby={hintId}
+        aria-describedby={noneAvailable ? undefined : hintId}
         aria-haspopup="listbox"
         aria-expanded={expanded}
         aria-controls={`${id}-list`}
         aria-activedescendant={expanded && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
-        disabled={disabled}
+        disabled={selectionDisabled}
         onKeyDown={onKeyDown}
         onClick={() => expanded ? setOpen(false) : show()}
         className="relative mt-2 block min-h-11 w-full min-w-0 cursor-pointer border border-[var(--border-light)] bg-[var(--bg-secondary)] px-3 py-2.5 text-left text-[var(--text)] hover:border-[var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {selected ? rows(selected) : <span className="block pr-4 text-xs [overflow-wrap:anywhere]">{placeholder}</span>}
+        {selected && !noneAvailable ? rows(selected) : <span className="block pr-4 text-xs [overflow-wrap:anywhere]">{noneAvailable ? unavailable : placeholder}</span>}
         <ChevronDown aria-hidden="true" size={14} className={`absolute right-2 top-3.5 text-[var(--text-dim)] ${expanded ? "rotate-180" : ""}`} />
       </button>
+      {noneAvailable && (
+        <details className="mt-2 text-xs text-[var(--text-secondary)]">
+          <summary className="cursor-pointer font-semibold underline focus-visible:outline-2">{reasonsLabel}</summary>
+          <ul className="mt-2 divide-y divide-[var(--border)]">
+            {options.map((option) => <li key={option.value} className="min-w-0 py-2">{rows(option)}</li>)}
+          </ul>
+        </details>
+      )}
       {expanded && (
         <div
           ref={list}

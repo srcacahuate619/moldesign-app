@@ -3285,6 +3285,8 @@ ENGLISH_MESSAGES.update({
         "The build record does not confirm the requested renderer",
     "El SHA-256 del MP4 no coincide con el acta":
         "The MP4 SHA-256 does not match the build record",
+    "Blender está ocupado. Vuelve a comprobarlo cuando termine la operación de Molcy.":
+        "Blender is busy. Check again when the current Molcy operation finishes.",
     "Molcy ya tiene un render activo. Espera o cancélalo antes de generar otro vídeo.":
         "Molcy already has an active render. Wait for it or cancel it before generating another video.",
     "Cancela el render y espera a que termine antes de eliminarlo.":
@@ -4552,6 +4554,138 @@ ENGLISH_MESSAGES.update({
 ENGLISH_MESSAGES.update({
     'El verificador no viaja dentro de este paquete: un paquete que se verificara con su propio script no probaría nada. Está en el repositorio público de MolDesign (https://github.com/srcacahuate619/moldesign-app), en `scripts/verify_dossier_package.py`, y se ejecuta desde la raíz de una copia completa del repositorio, porque usa `backend/core` y `backend/services/dossier` de esa copia. Sólo necesita Python 3.11 o posterior y su biblioteca estándar; no hay nada que instalar. Si la procedencia del dossier declara el «Commit de código» que escribió este paquete, usa esa revisión; si no lo declara, usa la más reciente: cuando no puede leer el manifiesto de un paquete, el verificador dice qué versiones de manifiesto soporta.':
         "The verifier does not ship inside this package: a package verified by its own script would prove nothing. It lives in the public MolDesign repository (https://github.com/srcacahuate619/moldesign-app) as `scripts/verify_dossier_package.py`, and it is run from the root of a complete copy of the repository, because it uses `backend/core` and `backend/services/dossier` from that copy. It needs only Python 3.11 or later and its standard library; there is nothing to install. If the dossier provenance declares the “Code commit” that wrote this package, use that revision; if it does not, use the latest one: when it cannot read a package's manifest, the verifier states which manifest versions it supports.",
+})
+# Dossier de cohorte: identidad, estado del receptor, semilla resumida y validación física.
+ENGLISH_MESSAGES.update({
+    "Contrato": "Contract",
+    "Embudo estructural": "Structural funnel",
+    "Exclusiones y sus causas": "Exclusions and their causes",
+    "Mide si el acoplamiento ordenó las etiquetas que ya venían en el archivo. Es un diagnóstico retrospectivo del protocolo sobre ESTA cohorte; no es validación prospectiva ni evidencia de que el método encuentre fármacos.": (
+        "Measures whether docking ordered the labels already present in the file. "
+        "This is a retrospective diagnostic of the protocol on THIS cohort; it is not "
+        "prospective validation or evidence that the method finds drugs."
+    ),
+    "«Fallida» y «no evaluada» describen lo que le pasó al MOTOR, no a la molécula. Ninguna de las dos es evidencia negativa.": (
+        "“Failed” and “not evaluated” describe what happened to the ENGINE, not to the "
+        "molecule. Neither is negative evidence."
+    ),
+    "ID de corrida": "Run ID",
+    "Fecha de ejecución": "Execution date",
+    "Estado en catálogo": "Catalog status",
+    "Verificado": "Verified",
+    "Verificado · no describe esta corrida": "Verified · does not describe this run",
+    "Receptor propio": "User receptor",
+    "difiere en": "differs in",
+    "sin declarar": "not declared",
+    "exhaustividad": "exhaustiveness",
+    "semilla": "seed",
+    "motor": "engine",
+    "Física": "Physical",
+    "Superados": "Passed",
+    "Fallidos": "Failed",
+    "Revisión": "Review",
+    "Todas las filas": "All rows",
+    "semilla efectiva": "effective seed",
+    "semilla observada": "observed seed",
+    "origen": "origin",
+    "El detalle fila a fila consta en `rows.csv`.": "Row-by-row details are recorded in `rows.csv`.",
+    "La semilla identifica el protocolo; no garantiza reproducción bit a bit.": "The seed identifies the protocol; it does not guarantee bitwise reproduction.",
+    "Sin filas de trabajo registradas.": "No work rows recorded.",
+    "Ordenada por afinidad Vina observada (de más negativa a menos negativa).": "Sorted by observed Vina affinity (from most negative to least negative).",
+    # Paridad científica en cohortes: especie acoplada por fila y preparación del receptor congelado.
+    "Preparación del receptor": "Receptor preparation",
+    "Lista": "Ready",
+    "Requiere revisión": "Requires review",
+    "Bloqueada": "Blocked",
+    "No disponible": "Not available",
+    "Declarada por el usuario": "User-declared",
+    "el informe en disco corresponde a otro hash": "report on disk belongs to a different hash",
+    "sin informe de preparación para este hash": "no preparation report for this hash",
+    "modo: estructura preparada por el usuario": "mode: user-prepared structure",
+    "modo: PDBQT con origen": "mode: PDBQT with source",
+    "modo: PDBQT sin origen": "mode: PDBQT without source",
+    "hueco(s) junto al sitio": "gap(s) near site",
+    "hueco(s) lejos del sitio": "gap(s) away from site",
+    "metales retirados junto al sitio": "metals removed near site",
+    "cofactores retirados junto al sitio": "cofactors removed near site",
+    "metales conservados junto al sitio": "metals preserved near site",
+    "agua(s) retirada(s) junto al sitio": "water(s) removed near site",
+    "cadenas excluidas junto al sitio": "excluded chains near site",
+    "cadena(s) lateral(es) truncada(s) junto al sitio": "truncated side chain(s) near site",
+    "cadena(s) lateral(es) truncada(s)": "truncated side chain(s)",
+    "residuo(s) del sitio con pLDDT < 70": "site residue(s) with pLDDT < 70",
+    "fuente de estructura sin declarar (pLDDT no leído)": "undeclared structure source (pLDDT not read)",
+    "confianza pLDDT no disponible": "pLDDT confidence not available",
+    "sin auditoría de heteroátomos (falta estructura de origen)": "no heteroatom audit (source structure missing)",
+    "fuente declarada: Boltz-2": "declared source: Boltz-2",
+    "fuente declarada: experimental": "declared source: experimental",
+    "fuente declarada": "declared source",
+    "El informe de preparación registrado corresponde a otro hash del receptor y no se adjunta.": (
+        "The recorded preparation report belongs to a different receptor hash and is not attached."
+    ),
+    "El informe de preparación en disco corresponde a otro hash del receptor preparado y no se adjunta a esta corrida.": (
+        "The preparation report on disk belongs to a different prepared receptor hash and is not attached to this run."
+    ),
+    "No consta un informe de preparación verificado para el SHA-256 congelado de este receptor.": (
+        "No verified preparation report is recorded for the frozen SHA-256 of this receptor."
+    ),
+    "El informe de preparación no contiene controles estructurales medidos.": (
+        "The preparation report contains no measured structural checks."
+    ),
+    "Especie acoplada del ligando": "Docked ligand species",
+    "NO DISPONIBLE: esta corrida no registró la especie acoplada por fila.": (
+        "NOT AVAILABLE: this run did not record the docked species per row."
+    ),
+    "con especie en revisión": "with species under review",
+    "filas con especie registrada": "rows with recorded species",
+    "sin datos de especie": "without species data",
+    "Carga": "Charge",
+    "Motivo de revisión": "Review reason",
+    "Dos centros básicos próximos (≤ 3 enlaces; piperazina o diamina)": (
+        "Two proximate basic centers (≤ 3 bonds; piperazine or diamine)"
+    ),
+    "N-sulfonil-piperazina (el sulfonilo reduce el pKa distal)": (
+        "N-sulfonyl-piperazine (sulfonyl lowers distal pKa)"
+    ),
+    "Ácido enólico vinílogo (sin clase verificada en la tabla de pKa)": (
+        "Vinylogous enolic acid (no verified class in pKa table)"
+    ),
+    "Amina protonada con grupo atractor cercano": (
+        "Protonated amine with nearby electron-withdrawing group"
+    ),
+    "Amina primaria protonada en α-aminoéster": (
+        "Protonated primary amine in α-amino ester"
+    ),
+    "Nitrógeno protonado en N-alquilmorfolina": (
+        "Protonated nitrogen in N-alkylmorpholine"
+    ),
+    "Biguanida en revisión por datos experimentales discrepantes": (
+        "Biguanide under review due to conflicting experimental data"
+    ),
+    "Grupo químico sin pKa verificado en la tabla": (
+        "Chemical group without verified pKa in table"
+    ),
+    "Población del microestado no resuelta por constante verificada": (
+        "Microstate population not resolved by verified constant"
+    ),
+    "Protonación a pH no aplicada; se acopló la forma neutra": (
+        "pH protonation not applied; neutral form was docked"
+    ),
+    "Monocatión de biguanida en revisión por datos experimentales discrepantes cerca de pH fisiológico.": (
+        "Biguanide monocation under review due to conflicting experimental data near physiological pH."
+    ),
+    "Contiene un grupo químico sin pKa verificado en la tabla; la población no está determinada.": (
+        "Contains a chemical group without a verified pKa in the table; population is undetermined."
+    ),
+    "La selección es reproducible, pero la población del microestado no quedó establecida por una constante química verificada.": (
+        "The selection is reproducible, but the microstate population was not established by a verified chemical constant."
+    ),
+    "Se muestran las primeras": "Showing the first",
+    "filas en revisión.": "rows under review.",
+    "El detalle completo consta en evidence.json y rows.csv.": (
+        "Full details are recorded in evidence.json and rows.csv."
+    ),
+    "en total": "total",
 })
 # Receptores propios: subida, modos de preparación y su auditoría.
 from core.i18n_receptores_propios import MENSAJES as _MENSAJES_RECEPTORES_PROPIOS  # noqa: E402

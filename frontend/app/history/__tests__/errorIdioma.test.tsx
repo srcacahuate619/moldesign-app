@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import HistoryPage from "../page";
 import { TRANSLATIONS } from "../../../context/LanguageContext";
@@ -9,13 +9,14 @@ const state = vi.hoisted(() => ({
   locale: "en" as "es" | "en",
   user: { user_id: "history-qa", username: "QA", email: "qa@local.test" },
   history: vi.fn(),
+  receipt: vi.fn(),
 }));
 vi.mock("../../../lib/auth", () => ({ useAuth: () => ({ user: state.user, isLoading: false }) }));
 vi.mock("../../../context/KeepAliveContext", () => ({ useKeepAliveActive: () => true }));
 vi.mock("../../../lib/api", () => ({
   getEvaluationHistory: (...args: unknown[]) => state.history(...args),
   getUserStats: async () => null,
-  downloadCertificate: vi.fn(),
+  downloadCertificate: state.receipt,
   mensajeDelError: (error: Error) => error.message,
 }));
 vi.mock("../../../context/LanguageContext", async () => {
@@ -34,6 +35,19 @@ describe.each(["es", "en"] as const)("error estructurado del historial en %s", l
     expect(alert).toHaveTextContent(TRANSLATIONS[locale].pg_hist_error_conexion);
     if (locale === "en") expect(alert).not.toHaveTextContent(TRANSLATIONS.es.pg_hist_error_conexion);
   });
+  it("presenta el error estructurado de la descarga de un recibo", async () => {
+    state.locale = locale;
+    state.history.mockResolvedValue({
+      items: [{ molecule_id: "mol-qa", name: "QA", smiles: "CCO", status: "completed",
+        blockchain_tx_id: "tx-qa", created_at: "2026-11-17T12:00:00Z" }],
+      total: 1, page: 1, page_size: 20, has_next: false,
+    });
+    state.receipt.mockRejectedValue(new FrontendError(frontendMessage("ce_frontend_206")));
+    render(<HistoryPage />);
+    fireEvent.click(await screen.findByRole("button", { name: TRANSLATIONS[locale].pg_hist_descargar_recibo }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(TRANSLATIONS[locale].ce_frontend_206);
+  });
+
   it("conserva una causa externa desconocida", async () => {
     state.locale = locale;
     state.history.mockRejectedValue(new Error("EXTERNAL_OPAQUE_42"));

@@ -15,13 +15,13 @@ haya que cambiar se decide aparte.
 | Análisis con el criterio, estructura a estructura | [`analisis.json`](analisis.json) y su resumen [`CONVENCION.md`](CONVENCION.md) |
 | Qué dice hoy el producto de cada archivo | [`linea_base_producto.json`](linea_base_producto.json) |
 | Tamaño y SHA-256 de los 167 archivos del archivo completo (195 MB) | [`manifiesto.json`](manifiesto.json) |
-| El archivo completo: CIF, PDB, npz, MSA, registros y el zip de la primera ejecución | `F:\Backups\moldesign-evidencia\2026-11-15-colab-plddt-boltz-chai\` (fuera del repositorio) |
+| El archivo completo: CIF, PDB, npz, MSA, registros y el zip de la primera ejecución | `<archivo de evidencia>\2026-11-15-colab-plddt-boltz-chai\` (fuera del repositorio) |
 | Recortes que usan las pruebas del backend (residuos 1-90 de un PDB de Boltz, un mmCIF de Boltz y uno de Chai-1), con sus hashes y los de sus originales | `backend/tests/data/receptores_propios/boltz_*`, `chai_*` y `boltz_chai_procedencia.json`, escritos por [`recortar_fixtures.py`](../../../scripts/colab_plddt/recortar_fixtures.py) |
 
 Para comprobar que el archivo completo es el que se cita (código 0 si no falta, cambia ni sobra nada):
 
 ```
-python-embed\python.exe -I scripts\colab_plddt\manifiesto_evidencia.py verificar F:\Backups\moldesign-evidencia\2026-11-15-colab-plddt-boltz-chai docs\auditorias\convencion-plddt-boltz-chai-2026-11-15\manifiesto.json
+python-embed\python.exe -I scripts\colab_plddt\manifiesto_evidencia.py verificar <archivo de evidencia>\2026-11-15-colab-plddt-boltz-chai docs\auditorias\convencion-plddt-boltz-chai-2026-11-15\manifiesto.json
 ```
 
 El `analisis.json` y el `CONVENCION.md` que hay **dentro** del archivo son los de la primera ejecución, porque en la

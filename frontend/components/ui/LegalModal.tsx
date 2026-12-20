@@ -7,7 +7,7 @@ import { animateElements, cancelAnimations } from "@/lib/webAnimation";
 import { createPortal } from "react-dom";
 import { BookOpen, ExternalLink, FileCode2, FileText, Lock, Scale, Shield, X } from "lucide-react";
 
-import { useScrollLock } from "@/hooks/useScrollLock";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { LICENSE_HIGHLIGHTS, PRODUCT, type LicenseHighlight } from "@/lib/softwareCatalog";
 // Alias `EnlaceExterno` para no chocar con el icono `ExternalLink` de lucide.
 import { ExternalLink as EnlaceExterno } from "@/components/ui/ExternalLink";
@@ -78,7 +78,7 @@ function TermsContent() {
       <Section title={t("lg_terminos_6_titulo")}>
         {t("lg_terminos_6")}
       </Section>
-      <p className="border-t border-white/[0.07] pt-3 font-mono text-[10px] text-white/40">{t("lg_version_vigente", { version: PRODUCT.version, fecha: t("lg_fecha_vigencia") })}</p>
+      <p className="border-t border-white/[0.07] pt-3 font-mono text-[10px] text-[var(--color-zinc-400)]">{t("lg_version_vigente", { version: PRODUCT.version, fecha: t("lg_fecha_vigencia") })}</p>
     </div>
   );
 }
@@ -106,7 +106,7 @@ function PrivacyContent() {
       <Section title={t("lg_privacidad_4_titulo")}>
         {t("lg_privacidad_4")}
       </Section>
-      <p className="border-t border-white/[0.07] pt-3 font-mono text-[10px] text-white/40">{t("lg_version_vigente", { version: PRODUCT.version, fecha: t("lg_fecha_vigencia") })}</p>
+      <p className="border-t border-white/[0.07] pt-3 font-mono text-[10px] text-[var(--color-zinc-400)]">{t("lg_version_vigente", { version: PRODUCT.version, fecha: t("lg_fecha_vigencia") })}</p>
     </div>
   );
 }
@@ -139,6 +139,7 @@ const LINKAGE_LABEL: Record<NonNullable<LicenseHighlight["linkage"]>, string> = 
 export const TEXTOS_DE_LA_FILA: Record<string, { rol: string; version?: string }> = {
   "Open Babel": { rol: "lg_rol_open_babel" },
   "Motor Molcy": { rol: "lg_rol_molcy" },
+  MolChat: { rol: "lg_rol_molchat" },
   Blender: { rol: "lg_rol_blender" },
   "Molecular Nodes": { rol: "lg_rol_molecular_nodes", version: "lg_version_molecular_nodes" },
   Meeko: { rol: "lg_rol_meeko" },
@@ -222,7 +223,6 @@ function LicensesContent({ onAbrirDoc }: { onAbrirDoc: (doc: LocalDoc) => void }
 
 export function LegalModal({ isOpen, onClose, initialTab = "terms" }: LegalModalProps) {
   const { t } = useLanguage();
-  useScrollLock(isOpen);
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -234,7 +234,10 @@ export function LegalModal({ isOpen, onClose, initialTab = "terms" }: LegalModal
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
-  useEffect(() => { if (isOpen) setActiveTab(initialTab); }, [initialTab, isOpen]);
+  useEffect(() => {
+    setDocAbierto(null);
+    if (isOpen) setActiveTab(initialTab);
+  }, [initialTab, isOpen]);
   useEffect(() => {
     const backdrop = backdropRef.current;
     const panel = panelRef.current;
@@ -249,7 +252,6 @@ export function LegalModal({ isOpen, onClose, initialTab = "terms" }: LegalModal
       { opacity: 0, transform: "translateY(12px) scale(0.98)" },
       { opacity: 1, transform: "translateY(0) scale(1)" },
     ], { duration: 240, fill: "forwards", easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
-    closeButtonRef.current?.focus();
   }, [isOpen]);
 
   const handleClose = () => {
@@ -265,12 +267,15 @@ export function LegalModal({ isOpen, onClose, initialTab = "terms" }: LegalModal
     ], { duration: 180, fill: "forwards", easing: "ease-in", onComplete: onClose });
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") handleClose(); };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  const volverALicencias = () => {
+    setDocAbierto(null);
+    panelRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  };
+  useModalFocus(panelRef, {
+    open: isOpen && mounted,
+    onClose: docAbierto ? volverALicencias : handleClose,
+    initialFocus: closeButtonRef,
+  });
 
   if (!isOpen || !mounted) return null;
   const content: Record<Tab, ReactNode> = { terms: <TermsContent />, privacy: <PrivacyContent />, licenses: <LicensesContent onAbrirDoc={setDocAbierto} /> };
@@ -278,14 +283,14 @@ export function LegalModal({ isOpen, onClose, initialTab = "terms" }: LegalModal
   return createPortal(
     <div className="fixed inset-0 z-[210] flex items-center justify-center p-2 sm:p-4" role="presentation" onMouseDown={(event) => event.stopPropagation()}>
       <div ref={backdropRef} className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={handleClose} />
-      <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="legal-title" className="relative z-10 flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d0e12] shadow-2xl" style={{ opacity: 0 }}>
+      <section ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="legal-title" className="relative z-10 flex max-h-[92vh] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0d0e12] shadow-2xl" style={{ opacity: 0 }}>
         <header className="flex shrink-0 items-center justify-between px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
           <div className="flex items-center gap-2.5"><div className="rounded-lg border border-purple-500/25 bg-purple-500/[0.07] p-1.5"><Scale size={15} className="text-purple-300" aria-hidden="true" /></div><div><h2 id="legal-title" className="text-sm font-bold text-white/90">{t("lg_privacy_legal_title")}</h2><p className="font-mono text-[10px] text-white/45">{PRODUCT.name} · v{PRODUCT.version}</p></div></div>
           <button ref={closeButtonRef} type="button" onClick={handleClose} aria-label={t("lg_cerrar")} className="rounded-lg border border-white/[0.08] p-2 text-white/55 hover:border-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"><X size={15} aria-hidden="true" /></button>
         </header>
-        <div className="shrink-0 px-3 pb-3 sm:px-4"><div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1" role="tablist" aria-label={t("lg_titulo")}>{TABS.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} className={`flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-400 ${activeTab === tab.id ? "border-purple-500/25 bg-purple-500/10 text-purple-200" : "border-transparent text-white/50 hover:text-white/80"}`}>{tab.icon}<span>{t(tab.label)}</span></button>)}</div></div>
+        <div className="shrink-0 px-3 pb-3 sm:px-4"><div className="grid grid-cols-3 gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1" role="tablist" aria-label={t("lg_titulo")}>{TABS.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => { setDocAbierto(null); setActiveTab(tab.id); }} className={`flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-purple-400 ${activeTab === tab.id ? "border-purple-500/25 bg-purple-500/10 text-purple-200" : "border-transparent text-white/50 hover:text-white/80"}`}>{tab.icon}<span>{t(tab.label)}</span></button>)}</div></div>
         <div className="h-px shrink-0 bg-white/[0.06]" />
-        <div className="flex-1 overflow-y-auto px-4 py-5 custom-scrollbar sm:px-5" role="tabpanel">{docAbierto ? <LocalDocViewer doc={{ ...docAbierto, title: t(docAbierto.title) }} onClose={() => setDocAbierto(null)} /> : content[activeTab]}</div>
+        <div className="flex-1 overflow-y-auto px-4 py-5 custom-scrollbar sm:px-5" role="tabpanel">{docAbierto ? <LocalDocViewer doc={{ ...docAbierto, title: t(docAbierto.title) }} onClose={volverALicencias} /> : content[activeTab]}</div>
         <footer className="flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0a0b0f] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"><p className="text-[10px] text-white/45">{t("lg_pie_local_first")}</p><EnlaceExterno href={PRODUCT.sourceUrl} className="flex items-center gap-1 whitespace-nowrap text-[10px] text-purple-300 hover:text-purple-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400">{t("lg_repositorio")} <ExternalLink size={9} aria-hidden="true" /></EnlaceExterno></footer>
       </section>
     </div>,

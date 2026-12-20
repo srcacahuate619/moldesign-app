@@ -293,7 +293,7 @@ export function TechNetwork3D() {
               initial={{ scale: 0.95, y: 15, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
               exit={{ scale: 0.95, y: 15, opacity: 0 }}
-              className="bg-[#0a0a0a]/80 backdrop-blur-md border border-[#8c7a99]/40 p-8 max-w-lg w-full relative shadow-[0_0_60px_rgba(140,122,153,0.25),0_0_120px_rgba(140,122,153,0.1)] ring-1 ring-white/10 pointer-events-auto"
+              className="bg-[var(--surface-panel)]/95 backdrop-blur-md border border-[#8c7a99]/40 p-8 max-w-lg w-full relative shadow-[0_0_60px_rgba(140,122,153,0.25),0_0_120px_rgba(140,122,153,0.1)] ring-1 ring-white/10 pointer-events-auto"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Línea de acento visual */}
@@ -308,7 +308,7 @@ export function TechNetwork3D() {
               
               <div className="flex flex-col gap-1 mb-6 pl-2">
                 <span className="text-[10px] font-mono text-[#8c7a99] uppercase tracking-[0.2em]">{activeTech.role}</span>
-                <span className="text-2xl font-black text-white uppercase tracking-tight drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]">{activeTech.name}</span>
+                <span className="text-2xl font-black text-[var(--text)] uppercase tracking-tight drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]">{activeTech.name}</span>
               </div>
               
               <div className="pl-2">

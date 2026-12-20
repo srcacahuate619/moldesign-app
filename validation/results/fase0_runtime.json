@@ -13,12 +13,12 @@
       "estado": "OK",
       "declaradas_por_el_arnes_y_ausentes_en_el_lanzador": [],
       "puestas_por_el_lanzador_y_desconocidas_para_el_arnes": [],
-      "fuente": "D:\\moldesign-worktrees\\claude-embedded-controls\\frontend\\src-tauri\\src\\backend.rs"
+      "fuente": "<worktree>\\frontend\\src-tauri\\src\\backend.rs"
     },
     "entorno": {
       "modo": "COPIA_AISLADA",
       "declaracion": "NO EJECUTADO EN VM",
-      "bundle": "D:\\moldesign-audit\\bundle-copy",
+      "bundle": "<auditorías>\\bundle-copy",
       "runtime_manifest_sha256": "047721c568d735750bd9c0f8558179e341c3141b39b03c5935693ec26fb331d1",
       "producto": {
         "version": "1.0.0",
@@ -151,7 +151,7 @@
             },
             "vina": {
               "status": "healthy",
-              "path": "D:\\moldesign-audit\\bundle-copy\\tools\\vina\\vina.exe",
+              "path": "<auditorías>\\bundle-copy\\tools\\vina\\vina.exe",
               "exists": true
             },
             "open_babel": {

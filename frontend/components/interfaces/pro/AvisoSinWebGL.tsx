@@ -33,10 +33,10 @@ export function AvisoSinWebGL({ forzar = false }: { readonly forzar?: boolean })
   return (
     <div
       role="status"
-      className="mx-4 flex max-w-2xl items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2"
+      className="mx-4 flex max-w-2xl items-start gap-2 rounded-lg border border-amber-500/40 bg-[var(--status-warning-bg)] px-3 py-2 text-[var(--status-warning-text)]"
     >
-      <AlertTriangle size={14} className="mt-0.5 flex-shrink-0 text-amber-400" />
-      <div className="text-[11px] leading-relaxed text-amber-200/90">
+      <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+      <div className="text-[11px] leading-relaxed">
         <span className="font-semibold">
           {hayContexto
             ? t("auto_4356059ccdf0")
@@ -45,10 +45,10 @@ export function AvisoSinWebGL({ forzar = false }: { readonly forzar?: boolean })
         {hayContexto
           ? t("auto_248db3e9f594")
           : webglReason(estado, t)}
-        <div className="mt-1 text-amber-200/70">
+        <div className="mt-1">
           <span className="font-semibold">{t("pn_evaluacion_no_afectada")}</span> {t("pn_sin_webgl")}
         </div>
-        <div className="mt-1 text-amber-200/50">
+        <div className="mt-1">
           {hayContexto
             ? t("auto_129ae70d08f8")
             : t("auto_f459de5d43b3")}

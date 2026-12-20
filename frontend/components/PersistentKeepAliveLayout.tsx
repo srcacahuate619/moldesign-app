@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { KeepAliveContext } from "../context/KeepAliveContext";
 
 const KeepAliveLoader = () => (
-  <div className="flex h-screen items-center justify-center bg-[var(--bg)]">
+  <div data-testid="keep-alive-loader" className="flex h-[calc(100dvh-3.5rem)] items-center justify-center bg-[var(--bg)]">
     <div className="h-10 w-10 animate-spin rounded-full border-2 border-purple-500 border-t-transparent" />
   </div>
 );

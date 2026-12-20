@@ -17,7 +17,8 @@ export function ChipConDetalle({ etiqueta, titulo, subtitulo, resumen, children,
   subtitulo?: string;
   /** Primera línea del diálogo, en grande. */
   resumen?: ReactNode;
-  children: ReactNode;
+  /** Una función recibe `cerrar`: un enlace que navega debe cerrar el diálogo antes. */
+  children: ReactNode | ((cerrar: () => void) => ReactNode);
   /** Ámbar: el detalle contiene algo que el lector debe ver. */
   aviso?: boolean;
 }) {
@@ -83,7 +84,7 @@ export function ChipConDetalle({ etiqueta, titulo, subtitulo, resumen, children,
         </header>
         <div className={styles.body}>
           {resumen && <p className={styles.summary}>{resumen}</p>}
-          {children}
+          {typeof children === "function" ? children(() => setAbierto(false)) : children}
         </div>
       </dialog>, document.body,
     )}

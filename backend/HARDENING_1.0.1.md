@@ -610,7 +610,7 @@ corresponden 17 y 17). Las afinidades no cambiaban: salen de las mismas lineas
 `REMARK VINA RESULT`.
 
 **Viajo en 1.0.0.** Verificado sobre el artefacto y no sobre el codigo: cargado
-`E:\rel\v1.0.0.0\layout\resources\backend\utils\file_handlers.py` y pasado un
+`<releases>\v1.0.0.0\layout\resources\backend\utils\file_handlers.py` y pasado un
 SDF real de `mk_export`, devuelve `[]`. Ademas `services/docking/pose_recovery.py`
 no existe en 1.0.0, asi que alli la puerta G5 no rechaza nada.
 

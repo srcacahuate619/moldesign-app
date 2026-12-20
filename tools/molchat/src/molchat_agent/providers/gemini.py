@@ -21,13 +21,16 @@ from ..plan import Plan
 from .base import (
     CatalogEntry,
     ChatEvent,
+    ESPERA_REMOTA_S,
     HealthCheckResult,
     HealthStatus,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
     TurnContext,
+    con_limite,
     plan_from_content,
+    publicar_en_linea,
     read_only_catalog,
 )
 
@@ -88,7 +91,8 @@ class GeminiProvider:
     @property
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=60.0, trust_env=False)
+            self._client = httpx.AsyncClient(
+                timeout=httpx.Timeout(ESPERA_REMOTA_S, connect=10.0), trust_env=False)
         return self._client
 
     async def __aenter__(self) -> "GeminiProvider":
@@ -128,7 +132,7 @@ class GeminiProvider:
                 self._url(),
                 json={"contents": [{"parts": [{"text": "hi"}]}],
                       "generationConfig": {"maxOutputTokens": 1}},
-                headers=self._headers())
+                headers=self._headers(), timeout=10.0)
         except (httpx.RequestError, ValueError) as exc:
             return HealthCheckResult(
                 status=HealthStatus.CONNECTION_ERROR,
@@ -170,17 +174,23 @@ class GeminiProvider:
                 {"goal": goal, "capabilities": safe_tools}, ensure_ascii=False)}]}],
             "system_instruction": {"parts": [{"text": _PLANNER_SYSTEM}]},
             "generationConfig": {"temperature": self.config.temperature,
-                                 "maxOutputTokens": self.config.max_tokens,
                                  "responseMimeType": "application/json"},
         }
+
+    async def _enviar(self, body: dict[str, Any]) -> httpx.Response:
+        async def enviar(limite: int | None) -> httpx.Response:
+            return await self._http.post(
+                self._url(), headers=self._headers(),
+                json={**body, "generationConfig": con_limite(
+                    body["generationConfig"], "maxOutputTokens", limite)})
+
+        return await publicar_en_linea(enviar, self.config, self._url())
 
     async def plan(self, goal: str, catalog: list[CatalogEntry] | None = None) -> Plan:
         if not self.config.api_key:
             raise ValueError("Falta GEMINI_API_KEY; no se enviará el objetivo")
         try:
-            response = await self._http.post(
-                self._url(), json=self._payload(goal, catalog),
-                headers=self._headers())
+            response = await self._enviar(self._payload(goal, catalog))
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(f"Google devolvió HTTP {response.status_code}.")
             content = self._text_of(response.json())
@@ -199,14 +209,12 @@ class GeminiProvider:
             raise ProviderError("Gemini necesita al menos un mensaje no-system.")
         body: dict[str, Any] = {
             "contents": contents,
-            "generationConfig": {"temperature": self.config.temperature,
-                                 "maxOutputTokens": self.config.max_tokens},
+            "generationConfig": {"temperature": self.config.temperature},
         }
         if system:
             body["system_instruction"] = {"parts": [{"text": system}]}
         try:
-            response = await self._http.post(self._url(), json=body,
-                                             headers=self._headers())
+            response = await self._enviar(body)
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(f"Google devolvió HTTP {response.status_code}.")
             content = self._text_of(response.json())

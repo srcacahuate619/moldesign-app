@@ -3,7 +3,7 @@ Construye el **paquete de escena** de un receptor curado: geometría + contrato.
 
 # Qué problema resuelve
 
-Renderizar los 380 receptores del catálogo en Blender es, en el fondo, el mismo
+Renderizar los receptores del catálogo en Blender es, en el fondo, el mismo
 problema que resuelve el resto de MolDesign: entregar algo que un tercero pueda
 reconstruir, con sus hashes y sus condiciones, y que **no permita afirmar más de
 lo que se midió**. Un render es una afirmación visual. Si la escena enseña un
@@ -47,9 +47,9 @@ aplica además `_recortar_al_sitio`, que deja un receptor de pocos kB alrededor
 de la caja. Para renderizar queremos el receptor entero, así que el recorte NO
 se aplica y el contrato lo dice en `prepared.recorte_al_sitio_aplicado = false`.
 
-# El hallazgo que hace falta declarar en los 380
+# El hallazgo que hace falta declarar en las escenas del catálogo
 
-`cofactors_whitelist` está **vacío en las 380 entradas** de
+`cofactors_whitelist` está **vacío en las entradas actuales** de
 `curated_targets.json`. Según el propio encabezado de
 `services/chemistry/preparation_report.py`, eso significa que la ruta de
 acoplamiento del producto elimina todas las aguas y, en la práctica, todos los
@@ -117,10 +117,6 @@ class SinEstructura(RuntimeError):
 # ─────────────────────────────── entrada ────────────────────────────────
 
 
-def _sha256_texto(texto: str) -> str:
-    return hashlib.sha256(texto.encode("utf-8")).hexdigest()
-
-
 def _sha256_fichero(ruta: Path) -> str:
     h = hashlib.sha256()
     with ruta.open("rb") as fh:
@@ -175,6 +171,59 @@ def parsear_hotspots(crudos: list[dict[str, Any]] | None) -> list[dict[str, Any]
             }
         salida.append(registro)
     return salida
+
+
+#: Columnas 79-80 de un registro ATOM/HETATM: vacío o dígito + signo («2+», «1-»).
+_CARGA_VALIDA = re.compile(r"^(\s*|\d[+-])$")
+
+
+def normalizar_cargas(pdb_texto: str) -> tuple[str, int]:
+    """Vacía las cargas formales que no siguen el formato PDB y dice cuántas eran.
+
+    `data/targets/9GKV.pdb.gz` trae `0 ` en las columnas 79-80 de sus 10 239
+    átomos. El formato pide dígito y signo o nada; biotite (lo que lee los PDB en
+    Molcy) rechaza el archivo entero y 9GKV no se podía abrir. Una carga «0» sin
+    signo no afirma nada que el blanco no diga: se vacía y el número consta en
+    `declarado`.
+    """
+    cambiadas = 0
+    salida = []
+    for linea in pdb_texto.splitlines(keepends=True):
+        cuerpo = linea.rstrip("\r\n")
+        if cuerpo.startswith(("ATOM  ", "HETATM")) and len(cuerpo) >= 80 \
+                and not _CARGA_VALIDA.match(cuerpo[78:80]):
+            linea = cuerpo[:78] + "  " + cuerpo[80:] + linea[len(cuerpo):]
+            cambiadas += 1
+        salida.append(linea)
+    return "".join(salida), cambiadas
+
+
+def residuos_del_pdb(pdb_texto: str) -> set[tuple[str, int, str]]:
+    """(cadena, número, resname) de cada residuo de un PDB."""
+    vistos: set[tuple[str, int, str]] = set()
+    for linea in pdb_texto.splitlines():
+        if linea.startswith(("ATOM  ", "HETATM")):
+            try:
+                vistos.add((linea[21], int(linea[22:26]), linea[17:20].strip().upper()))
+            except ValueError:
+                continue
+    return vistos
+
+
+def marcar_presencia(hotspots: list[dict[str, Any]], preparado_texto: str) -> list[dict[str, Any]]:
+    """`en_preparado`: si el residuo (cadena, número y nombre) está en `prepared.pdb`.
+
+    El catálogo lista a veces residuos de una cadena que la preparación quitó (la
+    compañera de una interfaz, el ADN de 7KQM): 23 de los 380. `parseado` sólo dice
+    que el nombre se pudo leer; quien dibuje un hotspot `en_preparado = false` y lo
+    busque sólo por número acabará sobre OTRO residuo de otra cadena (9QA4: el TRP95
+    de la C caía en el ARG95 de la A, a 41 Å del sitio).
+    """
+    presentes = residuos_del_pdb(preparado_texto)
+    for h in hotspots:
+        if h.get("parseado"):
+            h["en_preparado"] = (h["cadena"], int(h["numero"]), str(h["resname"]).upper()) in presentes
+    return hotspots
 
 
 def extraer_ligando_del_sitio(pdb_texto: str, het: str) -> tuple[str, list[tuple[float, float, float]]]:
@@ -347,7 +396,12 @@ def _restricciones(ctx: dict[str, Any]) -> dict[str, Any]:
         })
 
     # Metales y cofactores van por separado: el HEM de un citocromo P450 no es un
-    # metal, es el centro catalítico entero, y desaparece igual.
+    # metal, es el centro catalítico entero, y desaparece igual. Los dos pasan por
+    # la misma puerta, `cofactors_whitelist` de la entrada; se dice qué trae.
+    autorizadas = sorted(ctx["cofactors_whitelist"] or [])
+    puerta = (" La preparación sólo conserva las especies de `cofactors_whitelist`, "
+              + (f"y esta entrada autoriza {', '.join(autorizadas)}." if autorizadas
+                 else "y esta entrada del catálogo la tiene vacía."))
     for clave, etiqueta in (("metales_eliminados", "metales"), ("cofactores_eliminados", "cofactores")):
         eliminados = politica.get(clave) or []
         if not eliminados:
@@ -358,8 +412,7 @@ def _restricciones(ctx: dict[str, Any]) -> dict[str, Any]:
             "razon": (
                 f"El receptor acoplado NO contiene {', '.join(sorted(eliminados))}"
                 + (f" (en el sitio: {', '.join(sorted(en_sitio))})" if en_sitio else "")
-                + ". La puerta de conservación depende de `cofactors_whitelist`, "
-                "vacío en las 380 entradas del catálogo."
+                + "." + puerta
             ),
             "fuente": "backend/services/chemistry/preparation_report.py: politica_observada",
             "permitido_en_su_lugar": (
@@ -450,6 +503,7 @@ def _restricciones(ctx: dict[str, Any]) -> dict[str, Any]:
 def construir(entrada: dict[str, Any], destino: Path, catalogo_sha: str) -> dict[str, Any]:
     pdb_id = entrada["pdb_id"]
     depositado, fuente = leer_estructura(pdb_id)
+    depositado, cargas_vaciadas = normalizar_cargas(depositado)
 
     ensamblaje = generar_unidad_biologica(depositado, pdb_id=pdb_id)
     biologico = ensamblaje.pdb
@@ -488,8 +542,9 @@ def construir(entrada: dict[str, Any], destino: Path, catalogo_sha: str) -> dict
 
     def _escribir(nombre: str, texto: str) -> dict[str, Any]:
         ruta = geo / nombre
-        ruta.write_text(texto, encoding="utf-8")
-        archivos[f"geometry/{nombre}"] = _sha256_texto(texto)
+        datos = texto.encode("utf-8")
+        ruta.write_bytes(datos)
+        archivos[f"geometry/{nombre}"] = hashlib.sha256(datos).hexdigest()
         return {
             "ruta": f"geometry/{nombre}",
             "sha256": archivos[f"geometry/{nombre}"],
@@ -532,6 +587,7 @@ def construir(entrada: dict[str, Any], destino: Path, catalogo_sha: str) -> dict
 
     restricciones = _restricciones({
         "politica": reporte.get("politica_observada") or {},
+        "cofactors_whitelist": entrada.get("cofactors_whitelist") or [],
         "especies_del_sitio_perdidas": resumen_sitio.get("especies_del_sitio_perdidas") or [],
         "cadenas_perdidas_cerca_del_sitio": cadenas_cerca,
         "huecos": huecos,
@@ -566,11 +622,13 @@ def construir(entrada: dict[str, Any], destino: Path, catalogo_sha: str) -> dict
             ),
         },
         "resaltar": {
-            "hotspots": parsear_hotspots(entrada.get("hotspots")),
+            "hotspots": marcar_presencia(parsear_hotspots(entrada.get("hotspots")), preparado),
             "fuente": entrada.get("hotspots_source"),
             "nota": (
                 "`importancia` ordena residuos del bolsillo; no es energía de "
-                "unión ni contribución medida."
+                "unión ni contribución medida. `en_preparado = false`: el residuo "
+                "no está en `prepared.pdb` (cadena quitada al preparar o residuo "
+                "ausente) y no se dibuja; buscarlo sólo por número da otro residuo."
             ),
         },
         "geometria": {
@@ -579,6 +637,9 @@ def construir(entrada: dict[str, Any], destino: Path, catalogo_sha: str) -> dict
             "site_ligand": geo_ligando,
         },
         "declarado": {
+            # Cargas formales con un valor que el formato PDB no admite («0 » en
+            # 9GKV), vaciadas antes de todo lo demás: ver `normalizar_cargas`.
+            "cargas_formales_invalidas_vaciadas": cargas_vaciadas,
             "aguas": _serie_censo(censo),
             "huecos_de_cadena": huecos,
             "politica_de_preparacion": reporte.get("politica_observada"),
@@ -595,11 +656,11 @@ def construir(entrada: dict[str, Any], destino: Path, catalogo_sha: str) -> dict
     }
 
     (carpeta / "scene.json").write_text(
-        json.dumps(escena, indent=2, ensure_ascii=False), encoding="utf-8",
+        json.dumps(escena, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n",
     )
     (carpeta / "MANIFEST.sha256").write_text(
         "".join(f"{sha}  {ruta}\n" for ruta, sha in sorted(archivos.items())),
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
     return escena
 
@@ -630,7 +691,7 @@ def seleccionar(catalogo: list[dict[str, Any]], args: argparse.Namespace) -> lis
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--pdb-id", action="append", help="uno o varios IDs del catálogo")
-    p.add_argument("--todos", action="store_true", help="los 380")
+    p.add_argument("--todos", action="store_true", help="todos los receptores del catálogo")
     p.add_argument("--muestra-por-familia", type=int, metavar="N",
                    help="N receptores por familia estructural, las grandes primero")
     p.add_argument("--out", default="dist/scenes", help="destino (por defecto dist/scenes)")

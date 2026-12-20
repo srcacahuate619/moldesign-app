@@ -22,6 +22,13 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { CaseDossierViewer } from "../CaseDossierViewer";
+const localeDossier = vi.hoisted(() => ({ language: "es" as "es" | "en" }));
+vi.mock("../../../context/LanguageContext", async load => {
+  const real = await load<typeof import("../../../context/LanguageContext")>();
+  const t = (key: string, values?: Readonly<Record<string, string | number>>) =>
+    real.interpolar(real.TRANSLATIONS[localeDossier.language][key] ?? key, values);
+  return { ...real, useLanguage: () => ({ t, locale: localeDossier.language }) };
+});
 import { resetApiUrl, setApiUrlFromPort } from "../../../lib/config";
 import { mockFetch } from "../../../vitest.setup";
 import type { CaseRecord, ReportableResult } from "../../../lib/cases/types";
@@ -365,7 +372,7 @@ describe("CaseDossierViewer", () => {
     mockFetch.mockResolvedValueOnce(
       zip('attachment; filename="moldesign_case_case-0001_run_task-abcdef1.zip"'),
     );
-    fireEvent.click(screen.getByRole("button", { name: /exportar paquete zip/i }));
+    fireEvent.click(screen.getByRole("button", { name: /paquete reproducible/i }));
 
     const notice = await screen.findByText(/Paquete descargado como/i);
     clickSpy.mockRestore();
@@ -392,7 +399,7 @@ describe("CaseDossierViewer", () => {
 
     const pending = deferred<Response>();
     mockFetch.mockReturnValueOnce(pending.promise as unknown as Promise<Response>);
-    const button = screen.getByRole("button", { name: /exportar paquete zip/i });
+    const button = screen.getByRole("button", { name: /paquete reproducible/i });
     fireEvent.click(button);
 
     await waitFor(() => expect(screen.getByRole("button", { name: /exportando/i })).toBeDisabled());
@@ -406,7 +413,7 @@ describe("CaseDossierViewer", () => {
     });
     clickSpy.mockRestore();
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /exportar paquete zip/i })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: /paquete reproducible/i })).toBeEnabled(),
     );
   });
 
@@ -424,7 +431,7 @@ describe("CaseDossierViewer", () => {
     const pending = deferred<Response>();
     mockFetch.mockReturnValueOnce(pending.promise as unknown as Promise<Response>);
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    fireEvent.click(screen.getByRole("button", { name: /exportar paquete zip/i }));
+    fireEvent.click(screen.getByRole("button", { name: /paquete reproducible/i }));
     await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
 
     const [, init] = lastRequest();
@@ -436,6 +443,22 @@ describe("CaseDossierViewer", () => {
     });
     expect(clickSpy).not.toHaveBeenCalled();
     clickSpy.mockRestore();
+  });
+
+  it("identifica el fallo de exportación del ZIP en inglés", async () => {
+    localeDossier.language = "en";
+    try {
+      mockFetch.mockResolvedValueOnce(pdf());
+      render(
+        <CaseDossierViewer caseRecord={caseRecord()} reportable={REPORTABLE} runRelation="corresponde" />,
+      );
+      await screen.findByTitle("Case dossier");
+      mockFetch.mockResolvedValueOnce(jsonError(503, "QA response"));
+      fireEvent.click(screen.getByRole("button", { name: /reproducible package/i }));
+      expect(await screen.findByText("Could not export the package: QA response")).toBeInTheDocument();
+    } finally {
+      localeDossier.language = "es";
+    }
   });
 
   it("el fallo del paquete NO tumba el dossier que ya se está viendo", async () => {
@@ -450,7 +473,7 @@ describe("CaseDossierViewer", () => {
     await waitFor(() => expect(screen.getByTitle("Dossier del caso")).toBeInTheDocument());
 
     mockFetch.mockResolvedValueOnce(jsonError(409, "El resultado almacenado pertenece a otra."));
-    fireEvent.click(screen.getByRole("button", { name: /exportar paquete zip/i }));
+    fireEvent.click(screen.getByRole("button", { name: /paquete reproducible/i }));
 
     expect(await screen.findByText(/No se pudo exportar el paquete/i)).toBeInTheDocument();
     expect(screen.getByTitle("Dossier del caso")).toBeInTheDocument();

@@ -8,6 +8,7 @@ import { Translated, useLanguage } from "@/context/LanguageContext";
 import { memo, useEffect, useState } from "react";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { fetchBackend } from "../lib/backendFetch";
+import { getAuthHeaders } from "../lib/api";
 import { leerSello, nombreDeLaFicha, type MoldexMolecule } from "../lib/moldex";
 import MiniaturaElevable from "./elevacion/MiniaturaElevable";
 
@@ -28,14 +29,9 @@ const MoldexCard = memo(function MoldexCard({ molecule, onClick, isSelected, onC
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
-    const headers: Record<string, string> = { "ngrok-skip-browser-warning": "true" };
-    try {
-      const stored = localStorage.getItem("moldesign_auth");
-      const token = stored ? JSON.parse(stored).token : null;
-      if (token) headers.Authorization = `Bearer ${token}`;
-    } catch { /* La petición conserva el comportamiento sin sesión. */ }
-
-    fetchBackend(`/chem/render/${molecule.id}`, { headers })
+    const controller = new AbortController();
+    const headers = { "ngrok-skip-browser-warning": "true", ...getAuthHeaders() };
+    fetchBackend(`/chem/render/${molecule.id}`, { headers, signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("Image fetch failed");
         return response.blob();
@@ -49,11 +45,13 @@ const MoldexCard = memo(function MoldexCard({ molecule, onClick, isSelected, onC
 
     return () => {
       active = false;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [molecule.id]);
 
   const score = molecule.metrics?.score ?? null;
+  const afinidad = molecule.metrics?.affinity ?? null;
   const shortName = `MDX-${molecule.target?.pdb_id || "UKN"}-${molecule.smiles_hash.substring(0, 4).toUpperCase()}`;
   const displayName = nombreDeLaFicha(molecule);
   const seal = leerSello(molecule.blockchain);
@@ -103,7 +101,15 @@ const MoldexCard = memo(function MoldexCard({ molecule, onClick, isSelected, onC
           {etiquetaDeCorrida && (
             <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--text-dim)]" data-testid="moldex-card-corrida">{etiquetaDeCorrida}</p>
           )}
-          <div className="mt-3 flex items-end justify-between gap-2">
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="block font-mono text-[9px] font-bold uppercase tracking-wide text-[var(--text-dim)]">
+                {t(molecule.metrics?.affinity_origin === "vina" ? "mx_afinidad_observada" : "mx_afinidad_heredada")}
+              </span>
+              <span className="font-display text-lg font-bold tabular-nums text-[var(--text)]">
+                {afinidad == null ? "—" : `${afinidad.toFixed(1)} kcal/mol`}
+              </span>
+            </div>
             <div>
               <span className="block font-mono text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--text-dim)]" title={t("mx_indice_compuesto_nota")}>{t("mx_indice_compuesto")}</span>
               <span className="font-display text-lg font-bold tabular-nums text-[var(--accent-strong)]">{score !== null ? score.toFixed(1) : "—"}</span>

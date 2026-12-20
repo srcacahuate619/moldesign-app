@@ -6,7 +6,7 @@ especie de una piperazina o diamina con dos bases a ≤ 3 enlaces, de una
 N-sulfonil-piperazina o de un ácido enólico (oxicams, 4-hidroxicumarinas).
 
 Las especies de abajo son las que el producto ACOPLÓ (`smiles_docked` del panel de
-la auditoría de GPT 6 Sol, `D:\\moldesign-audits\\qa-sol\\repro\\t3_microstates.jsonl`),
+la auditoría de GPT 6 Sol, `t3_microstates.jsonl`, archivado fuera del repositorio),
 no SMILES escritos a mano: la regla tiene que funcionar sobre la forma protonada.
 """
 

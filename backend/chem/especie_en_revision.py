@@ -49,7 +49,7 @@ en vez de aparecer como REGISTRADA.
   107 controles y 10 fronteras releídos).
 
 Medido contra el panel de 45 moléculas de la auditoría de GPT 6 Sol
-(`D:\\moldesign-audits\\qa-sol\\repro\\t3_microstates.jsonl`): ver
+(reproducción de la auditoría, `t3_microstates.jsonl`, archivada fuera del repositorio): ver
 `tests/test_especie_en_revision.py`, que fija los aciertos y las falsas alarmas.
 
 # Coste

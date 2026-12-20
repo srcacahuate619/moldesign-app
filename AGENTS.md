@@ -189,7 +189,12 @@ secciones.
   Desde 2026-10-25 el producto vendoriza `a3d0d10`, que lo junta con los controles de
   presentación (título propio, colores, receptor visible u oculto): un título propio
   sustituye al nombre, pero no quita la etiqueta. Su aspecto en pantalla todavía no está
-  verificado.
+  verificado. Desde 2026-11-17 vendoriza `c1b1ab5`: con los contactos apagados se quitan
+  sólo las líneas y sus rótulos de distancia, y las poses de Vina de la escena X se quedan
+  (antes desaparecían). Desde 2026-11-17 vendoriza `ddda09d`: un hotspot que no está en
+  `prepared.pdb` ya no se dibuja (buscado por número caía en otro residuo de otra cadena;
+  el exportador lo marca con `en_preparado`), y el QC del bucle de previsualización ya no
+  lo rechaza por `camara_se_aleja`, porque ese formato no tiene aproximación.
 
 El primer intento se publica pase o no: **`CAL-8HFI-01` (8HFI, NET), NO_GO.** La
 pose pasa en el límite (3 de 5 semillas) y la calibración no: ρ = 0,13, IC 95 %
@@ -509,10 +514,10 @@ Lo que sigue describe los paquetes de **1.0.2** (Store 1.0.2.0, `467330cd`). Se
 reconstruyeron el 2026-10-12 desde `dd09e229`, con el árbol limpio y las 16 puertas en
 verde: el instalador NSIS (`MolDesign_1.0.2_x64-setup.exe`, 531 409 182 bytes,
 SHA-256 `a9c3e5a9…7551e`) y el MSIX 1.0.2.0 sin firmar para la Store y firmado con el
-certificado de desarrollo para la VM. Viven en `E:\rel\v1.0.2.0\` (que apunta a
-`F:\Releases_Historicos\`), con hashes y procedencia en `paquetes-entregados.json`.
+certificado de desarrollo para la VM. Viven en `<releases>\v1.0.2.0\` (que apunta a
+`<archivo de releases>`), con hashes y procedencia en `paquetes-entregados.json`.
 El primer build, de `40b58b4b`, está apartado en
-`E:\rel\historico-v1.0.2.0-20261012-40b58b4b-fuga-ketcher\`: la VM encontró en él la fuga
+`<releases>\historico-v1.0.2.0-20261012-40b58b4b-fuga-ketcher\`: la VM encontró en él la fuga
 de memoria del editor de moléculas y Molecular Nodes sin el runtime de Visual C++. Los
 paquetes nuevos todavía no se han validado: ni WACK, ni la VM, ni Partner Center.
 
@@ -521,7 +526,7 @@ MolDesign_<versión>_x64-setup.exe
 ```
 
 El producto se llama **MolDesign** (`productName` y título de ventana en
-`tauri.conf.json`). El instalador de 1.0.0, archivado en `dist/installers-anteriores/` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\dist\installers-anteriores),
+`tauri.conf.json`). El instalador de 1.0.0, archivado en `dist/installers-anteriores/` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\dist\installers-anteriores),
 todavía se llamaba «MolDesign AI_1.0.0_x64-setup.exe» y pesaba 572,8 MiB; esa cifra
 no es la de 1.0.1, que no está medida aquí.
 
@@ -1009,12 +1014,12 @@ párrafo contra el SBOM. Ver `docs/69_GATE_DE_RELEASE.md`.
   a 50 min: la instalación ya lleva 12. Verde desde `81c5f291` (2026-11-01): los cinco trabajos.
 - **Linux (primera medida, 2026-10-31, Ubuntu 24.04 en contenedores Debian 12).** Con los arreglos de ese día, sobre un clon
   limpio: backend 5338 pasan y 0 fallos, `scripts/tests` 260, rescoring 318, sellos, humo de escritorio, Playwright y
-  `build:desktop`. Saltó un defecto que Windows ocultaba: dos documentos enlazaban `F:/Backups/…`, que `check_docs_links` daba por
+  `build:desktop`. Saltó un defecto que Windows ocultaba: dos documentos enlazaban `<copia de seguridad>`, que `check_docs_links` daba por
   bueno en esta máquina y habría tumbado la CI. **Una prueba que dé por hecha la barra de Windows, un disco o `msedge` se ve en
   Linux, no aquí.** No está en la CI y no hay instalador para Linux.
 - **Inventario de supuestos `SUPUESTOS-01` (2026-10-25).** Lo que el producto da por hecho sin medida, en dos barridos
   independientes: 50 entradas de Claude y 303 de Sol 6.1 (validadas cita por cita contra el commit; 14 de 15 correctas en una
-  muestra a mano). La entrega está en `E:\SUPUESTOS-01\`. Se miden por coste, con registro previo:
+  muestra a mano). La entrega está en `<entrega SUPUESTOS-01>`. Se miden por coste, con registro previo:
   - **`SUP-02-TOTAL-SCORE` (NO_GO):** el `total_score` de 0 a 100 no ordena mejor que Vina (8T69: ρ 0,397 frente a 0,392;
     8HFI: 0,03 frente a 0,13). Desde 1.0.4 sólo lo enseña Moldex, rotulado «índice compuesto heredado» con una nota que cita
     SUP-02; Comunidad ya no lo pinta y el Historial no lo mostraba desde QA2-007. Desde el 2026-11-15 tampoco ordena la

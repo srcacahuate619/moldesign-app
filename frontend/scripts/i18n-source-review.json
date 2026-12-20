@@ -905,7 +905,7 @@
     {
       "file": "lib/softwareCatalog.ts",
       "line": 110,
-      "text": "Viajan en el runtime. En 1.0.2 MM-GBSA está desactivado y la interfaz no ofrece ninguna ruta que los use.",
+      "text": "Viajan en el runtime. En 1.0.4 MM-GBSA está desactivado y la interfaz no ofrece ninguna ruta que los use.",
       "scope": "",
       "classification": "traducido_al_presentar",
       "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."
@@ -945,7 +945,7 @@
     {
       "file": "lib/softwareCatalog.ts",
       "line": 156,
-      "text": "Viaja en el runtime con su licencia y su atribución; en 1.0.2 ninguna ruta de MolDesign lo usa.",
+      "text": "Viaja en el runtime con su licencia y su atribución; en 1.0.4 ninguna ruta de MolDesign lo usa.",
       "scope": "",
       "classification": "traducido_al_presentar",
       "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."
@@ -1113,7 +1113,7 @@
     {
       "file": "lib/softwareCatalog.ts",
       "line": 331,
-      "text": "Aporta las estructuras y los metadatos estructurales base del catálogo: los 380 archivos .pdb.gz distribuidos proceden directamente de RCSB PDB.",
+      "text": "Aporta las estructuras y los metadatos estructurales base del catálogo: los 381 archivos .pdb.gz del catálogo proceden directamente de RCSB PDB.",
       "scope": "",
       "classification": "traducido_al_presentar",
       "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."
@@ -1141,6 +1141,14 @@
       "scope": "",
       "classification": "traducido_al_presentar",
       "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."
+    },
+    {
+      "file": "lib/softwareCatalog.ts",
+      "line": 385,
+      "text": "La animación que aparece al pasar el cursor por un receptor del catálogo. Molcy la renderizó en Blender con Molecular Nodes a partir de las coordenadas del wwPDB: el sitio activo con el ligando del depósito, o el receptor solo. No es un resultado de docking.",
+      "scope": "",
+      "classification": "traducido_al_presentar",
+      "reason": "AboutModal presenta pn_about_card_previas_description (CARD_TRANSLATION_KEYS[\"Vistas previas del catálogo\"]); el catálogo conserva el metadato base."
     },
     {
       "file": "lib/tauri.ts",
@@ -1265,6 +1273,14 @@
       "scope": "describirHotspots",
       "classification": "traducido_al_presentar",
       "reason": "describirHotspots selecciona su rama inglesa según locale; la constante pertenece sólo a la rama castellana."
+    },
+    {
+      "file": "lib/softwareCatalog.ts",
+      "line": 300,
+      "text": "Asistente de laboratorio. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte que habla con MolDesign por HTTP local. Arranca sin proveedor de IA activo.",
+      "scope": "",
+      "classification": "traducido_al_presentar",
+      "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."
     }
   ]
 }

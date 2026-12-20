@@ -45,7 +45,7 @@ El modo no se infiere: se declara con `--modo` y queda escrito en el resultado.
 
 Uso:
     python scripts/qa_embedded_controls.py --modo COPIA_AISLADA \
-        --bundle D:/moldesign-audit/bundle-copy --fase 0
+        --bundle <copia del bundle> --fase 0
 """
 
 from __future__ import annotations

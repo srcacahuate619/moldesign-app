@@ -85,8 +85,8 @@ describe("la fila de referencia", () => {
     expect(screen.queryByText(/kcal\/mol/)).toBeNull();
     const ficha = screen.getByRole("heading", { name: "Mol base" }).closest("div.space-y-4") as HTMLElement;
     const celda = within(ficha).getByText("Referencia");
-    expect(celda.className).toContain("text-zinc-400");
-    expect(celda.className).not.toContain("text-rose-400");
+    expect(celda.className).toContain("text-[var(--text-secondary)]");
+    expect(celda.className).not.toContain("text-[var(--status-error-text)]");
   });
 
   it("el adaptador la marca solo cuando el backend dice is_base: true", () => {
@@ -127,14 +127,14 @@ describe("el contador", () => {
 
 describe("el color del Δ de afinidad", () => {
   it("un cero no es «peor que la base»: va en neutro", () => {
-    expect(claseDelta(0)).toBe("text-zinc-300");
-    expect(claseDelta(-0)).toBe("text-zinc-300");
+    expect(claseDelta(0)).toBe("text-[var(--text)]");
+    expect(claseDelta(-0)).toBe("text-[var(--text)]");
   });
 
   it("negativo en verde, positivo en rosa y sin delta en gris", () => {
-    expect(claseDelta(-0.5)).toBe("text-emerald-400");
-    expect(claseDelta(0.6)).toBe("text-rose-400");
-    expect(claseDelta(null)).toBe("text-zinc-400");
+    expect(claseDelta(-0.5)).toBe("text-[var(--status-ok-text)]");
+    expect(claseDelta(0.6)).toBe("text-[var(--status-error-text)]");
+    expect(claseDelta(null)).toBe("text-[var(--text-secondary)]");
   });
 
   it("una comparación real con delta exactamente cero se pinta en neutro, no en rosa", async () => {
@@ -142,15 +142,15 @@ describe("el color del Δ de afinidad", () => {
     montar();
     await screen.findByText("Mol gemelo");
     const delta = within(screen.getByText("Mol gemelo").closest("div.cursor-pointer") as HTMLElement).getByText("0.0");
-    expect(delta.className).toContain("text-zinc-300");
-    expect(delta.className).not.toContain("text-rose-400");
+    expect(delta.className).toContain("text-[var(--text)]");
+    expect(delta.className).not.toContain("text-[var(--status-error-text)]");
   });
 
   it("las comparaciones con delta siguen igual: +0.6 rosa, −0.5 verde", async () => {
     getSarData.mockResolvedValue({ results: [referencia(), fila("peor", 0.7, 0.6), fila("mejor", 0.6, -0.5)] });
     montar();
     await screen.findByText("Mol peor");
-    expect(screen.getByText("+0.6").className).toContain("text-rose-400");
-    expect(screen.getByText("-0.5").className).toContain("text-emerald-400");
+    expect(screen.getByText("+0.6").className).toContain("text-[var(--status-error-text)]");
+    expect(screen.getByText("-0.5").className).toContain("text-[var(--status-ok-text)]");
   });
 });

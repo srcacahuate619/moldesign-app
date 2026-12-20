@@ -1,6 +1,6 @@
 {
   "fuente": "PDBbind v2020 refined",
-  "pdbbind_dir": "D:\\moldesign-build\\data\\pdbbind",
+  "pdbbind_dir": "data\\pdbbind",
   "top_n": 3,
   "limit": 5,
   "n_complejos_validos": 5,

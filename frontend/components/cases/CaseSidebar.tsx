@@ -17,10 +17,14 @@
 // panel; aquí sólo se garantiza que nada fuerce scroll horizontal (`min-w-0` +
 // `truncate` en cada fila).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage, type ValoresDeTraduccion } from "../../context/LanguageContext";
-import { AlertTriangle, Archive, ArchiveRestore, FolderOpen, PanelLeftClose, Plus, Search } from "lucide-react";
+import {
+  AlertTriangle, Archive, ArchiveRestore, FolderOpen, PanelLeftClose, Pencil, Pin, PinOff, Plus, Search, Trash2,
+} from "lucide-react";
 
+import { CaseRowMenu, type CaseRowMenuItem } from "./CaseRowMenu";
+import { separarFijados } from "../../lib/cases/fijados";
 import { filterCaseEntries } from "../../lib/cases/repository";
 import { presentError } from "../../lib/frontendError";
 import {
@@ -38,7 +42,19 @@ export interface CaseSidebarProps {
   readonly onCreate: () => void;
   readonly onArchive: (id: string, archived: boolean) => void;
   readonly onReveal?: (id: string) => void;
+  readonly onDelete?: (id: string) => void;
   readonly onRecover: (id: string, action: CaseRecoveryAction) => void;
+  /** Cambia el nombre visible del caso; `false` si no se pudo (el error lo enseña el área de trabajo). */
+  readonly onRename?: (id: string, name: string) => Promise<boolean>;
+  /** Ids fijados, en el orden de la subsección «Fijados». */
+  readonly pinnedIds?: readonly string[];
+  readonly onTogglePin?: (id: string) => void;
+  /**
+   * Si se ve «Nuevo caso» en la cabecera. Mientras el área central enseña su
+   * «Crear un caso», este se oculta: dos botones con la misma acción hacen
+   * dudar de cuál es el bueno (propietario, 2026-11-16 y 2026-12-02).
+   */
+  readonly showCreate?: boolean;
   readonly canReveal: boolean;
   /** Bloquea toda operación que reemplace el caso activo, y lo explica. */
   readonly workLocked: boolean;
@@ -86,7 +102,12 @@ export function CaseSidebar({
   onCreate,
   onArchive,
   onReveal,
+  onDelete,
   onRecover,
+  onRename,
+  pinnedIds = [],
+  onTogglePin,
+  showCreate = true,
   canReveal,
   workLocked,
   workLockedReason,
@@ -95,6 +116,9 @@ export function CaseSidebar({
   const { t, locale } = useLanguage();
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  // Renombrar en la propia fila: Enter o salir del campo guardan, Escape deja el nombre como estaba.
+  const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
+  const renameDone = useRef(false);
 
   // El reloj es puramente visual. Nunca escribe en el caso ni altera su orden.
   useEffect(() => {
@@ -102,18 +126,71 @@ export function CaseSidebar({
     return () => window.clearInterval(timer);
   }, []);
 
-  const { active, archived } = useMemo(() => {
+  const { pinned, active, archived } = useMemo(() => {
     // El nombre generado pertenece a la interfaz, no al manifiesto: la búsqueda
     // debe usar el mismo texto que ve la persona en el idioma actual.
     const visibles = cases.map((entry) => entry.generatedName
       ? { ...entry, name: t("ca_diag_generated_name", { id: entry.id.slice(0, 8) }) }
       : entry);
     const filtered = filterCaseEntries(visibles, query);
+    const { fijados, resto } = separarFijados(filtered, pinnedIds);
     return {
-      active: filtered.filter((entry) => !entry.archived),
-      archived: filtered.filter((entry) => entry.archived),
+      pinned: fijados,
+      active: resto.filter((entry) => !entry.archived),
+      archived: resto.filter((entry) => entry.archived),
     };
-  }, [cases, query, t]);
+  }, [cases, query, t, pinnedIds]);
+  const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+
+  const startRename = (entry: CaseIndexEntry) => {
+    renameDone.current = false;
+    setRenaming({ id: entry.id, draft: entry.name });
+  };
+  const finishRename = (save: boolean) => {
+    // Enter guarda y desmonta el campo, y el desmontaje dispara también su blur: sólo cuenta el primero.
+    if (!renaming || renameDone.current) return;
+    renameDone.current = true;
+    const { id, draft } = renaming;
+    const original = cases.find((entry) => entry.id === id)?.name;
+    setRenaming(null);
+    if (save && onRename && draft.trim() && draft.trim() !== original) void onRename(id, draft.trim());
+  };
+
+  const menuItems = (entry: CaseIndexEntry, isPinned: boolean): CaseRowMenuItem[] => {
+    const items: CaseRowMenuItem[] = [];
+    if (onTogglePin && !entry.archived) {
+      items.push({
+        key: "pin",
+        label: t(isPinned ? "ca_desfijar" : "ca_fijar"),
+        icon: isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />,
+        onSelect: () => onTogglePin(entry.id),
+      });
+    }
+    if (onRename) {
+      items.push({ key: "rename", label: t("ca_renombrar"), icon: <Pencil className="h-3.5 w-3.5" />, onSelect: () => startRename(entry) });
+    }
+    if (canReveal && entry.path && onReveal) {
+      items.push({ key: "reveal", label: t("ca_mostrar_en_explorador"), icon: <FolderOpen className="h-3.5 w-3.5" />, onSelect: () => onReveal(entry.id) });
+    }
+    items.push({
+      key: "archive",
+      label: t(entry.archived ? "ca_sidebar_restore" : "ca_sidebar_archive"),
+      icon: entry.archived ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />,
+      onSelect: () => onArchive(entry.id, !entry.archived),
+    });
+    if (onDelete && entry.storageMode === "folder") {
+      items.push({
+        key: "delete",
+        label: t("ca_eliminar_papelera"),
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        onSelect: () => onDelete(entry.id),
+        danger: true,
+        disabled: workLocked,
+        disabledReason: workLockedReason,
+      });
+    }
+    return items;
+  };
 
   const renderUnavailable = (entry: CaseIndexEntry) => (
     <li key={entry.id} className="min-w-0">
@@ -155,6 +232,8 @@ export function CaseSidebar({
     if (entry.unavailable) return renderUnavailable(entry);
     const isActive = entry.id === activeCaseId;
     const lockedForThis = workLocked && !isActive;
+    const isPinned = pinnedSet.has(entry.id) && !entry.archived;
+    const isRenaming = renaming?.id === entry.id;
     return (
       <li key={entry.id} className="min-w-0">
         <div
@@ -164,44 +243,64 @@ export function CaseSidebar({
               : "border-transparent hover:border-surface-700 hover:bg-surface-800/40"
           }`}
         >
-          <button
-            type="button"
-            onClick={() => onSelect(entry.id)}
-            disabled={lockedForThis}
-            aria-current={isActive ? "page" : undefined}
-            aria-describedby={lockedForThis ? "case-work-lock-reason" : undefined}
-            className="min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-950 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <span className="block truncate text-sm text-zinc-200">{entry.name}</span>
-            <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-              {t(`ca_case_status_${entry.status}`)} · {formatEvaluationActivity(entry, now, t, locale)}
-              {entry.recoveredFromBackup ? t("auto_53678bc8e56b") : ""}
-            </span>
-          </button>
-
-          <div className="flex shrink-0 items-center gap-0.5 opacity-100 transition-opacity lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100">
-            {canReveal && entry.path && onReveal && (
-              <button
-                type="button"
-                onClick={() => onReveal(entry.id)}
-                aria-label={t("ca_mostrar_carpeta", { nombre: entry.name })}
-                className="rounded p-1 text-zinc-500 transition-colors hover:text-zinc-200 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
-              >
-                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
+          {isRenaming ? (
+            <div className="min-w-0 flex-1">
+              <label htmlFor={`case-rename-${entry.id}`} className="sr-only">{t("ca_renombrar_campo", { nombre: entry.name })}</label>
+              <input
+                id={`case-rename-${entry.id}`}
+                autoFocus
+                onFocus={(event) => event.currentTarget.select()}
+                value={renaming?.draft ?? ""}
+                maxLength={120}
+                onChange={(event) => setRenaming({ id: entry.id, draft: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") { event.preventDefault(); finishRename(true); }
+                  else if (event.key === "Escape") { event.preventDefault(); finishRename(false); }
+                }}
+                onBlur={() => finishRename(true)}
+                className="w-full min-w-0 rounded border border-brand-500 bg-surface-900 px-1.5 py-0.5 text-sm text-zinc-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
+              />
+              <span className="mt-1 block text-[10px] leading-snug text-zinc-500">{t("ca_renombrar_nota")}</span>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={() => onArchive(entry.id, !entry.archived)}
-              aria-label={entry.archived ? `${t("ca_sidebar_restore")} ${entry.name}` : `${t("ca_sidebar_archive")} ${entry.name}`}
-              title={entry.archived ? t("ca_sidebar_restore") : t("ca_sidebar_archive")}
-              className="rounded p-1 text-zinc-500 transition-colors hover:text-zinc-200 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+              onClick={() => onSelect(entry.id)}
+              disabled={lockedForThis}
+              aria-current={isActive ? "page" : undefined}
+              aria-describedby={lockedForThis ? "case-work-lock-reason" : undefined}
+              className="min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-950 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {entry.archived
-                ? <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />
-                : <Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span className="block truncate text-sm text-zinc-200">{entry.name}</span>
+              <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                {t(`ca_case_status_${entry.status}`)} · {formatEvaluationActivity(entry, now, t, locale)}
+                {entry.recoveredFromBackup ? t("auto_53678bc8e56b") : ""}
+              </span>
             </button>
-          </div>
+          )}
+
+          {!isRenaming && <div className="flex shrink-0 items-center gap-0.5">
+            {/* Un caso fijado enseña su chincheta siempre; los demás, al pasar el ratón o con el foco. */}
+            {onTogglePin && !entry.archived && (
+              <button
+                type="button"
+                onClick={() => onTogglePin(entry.id)}
+                aria-pressed={isPinned}
+                aria-label={t(isPinned ? "ca_desfijar_caso" : "ca_fijar_caso", { nombre: entry.name })}
+                title={t(isPinned ? "ca_desfijar" : "ca_fijar")}
+                className={`rounded p-1 transition-colors focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+                  isPinned
+                    ? "text-brand-300 hover:text-zinc-200"
+                    : "text-zinc-500 opacity-100 hover:text-zinc-200 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100"
+                }`}
+              >
+                {isPinned ? <Pin className="h-3.5 w-3.5 fill-current" aria-hidden="true" /> : <Pin className="h-3.5 w-3.5" aria-hidden="true" />}
+              </button>
+            )}
+            <div className="opacity-100 transition-opacity lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+              <CaseRowMenu label={t("ca_menu_caso", { nombre: entry.name })} items={menuItems(entry, isPinned)} />
+            </div>
+          </div>}
         </div>
       </li>
     );
@@ -211,7 +310,10 @@ export function CaseSidebar({
     <nav aria-label={t("ca_sidebar_cases")} className="flex h-full min-w-0 flex-col border-r border-surface-800 bg-surface-950">
       <div className="flex items-center justify-between gap-2 border-b border-surface-800 px-3 py-3">
         <h2 className="truncate text-xs font-semibold uppercase tracking-wider text-zinc-400">{t("ca_sidebar_cases")}</h2>
-        <button
+        {/* Sin ningún caso, el único botón para crear uno es el de la pantalla
+            central (decisión del propietario, 2026-11-16): dos botones con la
+            misma acción hacen dudar de cuál es el bueno. */}
+        {showCreate && cases.length > 0 && <button
           type="button"
           onClick={onCreate}
           disabled={workLocked}
@@ -220,7 +322,7 @@ export function CaseSidebar({
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           {t("ca_sidebar_new_case")}
-        </button>
+        </button>}
         {onCollapse && (
           <button
             type="button"
@@ -249,7 +351,7 @@ export function CaseSidebar({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("ca_sidebar_search")}
-            className="w-full min-w-0 rounded-md border border-surface-800 bg-surface-900 py-1.5 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-600 focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
+            className="w-full min-w-0 rounded-md border border-[var(--text-dim)] bg-surface-900 py-1.5 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-[var(--text-secondary)] focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
           />
         </div>
       </div>
@@ -257,19 +359,28 @@ export function CaseSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {loading ? (
           <p className="px-2 py-3 text-xs text-[var(--text-dim)]">{t("auto_c1e9de8900fc")}</p>
-        ) : active.length === 0 && archived.length === 0 ? (
+        ) : pinned.length === 0 && active.length === 0 && archived.length === 0 ? (
           <p className="px-2 py-3 text-xs leading-relaxed text-[var(--text-dim)]">
             {query ? t("auto_46c73e4fa1e0") : t("auto_da7c1fdae98a")}
           </p>
         ) : (
           <>
-            {active.length > 0 && (
+            {pinned.length > 0 && (
               <>
                 <h3 className="flex items-center justify-between px-2 pb-1 pt-1 font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+                  <span>{t("ca_sidebar_pinned")}</span>
+                  <span aria-label={t("ca_sidebar_count", { n: pinned.length })}>{pinned.length}</span>
+                </h3>
+                <ul aria-label={t("ca_sidebar_pinned")} className="space-y-0.5">{pinned.map(renderRow)}</ul>
+              </>
+            )}
+            {active.length > 0 && (
+              <>
+                <h3 className={`flex items-center justify-between px-2 pb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-600 ${pinned.length > 0 ? "pt-4" : "pt-1"}`}>
                   <span>{t("ca_sidebar_active_cases")}</span>
                   <span aria-label={t("ca_sidebar_count", { n: active.length })}>{active.length}</span>
                 </h3>
-                <ul className="space-y-0.5">{active.map(renderRow)}</ul>
+                <ul aria-label={t("ca_sidebar_active_cases")} className="space-y-0.5">{active.map(renderRow)}</ul>
               </>
             )}
             {archived.length > 0 && (
@@ -277,7 +388,7 @@ export function CaseSidebar({
                 <h3 className="px-2 pb-1 pt-4 font-mono text-[10px] uppercase tracking-wider text-zinc-600">
                   {t("ca_sidebar_archived")}
                 </h3>
-                <ul className="space-y-0.5 opacity-70">{archived.map(renderRow)}</ul>
+                <ul aria-label={t("ca_sidebar_archived")} className="space-y-0.5 opacity-70">{archived.map(renderRow)}</ul>
               </>
             )}
           </>

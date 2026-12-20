@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections import OrderedDict
 from datetime import UTC, datetime
 from typing import Any
 
@@ -76,11 +77,14 @@ class LocalRuntimeStore:
     _max_stage_events_per_task = 1_000
     _stage_event_ttl_seconds = 3_600
     _subscriber_queue_size = 256
+    _cleanup_interval_seconds = 30.0
+    _cleanup_write_threshold = 256
 
     def __init__(self) -> None:
-        self._memory: dict[str, Any] = {}
+        self._memory: OrderedDict[str, Any] = OrderedDict()
         self._memory_ttl: dict[str, float] = {}
-        self._memory_order: list[str] = []
+        self._last_cleanup_at: float = time.monotonic()
+        self._writes_since_cleanup: int = 0
         self._stage_event_subscribers: dict[
             str,
             set[asyncio.Queue[dict[str, Any]]],
@@ -93,32 +97,50 @@ class LocalRuntimeStore:
         existed = key in self._memory
         self._memory.pop(key, None)
         self._memory_ttl.pop(key, None)
-        try:
-            self._memory_order.remove(key)
-        except ValueError:
-            pass
         return existed
+
+    def _evict_if_expired(self, key: str, now: float | None = None) -> bool:
+        expires_at = self._memory_ttl.get(key)
+        if expires_at is not None and expires_at <= (
+            time.monotonic() if now is None else now
+        ):
+            self._remove_key(key)
+            return True
+        return False
 
     def _clean_expired(self) -> None:
         now = time.monotonic()
         for key, expires_at in tuple(self._memory_ttl.items()):
             if expires_at <= now:
                 self._remove_key(key)
+        self._last_cleanup_at = now
+        self._writes_since_cleanup = 0
+
+    def _maybe_clean_expired(self, *, writes: int = 0) -> None:
+        if writes:
+            self._writes_since_cleanup += writes
+        now = time.monotonic()
+        if (
+            self._writes_since_cleanup >= self._cleanup_write_threshold
+            or (now - self._last_cleanup_at) >= self._cleanup_interval_seconds
+        ):
+            self._last_cleanup_at = now
+            self._writes_since_cleanup = 0
+            self._clean_expired()
 
     def _touch(self, key: str) -> None:
-        try:
-            self._memory_order.remove(key)
-        except ValueError:
-            pass
-        self._memory_order.append(key)
+        if key in self._memory:
+            self._memory.move_to_end(key)
 
     def _evict_lru(self) -> None:
-        while len(self._memory) > self._max_memory_items and self._memory_order:
-            self._remove_key(self._memory_order[0])
+        while len(self._memory) > self._max_memory_items:
+            evicted_key, _ = self._memory.popitem(last=False)
+            self._memory_ttl.pop(evicted_key, None)
 
     async def get(self, key: str) -> Any | None:
         """Obtiene un valor vigente, o ``None`` si no existe/expiró."""
-        self._clean_expired()
+        self._evict_if_expired(key)
+        self._maybe_clean_expired()
         value = self._memory.get(key)
         if value is not None:
             self._touch(key)
@@ -127,7 +149,7 @@ class LocalRuntimeStore:
 
     async def set(self, key: str, value: Any, ttl: int | None = None) -> bool:
         """Guarda un valor efímero y opcionalmente fija su TTL en segundos."""
-        self._clean_expired()
+        self._maybe_clean_expired(writes=1)
         self._memory[key] = value
         if ttl is None:
             self._memory_ttl.pop(key, None)
@@ -140,18 +162,20 @@ class LocalRuntimeStore:
 
     async def delete(self, key: str) -> bool:
         """Elimina una clave; retorna si existía antes de la eliminación."""
-        self._clean_expired()
+        self._evict_if_expired(key)
+        self._maybe_clean_expired()
         existed = self._remove_key(key)
         log.debug("runtime_store_delete", key=key, existed=existed)
         return existed
 
     async def exists(self, key: str) -> bool:
-        self._clean_expired()
+        self._evict_if_expired(key)
+        self._maybe_clean_expired()
         return key in self._memory
 
     async def set_many(self, items: dict[str, Any], ttl: int | None = None) -> bool:
         """Guarda varios valores con el mismo TTL sin exponer estado parcial."""
-        self._clean_expired()
+        self._maybe_clean_expired(writes=len(items))
         expires_at = time.monotonic() + ttl if ttl is not None else None
         for key, value in items.items():
             self._memory[key] = value
@@ -166,7 +190,8 @@ class LocalRuntimeStore:
 
     async def increment(self, key: str, amount: int = 1, ttl: int | None = None) -> int:
         """Incrementa un contador; su TTL inicia sólo con el primer valor."""
-        self._clean_expired()
+        self._evict_if_expired(key)
+        self._maybe_clean_expired(writes=1)
         is_new = key not in self._memory
         current = self._memory.get(key, 0)
         if not isinstance(current, (int, float)):
@@ -243,7 +268,8 @@ class LocalRuntimeStore:
         key = CacheKey.stage_events(task_id)
         event = dict(event_dict)
         async with self._stage_event_lock:
-            self._clean_expired()
+            self._evict_if_expired(key)
+            self._maybe_clean_expired(writes=1)
             events = self._memory.get(key, [])
             if not isinstance(events, list):
                 events = []
@@ -269,8 +295,10 @@ class LocalRuntimeStore:
         return True
 
     async def get_stage_events(self, task_id: str) -> list[dict[str, Any]]:
-        self._clean_expired()
-        events = self._memory.get(CacheKey.stage_events(task_id), [])
+        key = CacheKey.stage_events(task_id)
+        self._evict_if_expired(key)
+        self._maybe_clean_expired()
+        events = self._memory.get(key, [])
         if not isinstance(events, list):
             return []
         return [dict(event) for event in events if isinstance(event, dict)]
@@ -283,9 +311,11 @@ class LocalRuntimeStore:
         subscriber: asyncio.Queue[dict[str, Any]] = asyncio.Queue(
             maxsize=self._subscriber_queue_size,
         )
+        key = CacheKey.stage_events(task_id)
         async with self._stage_event_lock:
-            self._clean_expired()
-            events = self._memory.get(CacheKey.stage_events(task_id), [])
+            self._evict_if_expired(key)
+            self._maybe_clean_expired()
+            events = self._memory.get(key, [])
             replay = (
                 [dict(event) for event in events if isinstance(event, dict)]
                 if isinstance(events, list)

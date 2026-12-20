@@ -5,7 +5,7 @@ import json, pickle
 from pathlib import Path
 import numpy as np
 
-ROOT = Path("D:/moldesign-build")
+ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "gnn_fixed" / "phase0"
 
 # Load family counts

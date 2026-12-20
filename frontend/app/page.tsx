@@ -48,7 +48,7 @@ export default function HomePage() {
 
   return (
     <div className="min-h-[calc(100dvh-56px)] bg-[var(--bg)] text-[var(--text)]">
-      <main className="mx-auto max-w-[1500px] px-4 pb-16 pt-8 sm:px-7 lg:px-10">
+      <div className="mx-auto max-w-[1500px] px-4 pb-16 pt-8 sm:px-7 lg:px-10">
         <header className="flex flex-wrap items-end justify-between gap-5 border-b border-[var(--border)] pb-7">
           <div className="max-w-3xl min-w-0"><p className="mb-3 font-mono text-[11px] font-bold tracking-[0.22em] text-[var(--accent-strong)]">{t("ini_eyebrow")}</p><h1 className="font-display text-4xl font-bold leading-none tracking-tight [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">{t("pg_inicio_titulo")}</h1><p data-testid="que-es-la-app" className="mt-5 max-w-2xl text-sm leading-7 text-[var(--text-secondary)]">{t("ini_intro")}</p></div>
           <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-dim)]">{t("ini_edicion")} · v{PRODUCT.version}</span>
@@ -92,7 +92,7 @@ export default function HomePage() {
           <div className="max-w-2xl"><h2 id="home-cta-title" className="font-display text-2xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{t("ini_cta_titulo")}</h2><p className="mt-3 text-sm leading-7 text-[var(--text-secondary)]">{t("ini_cta_texto")}</p></div>
           <MoreLink href={SITE} text={t("ini_cta_boton")} />
         </section>
-      </main>
+      </div>
       <footer className="border-t border-[var(--border)] px-4 py-6 sm:px-7 lg:px-10"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-4 text-xs text-[var(--text-dim)]"><span className="flex items-center gap-2"><BookOpenText size={14} />{t("ini_version_instalada")}: v{PRODUCT.version}</span><span>{t("ini_sin_conexion")}</span><ExternalLink href={SITE} className="inline-flex items-center gap-1 font-semibold text-[var(--text)] underline decoration-[var(--accent)] underline-offset-4 hover:text-[var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-strong)]">{t("ini_sitio")}<ArrowUpRight size={14} /></ExternalLink></div></footer>
     </div>
   );

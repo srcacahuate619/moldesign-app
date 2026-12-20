@@ -12,6 +12,7 @@ import { useKeepAliveActive } from "@/context/KeepAliveContext";
 import { registerNativeJobDestinationResolver } from "@/lib/nativeJobNotifications";
 import { sameMolcyAjustes } from "@/lib/molcyPresentation";
 import { PresentationControls, AUTO_PRESENTATION, type EnsembleVariant } from "@/components/molcy/PresentationControls";
+import { ConceptualPreview } from "@/components/molcy/ConceptualPreview";
 import { RendererSettings } from "@/components/molcy/RendererSettings";
 import { CpuControls } from "@/components/molcy/CpuControls";
 import { GpuControls } from "@/components/molcy/GpuControls";
@@ -27,10 +28,12 @@ import { PildoraBeta } from "@/components/ui/PildoraBeta";
 import { PaqueteMolcyCard } from "@/components/PaqueteMolcyCard";
 import {
   FALTA_PARA_EL_PAQUETE, cancelarMolcy, crearFotosMolcy, descargarProcedenciaMolcy, crearMolcy, descargarMolcy, estadoMolcy, fotogramaMolcy, fuentesMolcy,
-  pieDelFotograma, recursosMolcy, renderizadorMolcy, salidaMolcy, videoMolcy,
+  pieDelFotograma, recursosMolcy, renderizadorMolcy, revelarMolcy, salidaMolcy, videoMolcy,
   type MolcyEscena, type MolcyFotograma, type MolcyJob, type MolcyOrientacion, type MolcyPresentacion, type MolcyRenderer, type MolcySalida, type MolcySources,
 } from "@/lib/molcy";
 import { apuntarCursorDelChat } from "@/lib/cursorDelChat";
+import { etiquetaDeFuente } from "@/lib/etiquetaDeFuenteMolcy";
+import { causaNoDisponible } from "@/lib/molcyNoDisponible";
 import {
   Aperture, ArrowLeft, ArrowRight, Camera, Check, CircleHelp, Film, Layers3, MonitorPlay,
   Monitor, ScanEye, Smartphone, Sparkles, WandSparkles,
@@ -76,11 +79,11 @@ const copy = {
     source: "01 / ORIGEN",
     sourceTitle: "Elige el origen",
     sourceMissing: "Ninguna corrida vinculada",
-    sourceDetail: "Moldex vincula el video a una corrida exacta. Un receptor por sí solo produce un recorrido estructural.",
+    sourceDetail: "Moldex vincula el trabajo a una corrida exacta. Un receptor por sí solo produce un recorrido estructural.",
     scenes: "02 / NARRATIVA",
     scenesTitle: "Elige qué contar",
     searchNote: "Búsqueda requiere una traza real; el número de pasos nunca se infiere de las poses finales.",
-    ensembleNote: "Ensamble enseña sólo lo que la corrida conservó: las conformaciones se alinean a la mejor pose para compararlas y los controles se aplicaron después del acoplamiento. Si un control no se evaluó, el video lo dice.",
+    ensembleNote: "Ensamble enseña sólo lo que la corrida conservó: las conformaciones se alinean a la mejor pose para compararlas y los controles se aplicaron después del acoplamiento. Si un control no se evaluó, se indica en la salida.",
     preview: "VISTA PREVIA",
     previewHint: "Esquema de composición · sin datos moleculares cargados",
     previewEmpty: "Aquí aparecerá el sitio activo de la corrida seleccionada.",
@@ -105,11 +108,11 @@ const copy = {
     source: "01 / SOURCE",
     sourceTitle: "Choose a source",
     sourceMissing: "No run linked",
-    sourceDetail: "Moldex links the video to an exact run. A receptor alone produces a structural tour.",
+    sourceDetail: "Moldex links the job to an exact run. A receptor alone produces a structural tour.",
     scenes: "02 / NARRATIVE",
     scenesTitle: "Choose what to show",
     searchNote: "Search requires a real trace; the number of steps is never inferred from final poses.",
-    ensembleNote: "Ensemble shows only what the run kept: conformations are aligned to the best pose for comparison, and the checks were applied after docking. If a check was not evaluated, the video says so.",
+    ensembleNote: "Ensemble shows only what the run kept: conformations are aligned to the best pose for comparison, and the checks were applied after docking. If a check was not evaluated, the output says so.",
     preview: "PREVIEW",
     previewHint: "Composition sketch · no molecular data loaded",
     previewEmpty: "The selected run’s active site will appear here.",
@@ -175,6 +178,7 @@ function MolcyWorkspace() {
   const [videoAttempt, setVideoAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [revelando, setRevelando] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const userId = user?.user_id;
   const ownerRef = useRef(userId);
@@ -206,17 +210,7 @@ function MolcyWorkspace() {
   // sigue en segundo plano. Oculta, sigue preguntando por el trabajo y por las instalaciones; deja de pedir recursos,
   // fotogramas en vivo y el historial, y pausa cualquier vídeo. Al volver, refresca las corridas guardadas en Moldex.
   const activa = useKeepAliveActive();
-  const raiz = useRef<HTMLElement>(null);
-  const vistaAntes = useRef(activa);
-  useEffect(() => {
-    const volvio = activa && !vistaAntes.current;
-    vistaAntes.current = activa;
-    if (!activa) raiz.current?.querySelectorAll("video").forEach((video) => video.pause());
-    if (!volvio || !userId) return;
-    let alive = true;
-    fuentesMolcy().then((next) => { if (alive) setSources(next); }).catch(() => { /* se queda la lista que había */ });
-    return () => { alive = false; };
-  }, [activa, userId]);
+  const raiz = useRef<HTMLDivElement>(null);
   const mostrarFotograma = useCallback((next: MolcyFotograma | null) => {
     if (liveUrl.current && liveUrl.current !== next?.url) URL.revokeObjectURL(liveUrl.current);
     liveUrl.current = next?.url ?? null;
@@ -228,6 +222,18 @@ function MolcyWorkspace() {
     setDevice(current => (current === "gpu" && !next.foto_gpu_disponible) ? "cpu" : current);
     if (!modeTouched.current && !next.gpu_disponible && next.foto_disponible) setModeState("foto");
   }, []);
+  const vistaAntes = useRef(activa);
+  useEffect(() => {
+    const volvio = activa && !vistaAntes.current;
+    vistaAntes.current = activa;
+    if (!activa) raiz.current?.querySelectorAll("video").forEach((video) => video.pause());
+    if (!volvio || !userId) return;
+    let alive = true;
+    fuentesMolcy().then((next) => { if (alive) setSources(next); }).catch(() => { /* se queda la lista que había */ });
+    renderizadorMolcy(true).then((next) => { if (alive) usarRenderizador(next); }).catch(() => {});
+    salidaMolcy().then((next) => { if (alive) setSalida(next); }).catch(() => {});
+    return () => { alive = false; };
+  }, [activa, userId, usarRenderizador]);
   const refreshRenderer = useCallback(async () => {
     // Lo llama la configuración tras guardar o pulsar «Comprobar»: ahí sí hay que sondear de nuevo.
     usarRenderizador(await renderizadorMolcy(true));
@@ -248,11 +254,11 @@ function MolcyWorkspace() {
     Promise.allSettled([sourceRequest, rendererRequest]).then(results => {
       if (cancelled) return;
       const failure = results.find(result => result.status === "rejected");
-      if (failure?.status === "rejected") setError((failure.reason as Error).message);
+      if (failure?.status === "rejected") setError(presentError(failure.reason, t));
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [userId, locale]);
+  }, [userId, locale, t]);
   useEffect(() => {
     if (!userId) return;
     const key = `molcy-job:${userId}`;
@@ -332,7 +338,7 @@ function MolcyWorkspace() {
   // El fotograma es de UN trabajo: cambiar de trabajo, fallar o llegar el vídeo lo retira.
   useEffect(() => { mostrarFotograma(null); }, [jobId, mostrarFotograma]);
   useEffect(() => {
-    if (videoUrl || jobEstado === "fallido" || jobEstado === "cancelado") mostrarFotograma(null);
+    if (videoUrl || jobEstado === "fallido" || jobEstado === "cancelado" || jobEstado === "no_disponible") mostrarFotograma(null);
   }, [videoUrl, jobEstado, mostrarFotograma]);
 
   const candidates = sourceKind === "moldex" ? sources?.moldex : sources?.receptores;
@@ -364,6 +370,27 @@ function MolcyWorkspace() {
     ? Boolean(canScene && renderer?.disponible && diskBudget?.disponible && canGpu && !busy)
     : Boolean(canScene && renderer?.foto_disponible && diskBudget?.disponible && !busy && !sameSession &&
       (device === "gpu" ? canPhotoGpu : !resourcesError));
+  function estadoDeGeneracion(): string | null {
+    if (canGenerate) return t("cy_renderer_ok");
+    if (loading && !renderer) return t("cy_cargando");
+    if (!renderer || (mode === "video" ? !renderer.disponible : !renderer.foto_disponible)) {
+      if (faltaPaquete) return t("cy_pack_needed_short");
+      if (mode === "foto" && renderer?.disponible) return renderer.motivo_foto || t("cy_photo_unavailable");
+      return `${t("cy_renderer_falta")}: ${renderer?.motivo || c.disabled}`;
+    }
+    if (busy) return t("cy_render_ocupado");
+    if (mode === "video" && !canGpu) return renderer.motivo_gpu || t("cy_video_needs_gpu");
+    if (mode === "foto" && device === "gpu" && !canPhotoGpu) return renderer.motivo_foto_gpu || t("cy_photo_gpu_missing");
+    if (!chosen) return t("cy_render_elegir_origen");
+    if (!canScene) return t("cy_render_escena_no_disponible");
+    if (sameSession && mode === "foto") return t("cy_photo_same_session");
+    if (resourcesError && mode === "foto" && device === "cpu") return null;
+    // El aviso de espacio ya explica el bloqueo y, cuando se midió, da las cifras.
+    return renderer.disponible ? null : t(diskBudget ? "cy_renderer_space_blocked" : "cy_space_unknown");
+  }
+  const estadoGenerar = estadoDeGeneracion();
+  const descripcionGenerar = estadoGenerar ? "molcy-disabled"
+    : mode === "foto" && device === "cpu" && resourcesError ? "molcy-recursos-cpu" : "molcy-espacio";
   const ultimoError = useRef<string | null>(null);
   const generate = async (): Promise<MolcyJob | null> => {
     if (!chosen || !canGenerate) return null;
@@ -449,10 +476,10 @@ function MolcyWorkspace() {
           await pausa(700); setScene(detalle.scene);
           apuntarCursorDelChat(control("#molcy-output-title"));
           await pausa(700); setFormat(detalle.format);
-          // La presentación se aplica a la vista: se abre el panel, se ponen los valores pedidos y queda abierto.
+          // La presentación se aplica a la vista: se abre brevemente el modal para enseñar los valores y se cierra antes de generar.
           await pausa(500); setPresentacionAbierta(true);
           await pausa(700); setPresentacion(detalle.presentacion); setEnsembleVariant(detalle.variante);
-          await pausa(700);
+          await pausa(700); setPresentacionAbierta(false);
           botonGenerar.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
           apuntarCursorDelChat(botonGenerar.current, true);
           listoChat.current = true;
@@ -477,9 +504,10 @@ function MolcyWorkspace() {
   useEffect(() => () => { if (plazoChat.current) clearTimeout(plazoChat.current); }, []);
 
   const selected = scenes[scene][locale];
+  const formatoDelMarco = mode === "foto" ? orientacion : format;
 
   return (
-    <main ref={raiz} className="min-h-[calc(100dvh-56px)] bg-[var(--bg)] px-4 pb-16 pt-8 text-[var(--text)] sm:px-7 lg:px-10">
+    <div ref={raiz} className="min-h-[calc(100dvh-56px)] bg-[var(--bg)] px-4 pb-16 pt-8 text-[var(--text)] sm:px-7 lg:px-10">
       <div className="mx-auto max-w-[1500px]">
         <header className="mb-8 flex flex-wrap items-start justify-between gap-5 border-b border-[var(--border)] pb-7">
           <div className="max-w-3xl min-w-0">
@@ -513,11 +541,14 @@ function MolcyWorkspace() {
                   if (source?.escenas_disponibles?.length && !source.escenas_disponibles.includes(scene))
                     setScene(source.escenas_disponibles[0]);
                 }}
-                  className="mt-2 w-full border border-[var(--border-light)] bg-[var(--bg-secondary)] p-3 text-sm text-[var(--text)]">
+                  className="mt-2 w-full border border-[var(--text-dim)] bg-[var(--bg-secondary)] p-3 text-sm text-[var(--text)]">
                   <option value="">{t("cy_elegir")}</option>
-                  {candidates?.map((item) => <option key={item.task_id || item.id} value={sourceKind === "moldex" ? item.task_id || "" : item.id} disabled={!item.disponible}>
-                    {item.caso ? `${item.caso.nombre} · ` : ""}{item.nombre}{item.receptor ? ` · ${item.receptor}` : ""}{item.task_id ? ` · ${item.task_id.slice(0, 8)}` : ""}
-                  </option>)}
+                  {candidates?.map((item) => {
+                    const etiqueta = etiquetaDeFuente(item);
+                    return <option key={item.task_id || item.id} value={sourceKind === "moldex" ? item.task_id || "" : item.id} disabled={!item.disponible} title={etiqueta.completa}>
+                      {etiqueta.corta}
+                    </option>;
+                  })}
                 </select>
                 </>}
                 {chosen && (sourceKind === "receptor" ? <InsigniaDelCatalogo pdbId={chosen.id} /> : <InsigniaDeCorridaGuardada pdbId={chosen.receptor} moleculeId={chosen.id} taskId={chosen.task_id} />)}
@@ -560,7 +591,7 @@ function MolcyWorkspace() {
               </div>
               {scene === "ensamble" && <p className="mt-3 flex gap-2 text-xs leading-5 text-[var(--text-muted)]"><CircleHelp size={15} className="mt-0.5 shrink-0" />{c.ensembleNote}</p>}
               <p className="mt-3 text-base leading-6 text-[var(--text-muted)]">{scene === "busqueda" ? c.searchNote : t(scene === "resultado" ? "cy_resultado_solo" : sourceKind === "moldex" ? "cy_receptor_corrida" : "cy_receptor_solo")}</p>
-              {!chosen?.escenas_disponibles?.includes("busqueda") && <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">{t("cy_busqueda_falta")}</p>}
+              {sourceKind === "moldex" && chosen && !chosen.escenas_disponibles?.includes("busqueda") && <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">{t("cy_busqueda_falta")}</p>}
               {sourceKind === "moldex" && chosen && !chosen.escenas_disponibles?.includes("ensamble") && <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">{t("cy_ensamble_falta")}</p>}
             </section>
           </aside>
@@ -612,23 +643,13 @@ function MolcyWorkspace() {
                   <span className="mt-1 block">{t("cy_live_note")}</span>
                 </figcaption>
               </figure> :
-              <div className={`relative flex max-h-[480px] w-full flex-col overflow-hidden border border-[var(--border-light)] bg-[var(--bg-secondary)] transition-[aspect-ratio] duration-300 ${format === "vertical" ? "aspect-[9/16] max-w-[270px]" : format === "previsualizacion" ? "aspect-square max-w-[400px]" : "aspect-video max-w-[470px]"}`}>
-                <div className="absolute inset-0 opacity-50" style={{ backgroundImage: "radial-gradient(var(--border-light) 0.7px, transparent 0.7px)", backgroundSize: "22px 22px" }} />
-                <div className="relative z-10 flex items-start justify-between p-4 font-mono text-[10px] uppercase tracking-[0.13em] text-[var(--text-muted)]">
-                  <span>Molcy / {scenes[scene].number}</span><span>{format === "vertical" ? "9:16" : format === "previsualizacion" ? "1:1" : "16:9"}</span>
-                </div>
-                <div className="relative z-10 flex flex-1 items-center justify-center p-5">
-                  <div className="relative flex size-44 max-w-full items-center justify-center rounded-full border border-[var(--border-light)] sm:size-52">
-                    <div className="absolute inset-5 rounded-full border border-dashed border-[var(--border-light)]" />
-                    <div className="absolute inset-12 rounded-full border border-[var(--accent)] opacity-70" />
-                    <Aperture size={32} strokeWidth={1} className="text-[var(--accent-strong)]" aria-hidden="true" />
-                  </div>
-                </div>
-                <div className="relative z-10 border-t border-[var(--border)] bg-[var(--bg-card)] p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--accent-strong)]">{c.playback}</p>
-                  <p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{c.previewEmpty}</p>
-                </div>
-              </div>}
+              <ConceptualPreview
+                sceneNumber={scenes[scene].number}
+                format={formatoDelMarco}
+                presentacion={presentacion}
+                sourceName={chosen?.nombre}
+                playbackLabel={c.playback}
+              />}
             </div>
             {(jobEstado === "en_cola" || jobEstado === "renderizando") && <div className="flex items-center gap-3 border-t border-[var(--border)] px-5 py-4 text-[var(--text-dim)]">
               <progress value={job?.progreso?.fotogramas ?? 0} max={job?.progreso?.total || 100}
@@ -699,14 +720,29 @@ function MolcyWorkspace() {
               <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{t("cy_photo_same_result")}</p>
               {device === "cpu" && renderer?.foto_disponible && renderer.cpu_hilos_configurables && <CpuControls
                 renderer={renderer} threads={cpuThreads} onThreads={setSelectedThreads} busy={busy} />}
-              {device === "cpu" && resourcesError && <p role="alert" className="mt-3 text-base leading-6 text-amber-300">{t("cy_resources_error")}</p>}
+              {device === "cpu" && resourcesError && <p id="molcy-recursos-cpu" role="alert" className="mt-3 text-base leading-6 text-[var(--status-warning-text)]">{t("cy_resources_error")}</p>}
               {device === "cpu" && renderer?.foto_disponible && !renderer.cpu_hilos_configurables && <p className="mt-2 text-xs text-[var(--text-muted)]">{t("cy_cpu_threads_update")}</p>}
               {renderer?.disponible && !canPhotoGpu && <p className="mt-2 text-xs text-[var(--text-muted)]">{renderer.motivo_foto_gpu || t("cy_photo_gpu_missing")}</p>}
               {renderer?.disponible && !renderer.foto_disponible && <p className="mt-2 text-xs text-[var(--text-muted)]">{renderer.motivo_foto || t("cy_photo_unavailable")}</p>}
               <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]" data-testid="aviso-marca">{t("cy_photo_mark_note")}</p>
               {sameSession && <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">{t("cy_photo_same_session")}</p>}
               </>}
-              <PresentationControls value={presentacion} onChange={setPresentacion} scene={scene} disabled={busy} ensembleVariant={ensembleVariant} onEnsembleVariant={setEnsembleVariant} abierto={presentacionAbierta} />
+              <PresentationControls
+                value={presentacion}
+                onChange={setPresentacion}
+                scene={scene}
+                mode={mode}
+                disabled={busy}
+                ensembleVariant={ensembleVariant}
+                onEnsembleVariant={setEnsembleVariant}
+                abierto={presentacionAbierta}
+                previewMeta={{
+                  sceneNumber: scenes[scene].number,
+                  format: formatoDelMarco,
+                  sourceName: chosen?.nombre,
+                  playbackLabel: c.playback,
+                }}
+              />
             </section>
             <section className="border-t border-[var(--border)] pt-6">
               <div className="flex items-center gap-2"><Check size={17} className="text-[var(--categoria-hallazgo)]" /><h2 className="text-sm font-bold">{c.evidence}</h2></div>
@@ -715,12 +751,12 @@ function MolcyWorkspace() {
             <section className="border-t border-[var(--border)] pt-6">
               {salida && <OutputFolder salida={salida} esteVideo={esteVideo} onEsteVideo={setEsteVideo} onSalida={setSalida}
                 disabled={Boolean(submitting || historyBusy || jobEstado === "en_cola" || jobEstado === "renderizando")} />}
-              <button ref={botonGenerar} type="button" disabled={!canGenerate} onClick={() => { void generate(); }} aria-describedby="molcy-disabled" className="mt-4 flex w-full cursor-pointer items-center justify-between bg-[var(--accent-strong)] px-4 py-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--text-muted)] disabled:opacity-70"><span className="flex items-center gap-2">{mode === "video" ? <WandSparkles size={17} /> : <Camera size={17} />}{mode === "video" ? c.generate : c.preparePhotos}</span><ArrowRight size={16} /></button>
-              <p id="molcy-disabled" className="mt-3 text-xs leading-5 text-[var(--text-dim)]">{renderer?.disponible ? (diskBudget?.disponible ? t("cy_renderer_ok") : t("cy_renderer_space_blocked")) : faltaPaquete ? t("cy_pack_needed_short") : `${t("cy_renderer_falta")}: ${renderer?.motivo || c.disabled}`}</p>
+              <button ref={botonGenerar} type="button" disabled={!canGenerate} onClick={() => { void generate(); }} aria-describedby={descripcionGenerar} className="button-primary mt-4 flex w-full cursor-pointer items-center justify-between px-4 py-4 text-sm font-bold transition-colors disabled:cursor-not-allowed"><span className="flex items-center gap-2">{mode === "video" ? <WandSparkles size={17} /> : <Camera size={17} />}{mode === "video" ? c.generate : c.preparePhotos}</span><ArrowRight size={16} /></button>
+              {estadoGenerar && <p id="molcy-disabled" role="status" className="mt-3 text-xs leading-5 text-[var(--text-dim)]">{estadoGenerar}</p>}
               <RendererSettings renderer={renderer} onChanged={refreshRenderer}
                 busy={Boolean(submitting || historyBusy || paqueteInstalando || jobEstado === "en_cola" || jobEstado === "renderizando")} />
-              {renderer?.disponible && !diskBudget?.disponible && <p role="alert" className="mt-3 text-xs text-red-400">{diskBudget?.motivo || (!diskBudget && renderer?.espacio_motivo) || (diskBudget ? t("cy_space_low", { free: (diskBudget.libre_bytes / 2**30).toFixed(1), required: (diskBudget.necesario_bytes / 2**30).toFixed(1) }) : t("cy_space_unknown"))}</p>}
-              {error && <p role="alert" className="mt-3 text-xs text-red-400">{error}</p>}
+              {renderer?.disponible && !diskBudget?.disponible && <p id="molcy-espacio" role="alert" className="mt-3 text-xs text-[var(--status-error-text)]">{diskBudget?.motivo || (!diskBudget && renderer?.espacio_motivo) || (diskBudget ? t("cy_space_low", { free: (diskBudget.libre_bytes / 2**30).toFixed(1), required: (diskBudget.necesario_bytes / 2**30).toFixed(1) }) : t("cy_space_unknown"))}</p>}
+              {error && <p role="alert" className="mt-3 text-xs text-[var(--status-error-text)]">{error}</p>}
               {job && <div className="mt-4 border border-[var(--border)] p-3 text-xs">
                 <p className="font-semibold">{esSesionDeFotos ? t(job.estado === "completo" ? "cy_photo_state_ready"
                   : job.fase === "foto" ? "cy_photo_state_taking" : job.fase === "vista" ? "cy_photo_state_previewing"
@@ -737,8 +773,19 @@ function MolcyWorkspace() {
                   {job.progreso && job.restante_render_principal_s != null && <span className="mt-1 block">{t("cy_eta_main", { minutes: Math.max(1, Math.ceil(job.restante_render_principal_s / 60)) })}</span>}
                   {job.progreso && job.restante_render_principal_s == null && <span className="mt-1 block">{t(job.progreso.fotogramas >= job.progreso.total ? "cy_finalizing" : "cy_eta_calibrating")}</span>}
                 </p>}
-                {job.motivo && <p role="alert" className="mt-2">{job.motivo}</p>}
+                {job.motivo && <p role="alert" className="mt-2">{causaNoDisponible(job) ? t(`cy_unavailable_${causaNoDisponible(job)}`) : job.motivo}</p>}
                 {job.estado === "completo" && !esSesionDeFotos && <DownloadButton onDownload={() => descargarMolcy(job.id)} onError={e => setError(presentError(e, t))} className="mt-3 border border-[var(--accent-strong)] px-3 py-2 font-semibold">{t("cy_descargar")}</DownloadButton>}
+                {job.estado === "completo" && !esSesionDeFotos && <button type="button" disabled={revelando}
+                  onClick={async () => {
+                    setRevelando(true);
+                    setError(null);
+                    try { await revelarMolcy(job.id); }
+                    catch (e) { setError(presentError(e, t)); }
+                    finally { setRevelando(false); }
+                  }}
+                  className="ml-2 mt-3 border border-[var(--border-light)] px-3 py-2 focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)] disabled:opacity-60">
+                  {t(revelando ? "cy_history_reveal_busy" : "cy_history_reveal_video")}
+                </button>}
                 {job.video_sha256 && <p className="mt-3 break-all font-mono text-[10px]">{t("cy_hash")}: {job.video_sha256}</p>}
               </div>}
               <p className="mt-5 border-t border-[var(--border)] pt-4 font-mono text-[10px] uppercase tracking-[0.11em] text-[var(--text-dim)]">{c.noBackend}</p>
@@ -752,6 +799,6 @@ function MolcyWorkspace() {
         setShowUpload(false);
         fuentesMolcy().then(setSources).catch((e: Error) => setError(presentError(e, t)));
       }} />}
-    </main>
+    </div>
   );
 }

@@ -20,13 +20,16 @@ from ..plan import Plan
 from .base import (
     CatalogEntry,
     ChatEvent,
+    ESPERA_REMOTA_S,
     HealthCheckResult,
     HealthStatus,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
     TurnContext,
+    con_limite,
     plan_from_content,
+    publicar_en_linea,
     read_only_catalog,
     readonly_plan_schema,
 )
@@ -70,7 +73,8 @@ class MetaProvider:
     def _http(self) -> httpx.AsyncClient:
         """Transport, created on first use (fast builds, no leaks)."""
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=60.0, trust_env=False)
+            self._client = httpx.AsyncClient(
+                timeout=httpx.Timeout(ESPERA_REMOTA_S, connect=10.0), trust_env=False)
         return self._client
 
     async def __aenter__(self) -> "MetaProvider":
@@ -106,6 +110,7 @@ class MetaProvider:
                       "max_tokens": 1},
                 headers={"Authorization": f"Bearer {self.config.api_key}",
                          "Content-Type": "application/json"},
+                timeout=10.0,
             )
         except (httpx.RequestError, ValueError) as exc:
             return HealthCheckResult(
@@ -182,13 +187,16 @@ class MetaProvider:
             raise ValueError("Falta MODEL_API_KEY; no se enviará nada a Meta")
         messages = turn.messages or [{"role": "user", "content": turn.text}]
         try:
-            response = await self._http.post(
-                META_URL,
-                json={"model": self.config.model, "messages": messages,
-                      "max_tokens": self.config.max_tokens},
-                headers={"Authorization": f"Bearer {self.config.api_key}",
-                         "Content-Type": "application/json"},
-            )
+            async def enviar(limite: int | None) -> httpx.Response:
+                return await self._http.post(
+                    META_URL,
+                    json=con_limite({"model": self.config.model, "messages": messages},
+                                    "max_tokens", limite),
+                    headers={"Authorization": f"Bearer {self.config.api_key}",
+                             "Content-Type": "application/json"},
+                )
+
+            response = await publicar_en_linea(enviar, self.config, META_URL)
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(f"Meta Model API devolvió HTTP {response.status_code}")
             content = response.json()["choices"][0]["message"]["content"]

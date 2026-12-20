@@ -66,6 +66,8 @@ let declareRecovery: ((state: ReportRecoveryState) => void) | null = null;
 vi.mock("../../evaluation/CaseEvaluationRunner", () => ({
   default: function MockCaseEvaluationRunner({
     caseId,
+    selectedRun,
+    onOpenRunHistory,
     onLiveWorkChange,
     onReportableChange,
     onReportRecoveryChange,
@@ -76,6 +78,8 @@ vi.mock("../../evaluation/CaseEvaluationRunner", () => ({
     evaluacionDesdeChat,
   }: {
     caseId: string;
+    selectedRun?: { taskId: string };
+    onOpenRunHistory?: (opener: HTMLButtonElement) => void;
     peticion?: { smiles: string; tautomero: string };
     smilesDesdeChat?: { smiles: string; onApplied: () => void };
     receptorDesdeChat?: { pdbId: string; onVisible: (already: boolean) => void };
@@ -93,7 +97,8 @@ vi.mock("../../evaluation/CaseEvaluationRunner", () => ({
     declareLiveWork = onLiveWorkChange ?? null;
     declareReportable = onReportableChange ?? null;
     declareRecovery = onReportRecoveryChange ?? null;
-    return <div data-testid="runner" data-peticion={peticion ? `${peticion.tautomero} ${peticion.smiles}` : ""}>runner:{caseId}
+    return <div data-testid="runner" data-selected-run={selectedRun?.taskId ?? ""} data-peticion={peticion ? `${peticion.tautomero} ${peticion.smiles}` : ""}>runner:{caseId}
+      {onOpenRunHistory && <button type="button" data-testid="mock-open-history" onClick={(e) => onOpenRunHistory(e.currentTarget)}>Historial mock</button>}
       {smilesDesdeChat && <button onClick={smilesDesdeChat.onApplied}>Confirmar campo {smilesDesdeChat.smiles}</button>}
       {receptorDesdeChat && <button onClick={() => { onInputsChange?.({ receptor: { pdbId: receptorDesdeChat.pdbId, origin: "curado" } }); receptorDesdeChat.onVisible(false); }}>Confirmar receptor</button>}
       {evaluacionDesdeChat && <button onClick={() => evaluacionDesdeChat.onResult({ status: "started", task_id: "task-123" })}>Confirmar evaluación</button>}
@@ -137,20 +142,20 @@ function renderWorkspace() {
  * esto: seria una dependencia nueva por comodidad de un archivo.
  */
 async function createCaseViaUi(name: string) {
-  fireEvent.click(screen.getAllByRole("button", { name: /nuevo caso|crear caso/i })[0]);
+  // Sin casos, el único botón es «Crear un caso» de la pantalla central; con casos, también «Nuevo caso».
+  fireEvent.click(screen.getAllByRole("button", { name: /nuevo caso|crear un caso/i })[0]);
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText(/nombre/i), { target: { value: name } });
   fireEvent.click(within(dialog).getByRole("button", { name: "Crear un caso" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 }
 
-/** Despliega «Preguntas del caso» en Evaluación y devuelve su sección plegable. */
-async function openDetails() {
-  const summary = await screen.findByText("Preguntas del caso", { selector: "summary span" });
-  const details = summary.closest("details")!;
-  if (!details.open) fireEvent.click(summary.closest("summary")!);
-  await waitFor(() => expect(details.open).toBe(true));
-  return details;
+/** Abre el Dossier del caso tras una corrida reportable y devuelve su panel lateral de contexto. */
+async function openDossierReview() {
+  act(() => declareReportable?.(REPORTABLE));
+  fireEvent.click(await screen.findByRole("button", { name: "Dossier del caso" }));
+  await screen.findByTestId("case-dossier");
+  return screen.getByRole("complementary", { name: "Disposición científica y contexto" });
 }
 
 const REPORTABLE: ReportableResult = {
@@ -501,27 +506,44 @@ describe("Case Workspace", () => {
   });
 
   describe("preguntas del caso", () => {
-    it("se despliegan dentro de Evaluación y guardan sin bloquear", async () => {
+    it("no aparecen en Evaluación y viven exclusivamente en el dossier", async () => {
+      renderWorkspace();
+      await screen.findByText("Crea un caso de estudio");
+      await createCaseViaUi("Sin preguntas en evaluacion");
+      await screen.findByTestId("runner");
+
+      // Antes de tener corrida: Evaluación no muestra el bloque de preguntas del caso.
+      expect(screen.queryByText("Preguntas del caso")).not.toBeInTheDocument();
+
+      // Con corrida completada, tampoco aparecen en Evaluación.
+      await waitFor(() => expect(declareReportable).not.toBeNull());
+      act(() => declareReportable?.(REPORTABLE));
+      await screen.findByRole("button", { name: "Dossier del caso" });
+      expect(screen.queryByText("Preguntas del caso")).not.toBeInTheDocument();
+
+      // Al entrar al Dossier del caso, viven en su panel lateral.
+      fireEvent.click(screen.getByRole("button", { name: "Dossier del caso" }));
+      const review = await screen.findByRole("complementary", { name: "Disposición científica y contexto" });
+      expect(within(review).getByText("Preguntas del caso")).toBeInTheDocument();
+      expect(within(review).getByText(/7 detalles pendientes/)).toBeInTheDocument();
+    });
+
+    it("se editan dentro del dossier y guardan sin bloquear", async () => {
       renderWorkspace();
       await screen.findByText("Crea un caso de estudio");
       await createCaseViaUi("Con contexto");
-      await screen.findByTestId("runner");
+      await waitFor(() => expect(declareReportable).not.toBeNull());
 
-      // El recuento acompaña al resumen plegado, sin alarma: son 7 preguntas sin responder.
-      const summary = (await screen.findByText("Preguntas del caso", { selector: "summary span" })).closest("summary")!;
-      expect(summary).toHaveTextContent(/7 detalles pendientes/);
-
-      const drawer = await openDetails();
-
-      const field = within(drawer).getByLabelText("¿Qué intenta responder este caso?");
+      const review = await openDossierReview();
+      const field = within(review).getByLabelText("¿Qué intenta responder este caso?");
       fireEvent.change(field, { target: { value: "Si la serie discrimina" } });
 
       // Autosave discreto: primero "Guardando…", luego "Guardado."
       await waitFor(() =>
-        expect(within(drawer).getByRole("status")).toHaveTextContent(/Guardando|Guardado/),
+        expect(within(review).getByRole("status")).toHaveTextContent(/Guardando|Guardado/),
       );
       await waitFor(
-        () => expect(within(drawer).getByRole("status")).toHaveTextContent("Guardado."),
+        () => expect(within(review).getByRole("status")).toHaveTextContent("Guardado."),
         { timeout: 4000 },
       );
 
@@ -529,26 +551,15 @@ describe("Case Workspace", () => {
       expect(screen.getByTestId("runner")).toBeInTheDocument();
     });
 
-    it("empiezan plegadas: no tapan la evaluación ni abren un diálogo", async () => {
-      renderWorkspace();
-      await screen.findByText("Crea un caso de estudio");
-      await createCaseViaUi("Plegadas");
-      await screen.findByTestId("runner");
-
-      const summary = await screen.findByText("Preguntas del caso", { selector: "summary span" });
-      expect(summary.closest("details")!.open).toBe(false);
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    });
-
     it("clasifica las preguntas por severidad y no inventa bloqueantes", async () => {
       renderWorkspace();
       await screen.findByText("Crea un caso de estudio");
       await createCaseViaUi("Severidades");
-      await screen.findByTestId("runner");
-      const drawer = await openDetails();
+      await waitFor(() => expect(declareReportable).not.toBeNull());
 
-      expect(within(drawer).getAllByText("Advertencia científica").length).toBeGreaterThan(0);
-      expect(within(drawer).getAllByText("Contexto opcional").length).toBeGreaterThan(0);
+      const review = await openDossierReview();
+      expect(within(review).getAllByText("Advertencia científica").length).toBeGreaterThan(0);
+      expect(within(review).getAllByText("Contexto opcional").length).toBeGreaterThan(0);
       // En este sprint NO se declara ningún bloqueante técnico.
       expect(screen.queryByText("Bloqueante técnico")).not.toBeInTheDocument();
     });
@@ -574,7 +585,7 @@ describe("Case Workspace", () => {
       await createCaseViaUi("Sin informe");
       await screen.findByTestId("runner");
 
-      expect(screen.queryByRole("button", { name: "Dossier" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Dossier del caso" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /abrir informe/i })).not.toBeInTheDocument();
       // Un único destino no necesita conmutador.
       expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
@@ -589,8 +600,8 @@ describe("Case Workspace", () => {
       act(() => declareReportable?.(REPORTABLE));
 
       // Aparece el segundo modo, como único acceso al informe…
-      expect(await screen.findByRole("button", { name: "Dossier" })).toBeInTheDocument();
-      const reportButton = screen.getByRole("button", { name: "Dossier" });
+      expect(await screen.findByRole("button", { name: "Dossier del caso" })).toBeInTheDocument();
+      const reportButton = screen.getByRole("button", { name: "Dossier del caso" });
       expect(screen.queryByRole("button", { name: /abrir informe/i })).not.toBeInTheDocument();
       expect(screen.queryByText("La corrida terminó y su evidencia se puede recuperar.")).not.toBeInTheDocument();
       // …pero NADIE ha movido al usuario de pantalla.
@@ -659,7 +670,7 @@ describe("Case Workspace", () => {
       await waitFor(() => expect(declareReportable).not.toBeNull());
       act(() => declareReportable?.(REPORTABLE));
 
-      const toggle = await screen.findByRole("button", { name: "Dossier" });
+      const toggle = await screen.findByRole("button", { name: "Dossier del caso" });
       // Un <button> se alcanza y se activa con el teclado sin código propio;
       // un rol `tab` sin su `tablist` y sus flechas mentiría al lector de pantalla.
       expect(toggle.tagName).toBe("BUTTON");
@@ -673,24 +684,23 @@ describe("Case Workspace", () => {
       await createCaseViaUi("Con propósito");
       await waitFor(() => expect(declareReportable).not.toBeNull());
 
-      const drawer = await openDetails();
-      fireEvent.change(within(drawer).getByLabelText("¿Qué intenta responder este caso?"), {
-        target: { value: "Si el andamio tolera el sustituyente" },
-      });
+      // En Evaluación no hay copia duplicada de las preguntas del caso.
+      expect(screen.queryByLabelText("¿Qué intenta responder este caso?")).not.toBeInTheDocument();
 
-      act(() => declareReportable?.(REPORTABLE));
-      fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+      const review = await openDossierReview();
 
       // El visor recibe el caso abierto: es lo que necesita para proyectarlo.
-      const viewer = await screen.findByTestId("case-dossier");
+      const viewer = screen.getByTestId("case-dossier");
       expect(viewer.getAttribute("data-case")).toBeTruthy();
       expect(viewer).toHaveTextContent(`dossier:${REPORTABLE.moleculeId}`);
 
       // El contexto acompaña al dossier en su barra lateral, como el mismo dato
       // editable: una sola copia en pantalla, no una segunda redacción.
-      const review = screen.getByRole("complementary", { name: "Disposición científica y contexto" });
       const fields = within(review).getAllByLabelText("¿Qué intenta responder este caso?");
       expect(fields).toHaveLength(1);
+      fireEvent.change(fields[0], {
+        target: { value: "Si el andamio tolera el sustituyente" },
+      });
       expect(fields[0]).toHaveValue("Si el andamio tolera el sustituyente");
       expect(screen.getAllByLabelText("¿Qué intenta responder este caso?")).toHaveLength(1);
     });
@@ -701,13 +711,13 @@ describe("Case Workspace", () => {
       await createCaseViaUi("Ida y vuelta");
       await waitFor(() => expect(declareReportable).not.toBeNull());
       act(() => declareReportable?.(REPORTABLE));
-      fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Dossier del caso" }));
       await screen.findByTestId("case-dossier");
 
       const mountsBefore = mounts.length;
       fireEvent.click(screen.getByRole("button", { name: /volver a evaluación/i }));
 
-      await waitFor(() => expect(screen.getByRole("button", { name: "Dossier" })).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Dossier del caso" })).toBeInTheDocument());
       expect(screen.queryByTestId("case-dossier")).not.toBeInTheDocument();
       // El runner pesado no se ha vuelto a montar: estaba oculto, no desmontado.
       expect(mounts.length).toBe(mountsBefore);
@@ -719,14 +729,14 @@ describe("Case Workspace", () => {
       await createCaseViaUi("Sesión cambiada");
       await waitFor(() => expect(declareReportable).not.toBeNull());
       act(() => declareReportable?.(REPORTABLE));
-      fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Dossier del caso" }));
       await screen.findByTestId("case-dossier");
 
       // El runner limpia el resultado (cambio de sesión, corrida nueva…).
       act(() => declareReportable?.(null));
 
       await waitFor(() => expect(screen.queryByTestId("case-dossier")).not.toBeInTheDocument());
-      expect(screen.queryByRole("button", { name: "Dossier" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Dossier del caso" })).not.toBeInTheDocument();
       expect(screen.getByTestId("runner")).toBeInTheDocument();
     });
 
@@ -768,7 +778,7 @@ describe("Case Workspace", () => {
         await screen.findByText(/su resultado no se ha podido recuperar/i),
       ).toBeInTheDocument();
       expect(screen.getAllByText(/task-perdida-0001/).length).toBeGreaterThan(0);
-      expect(screen.queryByRole("button", { name: "Dossier" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Dossier del caso" })).not.toBeInTheDocument();
     });
   });
 
@@ -799,14 +809,14 @@ describe("Case Workspace", () => {
       await createCaseViaUi("Con dossier");
       await waitFor(() => expect(declareReportable).not.toBeNull());
       act(() => declareReportable?.(REPORTABLE));
-      expect(await screen.findByRole("button", { name: "Dossier" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Dossier del caso" })).toBeInTheDocument();
 
       await createCaseViaUi("Recién creado");
       await waitFor(() =>
         expect(screen.getByRole("heading", { name: "Recién creado" })).toBeInTheDocument(),
       );
       // El caso nuevo no hereda la evidencia del anterior.
-      expect(screen.queryByRole("button", { name: "Dossier" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Dossier del caso" })).not.toBeInTheDocument();
       expect(screen.queryByTestId("case-dossier")).not.toBeInTheDocument();
     });
   });
@@ -915,7 +925,9 @@ describe("Case Workspace", () => {
       await createCaseViaUi("Archivable");
 
       const nav = screen.getByRole("navigation", { name: "Casos" });
-      fireEvent.click(within(nav).getByRole("button", { name: /archivar \(reversible\) archivable/i }));
+      // Archivar vive en el «⋮» de la fila desde 2026-12-02.
+      fireEvent.click(within(nav).getByRole("button", { name: "Opciones de «Archivable»" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Archivar (reversible)" }));
 
       await waitFor(async () => {
         const list = await repository.listCases();
@@ -923,11 +935,68 @@ describe("Case Workspace", () => {
       });
       expect(await within(nav).findByText("Archivados")).toBeInTheDocument();
 
-      fireEvent.click(within(nav).getByRole("button", { name: /restaurar archivable/i }));
+      fireEvent.click(within(nav).getByRole("button", { name: "Opciones de «Archivable»" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Restaurar" }));
       await waitFor(async () => {
         const list = await repository.listCases();
         expect(list[0].archived).toBe(false);
       });
+    });
+  });
+
+  describe("panel de casos: un solo «crear», fijados y renombrar (2026-12-02)", () => {
+    const montar = (repository: ReturnType<typeof createBrowserCaseRepository>) => render(
+      <CaseProvider repository={repository} ownerUserId="test-owner">
+        <CaseWorkspace />
+      </CaseProvider>,
+    );
+
+    it("con casos pero ninguno abierto sólo está «Crear un caso» del centro; al abrir uno vuelve «Nuevo caso»", async () => {
+      const repository = createBrowserCaseRepository("test-owner");
+      await repository.createCase({ name: "Guardado", studyKind: "explore-hypothesis" });
+      montar(repository);
+      const nav = screen.getByRole("navigation", { name: "Casos" });
+      await within(nav).findByText("Guardado");
+      expect(screen.getByText("Crea un caso de estudio")).toBeInTheDocument();
+      expect(within(nav).queryByRole("button", { name: /nuevo caso/i })).toBeNull();
+
+      fireEvent.click(within(nav).getByText("Guardado"));
+      expect(await within(nav).findByRole("button", { name: /nuevo caso/i })).toBeInTheDocument();
+      expect(screen.queryByText("Crea un caso de estudio")).toBeNull();
+    });
+
+    it("fijar sube el caso a «Fijados», sigue fijado al volver a abrir y no toca case.json", async () => {
+      const { repository, unmount } = renderWorkspace();
+      await screen.findByText("Crea un caso de estudio");
+      await createCaseViaUi("Primero");
+      await createCaseViaUi("Segundo");
+      let nav = screen.getByRole("navigation", { name: "Casos" });
+      expect(within(nav).queryByRole("list", { name: "Fijados" })).toBeNull();
+      fireEvent.click(within(nav).getByRole("button", { name: "Fijar «Primero» arriba" }));
+      expect(within(await within(nav).findByRole("list", { name: "Fijados" })).getByText("Primero")).toBeInTheDocument();
+
+      unmount();
+      montar(repository);
+      nav = screen.getByRole("navigation", { name: "Casos" });
+      expect(within(await within(nav).findByRole("list", { name: "Fijados" })).getByText("Primero")).toBeInTheDocument();
+      const primero = (await repository.listCases()).find((entry) => entry.name === "Primero")!;
+      expect(await repository.readCase(primero.id)).not.toHaveProperty("pinned");
+    });
+
+    it("renombrar desde el «⋮» cambia el nombre del caso abierto en disco y en la lista", async () => {
+      const { repository } = renderWorkspace();
+      await screen.findByText("Crea un caso de estudio");
+      await createCaseViaUi("Borrador");
+      const nav = screen.getByRole("navigation", { name: "Casos" });
+      fireEvent.click(within(nav).getByRole("button", { name: "Opciones de «Borrador»" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Renombrar" }));
+      const campo = within(nav).getByRole("textbox", { name: "Nuevo nombre de «Borrador»" });
+      fireEvent.change(campo, { target: { value: "Serie VMAT2" } });
+      fireEvent.keyDown(campo, { key: "Enter" });
+
+      expect(await within(nav).findByText("Serie VMAT2")).toBeInTheDocument();
+      const [entrada] = await repository.listCases();
+      await waitFor(async () => expect((await repository.readCase(entrada.id)).name).toBe("Serie VMAT2"));
     });
   });
 });
@@ -1007,7 +1076,7 @@ describe("atribución del informe", () => {
 
     expect(screen.queryByRole("heading", { name: "Disposición científica" })).not.toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dossier del caso" }));
 
     expect(await screen.findByRole("heading", { name: "Disposición científica" })).toBeInTheDocument();
     expect(screen.getByTestId("case-dossier")).toBeInTheDocument();
@@ -1017,7 +1086,7 @@ describe("atribución del informe", () => {
 
     expect(screen.queryByText("La corrida terminó y su evidencia se puede recuperar.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /abrir informe/i })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dossier del caso" }));
     await screen.findByTestId("case-dossier");
 
     expect(screen.queryByText(/No se ha confirmado la correspondencia de este informe/i)).not.toBeInTheDocument();
@@ -1030,7 +1099,7 @@ describe("atribución del informe", () => {
     expect(await screen.findByText(/No se puede confirmar que esta corrida corresponda/i)).toBeInTheDocument();
     expect(screen.queryByText(/los inputs han cambiado/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Dossier" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dossier del caso" }));
     expect(await screen.findByText(/No se ha confirmado la correspondencia de este informe/i)).toBeInTheDocument();
     expect(screen.getByText(/La comprobación no coincide o falta/i)).toBeInTheDocument();
     // Y NO se retira: la trazabilidad se conserva.
@@ -1040,7 +1109,7 @@ describe("atribución del informe", () => {
   it("una corrida sin huella no se atribuye a los inputs actuales", async () => {
     await caseWithRun(undefined, "sha256:nueva");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Dossier" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dossier del caso" }));
     expect(
       await screen.findByText(/No se puede afirmar a qué inputs corresponde/i),
     ).toBeInTheDocument();
@@ -1077,5 +1146,31 @@ describe("Activación nativa del caso y la corrida exactos", () => {
     expect(await openNativeJobDestination({ ownerId: "test-owner", source: "evaluation", caseId: a.id, taskId: "foreign-task" }, options)).toBe(false);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByTestId("runner")).not.toBeInTheDocument();
+  });
+
+  it("permite abrir una evaluación anterior completa en Evaluación sin alterar runs[] y volver a la más reciente", async () => {
+    const { repository, a } = await fixture();
+    fireEvent.click(screen.getByText("Destino A"));
+    const runner = await screen.findByTestId("runner");
+    expect(runner).toHaveAttribute("data-selected-run", "");
+
+    fireEvent.click(screen.getByTestId("mock-open-history"));
+    const dialog = await screen.findByRole("dialog");
+    const oldRow = dialog.querySelector('[data-case-run-task="old-a"]') as HTMLElement;
+    fireEvent.click(within(oldRow).getByRole("button", { name: /abrir en evaluación/i }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByTestId("runner")).toHaveAttribute("data-selected-run", "old-a");
+    // Se reutiliza la cabecera preexistente (sin barra extra): etiqueta junto al ID y botón junto a la fecha.
+    expect(document.querySelector('[data-historical-run-badge="old-a"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-case-header-date="historical"]')).toHaveTextContent(/Evaluada:/i);
+    // El libro persistido conserva el orden original intacto.
+    expect((await repository.readCase(a.id)).runs.map((run) => run.taskId)).toEqual(["old-a", "new-a"]);
+
+    // Volver a la más reciente limpia la inspección histórica y restaura la cabecera.
+    fireEvent.click(screen.getByRole("button", { name: /volver a la más reciente/i }));
+    expect(screen.getByTestId("runner")).toHaveAttribute("data-selected-run", "");
+    expect(document.querySelector('[data-historical-run-badge]')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-case-header-date="case"]')).toBeInTheDocument();
   });
 });

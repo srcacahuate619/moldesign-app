@@ -15,7 +15,7 @@
 >    (`downloader.rs::model_root` + `lib.rs::is_packaged_app`). La frontera de
 >    contención de `resource_path` sigue en pie: sólo cambió la raíz que
 >    contiene. Queda **sin ejercitar por ningún arnés**.
-> 3. **Los artefactos ya no viven en `dist/msix`.** Producción es `E:\rel`, en
+> 3. **Los artefactos ya no viven en `dist/msix`.** Producción es `<releases>`, en
 >    otro disco físico, con una carpeta `v<versión>` por envío. Ver más abajo.
 
 Ruta **separada** de NSIS. El instalador NSIS sigue intacto
@@ -24,17 +24,17 @@ autotest que lo comprueba en cada cambio.
 
 ## 0. Dónde aterrizan los artefactos (2026-09-12)
 
-Producción está **separada del desarrollo por disco**: `E:\rel` es otra unidad
+Producción está **separada del desarrollo por disco**: `<releases>` es otra unidad
 física. Dentro, una carpeta por versión del Store que **nunca se reutiliza**:
 
 ```
-E:\rel\devcert.pfx                       (compartido, no se commitea)
-E:\rel\v1.0.0.0\layout\
-E:\rel\v1.0.0.0\amezcua-dev.com.MolDesign_1.0.0.0_x64.msix
-E:\rel\v1.0.0.0\build-evidence.json
-E:\rel\v1.0.0.0\accept-evidence.json
-E:\rel\v1.0.0.0\accept-cases-evidence.json
-E:\rel\v1.0.0.0\wack-report.xml          (pendiente: exige consola elevada)
+<releases>\devcert.pfx                       (compartido, no se commitea)
+<releases>\v1.0.0.0\layout\
+<releases>\v1.0.0.0\amezcua-dev.com.MolDesign_1.0.0.0_x64.msix
+<releases>\v1.0.0.0\build-evidence.json
+<releases>\v1.0.0.0\accept-evidence.json
+<releases>\v1.0.0.0\accept-cases-evidence.json
+<releases>\v1.0.0.0\wack-report.xml          (pendiente: exige consola elevada)
 ```
 
 Qué cierra esto, en concreto:
@@ -48,8 +48,8 @@ Qué cierra esto, en concreto:
 Se cambia con `--dist` o `MOLDESIGN_DIST_RAIZ`. La raíz debe ser **corta**:
 `build_msix.py` mide el path proyectado sobre el runtime real antes de copiar y
 aborta si no cabe en los 260 de Windows. Con la raíz antigua
-(`D:\moldesign-build\dist\msix\layout`) el fichero más hondo quedaba en 238 y el
-margen era de 22 caracteres; con `E:\rel\v1.0.0.0\layout` queda en **225, margen
+(`dist\msix\layout`) el fichero más hondo quedaba en 238 y el
+margen era de 22 caracteres; con `<releases>\v1.0.0.0\layout` queda en **225, margen
 35**. El fichero que marca el límite es de `torch` y sus `third_party` anidados. Si la unidad de producción no está, el build **aborta**: no se repliega al
 disco de desarrollo, porque eso dejaría el paquete en un sitio con la evidencia
 diciendo otro.
@@ -344,9 +344,9 @@ Microsoft documenta una limitacion importante: esa dependencia se resuelve media
 La ronda WACK debe ejecutarse sobre el mismo archivo que acompana a build-evidence.json y accept-evidence.json, desde una consola elevada:
 
 & "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe" reset
-& "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe" test -appxpackagepath "E:\rel\v1.0.0.0\amezcua-dev.com.MolDesign_1.0.0.0_x64.msix" -reportoutputpath "E:\rel\v1.0.0.0\wack-report.xml"
+& "C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe" test -appxpackagepath "<releases>\v1.0.0.0\amezcua-dev.com.MolDesign_1.0.0.0_x64.msix" -reportoutputpath "<releases>\v1.0.0.0\wack-report.xml"
 
-No se debe reutilizar una carpeta de version ya sellada: archiva E:\rel\v1.0.0.0 antes de reconstruir el paquete.
+No se debe reutilizar una carpeta de version ya sellada: archiva <releases>\v1.0.0.0 antes de reconstruir el paquete.
 ### 5.4 Lo que la auditoría del 2026-09-12 cambió en el paquete
 
 | Qué | Antes | Ahora |
@@ -402,15 +402,15 @@ publique `runtime-base-v1.1.0.zip`. No es un problema del MSIX.
 | ~~**1**~~ | ~~Modelos descargables en MSIX~~ | — | **CERRADA**: se redirigen a `%USERPROFILE%\MolDesign\models`. Sin arnés que lo ejercite |
 | **2** | Texto de justificación de `runFullTrust` para Partner Center. Borrador en `docs/STORE_RUNFULLTRUST_JUSTIFICATION.md`, pendiente de aprobación humana. | Responsable del producto | El envío |
 | **3** | Confirmar el mapeo de versión antes del primer envío. Irreversible: el Store no admite retroceder. | Responsable de release | El envío |
-| **4** | Certificado de producción: el paquete de Store lo firma el Store; el `devcert.pfx` de `E:\rel` es sólo para probar y no se distribuye ni se commitea. | Release | El envío |
+| **4** | Certificado de producción: el paquete de Store lo firma el Store; el `devcert.pfx` de `<releases>` es sólo para probar y no se distribuye ni se commitea. | Release | El envío |
 | **5** | URLs públicas estables de `LICENSE` y `PRIVACY.md`: el remoto `origin` está vacío y la URL que declara `STORE_SUBMISSION_LEGAL.md` hoy es 404. | Release | El envío |
 
 La cadena, con la raíz de producción nueva:
 
 ```bash
-python scripts/build_msix.py --todo                     # -> E:\rel\v1.0.2.0\
-python scripts/accept_msix_store.py --msix E:\rel\v1.0.2.0\amezcua-dev.com.MolDesign_1.0.2.0_x64.msix
-python scripts/accept_msix_cases.py  --msix E:\rel\v1.0.2.0\amezcua-dev.com.MolDesign_1.0.2.0_x64.msix
+python scripts/build_msix.py --todo                     # -> <releases>\v1.0.2.0\
+python scripts/accept_msix_store.py --msix <releases>\v1.0.2.0\amezcua-dev.com.MolDesign_1.0.2.0_x64.msix
+python scripts/accept_msix_cases.py  --msix <releases>\v1.0.2.0\amezcua-dev.com.MolDesign_1.0.2.0_x64.msix
 ```
 
 Las dos aceptaciones escriben su evidencia **junto al paquete**, con su sha256.
@@ -471,14 +471,14 @@ deliberadas:
 
 ### 8.4 Lo que esto obliga a rehacer
 
-El paquete `1.0.0.0` de `E:\rel\v1.0.0.0\` (sha256 `493f95b4…`) se construyó
+El paquete `1.0.0.0` de `<releases>\v1.0.0.0\` (sha256 `493f95b4…`) se construyó
 desde `a516a4e`, que es el commit público. Nada de esta sección está en ese
 commit: está en `codex/release-hygiene`. Para que el revisor lea la política que
 describe MolChat hace falta llevar estos cambios al repositorio público, volver
 a etiquetar y reconstruir.
 
 Y hay que rehacer el WACK aunque no se tocara el código: el informe de
-`E:\rel\v1.0.0.0\wack-report.xml` está fechado a las **21:50 del 2026-09-12**
+`<releases>\v1.0.0.0\wack-report.xml` está fechado a las **21:50 del 2026-09-12**
 y el MSIX que hay en esa misma carpeta se construyó a las **00:55 del 13**. El
 informe no corresponde al paquete. Su lectura sigue siendo la misma —un solo
 test obligatorio en fallo, `App manifest`, con «No se pudo extraer la

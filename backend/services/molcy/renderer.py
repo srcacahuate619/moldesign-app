@@ -23,7 +23,7 @@ from utils.local_storage import data_dir
 from utils.procesos import BANDERAS_SIN_VENTANA
 from utils.windows_paths import ruta_para_programa
 from . import autodeteccion, cierre, cpu, disk, gpu, installation, motor, storage
-from .process import carpeta_de_proceso, run_owned
+from .process import carpeta_de_proceso, run_owned, turno_blender
 from .python_auxiliar import python_auxiliar
 
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="molcy-render")
@@ -207,22 +207,30 @@ def detectar(*, forzar: bool = False) -> dict[str, Any]:
     """Capacidad del renderizador. `forzar` (botón «Comprobar», fin de una instalación) ignora la caché."""
     if forzar:
         autodeteccion.invalidar()  # «Comprobar» vuelve a mirar el disco: el usuario acaba de instalar o mover Blender
+    ocupado = False
     with _sondeo_lock:
         clave = _clave_de_sondeo()
         vigente = (not forzar and _sondeo_guardado.get("clave") == clave
                    and time.monotonic() - _sondeo_guardado["t"] < CACHE_SONDEO_S)
         if vigente:
             result = dict(_sondeo_guardado["resultado"])
-        else:
-            result = _detectar()
+        elif turno_blender.acquire(blocking=False):
+            try:
+                result = _detectar()
+            finally:
+                turno_blender.release()
             _sondeo_guardado.clear()
             if result.get("disponible"):
                 _sondeo_guardado.update(clave=clave, t=time.monotonic(), resultado=dict(result))
+        else:
+            ocupado = True
+            result = {"disponible": False, "motivo": "Blender está ocupado. Vuelve a comprobarlo cuando termine la operación de Molcy."}
     result = {**result, "motor_incluido": motor.directorio_incluido() is not None,
               "blenders_encontrados": autodeteccion.para_la_pantalla(autodeteccion.listar(), VERSION_MINIMA_BLENDER)}
-    with _lock:
-        _ultima_capacidad.clear()
-        _ultima_capacidad.update(result)
+    if not ocupado:
+        with _lock:
+            _ultima_capacidad.clear()
+            _ultima_capacidad.update(result)
     return result
 
 
@@ -381,6 +389,13 @@ def _estado_path(root: Path) -> Path:
 def leer_estado(user_id: str, job_id: str) -> dict[str, Any] | None:
     try:
         root = raiz_trabajo(user_id, job_id)
+    except storage.UbicacionNoDisponible as exc:
+        # El render no falló: su caso o su carpeta ya no se alcanzan. `eliminar` sólo lo quita del archivo.
+        value = {"id": job_id, "estado": "no_disponible", "causa": exc.causa, "motivo": str(exc)}
+        creado = storage.creado_del_indice(user_id, job_id)
+        if creado is not None:
+            value["creado_s"] = creado
+        return value
     except (OSError, ValueError) as exc:
         return {"id": job_id, "estado": "fallido", "motivo": str(exc)}
     path = _estado_path(root)
@@ -857,7 +872,16 @@ def revelar(user_id: str, job_id: str) -> dict[str, str] | None:
 
 
 def eliminar(user_id: str, job_id: str) -> bool:
-    root = raiz_trabajo(user_id, job_id)
+    try:
+        root = raiz_trabajo(user_id, job_id)
+    except storage.UbicacionNoDisponible:
+        # Su caso o su carpeta ya no se alcanzan: se quita sólo la entrada del archivo. Ningún archivo se toca,
+        # porque no se sabe dónde están (la Papelera, un disco desconectado) ni si alguien los quiere.
+        with _lock:
+            if job_id in _reserved:
+                raise ValueError("Cancela el render y espera a que termine antes de eliminarlo.")
+            storage.retirar_indice(user_id, job_id)
+        return True
     value = leer_estado(user_id, job_id)
     if value is None:
         return False

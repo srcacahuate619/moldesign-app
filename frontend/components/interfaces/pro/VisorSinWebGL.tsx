@@ -101,7 +101,7 @@ export default function VisorSinWebGL({ proteinData, poseData, gridInfo, motivo,
   const { t, locale } = useLanguage();
   const contenedor = useRef<HTMLDivElement>(null);
   const lienzo = useRef<HTMLCanvasElement>(null);
-  const [panelAbierto, setPanelAbierto] = useState(true);
+  const [panelAbierto, setPanelAbierto] = useState(() => !gridInfo || Boolean(proteinData || poseData));
   const [etiquetas, setEtiquetas] = useState(true);
 
   // La caja llega como objeto nuevo en cada render del contenedor: se compara por valor
@@ -223,7 +223,9 @@ export default function VisorSinWebGL({ proteinData, poseData, gridInfo, motivo,
     programar();
   };
 
+  const soloCaja = Boolean(escena?.caja && !escena.cuenta.atomosDelReceptor && !escena.cuenta.atomosDelLigando);
   const queSeDibuja = !escena ? null
+    : soloCaja ? t("pn_v2d_solo_caja")
     : escena.criterioDelSitio === "ligando"
       ? t("pn_v2d_que_ligando", { distancia: RADIO_DE_CONTACTO.toLocaleString(appLocale(locale)) })
       : escena.criterioDelSitio === "caja"
@@ -237,7 +239,7 @@ export default function VisorSinWebGL({ proteinData, poseData, gridInfo, motivo,
           ref={lienzo}
           role="img"
           tabIndex={0}
-          aria-label={t("pn_v2d_aria")}
+          aria-label={t(soloCaja ? "pn_v2d_solo_caja" : "pn_v2d_aria")}
           className="absolute inset-0 h-full w-full cursor-move touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400"
           onPointerDown={alPulsar}
           onPointerMove={alMover}

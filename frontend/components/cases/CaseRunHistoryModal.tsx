@@ -30,12 +30,13 @@ import { presentError } from "../../lib/frontendError";
 // con los de ahora sobre el resultado de otra hipótesis sería exactamente la
 // atribución falsa que el resto del modelo se dedica a impedir.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { InsigniaDelCatalogo } from "@/components/science/InsigniaDelCatalogo";
 import { TRANSLATIONS, useLanguage } from "../../context/LanguageContext";
-import { useScrollLock } from "@/hooks/useScrollLock";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import {
   AlertTriangle,
+  ArrowUpRight,
   Download,
   FileText,
   History,
@@ -48,7 +49,6 @@ import { numeroOGuion } from "../../lib/formatoNumerico";
 import type { EvaluationResult } from "../../lib/types";
 import {
   NO_RUN_FILTER,
-  describeRunProtocol,
   filterRuns,
   runMatchesInputs,
   runMode,
@@ -69,7 +69,12 @@ export interface CaseRunHistoryModalProps {
   readonly currentFingerprint: string | null;
   /** `taskId` de la corrida que la pestaña de evaluación está mostrando. */
   readonly activeTaskId?: string;
+  /** Carga esta corrida terminada en la pestaña Evaluación (sin alterar el historial). */
+  readonly onOpenInEvaluation?: (run: CaseRun) => void;
+  /** Bloquea el cambio de corrida en Evaluación mientras hay trabajo vivo en curso. */
+  readonly liveWorkActive?: boolean;
   readonly onClose: () => void;
+  readonly opener?: RefObject<HTMLButtonElement | null>;
   /** Selección efímera de un clic en Actividad; nunca cambia el libro. */
   readonly requestedTaskId?: string;
   readonly onRequestedRunSelected?: (taskId: string) => void;
@@ -87,13 +92,13 @@ const STATE_LABELS: Record<RunExecutionState, string> = {
 };
 
 const STATE_TONES: Record<RunExecutionState, string> = {
-  idle: "border-zinc-700 bg-zinc-900 text-zinc-400",
-  submitted: "border-sky-500/30 bg-sky-500/[0.07] text-sky-200",
-  running: "border-sky-500/30 bg-sky-500/[0.07] text-sky-200",
-  interrupted: "border-amber-500/30 bg-amber-500/[0.07] text-amber-200",
-  completed: "border-emerald-500/30 bg-emerald-500/[0.07] text-emerald-200",
-  failed: "border-rose-500/30 bg-rose-500/[0.07] text-rose-200",
-  cancelled: "border-zinc-600 bg-zinc-900 text-zinc-400",
+  idle: "border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text-secondary)]",
+  submitted: "border-[var(--border-light)] bg-[var(--surface-raised)] text-[var(--accent-strong)]",
+  running: "border-[var(--border-light)] bg-[var(--surface-raised)] text-[var(--accent-strong)]",
+  interrupted: "border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] text-[var(--status-warning-text)]",
+  completed: "border-[var(--status-ok-text)] bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]",
+  failed: "border-[var(--status-error-text)] bg-[var(--status-error-bg)] text-[var(--status-error-text)]",
+  cancelled: "border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text-secondary)]",
 };
 
 /** Fecha legible sin inventar zona: se muestra la local del equipo. */
@@ -143,12 +148,16 @@ export default function CaseRunHistoryModal({
   structuralSystem,
   currentFingerprint,
   activeTaskId,
+  onOpenInEvaluation,
+  liveWorkActive = false,
   onClose,
+  opener,
   requestedTaskId,
   onRequestedRunSelected,
 }: CaseRunHistoryModalProps) {
   const { t, locale } = useLanguage();
-  useScrollLock(true);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalFocus(panelRef, { onClose, opener });
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const rowElements = useRef(new Map<string, HTMLLIElement>());
   const consumedRequest = useRef<string | null>(null);
@@ -158,14 +167,6 @@ export default function CaseRunHistoryModal({
     | { kind: "ready"; result: EvaluationResult }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
-
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
 
   const openRun = useCallback((run: CaseRun) => {
     setOpenTaskId(current => current === run.taskId ? null : run.taskId);
@@ -234,14 +235,16 @@ export default function CaseRunHistoryModal({
       }}
     >
       <section
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="case-run-history-title"
-        className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-surface-700 bg-surface-950 shadow-2xl"
+        className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-panel)] shadow-2xl"
       >
-        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-surface-800 px-5 py-4">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-purple-300">
+            <div className="flex items-center gap-2 text-[var(--accent-strong)]">
               <History size={17} aria-hidden="true" />
               <h2
                 id="case-run-history-title"
@@ -250,15 +253,15 @@ export default function CaseRunHistoryModal({
                 {t("ca_historial_titulo")}
               </h2>
             </div>
-            <p className="mt-1.5 text-xs leading-5 text-zinc-500">
+            <p className="mt-1.5 text-xs leading-5 text-[var(--text-secondary)]">
               {t(runs.length === 1 ? "ca_history_one_run" : "ca_history_many_runs", { n: runs.length })}{" "}
-              {t("auto_4d2183484683")}
+              {onOpenInEvaluation ? t("ca_history_subtitle") : t("auto_4d2183484683")}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-400 transition-colors hover:border-white/20 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--text-secondary)] transition-colors hover:border-[var(--border)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
             aria-label={t("ca_historial_cerrar")}
           >
             <X size={16} aria-hidden="true" />
@@ -269,7 +272,7 @@ export default function CaseRunHistoryModal({
           <div
             role="search"
             aria-label={t("ca_history_filtros")}
-            className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-surface-800 px-5 py-3"
+            className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border)] px-5 py-3"
           >
             <div role="group" aria-label={t("ca_history_filtro_modo")} className="flex items-center gap-1.5">
               {(["all", "single", "ensemble"] as const).map((mode: RunModeFilter) => (
@@ -278,10 +281,10 @@ export default function CaseRunHistoryModal({
                   type="button"
                   aria-pressed={filter.mode === mode}
                   onClick={() => setFilter({ ...filter, mode })}
-                  className={`rounded-md border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 ${
+                  className={`rounded-md border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2  ${
                     filter.mode === mode
-                      ? "border-purple-500/40 bg-purple-500/[0.12] text-purple-100"
-                      : "border-zinc-700 bg-zinc-900 text-zinc-400 hover:text-white"
+                      ? "border-[var(--accent-strong)] bg-[var(--surface-raised)] text-[var(--text)]"
+                      : "border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]"
                   }`}
                 >
                   {t(
@@ -295,14 +298,14 @@ export default function CaseRunHistoryModal({
                 </button>
               ))}
             </div>
-            <label className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+            <label className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text-secondary)]">
               {t("ca_history_filtro_estado")}
               <select
                 value={filter.state}
                 onChange={(event) =>
                   setFilter({ ...filter, state: event.target.value as RunFilter["state"] })
                 }
-                className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-[11px] normal-case tracking-normal text-zinc-200"
+                className="rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-[11px] normal-case tracking-normal text-[var(--text)]"
               >
                 <option value="all">{t("ca_history_todos_estados")}</option>
                 {statesPresent.map((state) => (
@@ -318,9 +321,9 @@ export default function CaseRunHistoryModal({
               onChange={(event) => setFilter({ ...filter, query: event.target.value })}
               aria-label={t("ca_history_buscar")}
               placeholder={t("ca_history_buscar")}
-              className="min-w-[10rem] flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-200 placeholder:text-zinc-600"
+              className="min-w-[10rem] flex-1 rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1 font-mono text-[11px] text-[var(--text)] placeholder:text-[var(--text-secondary)]"
             />
-            <p role="status" className="font-mono text-[11px] text-zinc-500">
+            <p role="status" className="font-mono text-[11px] text-[var(--text-secondary)]">
               {t("ca_history_mostrando", { n: filtered.length, total: runs.length })}
             </p>
           </div>
@@ -328,22 +331,22 @@ export default function CaseRunHistoryModal({
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           {ordered.length === 0 && runs.length > 0 && filterActive ? (
-            <div className="p-8 text-center text-xs leading-5 text-zinc-500">
+            <div className="p-8 text-center text-xs leading-5 text-[var(--text-secondary)]">
               <p>{t("ca_history_sin_coincidencias")}</p>
               <button
                 type="button"
                 onClick={() => setFilter(NO_RUN_FILTER)}
-                className="mt-3 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-zinc-300 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+                className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-[var(--text)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
               >
                 {t("ca_history_quitar_filtros")}
               </button>
             </div>
           ) : ordered.length === 0 ? (
-            <p className="p-8 text-center text-xs leading-5 text-zinc-500">
+            <p className="p-8 text-center text-xs leading-5 text-[var(--text-secondary)]">
               {t("ca_sin_evaluaciones")}
             </p>
           ) : (
-            <ul className="divide-y divide-surface-800">
+            <ul className="divide-y divide-[var(--border)]">
               {ordered.map((run) => {
                 const blocked = whyRunCannotOpen(run, t);
                 const expanded = openTaskId === run.taskId;
@@ -354,7 +357,7 @@ export default function CaseRunHistoryModal({
                   <li key={run.taskId} data-case-run-task={run.taskId}
                     ref={element => { if (element) rowElements.current.set(run.taskId, element); else rowElements.current.delete(run.taskId); }}
                     tabIndex={run.taskId === requestedTaskId ? -1 : undefined}
-                    className={`px-5 py-4 ${run.taskId === requestedTaskId ? "bg-purple-500/10 ring-1 ring-inset ring-purple-400/40" : ""}`}>
+                    className={`px-5 py-4 ${run.taskId === requestedTaskId ? "bg-[var(--surface-raised)] ring-1 ring-inset ring-[var(--accent-strong)]" : ""}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -363,34 +366,49 @@ export default function CaseRunHistoryModal({
                           >
                             {t(STATE_LABELS[run.executionState])}
                           </span>
-                          <span className="font-mono text-[11px] text-zinc-400">
+                          <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                             {formatRunMoment(run.startedAt, locale, t)}
                           </span>
                           {run.taskId === activeTaskId && (
-                            <span className="rounded-md border border-purple-500/30 bg-purple-500/[0.07] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-purple-200">
+                            <span className="rounded-md border border-[var(--border-light)] bg-[var(--surface-raised)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--accent-strong)]">
                               {t("ca_history_on_screen")}
                             </span>
                           )}
                           {inputsRelation === "corrida_anterior" && (
-                            <span className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                            <span
+                              title={t("ca_otra_hipotesis_desc")}
+                              className="rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]"
+                            >
                               {t("ca_otra_hipotesis")}
+                            </span>
+                          )}
+                          {inputsRelation === "desconocida" && (
+                            <span
+                              title={t("ca_correspondencia_no_confirmada_desc")}
+                              className="rounded-md border border-[var(--status-warning-text)]/60 bg-[var(--status-warning-bg)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--status-warning-text)]"
+                            >
+                              {t("ca_correspondencia_no_confirmada")}
                             </span>
                           )}
                           {/* El protocolo que se salió del sistema se marca en
                               vez de prohibirse: es lo que permite repetir un
                               ligando con más muestreo sin comparar a ciegas. */}
                           {protocolRelation === "otro_protocolo" && (
-                            <span className="rounded-md border border-amber-500/30 bg-amber-500/[0.07] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                            <span className="rounded-md border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--status-warning-text)]">
                               {t("ca_otro_protocolo")}
                             </span>
                           )}
                         </div>
-                        <p className="mt-2 truncate font-mono text-xs text-zinc-200">
+                        <p className="mt-2 truncate font-mono text-xs text-[var(--text)]">
                           {run.ligandSmiles ?? t("auto_6ed63fc9cfbb")}
                         </p>
-                        <p className="mt-1 font-mono text-[11px] text-zinc-500">
+                        <p className="mt-1 font-mono text-[11px] text-[var(--text-secondary)]">
                           {run.protocol
-                            ? `${describeRunProtocol(run.protocol)} · ${t(
+                            ? `${t("ca_history_protocol_summary", {
+                                engine: run.protocol.dockingEngine,
+                                exh: run.protocol.exhaustiveness,
+                                maxPoses: run.protocol.numPoses,
+                              })} · ${t(
                                 runMode(run.protocol).mode === "ensemble"
                                   ? "ca_history_modo_ensemble"
                                   : "ca_history_modo_unico",
@@ -404,7 +422,7 @@ export default function CaseRunHistoryModal({
                             decir qué. Aquí se nombra cada campo y el valor del
                             sistema inicial. */}
                         {protocolRelation === "otro_protocolo" && differences.length > 0 && (
-                          <p className="mt-1 font-mono text-[11px] text-amber-200/80">
+                          <p className="mt-1 font-mono text-[11px] text-[var(--status-warning-text)]">
                             {t("ca_history_difiere", {
                               detalle: differences
                                 .map((d) =>
@@ -416,22 +434,37 @@ export default function CaseRunHistoryModal({
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-3">
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
                         <div className="text-right">
-                          <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
                             {t("c_afinidad")}
                           </p>
-                          <p className="font-mono text-sm font-bold text-zinc-100">
+                          <p className="font-mono text-sm font-bold text-[var(--text)]">
                             {numeroOGuion(run.affinityKcal, 2, " kcal/mol")}
                           </p>
                         </div>
+                        {onOpenInEvaluation && !blocked && run.taskId !== activeTaskId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenInEvaluation(run);
+                              onClose();
+                            }}
+                            disabled={liveWorkActive}
+                            title={liveWorkActive ? t("ca_history_open_live_work_blocked") : undefined}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--accent-strong)]/50 bg-[var(--accent-fill)]/15 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--accent-strong)] transition-colors hover:border-[var(--accent-strong)] hover:bg-[var(--accent-fill)]/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <ArrowUpRight size={13} aria-hidden="true" />
+                            {t("ca_history_open_in_eval")}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openRun(run)}
                           disabled={blocked !== null}
                           aria-expanded={expanded}
                           title={blocked ?? undefined}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:border-purple-500/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text)] transition-colors hover:border-[var(--accent-strong)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <FileText size={13} aria-hidden="true" />
                           {expanded ? t("ca_history_hide") : t("ca_history_view_result")}
@@ -440,7 +473,7 @@ export default function CaseRunHistoryModal({
                     </div>
 
                     {blocked && (
-                      <p className="mt-2 font-mono text-[11px] leading-5 text-zinc-500">
+                      <p className="mt-2 font-mono text-[11px] leading-5 text-[var(--text-secondary)]">
                         {blocked}
                         {run.lastError ? ` ${run.lastError}` : ""}
                       </p>
@@ -496,8 +529,8 @@ function RunDetail({
   };
   if (detail.kind === "loading") {
     return (
-      <div className="mt-3 flex items-center gap-2 rounded-xl border border-surface-800 bg-black/40 p-4 text-zinc-400" role="status">
-        <Loader2 className="h-4 w-4 animate-spin text-purple-300" aria-hidden="true" />
+      <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4 text-[var(--text-secondary)]" role="status">
+        <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-strong)]" aria-hidden="true" />
         <p className="text-xs">{t("ca_recuperando_resultado")}</p>
       </div>
     );
@@ -505,8 +538,8 @@ function RunDetail({
 
   if (detail.kind === "error") {
     return (
-      <div className="mt-3 flex items-start gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-4 text-amber-100" role="alert">
-        <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
+      <div className="mt-3 flex items-start gap-3 rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] p-4 text-[var(--status-warning-text)]" role="alert">
+        <AlertTriangle size={16} className="mt-0.5 shrink-0 text-[var(--status-warning-text)]" aria-hidden="true" />
         <p className="text-xs leading-5">
           {detail.message} {t("auto_dae68ac9b41e")}
         </p>
@@ -518,7 +551,7 @@ function RunDetail({
 
   const { result } = detail;
   return (
-    <div className="mt-3 rounded-xl border border-surface-800 bg-black/40 p-4">
+    <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
       <InsigniaDelCatalogo pdbId={pdbId} corrida={result} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <Field label={t("se_cmp_affinity")} value={numeroOGuion(result.affinity_kcal, 2, " kcal/mol")} />
@@ -529,12 +562,12 @@ function RunDetail({
       {/* La regresión de ML NO se presenta junto a la afinidad como si fueran
           la misma cantidad: tienen distinto error y distinto dominio. */}
       {typeof result.ml_pki === "number" && (
-        <p className="mt-3 font-mono text-[11px] leading-5 text-zinc-500">
+        <p className="mt-3 font-mono text-[11px] leading-5 text-[var(--text-secondary)]">
           {t("auto_62cbf7d98351")} {numeroOGuion(result.ml_pki, 2, " pKi")}
           {result.ml_pki_aplicada === false
             ? t("auto_5bcd0dc46b99")
             : result.ml_pki_aplicada === null
-              ? t("auto_e3213d2976ba")
+              ? t("ca_history_dominio_no_registrado")
               : ""}
         </p>
       )}
@@ -542,7 +575,7 @@ function RunDetail({
         <button
           type="button"
           onClick={() => descargar(() => downloadCertificate(moleculeId, "general", taskId))}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:border-purple-500/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text)] transition-colors hover:border-[var(--accent-strong)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
         >
           <Download size={13} aria-hidden="true" />
           {t("ca_history_informe")}
@@ -550,7 +583,7 @@ function RunDetail({
         <button
           type="button"
           onClick={() => descargar(() => downloadComplexFile(moleculeId, "general", taskId))}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:border-purple-500/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[var(--text)] transition-colors hover:border-[var(--accent-strong)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
         >
           <Download size={13} aria-hidden="true" />
           {t("ca_history_3d_complex")}
@@ -559,9 +592,9 @@ function RunDetail({
       {descargaError && (
         <p
           role="alert"
-          className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] p-3 text-amber-100"
+          className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] p-3 text-[var(--status-warning-text)]"
         >
-          <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-300" aria-hidden="true" />
+          <AlertTriangle size={13} className="mt-0.5 shrink-0 text-[var(--status-warning-text)]" aria-hidden="true" />
           <span className="text-xs leading-5">{descargaError}</span>
         </p>
       )}
@@ -572,8 +605,8 @@ function RunDetail({
 function Field({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">{label}</dt>
-      <dd className="mt-0.5 truncate font-mono text-xs text-zinc-100">{value}</dd>
+      <dt className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">{label}</dt>
+      <dd className="mt-0.5 truncate font-mono text-xs text-[var(--text)]">{value}</dd>
     </div>
   );
 }

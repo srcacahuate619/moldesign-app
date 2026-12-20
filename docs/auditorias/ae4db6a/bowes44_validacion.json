@@ -2510,7 +2510,7 @@
     {
      "estado": "no_preparable",
      "paso": "mk_prepare_receptor",
-     "detalle": "\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmpwi_nmygi\\2Z5Y_A.pdb -o C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmpwi_nmygi\\2Z5Y_A_prepared -p -j -v -a --default_altloc A --box_size 18.0 18.0 18.0 --box_center -40.58 -26.775 -14.684 --add_templates D:\\moldesign-build\\.worktrees\\audit-rescue\\backend\\data\\meeko_templates\\cofactores.json",
+     "detalle": "\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmpwi_nmygi\\2Z5Y_A.pdb -o %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmpwi_nmygi\\2Z5Y_A_prepared -p -j -v -a --default_altloc A --box_size 18.0 18.0 18.0 --box_center -40.58 -26.775 -14.684 --add_templates backend\\data\\meeko_templates\\cofactores.json",
      "caja": {
       "centro": [
        -40.58,
@@ -2559,7 +2559,7 @@
     {
      "estado": "no_preparable",
      "paso": "mk_prepare_receptor",
-     "detalle": "ed\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmp2usty_hb\\2Z5X_A.pdb -o C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmp2usty_hb\\2Z5X_A_prepared -p -j -v -a --default_altloc A --box_size 18.0 18.0 18.0 --box_center 40.582 26.931 -14.54 --add_templates D:\\moldesign-build\\.worktrees\\audit-rescue\\backend\\data\\meeko_templates\\cofactores.json",
+     "detalle": "ed\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmp2usty_hb\\2Z5X_A.pdb -o %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmp2usty_hb\\2Z5X_A_prepared -p -j -v -a --default_altloc A --box_size 18.0 18.0 18.0 --box_center 40.582 26.931 -14.54 --add_templates backend\\data\\meeko_templates\\cofactores.json",
      "caja": {
       "centro": [
        40.582,
@@ -2598,7 +2598,7 @@
     {
      "estado": "no_preparable",
      "paso": "mk_prepare_receptor",
-     "detalle": "mbed\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmpzjwc0hkg\\2BXR_A.pdb -o C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmpzjwc0hkg\\2BXR_A_prepared -p -j -v -a --default_altloc A --box_size 20.0 20.0 20.0 --box_center 20.532 2.235 5.624 --add_templates D:\\moldesign-build\\.worktrees\\audit-rescue\\backend\\data\\meeko_templates\\cofactores.json",
+     "detalle": "mbed\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmpzjwc0hkg\\2BXR_A.pdb -o %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmpzjwc0hkg\\2BXR_A_prepared -p -j -v -a --default_altloc A --box_size 20.0 20.0 20.0 --box_center 20.532 2.235 5.624 --add_templates backend\\data\\meeko_templates\\cofactores.json",
      "caja": {
       "centro": [
        20.532,
@@ -2637,7 +2637,7 @@
     {
      "estado": "no_preparable",
      "paso": "mk_prepare_receptor",
-     "detalle": "d\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmppo2rfa5h\\2BXS_A.pdb -o C:\\Users\\Johan Amezcua\\AppData\\Local\\Temp\\vina\\tmppo2rfa5h\\2BXS_A_prepared -p -j -v -a --default_altloc A --box_size 19.0 19.0 19.0 --box_center 10.165 125.413 51.566 --add_templates D:\\moldesign-build\\.worktrees\\audit-rescue\\backend\\data\\meeko_templates\\cofactores.json",
+     "detalle": "d\\python.exe -m meeko.cli.mk_prepare_receptor --read_pdb %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmppo2rfa5h\\2BXS_A.pdb -o %USERPROFILE%\\AppData\\Local\\Temp\\vina\\tmppo2rfa5h\\2BXS_A_prepared -p -j -v -a --default_altloc A --box_size 19.0 19.0 19.0 --box_center 10.165 125.413 51.566 --add_templates backend\\data\\meeko_templates\\cofactores.json",
      "caja": {
       "centro": [
        10.165,

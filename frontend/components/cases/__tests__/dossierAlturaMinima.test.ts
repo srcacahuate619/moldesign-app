@@ -46,13 +46,22 @@ describe("vista previa del dossier: altura mínima", () => {
     expect(cuerpoTieneAlturaMinima(clase)).toBe(true);
   });
 
-  it("por debajo de xl la página hace scroll y no reparte la altura por fracciones", () => {
+  it("la barra de acciones del visor no se encoge ni queda cubierta por el PDF", () => {
+    const visor = code("cases", "CaseDossierViewer.tsx");
+    const barra = claseQueContiene(visor, "flex min-h-16");
+    expect(barra).toMatch(/(^|\s)shrink-0(\s|$)/);
+  });
+
+  it("por debajo de xl la página hace scroll y no comprime el visor en la altura de la ventana", () => {
     const vista = code("cases", "CaseReportView.tsx");
     const principal = claseQueContiene(vista, "flex h-full min-h-0 w-full flex-col");
     expect(principal).toMatch(/(^|\s)overflow-y-auto(\s|$)/);
     expect(principal).toMatch(/xl:overflow-hidden/);
     const rejilla = claseQueContiene(vista, "grid-cols-1");
     expect(repartePorFraccionesSinXl(rejilla)).toBe(false);
+    expect(rejilla).toMatch(/(^|\s)shrink-0(\s|$)/);
+    expect(rejilla).not.toMatch(/(^|\s)flex-1(\s|$)/);
+    expect(rejilla).toMatch(/xl:flex-1/);
   });
 
   it("control negativo: el detector ve el reparto que dejaba el visor en 16 px", () => {

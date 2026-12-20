@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -16,7 +16,11 @@ server = ["starlette>=0.37,<2", "uvicorn>=0.29,<1"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23",
        "starlette>=0.37,<2", "uvicorn>=0.29,<1",
        # The notebook PDF ships with MolDesign's runtime (reportlab 4.2.0); the delivery tests expect it.
-       "reportlab>=4.2,<5"]
+       "reportlab>=4.2,<5",
+       # The delivery benchmark verifies text in the generated PDF; never skip this check in CI.
+       "pypdf>=6,<7",
+       # Match the host runtime for chemistry tests.
+       "rdkit==2025.9.6"]
 
 [project.scripts]
 molchat-agent = "molchat_agent.cli:main"
@@ -25,7 +29,7 @@ molchat-agent = "molchat_agent.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-molchat_agent = ["conversation/data/*.json"]
+molchat_agent = ["conversation/data/*.json", "providers/catalogo.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -5005,6 +5005,25 @@
         "title": "MetalFeaturesResponse",
         "type": "object"
       },
+      "ModeloSolicitud": {
+        "additionalProperties": false,
+        "properties": {
+          "modelo": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelo"
+          }
+        },
+        "title": "ModeloSolicitud",
+        "type": "object"
+      },
       "MoldexCatalogRead": {
         "properties": {
           "count": {
@@ -9137,7 +9156,7 @@
     },
     "/ai/speech-to-text": {
       "post": {
-        "description": "Transcribir audio a texto usando whisper local (offline, sin API key).",
+        "description": "Transcribir audio a texto usando whisper local (offline, sin API key).\n\nDeshabilitado en 1.0.4: responde 503 antes de leer el audio y no carga ni descarga\nningún modelo (`services.speech_to_text.DICTADO_DESHABILITADO`).",
         "operationId": "speech_to_text_ai_speech_to_text_post",
         "parameters": [
           {
@@ -10540,6 +10559,7 @@
     },
     "/evaluation/batch": {
       "post": {
+        "deprecated": true,
         "description": "Virtual screening batch. Subi un archivo con SMILES, los evalua contra el target,\ny devuelve resultados rankeados.\n\nMulti-target: usa target_pdb_id=ALL para correr contra todos los targets pre-curados.\nEarly Exit: si esta activado, MolGraph pre-filtra moleculas similares a inactivos conocidos.\nLabel opcional: si el CSV/Excel tiene columna 'active' (1/0), se computa EF/AUC.",
         "operationId": "submit_batch_evaluation_batch_post",
         "parameters": [
@@ -10630,6 +10650,7 @@
     },
     "/evaluation/batch/{batch_id}": {
       "get": {
+        "deprecated": true,
         "description": "Get batch evaluation status and partial results.",
         "operationId": "get_batch_status_evaluation_batch__batch_id__get",
         "parameters": [
@@ -10691,6 +10712,7 @@
     },
     "/evaluation/batch/{batch_id}/cancel": {
       "post": {
+        "deprecated": true,
         "description": "Stop the active recorded evaluation and skip remaining batch rows.",
         "operationId": "cancel_batch_evaluation_batch__batch_id__cancel_post",
         "parameters": [
@@ -10752,6 +10774,7 @@
     },
     "/evaluation/batch/{batch_id}/csv": {
       "get": {
+        "deprecated": true,
         "description": "Export batch results as CSV file.",
         "operationId": "export_batch_csv_evaluation_batch__batch_id__csv_get",
         "parameters": [
@@ -10809,6 +10832,7 @@
     },
     "/evaluation/batch/{batch_id}/export": {
       "get": {
+        "deprecated": true,
         "description": "Export batch results as Excel file, ranked best to worst.",
         "operationId": "export_batch_excel_evaluation_batch__batch_id__export_get",
         "parameters": [
@@ -14220,6 +14244,58 @@
         ]
       }
     },
+    "/molchat-host/proveedores/modelos/sincronizar": {
+      "post": {
+        "description": "Actualiza la caché JSON de modelos de todos los proveedores autorizados y locales.",
+        "operationId": "sincronizar_todos_modelos_molchat_host_proveedores_modelos_sincronizar_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sincronizar Todos Modelos Molchat Host Proveedores Modelos Sincronizar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sincronizar Todos Modelos",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
     "/molchat-host/proveedores/{proveedor}/clave": {
       "delete": {
         "operationId": "retirar_clave_molchat_host_proveedores__proveedor__clave_delete",
@@ -14344,6 +14420,137 @@
           }
         },
         "summary": "Guardar Clave",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/proveedores/{proveedor}/modelo": {
+      "put": {
+        "operationId": "elegir_modelo_molchat_host_proveedores__proveedor__modelo_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor",
+            "required": true,
+            "schema": {
+              "title": "Proveedor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModeloSolicitud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Elegir Modelo Molchat Host Proveedores  Proveedor  Modelo Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Elegir Modelo",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/proveedores/{proveedor}/modelos/sincronizar": {
+      "post": {
+        "description": "Consulta y cachea la lista de modelos de un proveedor autorizado o local.",
+        "operationId": "sincronizar_modelos_de_proveedor_molchat_host_proveedores__proveedor__modelos_sincronizar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor",
+            "required": true,
+            "schema": {
+              "title": "Proveedor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sincronizar Modelos De Proveedor Molchat Host Proveedores  Proveedor  Modelos Sincronizar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sincronizar Modelos De Proveedor",
         "tags": [
           "MolChatHost"
         ]

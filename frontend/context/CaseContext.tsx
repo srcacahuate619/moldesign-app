@@ -153,7 +153,13 @@ export interface CaseContextValue {
   /** Cierra el caso con una disposición científica explícita y justificada. */
   setDisposition(kind: CaseDispositionKind, rationale: string): Promise<boolean>;
   setArchived(id: string, archived: boolean): Promise<void>;
+  /**
+   * Cambia el nombre que se ve en MolDesign (`name` del manifiesto). La carpeta en disco conserva el suyo: su ruta es
+   * la que autoriza Rust. `false` si no se pudo (el error queda a la vista).
+   */
+  renameCase(id: string, name: string): Promise<boolean>;
   forgetCase(id: string): Promise<void>;
+  deleteCase(id: string): Promise<void>;
   relocateCase(id: string): Promise<void>;
   /** Restaura el manifiesto desde su copia. Sólo donde el repositorio puede. */
   repairCase(id: string): Promise<void>;
@@ -716,6 +722,53 @@ export function CaseProvider({
     [repository, refresh, queue, t],
   );
 
+  const renameCase = useCallback(
+    async (id: string, name: string): Promise<boolean> => {
+      const trimmed = name.trim();
+      if (!trimmed) return false;
+      const current = activeCaseRef.current;
+      if (current?.id === id) {
+        // El caso abierto se renombra en memoria y por la MISMA cola que el resto de sus cambios: leer de disco y
+        // escribir aparte podría pisar una corrida que se está registrando a la vez.
+        if (current.name === trimmed) return true;
+        const next = touchCase(current, { name: trimmed });
+        setActiveCase(next);
+        activeCaseRef.current = next;
+        queue.enqueue(next);
+        setSaveState("saving");
+        const saved = await queue.drain(id);
+        if (!saved.ok) {
+          setSaveState("error");
+          return false;
+        }
+        await refresh();
+        return true;
+      }
+      // Otro caso: igual que archivar, primero lo pendiente, o la lectura de abajo traería el caso sin esa edición
+      // y la escritura del nombre la borraría.
+      const drained = await queue.drain(id);
+      if (!drained.ok) {
+        setSaveState("error");
+        setError(t("ca_renombrar_sin_guardar"));
+        return false;
+      }
+      try {
+        const record = await repository.readCase(id);
+        if (record.name === trimmed) return true;
+        const updated = await repository.updateCase(touchCase(record, { name: trimmed }));
+        if (mounted.current) {
+          setActiveCase((current) => (current && current.id === id ? updated : current));
+        }
+        await refresh();
+        return true;
+      } catch (err) {
+        if (mounted.current) setError(conservarError(err));
+        return false;
+      }
+    },
+    [repository, refresh, queue, t],
+  );
+
   const forgetCase = useCallback(
     async (id: string) => {
       if (activeCaseRef.current?.id === id && !guardAgainstLiveWork()) return;
@@ -735,6 +788,32 @@ export function CaseProvider({
         await refresh();
       } catch (err) {
         if (mounted.current) setError(conservarError(err));
+      }
+    },
+    [repository, refresh, queue, guardAgainstLiveWork, t],
+  );
+
+  const deletingCases = useRef(new Set<string>());
+  const deleteCase = useCallback(
+    async (id: string) => {
+      if (!repository.deleteCase || deletingCases.current.has(id) || !guardAgainstLiveWork()) return;
+      deletingCases.current.add(id);
+      try {
+        const drained = await queue.drain(id);
+        if (!drained.ok) {
+          if (mounted.current) setError(t("ca_runtime_24"));
+          return;
+        }
+        if (!mounted.current || !guardAgainstLiveWork()) return;
+        await repository.deleteCase(id);
+        if (mounted.current) {
+          setActiveCase((current) => current?.id === id ? null : current);
+          await refresh();
+        }
+      } catch (err) {
+        if (mounted.current) setError(conservarError(err));
+      } finally {
+        deletingCases.current.delete(id);
       }
     },
     [repository, refresh, queue, guardAgainstLiveWork, t],
@@ -1052,9 +1131,9 @@ export function CaseProvider({
       ownerUserId, repository, cases, activeCase, loading, error, saveState, liveWork, hasLiveWork,
       registryHealth, unregisteredRun,
       registerRun, retryRegisterRun,
-      createCase, selectCase, closeCase, updateContext, setActiveView, setArchived,
+      createCase, selectCase, closeCase, updateContext, setActiveView, setArchived, renameCase,
       setInputs, setPreflight, recordDecision, setDisposition,
-      forgetCase, relocateCase, repairCase, acceptRelocation,
+      forgetCase, deleteCase, relocateCase, repairCase, acceptRelocation,
       canRepair: typeof repository.repairCase === "function",
       openExistingFolder, initializeFolder, revealInFileManager,
       setLiveWork, setActiveRun, retrySave, refresh, dismissError,
@@ -1063,9 +1142,9 @@ export function CaseProvider({
       ownerUserId, repository, cases, activeCase, loading, error, saveState, liveWork, hasLiveWork,
       registryHealth, unregisteredRun,
       registerRun, retryRegisterRun,
-      createCase, selectCase, closeCase, updateContext, setActiveView, setArchived,
+      createCase, selectCase, closeCase, updateContext, setActiveView, setArchived, renameCase,
       setInputs, setPreflight, recordDecision, setDisposition,
-      forgetCase, relocateCase, repairCase, acceptRelocation,
+      forgetCase, deleteCase, relocateCase, repairCase, acceptRelocation,
       openExistingFolder, initializeFolder, revealInFileManager,
       setLiveWork, setActiveRun, retrySave, refresh, dismissError,
     ],

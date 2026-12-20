@@ -360,4 +360,27 @@ describe("copiar el resumen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copiar resumen" }));
     expect(await screen.findByText("No se pudo copiar el resumen.")).toBeInTheDocument();
   });
+
+  it("en Superpuestas oculta los contactos ProLIF de la pose desmarcada", async () => {
+    api.interactions
+      .mockResolvedValueOnce(informe([dato("hbond", "SER", 10, 2.9), dato("hydrophobic", "LEU", 20, 3.8)]))
+      .mockResolvedValueOnce(informe([dato("hydrophobic", "LEU", 20, 3.9), dato("salt_bridge", "ASP", 30, 3.4)]));
+    abrir();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Superpuestas" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Superpuestas" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Comparar contactos" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Comparar contactos" }));
+    await screen.findByText("Sólo en la pose de la derecha (1)");
+
+    // Ambas visibles: 1 exclusiva izq + 1 exclusiva der + 1 compartida = 3 líneas.
+    expect(visores()[0]).toHaveAttribute("data-lineas", "3");
+
+    // Al ocultar la pose derecha desaparece su contacto exclusivo (quedan los 2 de la izquierda).
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar la pose: Derecha" }));
+    expect(visores()[0]).toHaveAttribute("data-lineas", "2");
+
+    // Al ocultar también la izquierda no quedan contactos flotando.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Mostrar la pose: Izquierda" }));
+    expect(visores()[0]).toHaveAttribute("data-lineas", "0");
+  });
 });

@@ -107,7 +107,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
         version: "8.5.2 / 1.12.0",
         kind: "Tercero",
         availability: "Incluido",
-        description: "Viajan en el runtime. En 1.0.2 MM-GBSA está desactivado y la interfaz no ofrece ninguna ruta que los use.",
+        description: "Viajan en el runtime. En 1.0.4 MM-GBSA está desactivado y la interfaz no ofrece ninguna ruta que los use.",
         credit: "OpenMM and PDBFixer contributors",
       },
       {
@@ -153,7 +153,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
         version: "8.0.8",
         kind: "Tercero",
         availability: "Incluido",
-        description: "Viaja en el runtime con su licencia y su atribución; en 1.0.2 ninguna ruta de MolDesign lo usa.",
+        description: "Viaja en el runtime con su licencia y su atribución; en 1.0.4 ninguna ruta de MolDesign lo usa.",
         credit: "Built with PriorLabs-TabPFN",
       },
       {
@@ -226,7 +226,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
       },
       {
         name: "Next.js + React",
-        version: "16.3.8 / 19.2.8",
+        version: "16.4.3 / 19.2.8",
         kind: "Tercero",
         availability: "Incluido",
         description: "Interfaz local y arquitectura de componentes del producto.",
@@ -285,12 +285,21 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
       },
       {
         name: "Motor Molcy",
-        version: "a3d0d10",
+        version: "ddda09d",
         kind: "MolDesign",
         availability: "Incluido",
         description: "Dibuja los vídeos y las fotos de Molcy dentro de Blender. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte.",
         credit: "MolDesign · código fuente: github.com/srcacahuate619/moldesign-molcy",
         creditKey: "pn_molcy_source_credit",
+      },
+      {
+        name: "MolChat",
+        version: "9c8bf40",
+        kind: "MolDesign",
+        availability: "Incluido",
+        description: "Asistente de laboratorio. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte que habla con MolDesign por HTTP local. Arranca sin proveedor de IA activo.",
+        credit: "MolDesign · código fuente: github.com/srcacahuate619/moldesign-molchat",
+        creditKey: "pn_molchat_source_credit",
       },
       {
         name: "Blender",
@@ -324,12 +333,12 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
     cards: [
       {
         name: "RCSB Protein Data Bank / wwPDB",
-        version: "CC0 1.0 · 380 estructuras",
+        version: "CC0 1.0 · 381 estructuras",
         kind: "Fuente científica",
         availability: "Incluido",
         description:
           "Aporta las estructuras y los metadatos estructurales base del catálogo: "
-          + "los 380 archivos .pdb.gz distribuidos proceden directamente de RCSB PDB.",
+          + "los 381 archivos .pdb.gz del catálogo proceden directamente de RCSB PDB.",
         // CC0 es una renuncia de derechos: NO exige atribución. Escribir
         // «atribución requerida» aquí inventaría una obligación que la licencia
         // no impone. Lo que RCSB sí recomienda es citar la entrada y a sus
@@ -360,9 +369,9 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
       },
       {
         name: "Catálogo MolDesign",
-        // Eran «387» y el catálogo tiene 380 PDB ID únicos, uno por archivo
+        // Eran «387», luego «380»; el catálogo tiene 381 PDB ID únicos, uno por archivo
         // .pdb.gz distribuido. Contado sobre curated_targets.json.
-        version: "380 receptores curados",
+        version: "381 receptores curados",
         kind: "MolDesign",
         availability: "Incluido",
         description:
@@ -373,6 +382,21 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
           "Curación y cálculo: MolDesign · estructuras CC0 de RCSB PDB · "
           + "descripciones CC BY 4.0 de UniProtKB · RCSB y UniProt no certifican "
           + "los resultados de MolDesign",
+      },
+      // Los bucles del catálogo son SALIDAS de Molcy, no un componente que se ejecute: viajan como archivos de vídeo
+      // y no arrastran la GPL de Blender ni de Molecular Nodes. Se acreditan por transparencia, no por obligación.
+      {
+        name: "Vistas previas del catálogo",
+        version: "381 bucles de 3 s",
+        kind: "MolDesign",
+        availability: "Incluido",
+        description:
+          "La animación que aparece al pasar el cursor por un receptor del catálogo. Molcy la renderizó "
+          + "en Blender con Molecular Nodes a partir de las coordenadas del wwPDB: el sitio activo con el "
+          + "ligando del depósito, o el receptor solo. No es un resultado de docking.",
+        credit:
+          "Render: motor Molcy (GPL-3.0-or-later), Blender y Molecular Nodes · coordenadas CC0 del "
+          + "wwPDB · procedencia en receptores/previas/manifiesto.json",
       },
     ],
   },
@@ -421,10 +445,19 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
   {
     name: "Motor Molcy",
     nameKey: "pn_about_card_molcy_name",
-    version: "a3d0d10",
+    version: "ddda09d",
     license: "GPL-3.0-or-later",
     role: "Vídeos y fotos de Molcy; obra propia de MolDesign que se ejecuta dentro de Blender",
     sourceUrl: "https://github.com/srcacahuate619/moldesign-molcy",
+    attention: "copyleft",
+    linkage: "subproceso",
+  },
+  {
+    name: "MolChat",
+    version: "9c8bf40",
+    license: "GPL-3.0-or-later",
+    role: "Asistente de laboratorio; obra propia de MolDesign que corre en un proceso aparte y habla por HTTP local",
+    sourceUrl: "https://github.com/srcacahuate619/moldesign-molchat",
     attention: "copyleft",
     linkage: "subproceso",
   },
@@ -513,7 +546,7 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
     name: "TabPFN",
     version: "8.0.8",
     license: "Prior Labs License 1.2",
-    role: "Modelo fundacional tabular; viaja en el runtime y ninguna ruta de 1.0.2 lo usa",
+    role: "Modelo fundacional tabular; viaja en el runtime y ninguna ruta de 1.0.4 lo usa",
     sourceUrl: "https://github.com/PriorLabs/TabPFN",
     attention: "attribution",
   },
@@ -568,9 +601,9 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
   // dos: la calcula MolDesign, y ninguna certifica sus resultados.
   {
     name: "RCSB Protein Data Bank / wwPDB",
-    version: "380 estructuras",
+    version: "381 estructuras",
     license: "CC0 1.0",
-    role: "Estructuras y metadatos estructurales base · 380 receptores curados · cita científica recomendada",
+    role: "Estructuras y metadatos estructurales base · 381 receptores curados · cita científica recomendada",
     sourceUrl: "https://www.rcsb.org/pages/usage-policy",
     // Sin `attention: "attribution"` A PROPÓSITO: CC0 es una renuncia de
     // derechos y no exige atribución. Marcarlo pintaría en la interfaz una

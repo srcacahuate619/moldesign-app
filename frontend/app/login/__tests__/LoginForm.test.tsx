@@ -25,10 +25,9 @@ vi.mock("../../../lib/auth", () => ({
   useAuth: () => ({ isLoading: false, user: { user_id: "test-user" } }),
 }));
 
-// Helper: renderiza con LanguageProvider (locale forzado a español)
-function renderWithLanguage(ui: React.ReactNode) {
+function renderWithLanguage(ui: React.ReactNode, idioma: "es" | "en" = "es") {
   // Setea la preferencia de esta cuenta ANTES del render.
-  window.localStorage.setItem("moldesign_locale:user:test-user", "es");
+  window.localStorage.setItem("moldesign_locale:user:test-user", idioma);
   return render(
     <LanguageProvider>
       {ui}
@@ -66,12 +65,17 @@ describe("LoginForm — campos según mode", () => {
     renderWithLanguage(<LoginForm {...baseProps({ mode: "login" })} />);
 
     expect(screen.getByLabelText(/Correo electr[oó]nico|Email/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Contraseña/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Contraseña", { exact: true })).toBeInTheDocument();
 
     // Username solo aparece en register
     expect(screen.queryByLabelText(/Usuario/i)).not.toBeInTheDocument();
     // Confirm password solo aparece en register
     expect(screen.queryByLabelText(/Confirmar/i)).not.toBeInTheDocument();
+  });
+
+  it("localiza el marcador de correo en inglés", () => {
+    renderWithLanguage(<LoginForm {...baseProps()} />, "en");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("placeholder", "you@email.com");
   });
 
   it("mode=register → muestra email + username + password + confirmPassword", () => {
@@ -81,6 +85,7 @@ describe("LoginForm — campos según mode", () => {
     expect(screen.getByLabelText(/Usuario/i)).toBeInTheDocument();
     // Password y Confirmar Contraseña ambos contienen "Contraseña" → getAllByLabelText
     expect(screen.getAllByLabelText(/Contraseña/i).length).toBe(2);
+    expect(screen.getByLabelText("Contraseña (Mínimo 8 caracteres)")).toBeInTheDocument();
     expect(screen.getByLabelText(/Confirmar/i)).toBeInTheDocument();
   });
 

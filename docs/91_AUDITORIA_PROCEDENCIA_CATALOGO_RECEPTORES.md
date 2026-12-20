@@ -104,7 +104,7 @@ Medida hoy, con el mismo método (comparación con la descarga vigente de RCSB).
   `9EQG`, `9GJ1`, `9UWL`) no tienen formato PDB en RCSB y se convirtieron desde
   su mmCIF con gemmi (`scripts/bowes44_validar_estructuras.py`), así que son
   derivadas del mismo dato CC0, no copias byte a byte. Detalle por entrada:
-  `D:\moldesign-audits\qa-003-producto-1.0.2\procedencia-extras.json`
+  `<auditorías>\qa-003-producto-1.0.2\procedencia-extras.json`
   (fuera del repositorio).
 - **Medidas mínimas del release:** la 1 está hecha. El aviso RCSB PDB/wwPDB (CC0)
   y UniProtKB (CC BY 4.0) vive en `frontend/public/legal/THIRD_PARTY_NOTICES.md`

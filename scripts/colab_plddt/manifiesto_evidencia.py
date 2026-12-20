@@ -1,7 +1,7 @@
 """Manifiesto de la evidencia de Colab: tamaño y SHA-256 de cada archivo, para citarla sin meterla en el repositorio.
 
 Los resultados completos de una ejecución del cuaderno (alineamientos MSA, matrices PAE, CIF, registros, zip) pesan
-cientos de MB y se archivan fuera del repositorio, en ``F:\\Backups\\moldesign-evidencia\\``. En el repositorio queda el
+cientos de MB y se archivan fuera del repositorio, en el archivo de evidencia (``MOLDESIGN_ARCHIVO_EVIDENCIA``). En el repositorio queda el
 manifiesto: con él, cualquiera que tenga el archivo puede comprobar que es exactamente el que se citó, y un recorte que
 se use como fixture puede declarar de qué original sale.
 

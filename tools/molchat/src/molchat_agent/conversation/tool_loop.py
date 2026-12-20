@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import json
 import math
 import re
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Collection
 
 from ..providers.base import ProviderError
 
@@ -93,22 +93,31 @@ MAX_CALLS_SEEN = 64
 
 async def run_tool_loop(provider: Any, messages: list[dict[str, Any]],
                         tools: list[Tool], *, max_steps: int = 4,
-                        observe: Callable[[str, str, str, dict[str, Any] | None], None] | None = None) -> LoopResult:
+                        observe: Callable[[str, str, str, dict[str, Any] | None], None] | None = None,
+                        terminal_tools: Collection[str] = ()) -> LoopResult:
     """Run at most max_steps model requests, preserving structured call/result pairs.
 
     The caller supplies authorized context and only the tool implementations
     available for this user. This function never retries a tool automatically.
+    When ``terminal_tools`` is provided and a step returns substantive ``content``
+    alongside ONLY calls in ``terminal_tools`` (e.g. ``suggest_next_actions``),
+    those calls are executed and the loop returns that ``content`` immediately so
+    a follow-up turn cannot overwrite or drop the report.
     """
     if not 1 <= max_steps <= 12:
         raise ValueError("límite de pasos no válido")
     by_name = {tool.name: tool for tool in tools}
     if len(by_name) != len(tools):
         raise ValueError("herramientas duplicadas")
+    terminal_set = frozenset(terminal_tools)
     transcript = list(messages)
     seen_ids = {call["id"] for entry in transcript if entry.get("role") == "assistant"
                 for call in entry.get("tool_calls", [])
                 if isinstance(call, dict) and isinstance(call.get("id"), str)}
-    for _ in range(max_steps):
+    last_substantive_content: str | None = None
+    for step_num in range(1, max_steps + 1):
+        if observe:
+            observe("llm_start", str(step_num), f"llm-{step_num}", None)
         message = await provider.chat_with_tools(transcript, [tool.schema() for tool in tools])
         if not isinstance(message, dict) or message.get("role") not in (None, "assistant"):
             raise ProviderError("El modelo devolvió un mensaje no válido.")
@@ -120,9 +129,23 @@ async def run_tool_loop(provider: Any, messages: list[dict[str, Any]],
             raise ProviderError("El modelo devolvió contenido no válido.")
         if not calls:
             if not content:
+                if last_substantive_content:
+                    transcript.append({"role": "assistant", "content": last_substantive_content})
+                    return LoopResult(last_substantive_content, transcript)
                 raise ProviderError("El modelo no devolvió una respuesta.")
-            transcript.append({"role": "assistant", "content": content})
-            return LoopResult(content, transcript)
+            final_text = content
+            # Safety belt: if a previous step emitted a full report alongside tool calls and
+            # the model now writes only a brief epilogue ("ya tienes el resumen arriba..."),
+            # preserve the full report instead of silently discarding it.
+            stripped = content.strip()
+            if (last_substantive_content
+                    and last_substantive_content not in final_text
+                    and len(stripped) < max(400, len(last_substantive_content) // 2)
+                    and (len(stripped) < 280 or re.search(
+                        r"\b(arriba|anterior|ya\s+tienes|above|previously)\b", stripped, re.I))):
+                final_text = f"{last_substantive_content}\n\n{stripped}" if stripped else last_substantive_content
+            transcript.append({"role": "assistant", "content": final_text})
+            return LoopResult(final_text, transcript)
         clean_calls: list[dict[str, Any]] = []
         for call in calls:
             if not isinstance(call, dict) or call.get("type") != "function":
@@ -136,6 +159,8 @@ async def run_tool_loop(provider: Any, messages: list[dict[str, Any]],
             seen_ids.add(call_id)
             clean_calls.append({"id": call_id, "type": "function", "function": {
                 "name": function["name"], "arguments": function["arguments"]}})
+        if content and len(content.strip()) >= 180:
+            last_substantive_content = content.strip()
         assistant_message: dict[str, Any] = {"role": "assistant", "content": content,
                                              "tool_calls": clean_calls}
         reasoning = message.get("reasoning_content")
@@ -180,4 +205,9 @@ async def run_tool_loop(provider: Any, messages: list[dict[str, Any]],
             transcript.append({"role": "tool", "tool_call_id": call["id"], "content": serialized})
             if observe:
                 observe("end", str(result.get("status") or ("error" if result.get("error") else "ok")), call["id"], None)
+        if (terminal_set and content and content.strip()
+                and all(call["function"]["name"] in terminal_set for call in clean_calls)):
+            return LoopResult(content, transcript)
+    if last_substantive_content:
+        return LoopResult(last_substantive_content, transcript, True)
     return LoopResult("La respuesta quedó incompleta al alcanzar el límite de pasos. Revisa los resultados confirmados antes de continuar.", transcript, True)

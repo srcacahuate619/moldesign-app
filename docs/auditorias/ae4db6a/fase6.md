@@ -1,6 +1,6 @@
 # Fase 6 — bitácora de corrección y validación científica
 
-Fecha: 2026-09-25. Rama local: codex/audit-phase-6. Padre: c3aa4689c57087f20afd92bef0df678d4eff7cfb (fase 5). Commits de esta fase: 183a57d (preregistro), 3f626c3 (arnés de reproducción) y d570797 (contenciones científicas). No se hizo push ni se alteró main. El trabajo se realizó en D:\moldesign-build\.worktrees\audit-phase-6. Los temporales quedaron en su directorio .tmp de D; se reutilizó el runtime Python y las dependencias frontend de fase 5 mediante junctions, sin instalar nada en C.
+Fecha: 2026-09-25. Rama local: codex/audit-phase-6. Padre: c3aa4689c57087f20afd92bef0df678d4eff7cfb (fase 5). Commits de esta fase: 183a57d (preregistro), 3f626c3 (arnés de reproducción) y d570797 (contenciones científicas). No se hizo push ni se alteró main. El trabajo se realizó en .worktrees\audit-phase-6. Los temporales quedaron en su directorio .tmp de D; se reutilizó el runtime Python y las dependencias frontend de fase 5 mediante junctions, sin instalar nada en C.
 
 ## Decisión general
 

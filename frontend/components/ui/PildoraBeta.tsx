@@ -12,7 +12,7 @@ export function PildoraBeta() {
   return (
     <span
       data-testid="pildora-beta"
-      className="ml-1.5 rounded border border-amber-500/40 px-1 py-px align-middle text-[9px] font-bold tracking-wider text-amber-500 dark:text-amber-400"
+      className="ml-1.5 rounded border border-amber-500/40 px-1 py-px align-middle text-[9px] font-bold tracking-wider text-[var(--status-warning-text)]"
     >
       {t("c_beta")}
     </span>

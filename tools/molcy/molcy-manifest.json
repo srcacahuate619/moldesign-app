@@ -5,7 +5,7 @@
   "licencia_texto": "LICENSE",
   "fuente": {
     "proyecto": "moldesign-molcy",
-    "commit": "a3d0d106eb9ab38c6aed4e88c93cc04fb05c8143",
+    "commit": "ddda09db072d5147c9b8d41e5a3d38a393674600",
     "rama": "main",
     "repositorio": "https://github.com/srcacahuate619/moldesign-molcy"
   },
@@ -103,8 +103,8 @@
       "sha256": "f0b6e08dfab594af7174beea2aa2ac58c0a7743cd52ca7979d0aa133015c673f"
     },
     "scripts/maestro.py": {
-      "bytes": 47653,
-      "sha256": "9c084bd341d89f9f039854feed27c09d60507fcbe9cb00d8e12b12898e2a13b2"
+      "bytes": 47574,
+      "sha256": "7d38a4524360ba3b10245347c66ed8086c50dc271e19243f1e6310685a78b945"
     },
     "scripts/marca/__init__.py": {
       "bytes": 0,
@@ -135,8 +135,8 @@
       "sha256": "c0ca35c0e63964ddaa2590618774a2a4753279901059b74581cd5a94cbe3295f"
     },
     "scripts/nucleo/ciencia.py": {
-      "bytes": 15259,
-      "sha256": "3e6729ab5348b948957b9d84d7aa6064516d983e6d52cddf2dd30290dda79080"
+      "bytes": 17145,
+      "sha256": "0d194c020c09ffb08f005ef441586b2b7ac964116002753c23d7170c1b8eaf85"
     },
     "scripts/nucleo/contactos.py": {
       "bytes": 12097,
@@ -163,8 +163,8 @@
       "sha256": "1cef3627918f40dabf1d53398cac0cfda8eab70b5eb42abc64a30a22cba8e71e"
     },
     "scripts/nucleo/receptor.py": {
-      "bytes": 7960,
-      "sha256": "37c84db8befb4f8d0e817727585d7862d3acf318b89ca83d659dcdcdd9bcc565"
+      "bytes": 8894,
+      "sha256": "d5945a7d927a174fa955a59af1672d7771d5d79c39e438022b9fef36e086f845"
     },
     "scripts/nucleo/rutas.py": {
       "bytes": 2771,
@@ -187,8 +187,8 @@
       "sha256": "4c82eeb8318433f261edd68c6188bb66f53bb7cce799446a5f42af11f0cd11be"
     },
     "scripts/salida/control.py": {
-      "bytes": 4058,
-      "sha256": "e1a9ad71f175fc574d95c6afafa0a54434dc35cf94f86e97c091ee8874fb3bab"
+      "bytes": 4506,
+      "sha256": "07d1b0cb4680c47bd4341f393cdcec000cc7f8b4e004f879a05a8388290e558c"
     },
     "scripts/salida/firmas.py": {
       "bytes": 4905,
@@ -219,20 +219,20 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "scripts/sujetos/busqueda_montecarlo.py": {
-      "bytes": 19279,
-      "sha256": "84fba79fd4f2f2bef6accafb074cd8a040d2dd23242340d36ec2caeaab19d8af"
+      "bytes": 19476,
+      "sha256": "1f6f8d52b458507a470e0daa0879797f33a9894097b68534508d7df1cd84e910"
     },
     "scripts/sujetos/ensamble_conformacional.py": {
-      "bytes": 14234,
-      "sha256": "c44074a85ad4cbe7a69f49dbf3b0b0d00b8c14d95368e6ba787fa533c90780fb"
+      "bytes": 14282,
+      "sha256": "ddab5d36a69b37688717c9ae40300aa7b2482661a715ba04def0460cfa7487ba"
     },
     "scripts/sujetos/ligando_cocristal.py": {
-      "bytes": 9553,
-      "sha256": "5a27b1a75b7d5a5ff15c0ee067bd74a55efc6ab58cb91a0a530024f9b3d9d988"
+      "bytes": 9644,
+      "sha256": "4a273d57a7bd2226696f8c605828184e88dc4bd5c0fd34c22a3f6370bc9a8ee8"
     },
     "scripts/sujetos/pose_evaluada.py": {
-      "bytes": 4176,
-      "sha256": "14e25f406e8756e9a2ad508959d6b467e66d834451730f97ef9d19e1133d5cdb"
+      "bytes": 4281,
+      "sha256": "2f62801e410f2b9860f8b76f13a597650b58d6164cce5e5d58094930e22fc94b"
     },
     "scripts/sujetos/receptor_solo.py": {
       "bytes": 443,
@@ -271,21 +271,21 @@
       "sha256": "b6c3c4302c7ac3bb34bebb408ca6419c44371996a2ea227bb0098f07a29d464d"
     },
     "scripts/variables/presentacion.py": {
-      "bytes": 6018,
-      "sha256": "503eb492e3ab03107ada0f6886630a82e2a83c21e723ff9a586b10a737ad257c"
+      "bytes": 6151,
+      "sha256": "abe7cd51811416da9e5b6e071968ed059ebbe59d6d1ae13b391c5cb002a65312"
     },
     "scripts/variables/rotulos.py": {
       "bytes": 16972,
       "sha256": "e6973a8ed06b393fb7f238d85ec523af7775179288b17ff173f8ab70dc5ed598"
     },
     "scripts/variables/sujeto.py": {
-      "bytes": 3909,
-      "sha256": "48b281b5657cbe745a14859ee339bccdc9b942d40d919ecdc9636fe41d747ae0"
+      "bytes": 5966,
+      "sha256": "d0bff7e5165be4a4a97e6c55286b085a9339ebfe3af0bca3af1f6e5f728f7442"
     },
     "scripts/variables/titulos.py": {
       "bytes": 9475,
       "sha256": "47df12bc043461e048030ccc04e6dd84d72b4658d0e47226e254bfbd57629036"
     }
   },
-  "sha256_conjunto": "90d1c3409e2f5801c8fe2a35b7c4c97074a37877713f4d66b1c69e0d3ef819ae"
+  "sha256_conjunto": "6fdf2fb2e3cb36b51d01b36b0320196dfcf5a3e923474ff948f5741717391d60"
 }

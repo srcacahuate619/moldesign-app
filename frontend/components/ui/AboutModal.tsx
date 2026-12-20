@@ -7,7 +7,7 @@ import { animateElements, cancelAnimations } from "@/lib/webAnimation";
 import { createPortal } from "react-dom";
 import { BadgeInfo, BookOpen, BrainCircuit, ExternalLink as IconoEnlaceExterno, FlaskConical, Info, Scale, Server, Sparkles, X, Zap } from "lucide-react";
 
-import { useScrollLock } from "@/hooks/useScrollLock";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { PRODUCT, SOFTWARE_SECTIONS, type SoftwareCard, type SoftwareSection } from "@/lib/softwareCatalog";
 
 import { ExternalLink } from "@/components/ui/ExternalLink";
@@ -94,6 +94,7 @@ export const CARD_TRANSLATION_KEYS: Record<
   "Solana Web3.js": { description: "pn_about_card_solana_description" },
   ReportLab: { description: "pn_about_card_reportlab_description" },
   "Motor Molcy": { name: "pn_about_card_molcy_name", description: "pn_about_card_molcy_description" },
+  MolChat: { description: "pn_about_card_molchat_description" },
   Blender: { description: "pn_about_card_blender_description" },
   "Molecular Nodes": {
     version: "pn_about_card_molecular_nodes_version",
@@ -125,6 +126,12 @@ export const CARD_TRANSLATION_KEYS: Record<
     description: "pn_about_card_catalog_description",
     credit: "pn_about_card_catalog_credit",
   },
+  "Vistas previas del catálogo": {
+    name: "pn_about_card_previas_name",
+    version: "pn_about_card_previas_version",
+    description: "pn_about_card_previas_description",
+    credit: "pn_about_card_previas_credit",
+  },
 };
 
 function SoftwareCardView({ card }: { card: SoftwareCard }) {
@@ -150,7 +157,7 @@ function SoftwareCardView({ card }: { card: SoftwareCard }) {
       </p>
       <div className="mt-auto border-t border-white/[0.06] pt-2">
         <p className="text-[10px] font-medium text-white/50">{t(KIND_TRANSLATION_KEYS[card.kind])}</p>
-        <p className="mt-0.5 text-[10px] leading-relaxed text-white/40">
+        <p className="mt-0.5 text-[10px] leading-relaxed text-[var(--color-zinc-400)]">
           {t("auto_9546d6dbdeab")} {translations?.credit ? t(translations.credit) : card.creditKey ? t(card.creditKey) : card.credit}
         </p>
       </div>
@@ -160,7 +167,6 @@ function SoftwareCardView({ card }: { card: SoftwareCard }) {
 
 export function AboutModal({ isOpen, onClose, onRequestLegal }: AboutModalProps) {
   const { t } = useLanguage();
-  useScrollLock(isOpen);
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -183,7 +189,6 @@ export function AboutModal({ isOpen, onClose, onRequestLegal }: AboutModalProps)
       { opacity: 0, transform: "translateY(14px) scale(0.98)" },
       { opacity: 1, transform: "translateY(0) scale(1)" },
     ], { duration: 240, fill: "forwards", easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
-    closeButtonRef.current?.focus();
   }, [isOpen]);
 
   const handleClose = () => {
@@ -202,14 +207,7 @@ export function AboutModal({ isOpen, onClose, onRequestLegal }: AboutModalProps)
     ], { duration: 180, fill: "forwards", easing: "ease-in", onComplete: onClose });
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") handleClose();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  useModalFocus(panelRef, { open: isOpen && mounted, onClose: handleClose, initialFocus: closeButtonRef });
 
   const active = useMemo(
     () => SOFTWARE_SECTIONS.find((section) => section.id === activeId) ?? SOFTWARE_SECTIONS[0],
@@ -223,6 +221,7 @@ export function AboutModal({ isOpen, onClose, onRequestLegal }: AboutModalProps)
       <div ref={backdropRef} className="absolute inset-0 bg-black/75 backdrop-blur-sm" onClick={handleClose} />
       <section
         ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-title"
@@ -264,7 +263,7 @@ export function AboutModal({ isOpen, onClose, onRequestLegal }: AboutModalProps)
             </div>
           </aside>
 
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 sm:px-5">
               <div className="min-w-0">
                 <p className="truncate text-[12px] font-bold text-purple-200">
@@ -272,14 +271,14 @@ export function AboutModal({ isOpen, onClose, onRequestLegal }: AboutModalProps)
                 </p>
                 <p className="mt-0.5 text-[10px] text-white/45">{t("pn_capacidades_desktop")}</p>
               </div>
-              <span className="shrink-0 font-mono text-[10px] text-white/40">{t("pn_card_count", { count: active.cards.length })}</span>
+              <span className="shrink-0 font-mono text-[10px] text-[var(--color-zinc-400)]">{t("pn_card_count", { count: active.cards.length })}</span>
             </div>
             <div className="flex-1 overflow-y-auto p-3 custom-scrollbar sm:p-4">
               <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
                 {active.cards.map((card) => <SoftwareCardView key={card.name} card={card} />)}
               </div>
             </div>
-          </main>
+          </div>
         </div>
 
         <footer className="flex shrink-0 flex-col gap-2 border-t border-white/[0.06] bg-[#0a0b0f] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">

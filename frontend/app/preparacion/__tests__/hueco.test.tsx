@@ -38,6 +38,7 @@ describe("Preparación: acción sobre el corte físico", () => {
       mocks.request.mockResolvedValue({ ...data, bloques: data.bloques.map((block) => ({ ...block, requisitos: block.requisitos.map((r) => ({ ...r, accion_recomendada: english })) })) });
       mocks.locale = "en";
       view.rerender(<PreparacionPage />);
+      expect(screen.getByText(action)).toBeVisible();
       expect(await screen.findByText(english)).toBeVisible();
       expect(screen.queryByText(action)).not.toBeInTheDocument();
     }

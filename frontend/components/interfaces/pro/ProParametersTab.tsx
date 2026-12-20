@@ -143,11 +143,11 @@ export function ProParametersTab({ result, abrirAdmet = 0 }: Props & { abrirAdme
       <div className="grid grid-cols-2 gap-3 text-sm font-mono">
         <div className="bg-black/40 p-3.5 rounded-xl border border-white/10 space-y-1">
           <span className="text-slate-400 block uppercase font-sans font-bold text-sm tracking-wider">{t("auto_a9c8b18d6386")}</span>
-          <span className="text-white text-base font-bold font-mono">{result.qed?.toFixed(3) || "N/A"}</span>
+          <span className="text-[var(--text)] text-base font-bold font-mono">{result.qed?.toFixed(3) || "N/A"}</span>
         </div>
         <div className="bg-black/40 p-3.5 rounded-xl border border-white/10 space-y-1">
           <span className="text-slate-400 block uppercase font-sans font-bold text-sm tracking-wider">{t("auto_dec25aafa6fd")}</span>
-          <span className="text-white text-base font-bold font-mono">{result.sa_score?.toFixed(2) || "N/A"}</span>
+          <span className="text-[var(--text)] text-base font-bold font-mono">{result.sa_score?.toFixed(2) || "N/A"}</span>
         </div>
       </div>
 

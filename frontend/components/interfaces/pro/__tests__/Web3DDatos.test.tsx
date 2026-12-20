@@ -19,7 +19,7 @@ vi.mock("@react-three/drei", () => ({
   OrbitControls: () => null,
 }));
 
-import Web3DViewer, { parsePdbAtoms, parsePdbHetero, recortarAlrededor } from "../Web3DViewer";
+import Web3DViewer, { parsePdbAtoms, parsePdbHetero, parseSdfLigand, recortarAlrededor } from "../Web3DViewer";
 
 function linea(registro: "ATOM  " | "HETATM", serial: number, nombre: string, resName: string, cadena: string, resSeq: number,
   x: number, y: number, z: number, elemento: string): string {
@@ -67,6 +67,49 @@ describe("qué átomos dibuja", () => {
     ];
     expect(recortarAlrededor(atomos, [0, 0, 0], 3).map((a) => a.id)).toEqual(["sitio", "cerca", "medio"]);
     expect(recortarAlrededor(atomos, [0, 0, 0], 10)).toBe(atomos);
+  });
+
+  it("parseSdfLigand lee todas las poses de un SDF multipose desplazando los índices de enlace", () => {
+    const pose = (dx: number) => [
+      `Pose${dx}`,
+      "  MolDesign",
+      "",
+      "  2  1  0  0  0  0  0  0  0  0999 V2000",
+      `    ${dx}.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0`,
+      `    ${dx + 1}.0000    0.0000    0.0000 O   0  0  0  0  0  0  0  0  0  0  0  0`,
+      "  1  2  1  0  0  0  0",
+      "M  END",
+      "$$$$",
+      "",
+    ].join("\n");
+    const parsed = parseSdfLigand(`${pose(1)}${pose(5)}`);
+    expect(parsed.atoms).toHaveLength(4);
+    expect(parsed.bonds).toEqual([
+      { a: 0, b: 1, type: 1 },
+      { a: 2, b: 3, type: 1 },
+    ]);
+
+    // SDF reales de RDKit/Meeko con la línea 1 (título) en blanco y bloque <meeko>.
+    const rdkitPose = (dx: number) => [
+      "",
+      "     RDKit          3D",
+      "",
+      "  2  1  0  0  0  0  0  0  0  0999 V2000",
+      `    ${dx}.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0`,
+      `    ${dx + 1}.0000    0.0000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0`,
+      "  1  2  1  0  0  0  0",
+      "M  END",
+      ">  <meeko>",
+      '{"free_energy": -6.3}',
+      "$$$$",
+      "",
+    ].join("\n");
+    const parsedRdkit = parseSdfLigand(`${rdkitPose(1)}${rdkitPose(5)}`);
+    expect(parsedRdkit.atoms).toHaveLength(4);
+    expect(parsedRdkit.bonds).toEqual([
+      { a: 0, b: 1, type: 1 },
+      { a: 2, b: 3, type: 1 },
+    ]);
   });
 });
 

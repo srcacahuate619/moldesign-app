@@ -490,9 +490,10 @@ export async function getJobStatus(taskId: string) {
 export async function getEvaluationResult(
   moleculeId: string,
   taskId?: string,
+  signal?: AbortSignal,
 ): Promise<EvaluationResult> {
   const runQuery = taskId ? `?task_id=${encodeURIComponent(taskId)}` : "";
-  return request<EvaluationResult>(`/evaluation/result/${moleculeId}${runQuery}`);
+  return request<EvaluationResult>(`/evaluation/result/${moleculeId}${runQuery}`, { signal });
 }
 
 /**
@@ -653,12 +654,18 @@ export async function getComplexFile(
 
 // ── History ──────────────────────────────────────────────────────
 
+export interface EvaluationHistoryFilters {
+  targetPdbId?: string;
+  smilesContains?: string;
+}
+
 export async function getEvaluationHistory(
   page = 1,
   pageSize = 20,
   sortBy = "created_at",
   sortOrder = "desc",
   status?: string,
+  filters?: EvaluationHistoryFilters,
 ): Promise<HistoryResponse> {
   const params = new URLSearchParams({
     page: String(page),
@@ -667,6 +674,8 @@ export async function getEvaluationHistory(
     sort_order: sortOrder,
   });
   if (status) params.set("status", status);
+  if (filters?.targetPdbId?.trim()) params.set("target_pdb_id", filters.targetPdbId.trim());
+  if (filters?.smilesContains?.trim()) params.set("smiles_contains", filters.smilesContains.trim());
   return request<HistoryResponse>(`/history/evaluations?${params}`);
 }
 

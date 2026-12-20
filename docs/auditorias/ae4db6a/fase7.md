@@ -1,6 +1,6 @@
 # Fase 7 — bitácora de calidad y eficiencia
 
-Fecha: 2026-09-25. Rama local: codex/audit-phase-7. Worktree: D:\moldesign-build\.worktrees\audit-phase-7. Padre: d5707975ce770004f780c8707466af14ccaac1f2 (fase 6). Commit local de fase 7: 06d27b670e551b9322ee747f41ccd23cf551ec1b. No se hizo push ni se modificó main. El árbol del worktree quedó limpio. Los temporales y la caché de pytest se dirigieron a D:\moldesign-build\.worktrees\audit-phase-7\.tmp; se reutilizó el intérprete embebido y el node_modules anterior mediante junctions. No se instaló software en C.
+Fecha: 2026-09-25. Rama local: codex/audit-phase-7. Worktree: .worktrees\audit-phase-7. Padre: d5707975ce770004f780c8707466af14ccaac1f2 (fase 6). Commit local de fase 7: 06d27b670e551b9322ee747f41ccd23cf551ec1b. No se hizo push ni se modificó main. El árbol del worktree quedó limpio. Los temporales y la caché de pytest se dirigieron a .tmp; se reutilizó el intérprete embebido y el node_modules anterior mediante junctions. No se instaló software en C.
 
 ## Decisión general
 

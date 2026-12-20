@@ -20,13 +20,16 @@ from ..plan import Plan
 from .base import (
     CatalogEntry,
     ChatEvent,
+    ESPERA_REMOTA_S,
     HealthCheckResult,
     HealthStatus,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
     TurnContext,
+    con_limite,
     plan_from_content,
+    publicar_en_linea,
     read_only_catalog,
 )
 
@@ -63,7 +66,8 @@ class ClaudeProvider:
     @property
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=60.0, trust_env=False)
+            self._client = httpx.AsyncClient(
+                timeout=httpx.Timeout(ESPERA_REMOTA_S, connect=10.0), trust_env=False)
         return self._client
 
     async def __aenter__(self) -> "ClaudeProvider":
@@ -101,7 +105,7 @@ class ClaudeProvider:
                 CLAUDE_URL,
                 json={"model": self.config.model, "max_tokens": 1,
                       "messages": [{"role": "user", "content": "hi"}]},
-                headers=self._headers())
+                headers=self._headers(), timeout=10.0)
         except (httpx.RequestError, ValueError) as exc:
             return HealthCheckResult(
                 status=HealthStatus.CONNECTION_ERROR,
@@ -130,7 +134,6 @@ class ClaudeProvider:
         safe_tools = read_only_catalog(catalog)
         return {
             "model": self.config.model,
-            "max_tokens": self.config.max_tokens,
             "system": _PLANNER_SYSTEM,
             "messages": [{"role": "user", "content": json.dumps(
                 {"goal": goal, "capabilities": safe_tools}, ensure_ascii=False)}],
@@ -145,13 +148,19 @@ class ClaudeProvider:
             raise ProviderError("Claude no devolvió texto.")
         return combined
 
+    async def _enviar(self, body: dict[str, Any]) -> httpx.Response:
+        async def enviar(limite: int | None) -> httpx.Response:
+            return await self._http.post(
+                CLAUDE_URL, json=con_limite(body, "max_tokens", limite),
+                headers=self._headers())
+
+        return await publicar_en_linea(enviar, self.config, CLAUDE_URL, puede_omitirse=False)
+
     async def plan(self, goal: str, catalog: list[CatalogEntry] | None = None) -> Plan:
         if not self.config.api_key:
             raise ValueError("Falta ANTHROPIC_API_KEY; no se enviará el objetivo")
         try:
-            response = await self._http.post(
-                CLAUDE_URL, json=self._payload(goal, catalog),
-                headers=self._headers())
+            response = await self._enviar(self._payload(goal, catalog))
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(f"Anthropic devolvió HTTP {response.status_code}.")
             content = self._text_of(response.json())
@@ -171,14 +180,12 @@ class ClaudeProvider:
         if not exchange:
             raise ProviderError("Claude necesita al menos un turno user/assistant.")
         body: dict[str, Any] = {"model": self.config.model,
-                                "max_tokens": self.config.max_tokens,
                                 "temperature": self.config.temperature,
                                 "messages": exchange}
         if system:
             body["system"] = system
         try:
-            response = await self._http.post(CLAUDE_URL, json=body,
-                                             headers=self._headers())
+            response = await self._enviar(body)
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(f"Anthropic devolvió HTTP {response.status_code}.")
             content = self._text_of(response.json())

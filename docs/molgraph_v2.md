@@ -226,18 +226,7 @@ Las keys legacy se **preservan read-only** en `properties_json` para auditoría;
 
 ## 4. Proceso SDD (Spec-Driven Development)
 
-La Fase A se ejecutó con el pipeline SDD del proyecto (modo **engram**, sin `openspec/`). Cada artefacto es una observación persistente trazable:
-
-| Fase del pipeline | Estado | Artefacto engram |
-|---|---|---|
-| explore (mapa de código + riesgos) | ✅ COMPLETA | `#276` |
-| proposal (intent + scope) | ✅ COMPLETA | `#277` |
-| spec (delta MG-A1..A8, MG-C1..C3) | ✅ COMPLETA | `#279` |
-| design (delta, decisiones con evidencia) | ✅ COMPLETA | `#281` |
-| tasks (breakdown 40/40) | ✅ COMPLETA | `#282` |
-| apply (implementación) | ✅ COMPLETA | `#283` |
-| verify → **re-verify** (C1 detectado y resuelto) | ✅ PASS (0 CRITICAL, 0 WARNING) | `#288`, `#286` |
-| **archive** (cierre + roadmap) | ✅ **COMPLETA** | `#291`, `#278` |
+La Fase A siguió el proceso SDD del proyecto: exploración, propuesta, especificación, diseño, tareas, implementación, verificación (con una segunda verificación tras detectar y resolver C1) y cierre.
 
 **Lección clave del proceso**: el verify-before-archive **atrapó el bug C1** que habría matado el early-exit en producción y quedado congelado en el archive. El gate de verificación independiente no es burocracia: es donde se ganó la Fase A.
 
@@ -454,7 +443,7 @@ Cobertura en `services/ai/molgraph.py`: **0% → 56%**.
 | Skip (ahorro docking) | 0.0% (ningún ahorro demostrado) |
 | Cold start | **22.6%** |
 
-### 7.3 DB live (`C:\Users\Johan Amezcua\MolDesign\data\molgraph.db`)
+### 7.3 DB live (`%USERPROFILE%\MolDesign\data\molgraph.db`)
 
 | Métrica | Valor verificado |
 |---|---|
@@ -617,7 +606,7 @@ Decisión: **nodo sin `score` se excluye del mean** (nunca 0.5 silencioso); **ca
 python -c "import sqlite3; db=sqlite3.connect(r'$HOME\MolDesign\data\molgraph.db'); print('v:', db.execute('PRAGMA user_version').fetchone()[0]); print('nodes:', db.execute('SELECT COUNT(*) FROM mol_nodes').fetchone()[0]); db.close()"
 
 # Correr la suite de Fase A
-cd D:\moldesign-app\backend
+cd backend
 python -m pytest tests/test_molgraph_migration.py tests/test_molgraph_scores.py tests/test_molgraph_catalog.py tests/test_molgraph_fts.py tests/test_molgraph_cache.py -q
 
 # Validar early-exit (todos los targets, 0% falsos negativos)
@@ -678,10 +667,7 @@ Nombre de change sugerido: **`molgraph-v2-evolution-phase-b`**.
 | Pool-based AL: 87.9% del top-50k en 2.4% | Graff et al., **2021** · Chem. Sci. · arXiv:2012.07127 |
 | AL: 100% Pareto front en 8% del pool | Fromer et al., **2023** · arXiv:2310.10598 |
 
-### 10.2 Artefactos engram (proyecto `molecular-design`)
-
-| Artefacto | Topic key | Obs ID |
-|---|---|---|
+---|---|---|
 | Exploración (mapa + 10 riesgos) | — | `#276` |
 | Change proposal | — | `#277` |
 | DAG state (ARCHIVED) | `sdd/molgraph-v2-evolution/state` | `#278` |

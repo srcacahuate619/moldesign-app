@@ -176,4 +176,4 @@ Ver `docs/datos_para_paper.md §11` — Gap analysis completo:
 
 ---
 
-*Generado como parte de remediación post-auditoría 2026-07-23. Para preguntas técnicas, ver session summary en Engram (observation #84).*
+*Generado como parte de remediación post-auditoría 2026-07-23.*

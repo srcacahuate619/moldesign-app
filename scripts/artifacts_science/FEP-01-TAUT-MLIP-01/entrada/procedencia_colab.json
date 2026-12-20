@@ -1,0 +1,15 @@
+{
+  "registrado_utc": "2026-11-29T06:55:32.789013+00:00",
+  "gpu": "NVIDIA L4, 23034 MiB, 580.82.07",
+  "torch_gpu_name": "NVIDIA L4",
+  "torch_version": "2.14.1+cu130",
+  "cuda_version": "13.0",
+  "rdkit_version": "2026.09.2",
+  "ase_version": "3.30.0",
+  "aimnet_version": "0.2.6",
+  "aimnet_modelo": "aimnet2",
+  "xtb_bin": "/content/xtb_env/bin/xtb",
+  "xtb_version": "* xtb version 6.8.0 (103e542) compiled by 'conda@1c529e3309d2' on 2026-11-19",
+  "sonda_h2o_ev": -2081.0412461633277,
+  "sonda_acetato_ev": -6222.5237337506915
+}

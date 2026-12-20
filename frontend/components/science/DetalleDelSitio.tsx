@@ -58,44 +58,44 @@ export function DetalleDelSitio({ target, abiertoPorDefecto = false, variante = 
   return (
     <details
       open={abiertoPorDefecto}
-      className="group rounded-xl border border-zinc-800 bg-zinc-950/60 open:border-zinc-700"
+      className="group rounded-xl border border-[var(--border)] bg-[var(--surface-panel)] open:border-[var(--border)]"
     >
       <summary
         className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-left
                    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2
-                   focus-visible:outline-purple-400 hover:bg-zinc-900/60"
+                   focus-visible:outline-[var(--accent-strong)] hover:bg-[var(--surface-raised)]"
       >
         {avisos > 0 ? (
-          <TriangleAlert size={14} className="shrink-0 text-amber-300" aria-hidden="true" />
+          <TriangleAlert size={14} className="shrink-0 text-[var(--status-warning-text)]" aria-hidden="true" />
         ) : (
-          <Info size={14} className="shrink-0 text-purple-400" aria-hidden="true" />
+          <Info size={14} className="shrink-0 text-[var(--accent-strong)]" aria-hidden="true" />
         )}
-        <span className="min-w-0 flex-1 text-sm leading-5 text-zinc-200">
+        <span className="min-w-0 flex-1 text-sm leading-5 text-[var(--text)]">
           {explicacion.titular}
         </span>
-        <span className="shrink-0 font-sans text-sm font-bold uppercase tracking-wider text-zinc-400">
+        <span className="shrink-0 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">
           {t("c_que_significa")}
         </span>
         <ChevronDown
           size={14}
           aria-hidden="true"
-          className="shrink-0 text-zinc-400 transition-transform group-open:rotate-180"
+          className="shrink-0 text-[var(--text-secondary)] transition-transform group-open:rotate-180"
         />
       </summary>
 
-      <div className="space-y-3 border-t border-zinc-800 px-3 pb-3 pt-3">
+      <div className="space-y-3 border-t border-[var(--border)] px-3 pb-3 pt-3">
         {explicacion.secciones.map((seccion) => (
           <section key={seccion.pregunta}>
             <h4
               className={`text-base font-bold leading-5 ${
-                seccion.tono === "aviso" ? "text-amber-200" : "text-zinc-200"
+                seccion.tono === "aviso" ? "text-[var(--status-warning-text)]" : "text-[var(--text)]"
               }`}
             >
               {seccion.pregunta}
             </h4>
             <p
               className={`mt-0.5 text-base leading-6 font-sans ${
-                seccion.tono === "aviso" ? "text-amber-100" : "text-zinc-400"
+                seccion.tono === "aviso" ? "text-[var(--status-warning-text)]" : "text-[var(--text-secondary)]"
               }`}
             >
               {seccion.respuesta}

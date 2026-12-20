@@ -144,6 +144,36 @@ describe("liberarVisor3D con la estructura real de 3Dmol", () => {
     expect(loseContext).toHaveBeenCalledTimes(1);
   });
 
+  // 2026-12-18: la build empaquetada reparte UN contexto WebGL2 (en un `OffscreenCanvas` de módulo) entre todos los
+  // visores. Cerrar el comparador de poses lo perdía y el visor general de Moldex quedaba roto.
+  it("NO pierde el contexto compartido por todos los visores, pero sí suelta la escena y el contenedor", () => {
+    const { visor, gl, loseContext } = visor3DmolReal();
+    const conCompartido = { ...visor, renderer: { ...visor.renderer, _offscreen: {} } };
+    const contenedor = contenedorConLienzo(gl);
+    liberarVisor3D(contenedor, conCompartido);
+    expect(loseContext).not.toHaveBeenCalled();
+    expect(visor.removeAllModels).toHaveBeenCalled();
+    expect(visor.divwatcher.disconnect).toHaveBeenCalled();
+    expect(contenedor.innerHTML).toBe("");
+  });
+
+  it("dos visores sobre el contexto compartido: cerrar uno deja dibujar al otro", () => {
+    let perdido = false;
+    const gl = { getExtension: vi.fn(() => ({ loseContext: () => { perdido = true; } })) };
+    const compartido = {};
+    const nuevoVisor = () => ({
+      renderer: { getContext: () => gl, isLost: () => perdido, _offscreen: compartido },
+      render: vi.fn(),
+      resize: vi.fn(),
+      removeAllModels: vi.fn(),
+    });
+    const general = nuevoVisor();
+    const delComparador = nuevoVisor();
+    liberarVisor3D(contenedorConLienzo(null), delComparador);
+    expect(pintarVisor3D(general)).toBe(true);
+    expect(general.render).toHaveBeenCalled();
+  });
+
   it("desconecta los observadores que 3Dmol no desconecta nunca", () => {
     const { visor } = visor3DmolReal();
     liberarVisor3D(contenedorConLienzo(null), visor);

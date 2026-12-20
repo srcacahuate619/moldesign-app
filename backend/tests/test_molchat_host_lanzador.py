@@ -124,6 +124,24 @@ def test_ciclo_de_vida_contra_la_copia_vendorizada():
     assert lanzador.estado()["en_marcha"] is False
 
 
+@pytest.mark.parametrize("sin_red, esperado", [("1", "1"), ("", None)])
+def test_el_lanzador_pasa_el_modo_sin_red_al_sidecar(tmp_path, monkeypatch, sin_red, esperado):
+    monkeypatch.setenv("MOLDESIGN_OFFLINE", sin_red)
+    monkeypatch.delenv("MOLCHAT_OFFLINE", raising=False)
+    monkeypatch.setattr(launcher, "localizar", lambda: (tmp_path, "ok"))
+    monkeypatch.setattr(launcher.sesion, "fijar_secreto_host", lambda secreto: None)
+    entorno = {}
+
+    def popen(argv, **kwargs):
+        entorno.update(kwargs["env"])
+        raise OSError("sólo se mira el entorno")
+
+    monkeypatch.setattr(launcher.subprocess, "Popen", popen)
+    with pytest.raises(launcher.LanzadorError):
+        launcher.Lanzador(python="PY", port=1234).arrancar()
+    assert entorno.get("MOLCHAT_OFFLINE") == esperado
+
+
 def test_singleton_por_proceso():
     primero = launcher.obtener_lanzador()
     assert launcher.obtener_lanzador() is primero

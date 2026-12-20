@@ -158,10 +158,10 @@ test("el shim contesta lo del backend, reenvía lo demás y anota lo no emulado"
 // --- el entorno del backend -------------------------------------------------------------
 
 test("entornoBackend aísla datos, perfil y temporales, y no hereda lo que contaminaría", () => {
-  const capsula = path.join("D:\\", "moldesign-worktrees", ".sandbox", "agente2");
+  const capsula = path.join("D:\\", "trabajo", ".sandbox", "agente2");
   const base = { PATH: "C:\\Windows", Userprofile: "C:\\Users\\real", MOLDESIGN_TESTING: "1", LOCAL_DATA_DIR: "C:\\real", secret_key: "x", SECRET_KEY: "y", CORS_ORIGINS: '["*"]', TEMP: "C:\\T" };
   const env = entornoBackend({
-    base, repoRoot: "D:\\moldesign-worktrees\\sandbox-agente2", runtimeRoot: "D:\\moldesign-build", capsula,
+    base, repoRoot: "D:\\trabajo\\sandbox-agente2", runtimeRoot: "D:\\repo", capsula,
     puertos: puertosDe(2), token: "abc", vinaCpu: 4,
   });
   const c = carpetasDe(capsula);
@@ -178,10 +178,10 @@ test("entornoBackend aísla datos, perfil y temporales, y no hereda lo que conta
   assert.deepEqual(JSON.parse(env.CORS_ORIGINS), ["http://localhost:13012"], "exactamente el origen del frontend de ESTA cápsula");
   assert.equal(env.LLAMA_SERVER_PORT, "18112");
   assert.equal(env.VINA_CPU, "4");
-  assert.equal(env.MOLDESIGN_RECURSOS, "D:\\moldesign-build");
-  assert.equal(env.VINA_EXECUTABLE_PATH, path.join("D:\\moldesign-build", "tools", "vina", "vina.exe"));
+  assert.equal(env.MOLDESIGN_RECURSOS, "D:\\repo");
+  assert.equal(env.VINA_EXECUTABLE_PATH, path.join("D:\\repo", "tools", "vina", "vina.exe"));
   assert.equal(env.PYTHONDONTWRITEBYTECODE, undefined, "desviación declarada: el árbol no trae el bytecode del bundle");
-  assert.equal(env.MOLDESIGN_MOLCY_DIR, path.join("D:\\moldesign-worktrees\\sandbox-agente2", "tools", "molcy"),
+  assert.equal(env.MOLDESIGN_MOLCY_DIR, path.join("D:\\trabajo\\sandbox-agente2", "tools", "molcy"),
     "el motor Molcy es el del REPOSITORIO de la cápsula (versionado), no el del runtime compartido");
   const heredada = entornoBackend({
     base: { ...base, MOLDESIGN_MOLCY_DIR: "C:\\otro\\motor" }, repoRoot: "R", runtimeRoot: "Z", capsula, puertos: puertosDe(2), token: "t", vinaCpu: 4,

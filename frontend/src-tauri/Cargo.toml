@@ -54,7 +54,7 @@ tauri-plugin-single-instance = "2"
 # fallidas): ver `src/vigia_webview.rs`. Son las mismas versiones que ya enlaza
 # wry, así que no entra ninguna crate nueva en el binario.
 webview2-com = "=0.39.1"
-windows = "=0.62.2"
+windows = { version = "=0.62.2", features = ["Win32_System_Com", "Win32_UI_Shell"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Security",

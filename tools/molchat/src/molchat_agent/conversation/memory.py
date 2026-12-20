@@ -169,6 +169,11 @@ class MemoryStore:
                 id TEXT PRIMARY KEY, user_id TEXT NOT NULL, conv_id TEXT NOT NULL,
                 state TEXT NOT NULL, steps TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_harness_jobs_user ON harness_jobs(user_id, created_at)")
+            conn.execute("""CREATE TABLE IF NOT EXISTS saved_plans (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'iteration',
+                params TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_saved_plans_user ON saved_plans(user_id, updated_at)")
 
     def save_harness_job(self, job_id: str, user_id: str, conv_id: str, state: str,
                          steps: list[dict[str, str]]) -> None:
@@ -185,6 +190,100 @@ class MemoryStore:
                                 "WHERE user_id=? ORDER BY created_at DESC LIMIT 100", (user_id,)).fetchall()
         return [{"id": row[0], "conversation_id": row[1], "state": row[2], "steps": json.loads(row[3]),
                  "created_at": row[4], "updated_at": row[5]} for row in rows]
+
+    @staticmethod
+    def _row_to_saved_plan(row: Any) -> dict[str, Any]:
+        return {
+            "id": row[0],
+            "name": row[1],
+            "description": row[2],
+            "kind": row[3],
+            "params": json.loads(row[4]),
+            "created_at": row[5],
+            "updated_at": row[6],
+        }
+
+    def list_saved_plans(self, user_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, name, description, kind, params, created_at, updated_at "
+                "FROM saved_plans WHERE user_id=? ORDER BY updated_at DESC LIMIT 100",
+                (user_id,),
+            ).fetchall()
+        return [self._row_to_saved_plan(row) for row in rows]
+
+    def create_saved_plan(
+        self,
+        user_id: str,
+        *,
+        name: str,
+        description: str = "",
+        kind: str = "iteration",
+        params: dict[str, Any],
+    ) -> dict[str, Any]:
+        plan_id = uuid.uuid4().hex[:12]
+        now = time.time()
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO saved_plans (id, user_id, name, description, kind, params, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (plan_id, user_id, name, description, kind, json.dumps(params, ensure_ascii=False), now, now),
+            )
+        return {
+            "id": plan_id,
+            "name": name,
+            "description": description,
+            "kind": kind,
+            "params": params,
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    def update_saved_plan(
+        self,
+        user_id: str,
+        plan_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        kind: str | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, name, description, kind, params, created_at, updated_at "
+                "FROM saved_plans WHERE id=? AND user_id=?",
+                (plan_id, user_id),
+            ).fetchone()
+            if row is None:
+                return None
+            next_name = name if name is not None else row[1]
+            next_desc = description if description is not None else row[2]
+            next_kind = kind if kind is not None else row[3]
+            next_params = params if params is not None else json.loads(row[4])
+            now = time.time()
+            conn.execute(
+                "UPDATE saved_plans SET name=?, description=?, kind=?, params=?, updated_at=? "
+                "WHERE id=? AND user_id=?",
+                (next_name, next_desc, next_kind, json.dumps(next_params, ensure_ascii=False), now, plan_id, user_id),
+            )
+            return {
+                "id": plan_id,
+                "name": next_name,
+                "description": next_desc,
+                "kind": next_kind,
+                "params": next_params,
+                "created_at": row[5],
+                "updated_at": now,
+            }
+
+    def delete_saved_plan(self, user_id: str, plan_id: str) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "DELETE FROM saved_plans WHERE id=? AND user_id=?",
+                (plan_id, user_id),
+            )
+            return cursor.rowcount > 0
 
     @staticmethod
     def _row_to_conversation(row: Any) -> Conversation:
@@ -285,7 +384,9 @@ class MemoryStore:
                     comparison_cids: list[int] | None = None,
                     suggested_actions: list[dict[str, Any]] | None = None,
                     verified_numbers: list[float] | None = None,
-                    pubchem_lookups: list[dict[str, Any]] | None = None) -> None:
+                    pubchem_lookups: list[dict[str, Any]] | None = None,
+                    steps: list[dict[str, Any]] | None = None,
+                    latency_ms: int | None = None) -> None:
         conv = self.get_conversation(conv_id, user_id)
         if conv is None:
             raise ConversationNotFound(conv_id)
@@ -304,6 +405,10 @@ class MemoryStore:
             conv.messages[-1]["comparison_cids"] = comparison_cids
         if suggested_actions is not None:
             conv.messages[-1]["suggested_actions"] = suggested_actions
+        if steps:
+            conv.messages[-1]["steps"] = steps
+        if isinstance(latency_ms, int) and latency_ms >= 0:
+            conv.messages[-1]["latency_ms"] = latency_ms
         with self._connect() as conn:
             conn.execute(
                 "UPDATE conversations SET messages = ?, updated_at = ? "

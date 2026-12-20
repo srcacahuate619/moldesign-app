@@ -38,6 +38,24 @@ def _local_target(raw_target: str) -> str | None:
 
 
 RETENIDOS = ROOT / "scripts" / "retenidos_del_publico.txt"
+OMITIDOS = ROOT / "scripts" / "omitidos_del_arbol_publico.txt"
+
+
+def _rutas_de_lista(lista: Path) -> tuple[set[Path], tuple[Path, ...]]:
+    """Ficheros y carpetas (entradas que acaban en «/») declarados en una lista de rutas del repositorio."""
+    if not lista.is_file():
+        return set(), ()
+    ficheros: set[Path] = set()
+    carpetas: list[Path] = []
+    for linea in lista.read_text(encoding="utf-8").splitlines():
+        entrada = linea.strip()
+        if not entrada or entrada.startswith("#"):
+            continue
+        if entrada.endswith("/"):
+            carpetas.append((ROOT / entrada.rstrip("/")).resolve())
+        else:
+            ficheros.add((ROOT / entrada).resolve())
+    return ficheros, tuple(carpetas)
 
 
 def _retenidos() -> set[Path]:
@@ -48,10 +66,18 @@ def _retenidos() -> set[Path]:
     verdad de esa decisión. Sin esto, la CI del repositorio público fallaba en 23
     enlaces que en el de desarrollo eran válidos (medido el 2026-09-24).
     """
-    if not RETENIDOS.is_file():
-        return set()
-    return {(ROOT / linea.strip()).resolve() for linea in RETENIDOS.read_text(encoding="utf-8").splitlines()
-            if linea.strip() and not linea.lstrip().startswith("#")}
+    return _rutas_de_lista(RETENIDOS)[0]
+
+
+def _fuera_del_publico() -> tuple[set[Path], tuple[Path, ...]]:
+    """Retenidos más omitidos (omitidos_del_arbol_publico.txt: material interno fuera de la punta pública)."""
+    ret_f, ret_c = _rutas_de_lista(RETENIDOS)
+    omi_f, omi_c = _rutas_de_lista(OMITIDOS)
+    return ret_f | omi_f, ret_c + omi_c
+
+
+def _excluido_del_publico(destino: Path, ficheros: set[Path], carpetas: tuple[Path, ...]) -> bool:
+    return destino in ficheros or any(destino == c or c in destino.parents for c in carpetas)
 
 
 def lineas_en_bloques_de_codigo(lineas: list[str]) -> set[int]:
@@ -77,7 +103,7 @@ def lineas_en_bloques_de_codigo(lineas: list[str]) -> set[int]:
 
 def find_broken_links() -> list[tuple[Path, int, str]]:
     broken: list[tuple[Path, int, str]] = []
-    retenidos = _retenidos()
+    excluidos_f, excluidos_c = _fuera_del_publico()
     for source in sorted(DOCS.rglob("*.md")):
         lineas = source.read_text(encoding="utf-8").splitlines()
         en_codigo = lineas_en_bloques_de_codigo(lineas)
@@ -96,7 +122,7 @@ def find_broken_links() -> list[tuple[Path, int, str]]:
                     broken.append((source, line_number, raw_target))
                     continue
                 destino = (source.parent / target).resolve()
-                if not destino.exists() and destino not in retenidos:
+                if not destino.exists() and not _excluido_del_publico(destino, excluidos_f, excluidos_c):
                     broken.append((source, line_number, raw_target))
     return broken
 

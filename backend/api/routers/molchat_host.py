@@ -19,8 +19,11 @@ from services.molchat_host import launcher, proveedores, sesion
 
 router = APIRouter(prefix="/molchat-host", tags=["MolChatHost"])
 
-#: La UI de escritorio es el cliente completo del panel: necesita los seis.
-PERMISOS_DE_UI = frozenset({"read", "chat", "plan", "approve", "cancel", "transcribe"})
+#: La UI de escritorio es el cliente completo del panel. Sin «transcribe»: el dictado está
+#: deshabilitado en 1.0.4 (`services.speech_to_text.DICTADO_DESHABILITADO`). Sin ese permiso el
+#: sidecar rechaza `/v1/transcribe` antes de tocar su respaldo local de faster-whisper, que
+#: también descargaría el modelo en el primer uso.
+PERMISOS_DE_UI = frozenset({"read", "chat", "plan", "approve", "cancel"})
 CONTRATO = "moldesign.molchat/1"
 
 
@@ -134,6 +137,11 @@ class ActivoSolicitud(BaseModel):
     modelo: str | None = Field(default=None, max_length=120)
 
 
+class ModeloSolicitud(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    modelo: str | None = Field(default=None, max_length=120)
+
+
 class CredencialSolicitud(BaseModel):
     model_config = ConfigDict(extra="forbid")
     proveedor: str | None = Field(default=None, max_length=32)
@@ -173,6 +181,24 @@ def retirar_clave(proveedor: str, user: UserORM = Depends(get_current_user)) -> 
 @router.put("/proveedores/activo")
 def elegir_activo(payload: ActivoSolicitud, user: UserORM = Depends(get_current_user)) -> dict:
     return _responder(lambda: proveedores.elegir_activo(str(user.id), payload.proveedor, payload.modelo))
+
+
+@router.put("/proveedores/{proveedor}/modelo")
+def elegir_modelo(proveedor: str, payload: ModeloSolicitud,
+                  user: UserORM = Depends(get_current_user)) -> dict:
+    return _responder(lambda: proveedores.elegir_modelo(str(user.id), proveedor, payload.modelo))
+
+
+@router.post("/proveedores/modelos/sincronizar")
+def sincronizar_todos_modelos(user: UserORM = Depends(get_current_user)) -> dict:
+    """Actualiza la caché JSON de modelos de todos los proveedores autorizados y locales."""
+    return _responder(lambda: proveedores.sincronizar_modelos_todos(str(user.id)))
+
+
+@router.post("/proveedores/{proveedor}/modelos/sincronizar")
+def sincronizar_modelos_de_proveedor(proveedor: str, user: UserORM = Depends(get_current_user)) -> dict:
+    """Consulta y cachea la lista de modelos de un proveedor autorizado o local."""
+    return _responder(lambda: proveedores.sincronizar_modelos_proveedor(str(user.id), proveedor))
 
 
 @router.post("/credencial")

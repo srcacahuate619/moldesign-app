@@ -32,4 +32,4 @@ El peso XGB 0.75 no se considera validado con este experimento. Para darle cualq
 
 ## Salidas y custodia
 
-El script escribirá matriz compacta, predicciones por complejo, métricas y un manifiesto SHA-256 bajo `D:\moldesign-audits\AUDIT_moldesign_ae4db6a\corrigendum\evidencia_fase6`. No se modifica ningún byte de `scripts/artifacts_science/`. La bitácora `fase6.md` consignará los hashes, el entorno y toda desviación de este preregistro.
+El script escribirá matriz compacta, predicciones por complejo, métricas y un manifiesto SHA-256 bajo `<auditorías>\AUDIT_moldesign_ae4db6a\corrigendum\evidencia_fase6`. No se modifica ningún byte de `scripts/artifacts_science/`. La bitácora `fase6.md` consignará los hashes, el entorno y toda desviación de este preregistro.

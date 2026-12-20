@@ -1,5 +1,5 @@
 {
-  "environment_root": "E:/MolDesign-science/2026-09-17",
+  "environment_root": "<archivo de ciencia>/2026-09-17",
   "protocol_status": "EXPERIMENTAL_NOT_ENABLED",
   "evidence_scope": "8 ligands; 23/24 vacuum, GBn2 and GBn2+LCPO energy/force comparisons pass; chlorine LCPO reference mismatch remains open",
   "sources": [

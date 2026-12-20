@@ -32,7 +32,7 @@ describe("LegalModal · catálogo y documentos locales", () => {
     expect(text).toContain("CC BY 4.0");
     expect(text).toContain("Fuente: UniProtKB; descripciones funcionales");
     expect(text).toContain("traducción/adaptación al español: MolDesign");
-    expect(text).toContain("380 receptores curados");
+    expect(text).toContain("381 receptores curados");
     expect(text).not.toContain("387");
   });
 

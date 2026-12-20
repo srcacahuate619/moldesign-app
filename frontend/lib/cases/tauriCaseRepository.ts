@@ -92,6 +92,27 @@ function toCaseError(error: unknown): CaseError {
   return new CaseError("IO_ERROR", message);
 }
 
+/**
+ * Códigos del motor de copia de Windows (`sherrors.h`) que dicen por qué la
+ * Papelera no acepta la carpeta. El texto de Rust sólo da el HRESULT, que no
+ * le dice nada a quien lo lee. Medido el 2026-12-01: 0x80270037 salió con una
+ * carpeta de 2 KB en una unidad cuya Papelera tenía un tope de 9 MB.
+ */
+const FALLOS_DE_PAPELERA: Readonly<Record<string, string>> = {
+  "0x80270036": "ca_papelera_desactivada", // COPYENGINE_E_RECYCLE_FORCE_NUKE
+  "0x80270037": "ca_papelera_sin_espacio", // COPYENGINE_E_RECYCLE_SIZE_TOO_BIG
+  "0x80270038": "ca_papelera_ruta_larga", // COPYENGINE_E_RECYCLE_PATH_TOO_LONG
+  "0x8027003a": "ca_papelera_no_disponible", // COPYENGINE_E_RECYCLE_BIN_NOT_FOUND
+};
+
+export function explicarFalloDePapelera(error: unknown): unknown {
+  if (!(error instanceof CaseError)) return error;
+  const hresult = /0x[0-9a-f]{8}/i.exec(error.message)?.[0].toLowerCase();
+  const clave = hresult ? FALLOS_DE_PAPELERA[hresult] : undefined;
+  // El código queda como detalle: es lo que se busca si hay que diagnosticar.
+  return clave && hresult ? new CaseError(error.code, frontendMessage(clave), hresult) : error;
+}
+
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(cmd, args);
@@ -285,6 +306,14 @@ export function createTauriCaseRepository(options: TauriCaseRepositoryOptions): 
     async forgetCase(id: string): Promise<void> {
       // Retira del registro de Rust. NO borra la carpeta.
       await call<void>("case_forget", { caseId: id, ownerUserId });
+    },
+
+    async deleteCase(id: string): Promise<void> {
+      try {
+        await call<void>("case_delete", { caseId: id, ownerUserId });
+      } catch (error) {
+        throw explicarFalloDePapelera(error);
+      }
     },
 
     async openExistingFolder(): Promise<OpenFolderOutcome> {

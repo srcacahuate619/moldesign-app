@@ -18,7 +18,7 @@ Hashes de los MP4 descargados desde la UI:
 - GPU: `d2bd0a9f632234865167602c1f8e109d1b76bf382d77dd39af2d0456b2920760`.
 - CPU: `2bea4a79ff14946b0c60e005ab0ed8ac0e490a394de92b4fbd8b8846a793fd51`.
 
-Videos, actas, procedencia, capturas y resultados de reproducción: `D:\moldesign-build\dist\molcy-maduracion-20260929` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\dist\molcy-maduracion-20260929). Los nombres son `molcy-moldex-gpu.mp4`, `molcy-moldex-cpu.mp4`, `procedencia-<modo>.json` y `reproduccion-resultados.json`. Edge comprobó metadatos 720×720, avance y búsqueda de ambos MP4. No hubo error del elemento video ni bloqueo de `media-src`. Se observó además un aviso de hidratación del layout global de Next; no se cuenta como corregido por esta iteración. El backend reducido de QA no incluye `/ai/providers`, `/ai/startup` ni `/ai/consent`; sus 404 de consola no corresponden a Molcy. Las rutas Molcy sí se ejecutaron con autenticación real.
+Videos, actas, procedencia, capturas y resultados de reproducción: `dist\molcy-maduracion-20260929` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\dist\molcy-maduracion-20260929). Los nombres son `molcy-moldex-gpu.mp4`, `molcy-moldex-cpu.mp4`, `procedencia-<modo>.json` y `reproduccion-resultados.json`. Edge comprobó metadatos 720×720, avance y búsqueda de ambos MP4. No hubo error del elemento video ni bloqueo de `media-src`. Se observó además un aviso de hidratación del layout global de Next; no se cuenta como corregido por esta iteración. El backend reducido de QA no incluye `/ai/providers`, `/ai/startup` ni `/ai/consent`; sus 404 de consola no corresponden a Molcy. Las rutas Molcy sí se ejecutaron con autenticación real.
 
 ## Presupuestos actuales y guardas de disco
 
@@ -90,7 +90,7 @@ Las siguientes pruebas históricas preceden el límite y el outro CPU de esta it
 | EEVEE GPU | 3,0 s | 46,4 s | 1.104.892 bytes | `6ae4dfd86529926a79521ad42da791aca9f7158b4ff2f27d02d600bc8b469a29` |
 | Cycles CPU | 1,8 s | 476,8 s | 1.023.567 bytes | `db04160593725f8114fb571b2f353970533b0a66ef827d33fd5b87e830f956a3` |
 
-El render principal CPU tardó **10,3 veces** lo que EEVEE GPU en esta comparación. Ambos MP4 pasaron codificación de 90 cuadros, sello SHA-256 y postcheck de nitidez. Se conservaron en `D:\moldesign-build\dist\molcy-cpu-gpu-qa-20260928\salida_<modo>` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\dist\molcy-cpu-gpu-qa-20260928). Se inspeccionó un PNG CPU de la escena; el receptor era visible. Además, el cierre de marca en modo CPU construyó y rindió un cuadro de prueba del formato horizontal al 5 % de resolución. Esta prueba cubre el **motor desde el paquete hasta el MP4**, no una sesión de la interfaz o el instalador; tampoco prueba Windows sin ningún hardware gráfico. La previsualización no lleva cierre ni pasada de título. Faltan vídeos completos 16:9 y 9:16 para comparar calidad y costes de cierre.
+El render principal CPU tardó **10,3 veces** lo que EEVEE GPU en esta comparación. Ambos MP4 pasaron codificación de 90 cuadros, sello SHA-256 y postcheck de nitidez. Se conservaron en `dist\molcy-cpu-gpu-qa-20260928\salida_<modo>` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\dist\molcy-cpu-gpu-qa-20260928). Se inspeccionó un PNG CPU de la escena; el receptor era visible. Además, el cierre de marca en modo CPU construyó y rindió un cuadro de prueba del formato horizontal al 5 % de resolución. Esta prueba cubre el **motor desde el paquete hasta el MP4**, no una sesión de la interfaz o el instalador; tampoco prueba Windows sin ningún hardware gráfico. La previsualización no lleva cierre ni pasada de título. Faltan vídeos completos 16:9 y 9:16 para comparar calidad y costes de cierre.
 
 
 ## Iteración DevOps: selección CPU, 2026-09-29
@@ -129,7 +129,7 @@ nada y sin PowerShell (registro con `winreg`, 88 ms medidos):
 
 | Pista | Qué lee | Verificado |
 |---|---|---|
-| Instalador oficial | `Uninstall\*` (nombre «Blender», editor «Blender Foundation», `InstallLocation`, `DisplayVersion`), `App Paths`, `Program Files` de cada disco fijo, instalación por usuario | **sí, con datos reales** (halló `E:\blender.exe` 5.2.2) |
+| Instalador oficial | `Uninstall\*` (nombre «Blender», editor «Blender Foundation», `InstallLocation`, `DisplayVersion`), `App Paths`, `Program Files` de cada disco fijo, instalación por usuario | **sí, con datos reales** (halló `X:\blender.exe` 5.2.2) |
 | Archivos `.blend` | el programa asociado; si es `blender-launcher.exe` se toma el `blender.exe` de al lado | **sí, con datos reales** (`blender.5.2` → lanzador en `E:\`) |
 | Raíz de un disco fijo, carpeta `Blender*`, ZIP en Descargas/Escritorio/Documentos | `blender.exe` y la carpeta de versión `X.Y` de al lado | **sí, con datos reales** |
 | Steam | `SteamPath` del registro, `libraryfolders.vdf` (bibliotecas en otros discos), `appmanifest_365670.acf` | el analizador del `.vdf` con el archivo real de esta máquina (tres bibliotecas); **no hay un Blender de Steam instalado aquí**, el resto es con archivos de mentira |

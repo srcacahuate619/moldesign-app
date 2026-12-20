@@ -5,7 +5,7 @@
 auditoría científica de GPT Sol 6.1, con diagnóstico, decisión, evidencia y la
 prueba que la fija.
 
-**Fuente de auditoría:** `D:\moldesign-audits\AUDIT_ciencia_bef67706\`
+**Fuente de auditoría:** `<auditorías>\AUDIT_ciencia_bef67706\`
 — cierre parcial, 37 hallazgos (22 S1 `FALSA`, 15 S2 `SOBREAFIRMADA`), todos de
 la Fase A; ledger `ledger.json` (SHA-256
 `c80693a33c23347fe59caa3a5d72f96001f776b27e54ae8065e912f0e0d1a9c5`).
@@ -33,7 +33,7 @@ flexible ni el 41 % de `FEP-02`. Y tuvo delante el de CL-GNN —cita el peso
 ### Entrega integrada A/A2 + B + C + D (2026-10-20)
 
 La auditoría se completó después. La entrega integrada vive en
-`D:\moldesign-audits\AUDIT_ciencia_bef67706\revision_integral\ENTREGA_AUDITOR\`
+`<auditorías>\AUDIT_ciencia_bef67706\revision_integral\ENTREGA_AUDITOR\`
 (`LEEME.md`, `INFORME_INTEGRADO.md`, `LEDGER_VIGENTE.json` con 245 registros). Lo
 anterior de esta sección describe el cierre parcial del 2026-10-15 y se conserva con
 su fecha.
@@ -61,7 +61,7 @@ No se promete un receptor Verificado para 1.0.3 (dictamen de la Fase D).
 
 Seis hallazgos C1 sólo de frontend (SCI-A-009, 012, 013, 015, 066 y 067) se encargaron
 a GPT Sol 6.1 en la rama `sol/frontend-auditoria-ciencia`
-(`D:\moldesign-worktrees\sol-frontend-auditoria-PROMPT.md`); su entrega se revisa
+(`<worktree>`); su entrega se revisa
 aquí antes de integrarse.
 
 ## Jerarquía de principios
@@ -357,7 +357,7 @@ vitest del registro verde.
 
 Seis commits sobre `bad663f9`, uno por tarea (SCI-A-009, 012, 013, 015, 066 y 067). Sólo
 toca los 13 ficheros que permitía el encargo (8 de producción, 5 de pruebas). Informe en
-`D:\moldesign-worktrees\sol-frontend-auditoria-INFORME.md`.
+`<worktree>`.
 
 - **Diff revisado a mano**, tarea por tarea: cumple el encargo. Las pruebas nuevas fallan
   contra `bad663f9` (20 fallan y 40 pasan) y pasan con el arreglo (60), con la salida de
@@ -862,7 +862,7 @@ render.
 **Veredictos:** `FALSA` S1 (A-030) y `SOBREAFIRMADA` S2 (A-031). **Verificados:** sí.
 
 Viven en `tools/molcy/`, que no se edita a mano. Se arreglaron en el repositorio del motor,
-rama `claude/auditoria-ciencia` (worktree `D:\moldesign-worktrees\motor-auditoria`, desde
+rama `claude/auditoria-ciencia` (worktree `<worktree>`, desde
 `411a92a`, el commit vendorizado hasta hoy), commits `7e8c89e` y `3f8bb14`, y se vendorizaron
 con `stage_molcy_motor.py --fuente … --write`.
 

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
 
@@ -45,6 +46,7 @@ from core.models import (
     EvaluationResultORM,
     EvaluationRunORM,
     MoleculeORM,
+    TargetORM,
 )
 from services.cohort import execution as ex
 
@@ -104,6 +106,24 @@ def _observed_affinity(resultado: EvaluationResultORM | None) -> float | None:
     return numero if math.isfinite(numero) else None
 
 
+#: Tamaño máximo de bloque para cláusulas SQL `IN (...)` en SQLite (evita
+#: superar `SQLITE_MAX_VARIABLE_NUMBER` en corridas de >32 766 filas).
+_SQLITE_IN_CHUNK_SIZE = 500
+
+#: Cofactores que el ligando no desplaza: retirarlos junto al sitio bloquea la
+#: preparación (espejo de `services/dossier/preparacion.py`).
+_COFACTORES_NO_DESPLAZABLES = frozenset({"HEM", "HEC", "FAD", "FMN", "NAP", "SF4", "FES", "F3S"})
+
+
+def _normalize_sha256(valor: Any) -> str | None:
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.strip().lower()
+    if limpio.startswith("sha256:"):
+        limpio = limpio[len("sha256:"):].strip()
+    return limpio or None
+
+
 async def collect_rows(
     db: AsyncSession, run_id: uuid.UUID
 ) -> tuple[list[CohortRunRowORM], dict[uuid.UUID, EvaluationResultORM]]:
@@ -129,33 +149,65 @@ async def collect_rows(
     ids = {fila.result_id for fila in filas if fila.result_id}
     if not ids:
         return filas, {}
-    owner = (await db.get(CohortRunORM, run_id)).user_id
-    snapshots = (
-        (await db.execute(select(EvaluationRunORM).join(MoleculeORM, EvaluationRunORM.molecule_id == MoleculeORM.id).where(
-            EvaluationRunORM.id.in_(ids), MoleculeORM.user_id == owner,
-        )))
-        .scalars()
-        .all()
-    )
-    encontrados: dict[uuid.UUID, Any] = {
-        r.id: SimpleNamespace(**{**dict(r.snapshot_json or {}), "task_id": r.task_id, "molecule_id": r.molecule_id}) for r in snapshots
-    }
-    faltantes = ids.difference(encontrados)
-    if faltantes:
-        # Compatibilidad con filas creadas antes de schema v11.
-        resultados = (
-            (await db.execute(
-                select(EvaluationResultORM).join(MoleculeORM, EvaluationResultORM.molecule_id == MoleculeORM.id).where(
-                    EvaluationResultORM.id.in_(faltantes), MoleculeORM.user_id == owner,
+    corrida = await db.get(CohortRunORM, run_id)
+    if corrida is None:
+        return filas, {}
+    owner = corrida.user_id
+
+    encontrados: dict[uuid.UUID, Any] = {}
+    ids_lista = list(ids)
+    for inicio in range(0, len(ids_lista), _SQLITE_IN_CHUNK_SIZE):
+        lote = ids_lista[inicio : inicio + _SQLITE_IN_CHUNK_SIZE]
+        snapshots = (
+            (
+                await db.execute(
+                    select(EvaluationRunORM)
+                    .join(MoleculeORM, EvaluationRunORM.molecule_id == MoleculeORM.id)
+                    .where(
+                        EvaluationRunORM.id.in_(lote),
+                        MoleculeORM.user_id == owner,
+                    )
                 )
-            ))
+            )
             .scalars()
             .all()
         )
-        encontrados.update({r.id: r for r in resultados})
+        for r in snapshots:
+            encontrados[r.id] = SimpleNamespace(
+                **{**dict(r.snapshot_json or {}), "task_id": r.task_id, "molecule_id": r.molecule_id}
+            )
+
+    faltantes = list(ids.difference(encontrados))
+    if faltantes:
+        # Compatibilidad con filas creadas antes de schema v11.
+        for inicio in range(0, len(faltantes), _SQLITE_IN_CHUNK_SIZE):
+            lote = faltantes[inicio : inicio + _SQLITE_IN_CHUNK_SIZE]
+            resultados = (
+                (
+                    await db.execute(
+                        select(EvaluationResultORM)
+                        .join(MoleculeORM, EvaluationResultORM.molecule_id == MoleculeORM.id)
+                        .where(
+                            EvaluationResultORM.id.in_(lote),
+                            MoleculeORM.user_id == owner,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for r in resultados:
+                encontrados[r.id] = r
+
+    valid_pairs = {
+        (f.result_id, f.molecule_id)
+        for f in filas
+        if f.result_id is not None
+    }
     return filas, {
-        rid: result for rid, result in encontrados.items()
-        if any(f.result_id == rid and f.molecule_id == result.molecule_id for f in filas)
+        rid: result
+        for rid, result in encontrados.items()
+        if (rid, result.molecule_id) in valid_pairs
     }
 
 
@@ -296,6 +348,152 @@ def build_coverage(
     }
 
 
+def _motivos_especie_smiles(
+    smiles: str, cache_motivos: dict[str, list[dict[str, str]]]
+) -> list[dict[str, str]]:
+    if smiles in cache_motivos:
+        return list(cache_motivos[smiles])
+    try:
+        from chem.especie_en_revision import motivos_de_revision
+
+        hallados = [{"code": m.codigo, "reason": m.texto} for m in motivos_de_revision(smiles)]
+    except Exception:  # noqa: BLE001 — sin RDKit no se fabrican motivos
+        hallados = []
+    cache_motivos[smiles] = hallados
+    return list(hallados)
+
+
+def _extract_docked_species(
+    resultado: Any, cache_motivos: dict[str, list[dict[str, str]]]
+) -> dict[str, Any] | None:
+    """Extrae la especie acoplada y sus motivos de revisión desde `ligand_state`.
+
+    Si la fila es histórica o no acopló (sin `ligand_state`), devuelve `None`:
+    nunca fabrica una especie desde `canonical_smiles`.
+    """
+    ligand_state = getattr(resultado, "ligand_state", None) if resultado is not None else None
+    if not isinstance(ligand_state, dict):
+        return None
+    if not any(
+        ligand_state.get(k) is not None
+        for k in ("smiles_acoplado", "protonacion", "carga_formal_neta")
+    ):
+        return None
+
+    docked_smiles_raw = ligand_state.get("smiles_acoplado")
+    docked_smiles = str(docked_smiles_raw).strip() if isinstance(docked_smiles_raw, str) and docked_smiles_raw.strip() else None
+
+    charge_raw = ligand_state.get("carga_formal_neta")
+    charge = int(charge_raw) if isinstance(charge_raw, int) and not isinstance(charge_raw, bool) else None
+
+    protonacion = ligand_state.get("protonacion") if isinstance(ligand_state.get("protonacion"), dict) else {}
+    ph_raw = protonacion.get("ph")
+    ph = float(ph_raw) if isinstance(ph_raw, (int, float)) and not isinstance(ph_raw, bool) and math.isfinite(float(ph_raw)) else None
+    seleccion = protonacion.get("seleccion") if isinstance(protonacion.get("seleccion"), dict) else {}
+
+    tautomeria = ligand_state.get("tautomeria") if isinstance(ligand_state.get("tautomeria"), dict) else {}
+    tautomer_mode = tautomeria.get("modo") if isinstance(tautomeria.get("modo"), str) else None
+
+    review_reasons: list[dict[str, str]] = []
+    seen_codes: set[str] = set()
+
+    def _add_reason(code: str, reason: str) -> None:
+        if code not in seen_codes:
+            seen_codes.add(code)
+            review_reasons.append({"code": code, "reason": reason})
+
+    if docked_smiles:
+        for item in _motivos_especie_smiles(docked_smiles, cache_motivos):
+            _add_reason(item["code"], item["reason"])
+
+    if seleccion.get("revision_biguanida"):
+        _add_reason(
+            "revision_biguanida",
+            "Monocatión de biguanida en revisión por datos experimentales discrepantes cerca de pH fisiológico.",
+        )
+    if seleccion.get("clases_sin_pka"):
+        _add_reason(
+            "clases_sin_pka",
+            "Contiene un grupo químico sin pKa verificado en la tabla; la población no está determinada.",
+        )
+    if seleccion.get("quimica_resuelta") is False and not review_reasons:
+        _add_reason(
+            "quimica_no_resuelta",
+            "La selección es reproducible, pero la población del microestado no quedó establecida por una constante química verificada.",
+        )
+    if protonacion.get("aplicada") is False and protonacion.get("motivo"):
+        _add_reason(
+            "protonacion_no_aplicada",
+            str(protonacion["motivo"]),
+        )
+
+    if review_reasons:
+        status = "review"
+    elif docked_smiles is not None:
+        status = "recorded"
+    else:
+        status = "not_available"
+
+    return {
+        "status": status,
+        "docked_smiles": docked_smiles,
+        "ph": ph,
+        "charge": charge,
+        "tautomer_mode": tautomer_mode,
+        "review_reasons": review_reasons,
+    }
+
+
+def build_docked_species_summary(evidencia: list[dict[str, Any]]) -> dict[str, Any]:
+    """Resumen de cohorte sobre especies acopladas y motivos de revisión."""
+    evaluated = 0
+    recorded = 0
+    review = 0
+    unavailable = 0
+    by_code: dict[str, int] = {}
+    rows_in_review: list[dict[str, Any]] = []
+
+    for entrada in evidencia:
+        ds = entrada.get("docked_species")
+        if not isinstance(ds, dict) or ds.get("status") not in ("recorded", "review"):
+            unavailable += 1
+            continue
+        evaluated += 1
+        if ds["status"] == "review":
+            review += 1
+            reasons = [r for r in (ds.get("review_reasons") or []) if isinstance(r, dict)]
+            codes: list[str] = []
+            for r in reasons:
+                code = str(r.get("code") or "")
+                if code:
+                    codes.append(code)
+                    by_code[code] = by_code.get(code, 0) + 1
+            rows_in_review.append(
+                {
+                    "source_row_index": entrada["source_row_index"],
+                    "source_name": entrada.get("source_name"),
+                    "docked_smiles": ds.get("docked_smiles"),
+                    "ph": ds.get("ph"),
+                    "charge": ds.get("charge"),
+                    "codes": codes,
+                    "review_reasons": reasons,
+                }
+            )
+        else:
+            recorded += 1
+
+    rows_in_review.sort(key=lambda r: int(r["source_row_index"]))
+    return {
+        "total_rows": len(evidencia),
+        "evaluated_rows": evaluated,
+        "recorded_rows": recorded,
+        "review_rows": review,
+        "unavailable_rows": unavailable,
+        "review_by_code": dict(sorted(by_code.items())),
+        "rows_in_review": rows_in_review,
+    }
+
+
 def build_molecule_evidence(
     filas: list[CohortRunRowORM], resultados: dict[uuid.UUID, EvaluationResultORM],
     *, effective_config: dict[str, Any] | None = None,
@@ -305,6 +503,10 @@ def build_molecule_evidence(
 
     evidencia: list[dict[str, Any]] = []
     frozen = effective_config or {}
+    row_seeds = frozen.get("row_seeds") if isinstance(frozen.get("row_seeds"), dict) else None
+    por_indice = {f.source_row_index: f for f in filas}
+    motivos_cache: dict[str, list[dict[str, str]]] = {}
+
     for fila in filas:
         resultado = resultados.get(fila.result_id) if fila.result_id else None
         if resultado is not None and str(getattr(resultado, "molecule_id", fila.molecule_id)) != str(fila.molecule_id):
@@ -313,25 +515,18 @@ def build_molecule_evidence(
         # Una fila que reutiliza hereda la afinidad de la que acopló: es la
         # misma molécula y el mismo cálculo, no uno nuevo.
         if afinidad is None and fila.reused_from_row is not None:
-            hermana = next(
-                (
-                    otra
-                    for otra in filas
-                    if otra.source_row_index == fila.reused_from_row
-                ),
-                None,
-            )
+            hermana = por_indice.get(fila.reused_from_row)
             if hermana is not None and hermana.result_id:
                 resultado = resultados.get(hermana.result_id)
                 if resultado is not None and str(getattr(resultado, "molecule_id", fila.molecule_id)) != str(fila.molecule_id):
                     resultado = None
                 afinidad = _observed_affinity(resultado)
-        seed = (frozen.get("row_seeds") or {}).get(str(fila.source_row_index), frozen.get("seed"))
+        seed = row_seeds.get(str(fila.source_row_index), frozen.get("seed")) if row_seeds is not None else frozen.get("seed")
         # No se infiere una semilla nueva al leer historia. Se exporta también
         # la observada en el resultado exacto, si se conservó.
         observed_seed = getattr(resultado, "vina_random_seed", None) if resultado else None
         legacy_zero = frozen.get("seed") == 0
-        seed_valid = isinstance(seed, int) and seed > 0 and not legacy_zero
+        seed_valid = isinstance(seed, int) and not isinstance(seed, bool) and seed > 0 and not legacy_zero
         evidencia.append(
             {
                 "source_row_index": fila.source_row_index,
@@ -358,6 +553,7 @@ def build_molecule_evidence(
                 "reused_from_row": fila.reused_from_row,
                 "error_code": fila.error_code,
                 "error_detail": fila.error_detail,
+                "docked_species": _extract_docked_species(resultado, motivos_cache),
                 # La evidencia geometrica/fisica de ESTA ejecucion, tal como la
                 # persistio la etapa estructural. Viaja por referencia al mismo
                 # `result_id`, asi que no se recalcula ni se puede desincronizar.
@@ -610,6 +806,394 @@ def build_labeled_metrics(
 # ── Ensamblado ───────────────────────────────────────────────────────
 
 
+def _iso(valor: Any) -> str | None:
+    if valor is None:
+        return None
+    if isinstance(valor, str):
+        return valor
+    if isinstance(valor, datetime):
+        if valor.tzinfo is None:
+            return valor.replace(tzinfo=timezone.utc).isoformat()
+        return valor.astimezone(timezone.utc).isoformat()
+    return str(valor)
+
+
+def build_receptor_catalog_status(
+    receptor: dict[str, Any] | None,
+    effective_config: dict[str, Any] | None,
+    *,
+    target: Any | None = None,
+    molecules: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Estado del receptor en el catálogo para una corrida de cohorte.
+
+    Usa `services/targets/seccion_catalogo.py::catalogo_de_la_corrida` sin
+    inflar el sello: si la corrida difiere en hash, exhaustividad, poses,
+    semilla o motor —o no los declara—, `aplica_a_esta_corrida` queda en False.
+    """
+    from services.targets.seccion_catalogo import catalogo_de_la_corrida
+
+    rec = receptor if isinstance(receptor, dict) else {}
+    cfg = effective_config if isinstance(effective_config, dict) else {}
+    pdb_id = str(rec.get("pdb_id") or "").strip().upper() or None
+    if target is None and pdb_id:
+        target = SimpleNamespace(
+            pdb_id=pdb_id,
+            is_private=pdb_id.startswith("USR_"),
+            is_community=False,
+        )
+
+    raw_sha = rec.get("prepared_sha256")
+    if isinstance(raw_sha, str) and raw_sha.startswith("sha256:"):
+        raw_sha = raw_sha[len("sha256:"):]
+    elif not isinstance(raw_sha, str) or not raw_sha.strip():
+        raw_sha = None
+
+    cfg_seed = cfg.get("seed")
+    effective_seed: Any = (
+        cfg_seed if isinstance(cfg_seed, int) and not isinstance(cfg_seed, bool) and cfg_seed > 0 else None
+    )
+    if effective_seed is not None and molecules:
+        row_eff_seeds = {m.get("effective_vina_seed") for m in molecules if "effective_vina_seed" in m}
+        if None in row_eff_seeds:
+            effective_seed = None
+        elif row_eff_seeds and row_eff_seeds != {effective_seed}:
+            effective_seed = tuple(sorted(str(s) for s in row_eff_seeds))
+
+    docking_protocol = {
+        "exhaustiveness": cfg.get("exhaustiveness"),
+        "num_poses": cfg.get("num_poses"),
+        "seed": effective_seed,
+        "execution_provenance": {
+            "receptor_sha256": raw_sha,
+        },
+    }
+    catalogo = catalogo_de_la_corrida(target, docking_protocol)
+    difiere = list(catalogo["difiere_en"])
+    sin_declarar = list(catalogo["sin_declarar"])
+    aplica = bool(catalogo["aplica_a_esta_corrida"])
+    motor = cfg.get("docking_engine")
+    if catalogo["seccion"] == "verificado" and motor is not None and str(motor).strip().lower() != "vina":
+        if "motor" not in difiere:
+            difiere.append("motor")
+        aplica = False
+
+    return {
+        "seccion": catalogo["seccion"],
+        "pdb_id": catalogo["pdb_id"],
+        "aplica_a_esta_corrida": aplica,
+        "difiere_en": difiere,
+        "sin_declarar": sin_declarar,
+        "avisos": list(catalogo["avisos"]),
+    }
+
+
+def _load_verified_preparation_report(
+    receptor: dict[str, Any] | None,
+    resultados: dict[uuid.UUID, Any] | None = None,
+) -> tuple[dict[str, Any] | None, str, str | None, str | None, list[str] | None]:
+    """Localiza el informe de preparación SÓLO si su SHA-256 coincide con el congelado.
+
+    Devuelve `(report, source_tag, reason, fallback_mode, fallback_chains)`.
+    Nunca adjunta un informe cuyo `receptor_sha256` difiera del congelado.
+    """
+    import json
+
+    rec = receptor if isinstance(receptor, dict) else {}
+    frozen_sha = _normalize_sha256(rec.get("prepared_sha256"))
+    fallback_mode: str | None = None
+    fallback_chains: list[str] | None = None
+
+    # 1) Informe incrustado en la procedencia congelada de la corrida (si existe).
+    for clave in ("preparation_audit", "receptor_prep"):
+        embedded = rec.get(clave)
+        if isinstance(embedded, dict):
+            emb_sha = _normalize_sha256(embedded.get("receptor_sha256"))
+            if emb_sha and frozen_sha and emb_sha != frozen_sha:
+                return (
+                    None,
+                    "hash_mismatch",
+                    "El informe de preparación registrado corresponde a otro hash del receptor y no se adjunta.",
+                    None,
+                    None,
+                )
+            if any(
+                embedded.get(k) is not None
+                for k in (
+                    "backbone_gaps",
+                    "species_diff",
+                    "prediccion",
+                    "truncated_sidechains",
+                    "protonation_method",
+                    "protonacion_declarada",
+                    "no_disponible",
+                )
+            ):
+                return embedded, "frozen_receptor_provenance", None, None, None
+
+    # 2) Informe completo o modo/cadenas congelados en los snapshots de la corrida.
+    if resultados:
+        for res in resultados.values():
+            protocolo = getattr(res, "docking_protocol", None)
+            if not isinstance(protocolo, dict):
+                continue
+            prov = protocolo.get("execution_provenance")
+            if not isinstance(prov, dict):
+                continue
+            prov_sha = _normalize_sha256(prov.get("receptor_sha256"))
+            if frozen_sha and prov_sha and prov_sha != frozen_sha:
+                continue
+            rprep = prov.get("receptor_prep")
+            if not isinstance(rprep, dict):
+                continue
+            if fallback_mode is None and isinstance(rprep.get("modo_de_preparacion"), str):
+                fallback_mode = rprep["modo_de_preparacion"]
+            if fallback_chains is None and isinstance(rprep.get("prepared_chains"), list):
+                fallback_chains = [str(c) for c in rprep["prepared_chains"]]
+            if rprep.get("source") == "meeko_report" or (
+                rprep.get("species_diff") is not None or rprep.get("backbone_gaps") is not None
+            ):
+                return rprep, "evaluation_snapshot", None, fallback_mode, fallback_chains
+
+    # 3) Sidecar `.report.json` junto a `prepared_object`, verificado por hash exacto.
+    prepared_object = rec.get("prepared_object")
+    if frozen_sha and isinstance(prepared_object, str) and prepared_object.endswith(".pdbqt"):
+        try:
+            from utils.local_storage import path_for
+
+            report_path = path_for(prepared_object[:-6] + ".report.json")
+            if report_path.exists():
+                datos = json.loads(report_path.read_text(encoding="utf-8"))
+                if isinstance(datos, dict):
+                    report_sha = _normalize_sha256(datos.get("receptor_sha256"))
+                    if report_sha and report_sha == frozen_sha:
+                        return datos, "meeko_report_sidecar", None, fallback_mode, fallback_chains
+                    return (
+                        None,
+                        "hash_mismatch",
+                        "El informe de preparación en disco corresponde a otro hash del receptor preparado y no se adjunta a esta corrida.",
+                        fallback_mode,
+                        fallback_chains,
+                    )
+        except (OSError, ValueError):
+            pass
+
+    return (
+        None,
+        "unavailable",
+        "No consta un informe de preparación verificado para el SHA-256 congelado de este receptor.",
+        fallback_mode,
+        fallback_chains,
+    )
+
+
+def build_receptor_preparation_status(
+    receptor: dict[str, Any] | None,
+    *,
+    resultados: dict[uuid.UUID, Any] | None = None,
+) -> dict[str, Any]:
+    """Estado verificado de preparación del receptor congelado de una cohorte.
+
+    Exige coincidencia exacta de `prepared_sha256`: nunca adjunta una auditoría
+    de otro hash ni reconstruye la preparación con la receta vigente.
+    """
+    report, source_tag, unavail_reason, fallback_mode, fallback_chains = (
+        _load_verified_preparation_report(receptor, resultados)
+    )
+    if report is None:
+        return {
+            "status": "no_disponible",
+            "source": source_tag,
+            "receptor_sha256_verified": False,
+            "reason": unavail_reason,
+            "preparation_mode": fallback_mode,
+            "prepared_chains": fallback_chains,
+            "recipe_hash": None,
+            "protonation_method": None,
+            "flags": [],
+            "details": {},
+        }
+
+    flags: list[dict[str, Any]] = []
+    details: dict[str, Any] = {}
+    has_measured_audit = False
+
+    # ── Huecos del esqueleto ─────────────────────────────────────────
+    huecos = report.get("backbone_gaps")
+    if isinstance(huecos, list):
+        has_measured_audit = True
+        en_sitio = [h for h in huecos if isinstance(h, dict) and h.get("site_critical")]
+        details["backbone_gaps_total"] = len(huecos)
+        details["backbone_gaps_near_site"] = len(en_sitio)
+        if en_sitio:
+            flags.append({"code": "backbone_gaps_near_site", "severity": "blocked", "count": len(en_sitio)})
+        elif huecos:
+            flags.append({"code": "backbone_gaps_far", "severity": "review", "count": len(huecos)})
+
+    # ── Cadenas laterales truncadas ──────────────────────────────────
+    truncadas = report.get("truncated_sidechains")
+    if isinstance(truncadas, list):
+        has_measured_audit = True
+        trunc_sitio = [t for t in truncadas if isinstance(t, dict) and t.get("site_critical")]
+        details["truncated_sidechains_total"] = len(truncadas)
+        details["truncated_sidechains_near_site"] = len(trunc_sitio)
+        if trunc_sitio:
+            flags.append({"code": "truncated_sidechains_near_site", "severity": "review", "count": len(trunc_sitio)})
+        elif truncadas:
+            flags.append({"code": "truncated_sidechains", "severity": "review", "count": len(truncadas)})
+
+    # ── Metales, cofactores, aguas y cadenas excluidas (species_diff) ─
+    diff = report.get("species_diff")
+    near_site = diff.get("near_site") if isinstance(diff, dict) and diff.get("state") == "evaluado" else None
+    if isinstance(near_site, dict):
+        has_measured_audit = True
+        retiradas = [f for f in (near_site.get("removed") or []) if isinstance(f, dict)]
+        conservadas = [f for f in (near_site.get("preserved") or []) if isinstance(f, dict)]
+
+        metales_ret = [f for f in retiradas if f.get("category") == "metal"]
+        cofactores_ret = [f for f in retiradas if f.get("category") == "organic_cofactor"]
+        cofactores_no_despl = [
+            f
+            for f in retiradas
+            if f.get("category") == "site_ligand"
+            and str(f.get("name") or "").upper() in _COFACTORES_NO_DESPLAZABLES
+        ]
+        metales_cons = [f for f in conservadas if f.get("category") == "metal"]
+        aguas_ret = [f for f in retiradas if f.get("category") == "water"]
+        aguas_cons = [f for f in conservadas if f.get("category") == "water"]
+        cadenas_excl = (
+            near_site.get("protein_residues_removed")
+            if isinstance(near_site.get("protein_residues_removed"), dict)
+            else {}
+        )
+
+        details["metals_removed_near_site"] = sorted({str(f.get("name")) for f in metales_ret if f.get("name")})
+        details["cofactors_removed_near_site"] = sorted(
+            {str(f.get("name")) for f in (*cofactores_ret, *cofactores_no_despl) if f.get("name")}
+        )
+        details["metals_preserved_near_site"] = sorted({str(f.get("name")) for f in metales_cons if f.get("name")})
+        details["waters_removed_near_site"] = len(aguas_ret)
+        details["waters_preserved_near_site"] = len(aguas_cons)
+        details["excluded_chains_near_site"] = sorted(str(c) for c in cadenas_excl.keys())
+
+        if metales_ret:
+            flags.append({
+                "code": "metals_removed_near_site",
+                "severity": "blocked",
+                "count": len(metales_ret),
+                "items": details["metals_removed_near_site"],
+            })
+        if cofactores_ret or cofactores_no_despl:
+            flags.append({
+                "code": "cofactors_removed_near_site",
+                "severity": "blocked",
+                "count": len(cofactores_ret) + len(cofactores_no_despl),
+                "items": details["cofactors_removed_near_site"],
+            })
+        if metales_cons:
+            flags.append({
+                "code": "metals_preserved_near_site",
+                "severity": "review",
+                "count": len(metales_cons),
+                "items": details["metals_preserved_near_site"],
+            })
+        if aguas_ret:
+            flags.append({
+                "code": "waters_removed_near_site",
+                "severity": "review",
+                "count": len(aguas_ret),
+            })
+        if cadenas_excl:
+            flags.append({
+                "code": "excluded_chains_near_site",
+                "severity": "review",
+                "count": len(cadenas_excl),
+                "items": details["excluded_chains_near_site"],
+            })
+    elif isinstance(report.get("no_disponible"), dict) and report["no_disponible"].get("species_diff"):
+        has_measured_audit = True
+        flags.append({"code": "species_diff_unavailable", "severity": "review"})
+
+    # ── Estructura predicha: pLDDT y fuente declarada ────────────────
+    pred = report.get("prediccion")
+    if isinstance(pred, dict):
+        has_measured_audit = True
+        declaracion = pred.get("declaracion") if isinstance(pred.get("declaracion"), dict) else {}
+        fuente_decl = declaracion.get("fuente") if declaracion.get("usada") else None
+        herramienta_decl = declaracion.get("herramienta") if declaracion.get("usada") else None
+        sitio_plddt = pred.get("sitio") if isinstance(pred.get("sitio"), dict) else None
+        no_disp_pred = pred.get("no_disponible")
+        details["prediction"] = {
+            "is_predicted": bool(pred.get("es_predicha")),
+            "source": pred.get("fuente"),
+            "declared_source": fuente_decl,
+            "declared_tool": herramienta_decl,
+            "unavailable_code": no_disp_pred,
+            "site_min_plddt": sitio_plddt.get("minimo") if sitio_plddt else None,
+            "site_below_70": int(sitio_plddt.get("n_bajo_70") or 0) if sitio_plddt else None,
+        }
+        if no_disp_pred:
+            flags.append({
+                "code": "predicted_confidence_unavailable",
+                "severity": "review",
+                "detail_code": str(no_disp_pred),
+                "declared_source": fuente_decl,
+                "declared_tool": herramienta_decl,
+            })
+        elif pred.get("es_predicha"):
+            if sitio_plddt is None or not sitio_plddt.get("con_plddt"):
+                flags.append({
+                    "code": "predicted_confidence_unavailable",
+                    "severity": "review",
+                    "declared_source": fuente_decl,
+                    "declared_tool": herramienta_decl,
+                })
+            elif int(sitio_plddt.get("n_bajo_70") or 0) > 0:
+                flags.append({
+                    "code": "low_plddt_near_site",
+                    "severity": "review",
+                    "count": int(sitio_plddt["n_bajo_70"]),
+                    "min_plddt": sitio_plddt.get("minimo"),
+                })
+
+    if any(f.get("severity") == "blocked" for f in flags):
+        estado = "bloqueada"
+    elif any(f.get("severity") == "review" for f in flags):
+        estado = "requiere_revision"
+    elif has_measured_audit:
+        estado = "lista"
+    else:
+        estado = "no_disponible"
+
+    prep_mode = report.get("modo_de_preparacion") or fallback_mode
+    prepared_chains = (
+        [str(c) for c in report["prepared_chains"]]
+        if isinstance(report.get("prepared_chains"), list)
+        else fallback_chains
+    )
+    protonation = (
+        "Declarada por el usuario"
+        if isinstance(report.get("protonacion_declarada"), dict)
+        else report.get("protonation_method")
+    )
+    return {
+        "status": estado,
+        "source": source_tag,
+        "receptor_sha256_verified": True,
+        "reason": (
+            None
+            if estado != "no_disponible"
+            else "El informe de preparación no contiene controles estructurales medidos."
+        ),
+        "preparation_mode": str(prep_mode) if prep_mode else None,
+        "prepared_chains": prepared_chains,
+        "recipe_hash": report.get("recipe_hash"),
+        "protonation_method": protonation,
+        "flags": flags,
+        "details": details,
+    }
+
+
 async def build_run_evidence(
     db: AsyncSession, *, run: CohortRunORM, cohort: CohortORM, sort: str | None = None
 ) -> dict[str, Any]:
@@ -622,6 +1206,36 @@ async def build_run_evidence(
     # la cobertura se calcula antes y se reutiliza en vez de llamarla inline.
     cobertura = build_coverage(run, filas, resultados)
 
+    target = None
+    receptor_prov = run.receptor_provenance_json or {}
+    target_id_raw = receptor_prov.get("catalog_target_id")
+    if target_id_raw:
+        try:
+            target = await db.get(TargetORM, uuid.UUID(str(target_id_raw)))
+        except (ValueError, TypeError):
+            target = None
+    if target is None and receptor_prov.get("pdb_id"):
+        pdb_id_str = str(receptor_prov["pdb_id"]).strip().upper()
+        if pdb_id_str:
+            target = (
+                await db.execute(
+                    select(TargetORM)
+                    .where(TargetORM.pdb_id == pdb_id_str)
+                    .order_by(TargetORM.is_private.asc())
+                )
+            ).scalars().first()
+    receptor_catalog = build_receptor_catalog_status(
+        receptor_prov,
+        run.effective_config_json,
+        target=target,
+        molecules=evidencia,
+    )
+    receptor_preparation = build_receptor_preparation_status(
+        receptor_prov,
+        resultados=resultados,
+    )
+    docked_species_summary = build_docked_species_summary(evidencia)
+
     snapshot = cohort.preflight_snapshot_json or {}
     return {
         "contract": EVIDENCE_CONTRACT,
@@ -629,11 +1243,17 @@ async def build_run_evidence(
         "cohort_id": str(cohort.id),
         "cohort_name": cohort.name,
         "run_status": run.status,
+        "created_at": _iso(getattr(run, "created_at", None)),
+        "started_at": _iso(getattr(run, "started_at", None)),
+        "finished_at": _iso(getattr(run, "finished_at", None)),
         "sorted_by": sort or "source_row_index",
         "cohort_fingerprint": run.cohort_fingerprint,
         "run_fingerprint": run.run_fingerprint,
         "effective_config": run.effective_config_json,
         "receptor": run.receptor_provenance_json,
+        "receptor_catalog": receptor_catalog,
+        "receptor_preparation": receptor_preparation,
+        "docked_species_summary": docked_species_summary,
         "coverage": cobertura,
         "molecules": evidencia,
         "labeled_metrics": build_labeled_metrics(evidencia, run_status=run.status),

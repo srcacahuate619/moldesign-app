@@ -3,7 +3,7 @@
 import { presentError } from "../../../lib/frontendError";
 
 import { useLanguage } from "@/context/LanguageContext";
-import { useScrollLock } from "@/hooks/useScrollLock";
+import { useModalFocus } from "@/hooks/useModalFocus";
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { X, Search, Database, Fingerprint, Upload, ShieldCheck, FlaskConical, AlertTriangle, Loader2 } from "lucide-react";
@@ -13,27 +13,36 @@ import { groupTargets, readClassificationMode, writeClassificationMode } from ".
 import { esExcepcionCruda } from "../../../lib/receptorNoDisponible";
 import { puntuarReceptor } from "../../../lib/busquedaDeReceptores";
 import { ChipsDelSitio } from "../../science/ChipsDelSitio";
-import { DetalleDelSitio } from "../../science/DetalleDelSitio";
 import { RespaldoDelReceptor } from "../../science/RespaldoDelReceptor";
 import type { ClassificationMode } from "../../../lib/targetGrouping";
 import { agruparSecciones } from "../../../lib/seccionCatalogo";
 import type { SeccionCatalogo } from "../../../lib/seccionCatalogo";
 import { SeccionDelCatalogo, EvidenciaDelCatalogo, CLAVE_DE_SECCION } from "../../science/SeccionDelCatalogo";
-import { IntentosPublicados } from "../../science/IntentosDeVerificacion";
+import { VistaPreviaReceptor } from "../../science/VistaPreviaReceptor";
+import { previaDelCatalogo } from "../../../lib/previasDeReceptores";
+import { SITE } from "../../../lib/inicio";
+import { BotonAyuda, DialogoDeAyuda, type TemaDeAyuda } from "./AyudaDelParametro";
 import { CustomReceptorModal } from "./CustomReceptorModal";
 import { ReceptorVariantModal } from "./ReceptorVariantModal";
 
 // Las tres secciones del catálogo van como pestañas. La Demostración abre primero:
 // es donde está el catálogo entero (381 receptores) y lo que casi todo el mundo viene a
-// explorar. «Verificados» va al final porque hoy está vacía y sólo trae intentos
-// publicados; antes, ser la primera sección empujaba la Demostración fuera de pantalla.
+// explorar. «Verificados» va al final para no empujar la Demostración fuera de pantalla.
 const ORDEN_DE_PESTANAS: readonly SeccionCatalogo[] = ["demostracion", "propios", "verificado"];
 const SECCION_INICIAL: SeccionCatalogo = "demostracion";
+// La web pública tiene una sola página de ciencia (los expedientes son anclas dentro de ella).
+const URL_VERIFICACION_CIENCIA = `${SITE}ciencia/`;
+
+/** Lo que dentro de una tarjeta hace otra cosa que elegir el receptor. */
+const CONTROLES_DE_LA_TARJETA = "a, button, details, dialog, input, select, summary, textarea";
 
 interface TargetSelectorModalProps {
   isOpen: boolean;
   onClose: () => void;
   targets: Target[];
+  loading?: boolean;
+  loadFailed?: boolean;
+  onRetry?: () => void;
   onSelect: (pdbId: string) => void;
   selectedTargetId: string | null;
   onTargetUploadSuccess?: () => void;
@@ -52,29 +61,26 @@ function calibrationLabel(status?: string): string {
   }
 }
 
-function calibrationTooltip(status?: string, nHotspots: number = 0): string {
-  switch (status) {
-    case "listo":
-      return `Listo para docking: grid box calibrado y ${nHotspots} residuos del sitio activo identificados.`;
-    case "revisar":
-      return `Requiere revisión: grid box presente pero pocos residuos del sitio activo (${nHotspots}). El ligando de referencia puede no ser un fármaco.`;
-    default:
-      return "Sin datos de calibración: el receptor no está preparado o no tiene sitio activo identificado.";
-  }
-}
+const CLAVE_DE_CALIBRACION = new Map([
+  ["listo", "cat_calibracion_lista"],
+  ["revisar", "cat_calibracion_revision"],
+]);
 
 export default function TargetSelectorModal({
   isOpen,
   onClose,
   targets,
+  loading,
+  loadFailed,
+  onRetry,
   onSelect,
   selectedTargetId,
   onTargetUploadSuccess
 }: TargetSelectorModalProps) {
   const { t } = useLanguage();
-  useScrollLock(isOpen);
   const [searchTerm, setSearchTerm] = useState("");
   const [seccionActiva, setSeccionActiva] = useState<SeccionCatalogo>(SECCION_INICIAL);
+  const [ayuda, setAyuda] = useState<{ tema: TemaDeAyuda; origen: HTMLElement } | null>(null);
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [variantBase, setVariantBase] = useState<Target | null>(null);
   const [sharingTargetId, setSharingTargetId] = useState<string | null>(null);
@@ -95,17 +101,8 @@ export default function TargetSelectorModal({
   );
   const ejeDeClasificacion: ClassificationMode = hayFamiliaTerapeutica ? classificationMode : "quimica";
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  const raizRef = useRef<HTMLDivElement>(null);
+  useModalFocus(raizRef, { open: isOpen, onClose });
 
   const handleClassificationModeChange = (mode: ClassificationMode) => {
     setClassificationMode(mode);
@@ -122,10 +119,12 @@ export default function TargetSelectorModal({
   // en la que se cerró sería la de la siguiente vez, y el catálogo no abriría en Demostración.
   useEffect(() => {
     if (isOpen) setSeccionActiva(SECCION_INICIAL);
+    else setAyuda(null);
   }, [isOpen]);
 
   const handleSeccionChange = (seccion: SeccionCatalogo) => {
     setSeccionActiva(seccion);
+    setAyuda(null);
     // Cada pestaña es otra lista: se empieza arriba, no a media altura de la anterior.
     cardsContainerRef.current?.scrollTo?.({ top: 0 });
   };
@@ -241,7 +240,7 @@ export default function TargetSelectorModal({
       />
 
       {/* Modal Window con Retroiluminación Morada Sutil (Soft Glassglow) */}
-      <div className="relative w-full max-w-5xl h-[85vh] bg-[var(--bg-card)] border border-purple-500/20 rounded-2xl flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="target-selector-title">
+      <div ref={raizRef} tabIndex={-1} className="relative w-full max-w-5xl h-[85vh] bg-[var(--bg-card)] border border-purple-500/20 rounded-2xl flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="target-selector-title">
         
         {/* Header Quirúrgico Hallmark */}
         <div ref={headerRef} className="flex-none px-6 py-5 border-b border-zinc-800/80 bg-[var(--bg-secondary)] flex flex-col gap-4">
@@ -251,7 +250,7 @@ export default function TargetSelectorModal({
                 <Database size={18} />
               </div>
               <div>
-              <h2 id="target-selector-title" className="text-base font-bold font-mono text-white uppercase tracking-wider flex items-center gap-2">
+              <h2 id="target-selector-title" className="text-base font-bold font-mono text-[var(--text)] uppercase tracking-wider flex items-center gap-2">
                   {t("z_catalogo_receptores")}
                 </h2>
                 <p className="text-xs text-zinc-400 font-mono mt-0.5">
@@ -264,7 +263,7 @@ export default function TargetSelectorModal({
               type="button"
               onClick={onClose}
               aria-label={t("pn_cerrar_catalogo")}
-              className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:border-purple-500/30 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/30 transition-colors cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -280,14 +279,14 @@ export default function TargetSelectorModal({
                 aria-label={t("z_buscar_receptor")}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-[var(--bg)] border border-zinc-800 rounded-xl py-2.5 pl-10 pr-4 font-mono text-xs text-white placeholder-zinc-600 outline-none focus:border-purple-500/40 transition-colors duration-150"
+                className="w-full bg-[var(--bg)] border border-[var(--text-dim)] rounded-xl py-2.5 pl-10 pr-4 font-mono text-xs text-[var(--text)] placeholder:text-[var(--text-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] transition-colors duration-150"
               />
             </div>
             
             <button 
               ref={uploadRef}
               onClick={handleOpenUpload}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-mono text-xs font-bold uppercase tracking-wider bg-zinc-900 hover:bg-zinc-800 text-[var(--accent-strong)] hover:text-white border border-purple-500/30 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-mono text-xs font-bold uppercase tracking-wider bg-zinc-900 hover:bg-zinc-800 text-[var(--accent-strong)] hover:text-[var(--text)] border border-purple-500/30 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Upload size={14} />
               {t("pn_receptor_subir")}
@@ -318,7 +317,7 @@ export default function TargetSelectorModal({
                   className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-2.5 text-center text-[10px] sm:text-xs leading-tight font-mono font-bold uppercase tracking-wide sm:tracking-wider border-b-2 rounded-md transition-colors cursor-pointer ${
                     activa
                       ? "border-purple-400/80 text-[var(--accent-strong)] bg-purple-500/5"
-                      : "border-transparent text-zinc-400 hover:text-white"
+                      : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]"
                   }`}
                 >
                   {t(CLAVE_DE_SECCION[seccion])}
@@ -343,7 +342,7 @@ export default function TargetSelectorModal({
               className={`px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-wider border-b-2 rounded-md transition-colors cursor-pointer ${
                 classificationMode === "quimica"
                   ? "border-purple-400/80 text-[var(--accent-strong)] bg-purple-500/5"
-                  : "border-transparent text-zinc-400 hover:text-white"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]"
               }`}
             >
               {t("z_familia_quimica")}
@@ -353,7 +352,7 @@ export default function TargetSelectorModal({
               className={`px-4 py-2.5 text-xs font-mono font-bold uppercase tracking-wider border-b-2 rounded-md transition-colors cursor-pointer ${
                 classificationMode === "terapeutica"
                   ? "border-purple-400/80 text-[var(--accent-strong)] bg-purple-500/5"
-                  : "border-transparent text-zinc-400 hover:text-white"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]"
               }`}
             >
               {t("z_familia_terapeutica")}
@@ -367,8 +366,8 @@ export default function TargetSelectorModal({
               aria-live="polite"
               className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
                 shareFeedback.kind === "success"
-                  ? "border-emerald-500/25 bg-emerald-950/20 text-emerald-200"
-                  : "border-rose-500/25 bg-rose-950/20 text-rose-200"
+                  ? "border-emerald-500/25 bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]"
+                  : "border-rose-500/25 bg-[var(--status-error-bg)] text-[var(--status-error-text)]"
               }`}
             >
               {shareFeedback.kind === "success" ? (
@@ -381,7 +380,7 @@ export default function TargetSelectorModal({
           )}
         </div>
 
-        {/* Catálogo. Sin estado de carga: `targets` ya viene resuelto del padre. */}
+        {/* Catálogo compartido por Evaluación y Lotes. */}
           <div
             ref={cardsContainerRef}
             role="tabpanel"
@@ -389,8 +388,31 @@ export default function TargetSelectorModal({
             aria-labelledby={`target-selector-tab-${seccionActiva}`}
             className="flex-1 overflow-y-auto p-6 space-y-8 scrollbar-thin scrollbar-thumb-purple-500/10 scrollbar-track-transparent"
           >
-          {seccionesConGrupos.filter(({ seccion }) => seccion === seccionActiva).map(({ seccion, grupos, vacia }) => (
-            <SeccionDelCatalogo key={seccion} seccion={seccion} vacia={vacia} onUpload={handleOpenUpload} intentos={seccion === "verificado" && <IntentosPublicados targets={seccionesConGrupos.flatMap(section => section.grupos.flatMap(([, members]) => members))} />}>
+          {loading ? <p role="status">{t("c_cargando")}</p> : loadFailed ? (
+            <div role="alert" className="space-y-2">
+              <p>{t("cat_no_se_pudo_cargar")}</p>
+              <button type="button" onClick={onRetry} className="underline focus-visible:outline-2">{t("c_reintentar")}</button>
+            </div>
+          ) : seccionesConGrupos.filter(({ seccion }) => seccion === seccionActiva).map(({ seccion, grupos, vacia }) => (
+            <SeccionDelCatalogo
+              key={seccion}
+              seccion={seccion}
+              vacia={vacia}
+              onUpload={handleOpenUpload}
+              ayuda={seccion === "verificado" ? (
+                <BotonAyuda
+                  tema={{
+                    titulo: t("cat_verificados"),
+                    parrafos: [t("cat_verificados_texto")],
+                    enlace: {
+                      texto: t("cat_verificados_saber_mas"),
+                      href: URL_VERIFICACION_CIENCIA,
+                    },
+                  }}
+                  onAbrir={(tema, origen) => setAyuda({ tema, origen })}
+                />
+              ) : undefined}
+            >
             {buscando && grupos.length === 0 && !vacia && (
               <p role="status" className="text-sm leading-6 text-[var(--text-secondary)]">
                 {t("cat_busqueda_sin_resultados")}
@@ -408,7 +430,7 @@ export default function TargetSelectorModal({
                 
                 {/* Categoría Header */}
                 <div className="flex items-center gap-3">
-                  <h4 className="text-xs font-mono font-bold text-white uppercase tracking-widest flex items-center gap-2">
+                  <h4 className="text-xs font-mono font-bold text-[var(--text)] uppercase tracking-widest flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-400/60" />
                     {t(family)}
                   </h4>
@@ -428,24 +450,45 @@ export default function TargetSelectorModal({
                     const noDisponible = targetObj.disponible === false;
                     // Receta v7: disponible no es intacta. Se dice antes de elegirla.
                     const truncadas = noDisponible ? [] : targetObj.cadenas_truncadas_en_sitio ?? [];
+                    // Sólo los receptores del catálogo: uno propio o una variante no es la estructura renderizada.
+                    const previa = previaDelCatalogo(targetObj);
 
                     return (
                       <div
                         key={targetObj.pdb_id || targetObj.id}
+                        data-previa-tarjeta
                         aria-disabled={noDisponible || undefined}
-                        onClick={() => {
-                          if (noDisponible) return;
+                        onClick={(event) => {
+                          // EC-01: un control de la tarjeta (una etiqueta con detalle, un
+                          // desplegable) o el diálogo que abre no eligen el receptor. El
+                          // diálogo vive en un portal: React propaga su clic hasta aquí
+                          // aunque en el DOM no esté dentro de la tarjeta.
+                          const control = event.target instanceof Element
+                            ? event.target.closest(CONTROLES_DE_LA_TARJETA) : null;
+                          const propio = control !== null
+                            && (event.currentTarget.contains(control) || !control.contains(event.currentTarget));
+                          if (noDisponible || propio) return;
                           onSelect(targetObj.pdb_id || targetObj.id || "");
                           onClose();
                         }}
-                        className={`target-card group relative flex flex-col p-4 rounded-xl border transition-colors duration-150 ${
+                        className={`target-card group relative flex flex-col p-4 rounded-xl border transition-[color,background-color,border-color,box-shadow] duration-200 ${
                           noDisponible
                             ? "cursor-not-allowed bg-[var(--bg-secondary)] border-zinc-800/60"
                             : isSelected
-                            ? "cursor-pointer bg-zinc-900 border-purple-500/50 text-white"
-                            : "cursor-pointer bg-zinc-900/50 border-zinc-800/80 hover:border-purple-500/30 hover:bg-zinc-900"
+                            ? "cursor-pointer bg-zinc-900 border-purple-500/50 text-[var(--text)] shadow-[0_14px_36px_-18px_rgba(139,92,246,0.7)]"
+                            : "cursor-pointer bg-zinc-900/50 border-zinc-800/80 hover:border-purple-500/30 hover:bg-zinc-900 hover:shadow-[0_14px_36px_-18px_rgba(139,92,246,0.55)]"
                         }`}
                       >
+                        {/* El escenario de la tarjeta: el bucle de Molcy del receptor, centrado sin recortar sobre el
+                            fondo de su propio render. Gira al pasar el cursor o al llegar con el teclado. */}
+                        {previa && (
+                          <VistaPreviaReceptor
+                            previa={previa}
+                            variante="portada"
+                            apagada={noDisponible}
+                            className="-mx-4 -mt-4 mb-3 aspect-[4/3] rounded-t-[11px] border-b border-[#ffffff]/[0.06]"
+                          />
+                        )}
                         {noDisponible && (
                           <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-2 font-mono text-[9px] text-amber-800 dark:text-amber-200/90">
                             <span className="font-bold uppercase">{t("pn_no_disponible")}</span>
@@ -474,14 +517,14 @@ export default function TargetSelectorModal({
                         )}
                         {isSelected && (
                           <div className="absolute top-3 right-3">
-                            <span className="bg-purple-500/10 border border-purple-500/30 text-[var(--accent-strong)] text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
-                              <ShieldCheck size={10} /> {t("pn_receptor_activo")}
+                            <span className="bg-[var(--accent-fill)] border border-purple-500/30 text-[var(--text-on-accent)] text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
+                              <ShieldCheck size={10} aria-hidden="true" /> {t("pn_receptor_activo")}
                             </span>
                           </div>
                         )}
 
                         <div className="flex justify-between items-start mb-2 gap-2 pr-12">
-                          <h4 className="text-xs font-mono font-bold text-white tracking-wide line-clamp-2 h-9 leading-snug">
+                          <h4 className="text-xs font-mono font-bold text-[var(--text)] tracking-wide line-clamp-2 h-9 leading-snug">
                             {targetObj.name}
                           </h4>
                         </div>
@@ -502,20 +545,19 @@ export default function TargetSelectorModal({
                             —componente compartido para que no puedan divergir—. */}
                         <div className="mb-4 space-y-2">
                           <ChipsDelSitio target={targetObj} />
-                          {/* La versión larga, cerrada de entrada. El chip de
-                              arriba basta para quien ya lee «Interfaz A·B»; esto
-                              existe para quien no, y para los 110 receptores en
-                              los que el aviso ámbar cambia cómo hay que leer la
-                              afinidad. Antes eso vivía en un `title`, que en
-                              táctil y con teclado no se alcanza. */}
-                          <DetalleDelSitio target={targetObj} />
+                          {/* La explicación larga del sitio («Qué significa») ya no va
+                              en la tarjeta (decisión del propietario, 2026-11-16): llenaba
+                              cada ficha de texto. Es la misma que abre la etiqueta
+                              «Sitio: …» de Evaluación al elegir el receptor
+                              (`DetalleDelSitio`, variante «etiqueta»). Aquí queda el chip,
+                              en ámbar cuando el sitio pide revisión. */}
                           {/* SOL-03: el respaldo PREDICTIVO del receptor, con el
                               componente SC-9 que ya usa el resultado. Antes el
                               badge verde decía «CALIBRACIÓN — Listo» para un
                               receptor `curado_estructural` con `spearman_rho:
                               null`: la preparación estructural se leía como
                               respaldo predictivo que no existía. */}
-                          <EvidenciaDelCatalogo target={targetObj} />
+                          <EvidenciaDelCatalogo target={targetObj} alSalir={onClose} />
                           {targetObj.is_community && <p className="text-sm text-zinc-300">{t("z_comunidad_cientifica")}</p>}
                           <RespaldoDelReceptor calibracion={targetObj.calibracion} compacto />
                         </div>
@@ -540,7 +582,10 @@ export default function TargetSelectorModal({
                               tarjeta decía «Preparación · Listo» sobre un receptor que Meeko no
                               puede construir. Un receptor no disponible no está listo, y lo dice. */}
                           <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[var(--bg)] border border-zinc-800"
-                               title={noDisponible ? t("pn_no_disponible") : t(calibrationTooltip(targetObj.calibration_status, targetObj.hotspot_count ?? 0))}>
+                               title={noDisponible ? t("pn_no_disponible") : t(
+                                 CLAVE_DE_CALIBRACION.get(targetObj.calibration_status ?? "") ?? "cat_calibracion_sin_datos",
+                                 { n: targetObj.hotspot_count ?? 0 },
+                               )}>
                             <span className={`h-2 w-2 rounded-full shrink-0 ${
                               noDisponible ? "bg-amber-500/70" :
                               (targetObj.calibration_status ?? "sin_datos") === "listo" ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" :
@@ -564,7 +609,7 @@ export default function TargetSelectorModal({
                             <Fingerprint size={12} className="text-purple-400/80" />
                             <div className="flex flex-col">
                               <span className="text-[8px] font-mono text-zinc-500 uppercase font-bold">{t("pn_resolucion")}</span>
-                              <span className="text-[10px] font-mono font-bold text-white">
+                              <span className="text-[10px] font-mono font-bold text-[var(--text)]">
                                 {targetObj.resolution ? `${targetObj.resolution.toFixed(2)} Å` : "N/A"}
                               </span>
                             </div>
@@ -596,7 +641,7 @@ export default function TargetSelectorModal({
                           }}
                           disabled={noDisponible}
                           title={noDisponible ? t("pn_variante_no_disponible") : undefined}
-                          className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/25 bg-cyan-950/15 px-2.5 py-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-cyan-200 transition-colors hover:border-cyan-400/50 hover:bg-cyan-950/30 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-cyan-500/25 disabled:hover:bg-cyan-950/15"
+                          className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/25 bg-cyan-50 px-2.5 py-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-cyan-800 transition-colors hover:border-cyan-400/50 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-cyan-500/25 disabled:hover:bg-cyan-50 dark:bg-cyan-950/15 dark:text-cyan-200 dark:hover:bg-cyan-950/30 dark:disabled:hover:bg-cyan-950/15"
                         >
                           <FlaskConical size={11} /> {t("pn_variante_crear")}
                         </button>
@@ -643,7 +688,9 @@ export default function TargetSelectorModal({
           onClose={() => setShowCustomModal(false)} 
           onSuccess={() => {
             setShowCustomModal(false);
-            if (onTargetUploadSuccess) onTargetUploadSuccess();
+            setSearchTerm("");
+            handleSeccionChange("propios");
+            onTargetUploadSuccess?.();
           }} 
         />
       )}
@@ -658,6 +705,13 @@ export default function TargetSelectorModal({
             onSelect(target.pdb_id);
             onClose();
           }}
+        />
+      )}
+      {ayuda && (
+        <DialogoDeAyuda
+          tema={ayuda.tema}
+          origen={ayuda.origen}
+          onCerrar={() => setAyuda(null)}
         />
       )}
     </div>

@@ -67,7 +67,7 @@ def _detect_workers() -> int:
         return 1
 
 # ── Auto-detect AutoDock-GPU bridge (WSL2 project, 60-600x faster) ──
-_ADGPU_BRIDGE = Path("D:/ad-gpu-project/adgpu_bridge.py")
+_ADGPU_BRIDGE = PROJECT_ROOT.parent / "ad-gpu-project" / "adgpu_bridge.py"
 _ADGPU_AVAILABLE = _ADGPU_BRIDGE.exists()
 if _ADGPU_AVAILABLE:
     try:

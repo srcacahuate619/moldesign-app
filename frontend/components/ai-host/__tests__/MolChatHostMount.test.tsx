@@ -29,7 +29,34 @@ vi.mock("@/context/ThemeContext", () => ({ useTheme: () => ({ theme }) }));
 vi.mock("@/lib/backendFetch", () => ({
   fetchBackend: (...args: unknown[]) => traeBackend(...args),
 }));
-vi.mock("@/lib/api", () => ({ getAuthHeaders: () => ({}) }));
+vi.mock("@/lib/api", () => ({ getAuthHeaders: () => ({}), getTargets: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/catalogoDeReceptores", () => ({
+  obtenerCatalogo: vi.fn().mockResolvedValue([
+    { pdb_id: "8T69", name: "VMAT2", disponible: true },
+  ]),
+  invalidarCatalogo: vi.fn(),
+}));
+vi.mock("@/components/interfaces/pro/TargetSelectorModal", () => ({
+  default: ({
+    isOpen,
+    onSelect,
+    onClose,
+  }: {
+    isOpen: boolean;
+    onSelect: (pdb: string) => void;
+    onClose: () => void;
+  }) =>
+    isOpen ? (
+      <div data-testid="mock-target-selector-modal">
+        <button type="button" onClick={() => onSelect("8T69")}>
+          Elegir 8T69
+        </button>
+        <button type="button" onClick={onClose}>
+          Cerrar catálogo
+        </button>
+      </div>
+    ) : null,
+}));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { user_id: "test-owner" } }) }));
 
 function json(body: unknown, status = 200): Response {
@@ -507,4 +534,63 @@ describe("piloto automático", () => {
     expect(screen.queryByTestId("molchat-piloto")).toBeNull();
   });
 });
+
+describe("selectores deterministas de Planes", () => {
+  it("lista los casos existentes de la cuenta actual y rechaza orígenes externos", async () => {
+    await abrir();
+    const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+    const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+    const listener = vi.fn((event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      detail.handled = true;
+      detail.respond([
+        { id: "c-1", name: "VMAT2 serie" },
+        { id: "", name: "inválido" },
+      ]);
+    });
+    window.addEventListener("molchat-list-cases", listener);
+    const req = { type: "molchat-host-message", kind: "list_cases", request_id: "1".repeat(32) };
+    mensaje("https://evil.example.com", req);
+    expect(listener).not.toHaveBeenCalled();
+    mensaje(SESION.url, req);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(postea).toHaveBeenCalledWith(
+      { type: "molchat-cases-result", request_id: "1".repeat(32), cases: [{ id: "c-1", name: "VMAT2 serie" }] },
+      SESION.url,
+    );
+    window.removeEventListener("molchat-list-cases", listener);
+  });
+
+  it("abre el modal real del catálogo de receptores y devuelve el receptor elegido", async () => {
+    await abrir();
+    const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+    const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+    const req = {
+      type: "molchat-host-message",
+      kind: "pick_receptor",
+      request_id: "2".repeat(32),
+      current_pdb_id: "-",
+    };
+    mensaje("https://evil.example.com", req);
+    expect(screen.queryByTestId("mock-target-selector-modal")).toBeNull();
+    mensaje(SESION.url, req);
+    const modal = await screen.findByTestId("mock-target-selector-modal");
+    await waitFor(() => expect(modal).toBeTruthy());
+    fireEvent.click(within(modal).getByRole("button", { name: "Elegir 8T69" }));
+    await waitFor(() =>
+      expect(postea).toHaveBeenCalledWith(
+        {
+          type: "molchat-receptor-picked",
+          request_id: "2".repeat(32),
+          status: "picked",
+          pdb_id: "8T69",
+          name: "VMAT2",
+        },
+        SESION.url,
+      ),
+    );
+    expect(screen.queryByTestId("mock-target-selector-modal")).toBeNull();
+  });
+});
+
 

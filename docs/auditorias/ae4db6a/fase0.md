@@ -1,8 +1,8 @@
 # Bitácora de corrección — fase 0
 
 Fecha: 2026-09-24  
-Auditoría: commit ae4db6a, con plan en D:\moldesign-audits\AUDIT_moldesign_ae4db6a\AUDIT\03_PLAN_DE_CORRECCION.md.  
-Trabajo: D:\moldesign-build\.worktrees\audit-phase-0, rama codex/audit-phase-0, creada desde origin/main 27c4b7940079080af78545455806e97644e00c6b.  
+Auditoría: commit ae4db6a, con plan en <auditorías>\AUDIT_moldesign_ae4db6a\AUDIT\03_PLAN_DE_CORRECCION.md.  
+Trabajo: .worktrees\audit-phase-0, rama codex/audit-phase-0, creada desde origin/main 27c4b7940079080af78545455806e97644e00c6b.  
 Publicación: no se hizo push, tag ni release. Los cambios de la rama siguen sin commit para revisión local. La rama de desarrollo y su modificación previa en backend/chem/conformer.py no se tocaron.
 
 ## Criterio de la fase

@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Boxes,
-  FlaskConical,
   Gauge,
   GitFork,
   ListChecks,
@@ -46,7 +45,7 @@ import {
 } from "../../../lib/structuralEvidence";
 
 type PrimaryTab = "structure" | "properties" | "advanced" | "provenance";
-type AdvancedTab = "xai" | "models" | "selectivity" | "sar" | "mmgbsa" | "admet";
+type AdvancedTab = "xai" | "models" | "selectivity" | "sar" | "admet";
 
 const PHYSICAL_STATUS: Record<PhysicalStatus, { label: string; className: string }> = {
   passed: { label: "Controles superados", className: "text-emerald-300" },
@@ -60,7 +59,7 @@ function PoseComparisonWorkspace({
   onComparePoses,
 }: {
   readonly rows: PoseComparisonRow[];
-  readonly onComparePoses?: (leftRank: number, rightRank: number) => void;
+  readonly onComparePoses?: (leftRank: number, rightRank: number, opener: HTMLButtonElement) => void;
 }) {
   const { t } = useLanguage();
   const ranks = rows.map((row) => row.rank);
@@ -132,8 +131,8 @@ function PoseComparisonWorkspace({
               <button
                 type="button"
                 disabled={!canCompare}
-                onClick={() => {
-                  if (canCompare && leftRank != null && rightRank != null) onComparePoses(leftRank, rightRank);
+                onClick={(event) => {
+                  if (canCompare && leftRank != null && rightRank != null) onComparePoses(leftRank, rightRank, event.currentTarget);
                 }}
                 className="inline-flex min-h-10 whitespace-nowrap items-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/[0.1] px-4 py-2 font-sans text-sm font-bold uppercase tracking-wider text-purple-100 transition-colors hover:bg-purple-500/[0.18] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 disabled:cursor-not-allowed disabled:opacity-45"
               >
@@ -197,9 +196,6 @@ interface ProAnalysisTabsProps {
   /** El pipeline lanzó el panel de selectividad en background. */
   enableSelectivity?: boolean;
   /** Abre el cálculo real de MM-GBSA en el contenedor que mantiene su estado. */
-  onRequestMmgbsa?: () => void;
-  mmgbsaRunning?: boolean;
-  mmgbsaDone?: boolean;
   /**
    * {t("pr_calcular_admet")} sobre una corrida ya terminada.
    *
@@ -217,7 +213,7 @@ interface ProAnalysisTabsProps {
   /** Navega desde el resumen global hacia {t("pr_controles_fisicos")}. */
   physicalFocusRequest?: number;
   /** Abre una comparación 3D de los rangos elegidos por el usuario. */
-  onComparePoses?: (leftRank: number, rightRank: number) => void;
+  onComparePoses?: (leftRank: number, rightRank: number, opener: HTMLButtonElement) => void;
   /** Corrida que la evaluación muestra: base de una cohorte SAR explícita (CAS-02). */
   taskId?: string | null;
   /** Libro de corridas del caso: de aquí sale la cohorte histórica del SAR. */
@@ -234,9 +230,6 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
   onUpdateSelectivityResult,
   onSelectivityWorkChange,
   enableSelectivity = false,
-  onRequestMmgbsa,
-  mmgbsaRunning = false,
-  mmgbsaDone = false,
   onRequestAdmet,
   admetRunning = false,
   admetDone = false,
@@ -254,6 +247,11 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
   const [activeTab, setActiveTab] = useState<PrimaryTab>("structure");
   const [physicalOpen, setPhysicalOpen] = useState(false);
   const [advancedTab, setAdvancedTab] = useState<AdvancedTab>("selectivity");
+  const [contactosVisitados, setContactosVisitados] = useState(false);
+  const elegirMetodo = (id: AdvancedTab) => {
+    setAdvancedTab(id);
+    if (id === "xai") setContactosVisitados(true);
+  };
   const evaluationKey = `${moleculeId ?? "sin-molecula"}:${taskId ?? "sin-corrida"}`;
   const [openedSelectivityKey, setOpenedSelectivityKey] = useState<string | null>(null);
   const selectivityActive = activeTab === "advanced" && advancedTab === "selectivity";
@@ -331,7 +329,6 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
   // que el informe pedía sin tener que reestructurar la navegación.
   const avanzadoConDatos: Record<AdvancedTab, boolean> = {
     selectivity: Boolean(selectivityResult) || Boolean(result?.selectivity_ran),
-    mmgbsa: mmgbsaDone || result?.mmgbsa_score != null,
     // El índice es lo que decide: si hay perfil, hay número; si no, no lo hay.
     admet: admetDone || result?.blood_viability_score != null,
     // SAR consulta la base por `moleculeId`; sin corrida no hay nada que
@@ -348,7 +345,6 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
 
   const advancedTabs: Array<{ id: AdvancedTab; icon: typeof Activity; label: string }> = [
     { id: "selectivity", icon: ShieldCheck, label: t("pn_flow_selectivity") },
-    { id: "mmgbsa", icon: FlaskConical, label: "MM-GBSA" },
     { id: "admet", icon: Gauge, label: "ADMET" },
     { id: "sar", icon: GitFork, label: "SAR" },
     { id: "models", icon: Boxes, label: t("mod_tab") },
@@ -463,9 +459,9 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  aria-label={`${tab.label}: ${t(avanzadoConDatos[tab.id] ? "ux_analysis_available" : "ux_analysis_absent")}${tab.id === "mmgbsa" ? ` · ${t("ux_method_unavailable")}` : ""}`}
+                  aria-label={`${tab.label}: ${t(avanzadoConDatos[tab.id] ? "ux_analysis_available" : "ux_analysis_absent")}`}
                   aria-controls={`advanced-panel-${tab.id}`}
-                  onClick={() => setAdvancedTab(tab.id)}
+                  onClick={() => elegirMetodo(tab.id)}
                   tabIndex={active ? 0 : -1}
                   onKeyDown={(event) => {
                     const index = advancedTabs.findIndex((entry) => entry.id === tab.id);
@@ -473,7 +469,7 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
                     if (next < 0) return;
                     event.preventDefault();
                     const nextId = advancedTabs[next].id;
-                    setAdvancedTab(nextId);
+                    elegirMetodo(nextId);
                     document.getElementById(`advanced-tab-${nextId}`)?.focus();
                   }}
                   className={readingStyles.analysisTab}
@@ -481,7 +477,7 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
                   <Icon size={16} aria-hidden="true" />
                   <span className="min-w-0"><span className={readingStyles.analysisTabName}>{tab.label}</span>
                     <span className={readingStyles.analysisTabState} data-result={avanzadoConDatos[tab.id]}>{t(avanzadoConDatos[tab.id]?"ux_analysis_available":"ux_analysis_absent")}</span>
-                    {tab.id === "mmgbsa" && <span className={readingStyles.analysisTabState}>{t("ux_method_unavailable")}</span>}
+
                   </span>
                 </button>
               );
@@ -506,36 +502,6 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
                 autoPoll={enableSelectivity}
               />
             </div>
-          )}
-
-          {activeTab === "advanced" && advancedTab === "mmgbsa" && (
-            <section id="advanced-panel-mmgbsa" role="tabpanel" aria-labelledby="advanced-tab-mmgbsa" className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.035] p-4">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 max-w-[70ch]">
-                  <div className="flex items-center gap-2">
-                    <FlaskConical size={16} className="text-emerald-300" aria-hidden="true" />
-                    <h4 id="mmgbsa-post-title" className="font-sans text-base font-bold uppercase tracking-[0.14em] text-emerald-200">
-                      {t("pr_refinar_mmgbsa")}
-                    </h4>
-                  </div>
-                  <p className="mt-2 text-base leading-6 text-amber-200 font-sans">
-                    {t("pr_mmgbsa_retirado")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onRequestMmgbsa}
-                  disabled
-                  className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/15 px-3 py-2 font-sans text-sm font-bold uppercase tracking-wider text-emerald-100 transition-colors hover:bg-emerald-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <FlaskConical size={14} aria-hidden="true" />
-                  {t("pr_mmgbsa_indisponible")}
-                </button>
-              </div>
-              {!moleculeId && (
-                <p className="mt-3 text-base leading-6 text-zinc-300 font-sans">{t("ev_admet_requiere_corrida")}</p>
-              )}
-            </section>
           )}
 
           {activeTab === "advanced" && advancedTab === "admet" && (
@@ -614,15 +580,15 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
             </div>
           )}
 
-          {activeTab === "advanced" && advancedTab === "xai" && (
-            <div id="advanced-panel-xai" role="tabpanel" aria-labelledby="advanced-tab-xai">
-              <ProXaiTab
-                moleculeId={moleculeId}
-                taskId={result?.task_id??taskId}
-                poses={result?.docking_poses}
-              />
-            </div>
-          )}
+          {contactosVisitados && <div id="advanced-panel-xai" role="tabpanel" aria-labelledby="advanced-tab-xai"
+            hidden={activeTab !== "advanced" || advancedTab !== "xai"}>
+            <ProXaiTab
+              visible={activeTab === "advanced" && advancedTab === "xai"}
+              moleculeId={moleculeId}
+              taskId={result?.task_id??taskId}
+              poses={result?.docking_poses}
+            />
+          </div>}
         </div>
       </div>
       {activeTab === "provenance" && <div className="space-y-8"><ReadingHelp area="provenance"/>{provenanceSlot}{result && <RunDataExplorer result={result} />}</div>}

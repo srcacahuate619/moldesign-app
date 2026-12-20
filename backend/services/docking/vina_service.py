@@ -63,6 +63,7 @@ from utils.file_handlers import (
 )
 from utils.local_storage import (
     exists,
+    path_for,
     read_bytes,
     # `read_text` faltaba, y el censo de aguas lo llama. El `except Exception`
     # que lo envuelve convertía el NameError en «no se pudo medir», así que el
@@ -127,9 +128,17 @@ async def vina_process_slot():
             _vina_process_gate.release()
 
 
-def _source_commit() -> str | None:
-    """Commit de desarrollo si hay Git; en bundle sólo se declara con env."""
-    declared = os.environ.get("MOLDESIGN_BUILD_COMMIT")
+_source_commit_lock = threading.Lock()
+_source_commit_cache: tuple[str | None, object, str | None] | None = None
+
+
+def _clear_source_commit_cache() -> None:
+    global _source_commit_cache
+    with _source_commit_lock:
+        _source_commit_cache = None
+
+
+def _compute_source_commit(declared: str | None, run_fn) -> str | None:
     if declared and re.fullmatch(r"[0-9a-fA-F]{40}", declared):
         return declared.lower()
     repo = Path(__file__).resolve().parents[3]
@@ -137,14 +146,14 @@ def _source_commit() -> str | None:
         return None
     try:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        dirty = subprocess.run(
+        dirty = run_fn(
             ["git", "status", "--porcelain", "--untracked-files=normal"], cwd=repo,
             capture_output=True, text=True, timeout=3, creationflags=flags,
         )
         # HEAD de un árbol modificado no identifica los bytes que se ejecutan.
         if dirty.returncode != 0 or dirty.stdout.strip():
             return None
-        result = subprocess.run(
+        result = run_fn(
             ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
             text=True, timeout=2, creationflags=flags,
         )
@@ -152,6 +161,55 @@ def _source_commit() -> str | None:
         return value.lower() if result.returncode == 0 and re.fullmatch(r"[0-9a-fA-F]{40}", value) else None
     except (OSError, subprocess.TimeoutExpired):
         return None
+
+
+def _source_commit() -> str | None:
+    """Commit de desarrollo si hay Git; en bundle sólo se declara con env."""
+    global _source_commit_cache
+    declared = os.environ.get("MOLDESIGN_BUILD_COMMIT")
+    run_fn = subprocess.run
+    with _source_commit_lock:
+        cached = _source_commit_cache
+        if cached is not None and cached[0] == declared and cached[1] is run_fn:
+            return cached[2]
+        value = _compute_source_commit(declared, run_fn)
+        _source_commit_cache = (declared, run_fn, value)
+        return value
+
+
+_source_commit.cache_clear = _clear_source_commit_cache  # type: ignore[attr-defined]
+
+
+def _snapshot_matches(snapshot_disk: Path, expected_size: int, expected_sha256: str) -> bool:
+    try:
+        st = snapshot_disk.stat()
+    except OSError:
+        return False
+    if st.st_size != expected_size:
+        return False
+    try:
+        return hashlib.sha256(snapshot_disk.read_bytes()).hexdigest() == expected_sha256
+    except OSError:
+        return False
+
+
+async def _ensure_receptor_snapshot(
+    *,
+    receptor_content: bytes,
+    receptor_sha256: str,
+    receptor_snapshot_path: str,
+) -> None:
+    """Materializa el snapshot del receptor sólo si falta o difiere en tamaño/hash."""
+    snapshot_disk = path_for(receptor_snapshot_path)
+    expected_size = len(receptor_content)
+    if _snapshot_matches(snapshot_disk, expected_size, receptor_sha256):
+        return
+    try:
+        await write_bytes(receptor_content, receptor_snapshot_path)
+    except PermissionError:
+        if _snapshot_matches(snapshot_disk, expected_size, receptor_sha256):
+            return
+        raise
 
 
 async def _sha256_del_objeto(object_name: str) -> str | None:
@@ -552,7 +610,7 @@ async def _prepare_ligand_pdbqt(
             # llevan INCRUSTADA la ruta absoluta del interprete con el que se
             # instalaron. Los tres de Meeko que viajan en el instalador dicen
             #
-            #     D:\moldesign-build\python-embed\python.exe
+            #     <raíz del repositorio>\python-embed\python.exe
             #
             # ...la ruta de la maquina de construccion. En cualquier otro
             # equipo ese interprete no existe, el lanzador falla y devuelve 1,
@@ -1000,7 +1058,11 @@ async def run_vina_docking(
     receptor_snapshot_path = StoragePath.prepared_receptor_snapshot(receptor_sha256)
     # Se materializa incluso ante cache hit: caches creados antes de este
     # contrato sólo guardaban el hash y no podían reconstruir el input.
-    await write_bytes(receptor_content, receptor_snapshot_path)
+    await _ensure_receptor_snapshot(
+        receptor_content=receptor_content,
+        receptor_sha256=receptor_sha256,
+        receptor_snapshot_path=receptor_snapshot_path,
+    )
     effective_exhaustiveness = resolve_exhaustiveness(
         requested=exhaustiveness,
         default=(4 if docking_engine == "qvina2" else int(settings.vina_exhaustiveness)),

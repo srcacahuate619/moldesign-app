@@ -20,7 +20,8 @@ async function switchSession(page: Page, user: Researcher) {
 }
 
 async function createCase(page: Page, name: string) {
-  await page.getByRole("button", { name: /crear caso|nuevo caso/i }).first().click();
+  // Sin casos, el único botón es «Crear un caso» de la pantalla central; con casos, también «Nuevo caso».
+  await page.getByRole("button", { name: /crear un caso|nuevo caso/i }).first().click();
   const dialog = page.getByRole("dialog", { name: "Nuevo caso" });
   await dialog.getByLabel("Nombre").fill(name);
   await dialog.getByRole("button", { name: "Crear un caso", exact: true }).click();

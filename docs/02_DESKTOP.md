@@ -7,7 +7,7 @@
 
 ## Por que una app de escritorio?
 
-El SaaS de MolDesign corre en un servidor Ubuntu (192.168.1.64) con Docker. Cada evaluacion consume recursos del servidor, requiere internet, y los datos del usuario pasan por la nube.
+El SaaS de MolDesign corre en un servidor Ubuntu (el servidor de laboratorio) con Docker. Cada evaluacion consume recursos del servidor, requiere internet, y los datos del usuario pasan por la nube.
 
 La app de escritorio:
 - **Privacidad total**: datos 100% locales, nunca salen de la PC
@@ -339,7 +339,7 @@ flowchart TD
 
 ### Arquitectura hibrida
 
-| Capa | Desktop (local) | Cloud (192.168.1.64) |
+| Capa | Desktop (local) | Cloud (el servidor de laboratorio) |
 |------|----------------|----------------------|
 | Auth | Auto-login (sin cuenta) | Email/password (opcional) |
 | DB | SQLite | PostgreSQL |

@@ -31,10 +31,10 @@ export function Button({
     "inline-flex items-center justify-center font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-purple-500/50 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg active:scale-[0.98]";
 
   const variantClasses = {
-    primary: "bg-surface-800 hover:bg-surface-700 text-white border border-surface-700 shadow-sm",
+    primary: "bg-surface-800 hover:bg-surface-700 text-[var(--text)] border border-surface-700 shadow-sm",
     secondary: "bg-surface-900 hover:bg-surface-800 text-surface-200 border border-surface-800",
-    brand: "bg-brand-600 hover:bg-brand-500 text-white shadow-md shadow-brand-600/20 border border-brand-500/30 font-semibold",
-    outline: "bg-transparent hover:bg-surface-800/60 text-surface-300 hover:text-white border border-surface-700",
+    brand: "bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-[var(--text-on-accent)] shadow-md shadow-brand-600/20 border border-brand-500/30 font-semibold",
+    outline: "bg-transparent hover:bg-[var(--surface-raised)] text-[var(--text-secondary)] hover:text-[var(--text)] border border-[var(--border-light)]",
     ghost: "bg-transparent hover:bg-surface-800/40 text-surface-400 hover:text-surface-200",
     danger: "bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30",
   };

@@ -172,8 +172,9 @@ export default function KetcherEditorInner({
     // On mobile, Ketcher internally focuses an input after mounting which
     // triggers the virtual keyboard. We explicitly blur it away.
     setTimeout(() => {
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && envoltura.current?.contains(focused)) {
+        focused.blur();
       }
     }, 100);
 

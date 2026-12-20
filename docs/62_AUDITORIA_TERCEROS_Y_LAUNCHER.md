@@ -296,8 +296,8 @@ Qwen se descarga del repositorio oficial de Qwen, y duplicarlo aquí crearía un
 copia que se queda atrás—.
 
     set HF_TOKEN=hf_...
-    python scripts/publicar_modelos_hf.py --raiz-archivos D:/moldesign-app          # informe
-    python scripts/publicar_modelos_hf.py --raiz-archivos D:/moldesign-app --subir  # publica
+    python scripts/publicar_modelos_hf.py --raiz-archivos la raíz del repositorio          # informe
+    python scripts/publicar_modelos_hf.py --raiz-archivos la raíz del repositorio --subir  # publica
 
 ### Lo que NO se puede publicar, y por qué
 

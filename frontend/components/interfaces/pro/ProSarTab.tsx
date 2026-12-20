@@ -4,9 +4,10 @@ import { presentError } from "../../../lib/frontendError";
 
 
 import { useLanguage } from "@/context/LanguageContext";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef, useId } from "react";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { motion } from "framer-motion";
-import { GitFork, Info, Loader2 } from "lucide-react";
+import { GitFork, Info, Loader2, X } from "lucide-react";
 import { getSarData, type SarCohort, type SarCohortInfo } from "../../../lib/proApi";
 import type { CaseRun } from "../../../lib/cases/types";
 import { ComparacionDePosesEntreCorridas, otrasCorridasDeLaMolecula } from "./ComparacionDePosesEntreCorridas";
@@ -125,10 +126,10 @@ export function cohorteDelProtocolo(
  * exactamente cero: neutro. Un cero no es «peor que la base», y antes salía en el color de lo peor.
  */
 export function claseDelta(delta: number | null): string {
-  if (delta == null) return "text-zinc-400";
-  if (delta < 0) return "text-emerald-400";
-  if (delta > 0) return "text-rose-400";
-  return "text-zinc-300";
+  if (delta == null) return "text-[var(--text-secondary)]";
+  if (delta < 0) return "text-[var(--status-ok-text)]";
+  if (delta > 0) return "text-[var(--status-error-text)]";
+  return "text-[var(--text)]";
 }
 
 function descripcionDelCambio(a: SarAnalog, t: (key: string, params?: Record<string, string | number>) => string): string {
@@ -152,21 +153,21 @@ function descripcionDelCambio(a: SarAnalog, t: (key: string, params?: Record<str
 function FichaDelAnalogo({ a, t }: { a: SarAnalog; t: (key: string, params?: Record<string, string | number>) => string }) {
   return (
     <div className="space-y-4">
-      <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-purple-300">
-        <GitFork size={16} className="text-purple-400" aria-hidden="true" />
+      <h3 className="flex items-center gap-2 text-sm font-black uppercase tracking-wider text-[var(--accent-strong)]">
+        <GitFork size={16} className="text-[var(--accent-strong)]" aria-hidden="true" />
         {a.name ?? `${t("auto_6d710465e74b")}${a.id}`}
       </h3>
 
       <div>
-        <span className="mb-1.5 block text-sm font-sans uppercase tracking-wider text-zinc-400">SMILES</span>
-        <p className="break-all rounded-xl border border-white/5 bg-black/40 p-3 text-base font-sans leading-6 text-zinc-200">
+        <span className="mb-1.5 block text-sm font-sans uppercase tracking-wider text-[var(--text-secondary)]">SMILES</span>
+        <p className="break-all rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-base font-sans leading-6 text-[var(--text)]">
           {a.smiles}
         </p>
       </div>
 
       <div>
-        <span className="mb-1.5 block text-sm font-sans uppercase tracking-wider text-purple-300">{t("pr_sar_key_change")}</span>
-        <p className="rounded-xl border border-purple-500/15 bg-purple-950/20 p-3 text-base font-sans leading-6 text-zinc-300">
+        <span className="mb-1.5 block text-sm font-sans uppercase tracking-wider text-[var(--accent-strong)]">{t("pr_sar_key_change")}</span>
+        <p className="rounded-xl border border-[var(--border-light)] bg-[var(--surface-raised)] p-3 text-base font-sans leading-6 text-[var(--text)]">
           {descripcionDelCambio(a, t)}
         </p>
       </div>
@@ -174,35 +175,35 @@ function FichaDelAnalogo({ a, t }: { a: SarAnalog; t: (key: string, params?: Rec
       {/* SOL-04/AMP-02: por qué esta fila no lleva delta. El motivo lo redacta el backend nombrando ambos valores en
           conflicto; la abstención es parte del contrato, no un estado de error. */}
       {a.comparisonState === "abstained" && a.comparisonReason && (
-        <div role="note" className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-950/20 p-3">
-          <Info size={14} className="mt-0.5 shrink-0 text-amber-400" aria-hidden="true" />
-          <p className="text-base font-sans leading-6 text-amber-200">{a.comparisonReason}</p>
+        <div role="note" className="flex items-start gap-2 rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] p-3">
+          <Info size={14} className="mt-0.5 shrink-0 text-[var(--status-warning-text)]" aria-hidden="true" />
+          <p className="text-base font-sans leading-6 text-[var(--status-warning-text)]">{a.comparisonReason}</p>
         </div>
       )}
 
       <div className="grid grid-cols-3 gap-3 font-mono">
-        <div className="rounded-xl border border-white/10 bg-black/40 p-3 text-center">
-          <span className="mb-1 block text-sm uppercase tracking-wider text-zinc-400">{t("pr_sar_similarity")}</span>
-          <span className="text-sm font-black text-white">{a.similarity != null ? `${a.similarity.toFixed(1)}%` : "—"}</span>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-center">
+          <span className="mb-1 block text-sm uppercase tracking-wider text-[var(--text-secondary)]">{t("pr_sar_similarity")}</span>
+          <span className="text-sm font-black text-[var(--text)]">{a.similarity != null ? `${a.similarity.toFixed(1)}%` : "—"}</span>
         </div>
-        <div className="rounded-xl border border-white/10 bg-black/40 p-3 text-center">
-          <span className="mb-1 block text-sm uppercase tracking-wider text-zinc-400">{t("auto_b918b224065b")}</span>
-          <span className={`text-sm font-black ${a.isBase ? "text-zinc-400" : claseDelta(a.delta_affinity)}`}>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-center">
+          <span className="mb-1 block text-sm uppercase tracking-wider text-[var(--text-secondary)]">{t("auto_b918b224065b")}</span>
+          <span className={`text-sm font-black ${a.isBase ? "text-[var(--text-secondary)]" : claseDelta(a.delta_affinity)}`}>
             {a.isBase ? t("pn_sar_baseline") : a.delta_affinity == null ? "—" : `${a.delta_affinity > 0 ? "+" : ""}${a.delta_affinity.toFixed(1)} kcal/mol`}
           </span>
         </div>
-        <div className="rounded-xl border border-white/10 bg-black/40 p-3 text-center">
-          <span className="mb-1 block text-sm uppercase tracking-wider text-zinc-400">QED</span>
-          <span className="text-sm font-black text-white">{a.qed != null ? a.qed.toFixed(2) : "—"}</span>
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-center">
+          <span className="mb-1 block text-sm uppercase tracking-wider text-[var(--text-secondary)]">QED</span>
+          <span className="text-sm font-black text-[var(--text)]">{a.qed != null ? a.qed.toFixed(2) : "—"}</span>
         </div>
       </div>
 
       <div className={`flex items-center gap-2 rounded-xl border p-3 font-mono text-sm ${
         a.lipinski === false
-          ? "border-rose-500/20 bg-rose-950/30 text-rose-300"
+          ? "border-[var(--status-error-text)] bg-[var(--status-error-bg)] text-[var(--status-error-text)]"
           : a.lipinski === true
-          ? "border-emerald-500/20 bg-emerald-950/30 text-emerald-300"
-          : "border-white/10 bg-black/30 text-zinc-400"
+          ? "border-[var(--status-ok-text)] bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]"
+          : "border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text-secondary)]"
       }`}>
         <Info size={14} aria-hidden="true" />
         <span className="font-bold">
@@ -226,6 +227,10 @@ export function ProSarTab({
 }) {
   const { t, locale } = useLanguage();
   const [selected, setSelected] = useState<SarAnalog | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const detailTitle = useId();
+  const compararPose = Boolean(selected && taskId && moleculeId && selected.taskId && selected.moleculeId && selected.taskId !== taskId);
+  useModalFocus(detailRef, { open: Boolean(selected) && !compararPose, onClose: () => setSelected(null) });
   const [analogs, setAnalogs] = useState<SarAnalog[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [cohortInfo, setCohortInfo] = useState<SarCohortInfo | null>(null);
@@ -299,7 +304,7 @@ export function ProSarTab({
   // Una fila: nombre y estructura, qué cambia frente a la base y cuánto cambia la afinidad.
   // QED y Lipinski son propiedades, no SAR: viven en el detalle.
   const filaAnalogo = (a: SarAnalog, idx: number) => {
-    const simColor = a.similarity == null ? "#94a3b8" : a.similarity > 85 ? "#10b981" : a.similarity > 70 ? "#f59e0b" : "#94a3b8";
+    const simClass = a.similarity == null ? "text-[var(--text-secondary)]" : a.similarity > 85 ? "text-[var(--status-ok-text)]" : a.similarity > 70 ? "text-[var(--status-warning-text)]" : "text-[var(--text-secondary)]";
     return (
       <motion.div
         key={a.id ?? idx}
@@ -307,19 +312,28 @@ export function ProSarTab({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, delay: idx * 0.05 }}
         onClick={() => setSelected(a)}
-        className="cursor-pointer rounded-xl border border-white/10 bg-black/30 p-3.5 transition-all hover:bg-white/[0.03]"
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setSelected(a);
+          }
+        }}
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        className="cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3.5 transition-all hover:bg-[var(--surface-panel)]"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex shrink-0 flex-col items-center">
-            <span className="text-lg font-black font-mono" style={{ color: simColor }}>
+            <span className={`text-lg font-black font-mono ${simClass}`}>
               {a.similarity != null ? `${a.similarity.toFixed(1)}%` : "—"}
             </span>
-            <span className="text-sm text-zinc-400 font-sans uppercase tracking-wider">Tanimoto</span>
+            <span className="text-sm text-[var(--text-secondary)] font-sans uppercase tracking-wider">Tanimoto</span>
           </div>
           <div className="min-w-0 flex-1">
-            {a.name && <p className="truncate text-base font-semibold leading-6 text-zinc-100">{a.name}</p>}
-            <p className="truncate font-mono text-sm leading-6 text-zinc-400" title={a.smiles}>{a.smiles}</p>
-            <p className={`mt-0.5 text-base font-sans leading-6 ${a.comparisonState === "abstained" ? "text-amber-300" : "text-purple-300"}`}>
+            {a.name && <p className="truncate text-base font-semibold leading-6 text-[var(--text)]">{a.name}</p>}
+            <p className="truncate font-mono text-sm leading-6 text-[var(--text-secondary)]" title={a.smiles}>{a.smiles}</p>
+            <p className={`mt-0.5 text-base font-sans leading-6 ${a.comparisonState === "abstained" ? "text-[var(--status-warning-text)]" : "text-[var(--accent-strong)]"}`}>
               ✦ {descripcionDelCambio(a, t)}
             </p>
           </div>
@@ -327,11 +341,11 @@ export function ProSarTab({
             // La referencia no se mide contra sí misma: en vez de un «0.0» (que se leía como «peor que la base») se
             // dice qué es.
             <div className="shrink-0 text-right font-mono text-sm">
-              <span className="block text-sm font-bold uppercase tracking-wider text-zinc-400">{t("pn_sar_baseline")}</span>
+              <span className="block text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)]">{t("pn_sar_baseline")}</span>
             </div>
           ) : (
             <div className="shrink-0 text-right font-mono text-sm" title={t("pn_sar_delta_ayuda")}>
-              <span className="block text-sm uppercase tracking-wider text-zinc-400">{t("pn_sar_delta_vs_base")}</span>
+              <span className="block text-sm uppercase tracking-wider text-[var(--text-secondary)]">{t("pn_sar_delta_vs_base")}</span>
               <span className={`font-bold ${claseDelta(a.delta_affinity)}`}>
                 {a.delta_affinity == null ? "—" : `${a.delta_affinity > 0 ? "+" : ""}${a.delta_affinity.toFixed(1)}`}
               </span>
@@ -345,14 +359,14 @@ export function ProSarTab({
   return (
     <div className="space-y-4 animate-in fade-in duration-200 font-sans">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-white/10 pb-3">
+      <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
         <div className="flex items-center gap-2 font-mono">
-          <GitFork size={18} className="text-purple-400" />
-          <span className="font-black uppercase tracking-wider text-zinc-200 text-sm sm:text-sm">
+          <GitFork size={18} className="text-[var(--accent-strong)]" />
+          <span className="font-black uppercase tracking-wider text-[var(--text)] text-sm sm:text-sm">
             {t("z_analisis_sar")}
           </span>
         </div>
-        <span className="text-sm font-sans uppercase tracking-wider text-zinc-400 border border-white/10 rounded px-2 py-0.5">
+        <span className="text-sm font-sans uppercase tracking-wider text-[var(--text-secondary)] border border-[var(--border)] rounded px-2 py-0.5">
           {loading ? t("auto_11febafc08d5") : t("pr_frontend_093", { v0: analogosReales.length })}
         </span>
       </div>
@@ -361,8 +375,8 @@ export function ProSarTab({
           de cada molécula (cambia al reevaluarla con otro protocolo); si el caso
           tiene una cohorte histórica del mismo protocolo, se puede elegir. */}
       {historica && (
-        <fieldset className="rounded-xl border border-white/10 bg-black/30 px-3.5 py-3 font-sans text-sm text-zinc-300">
-          <legend className="px-1 font-sans text-sm font-bold uppercase tracking-widest text-zinc-400">
+        <fieldset className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3.5 py-3 font-sans text-sm text-[var(--text)]">
+          <legend className="px-1 font-sans text-sm font-bold uppercase tracking-widest text-[var(--text-secondary)]">
             {t("pn_sar_cohorte")}
           </legend>
           <label className="flex cursor-pointer items-start gap-2 py-0.5">
@@ -388,22 +402,22 @@ export function ProSarTab({
         </fieldset>
       )}
       {cohortInfo?.source === "explicit_runs" && (
-        <p role="status" className="font-sans text-base leading-6 text-zinc-400">
+        <p role="status" className="font-sans text-base leading-6 text-[var(--text-secondary)]">
           {t("pn_sar_cohorte_explicita", { n: cohortInfo.task_ids?.length ?? 0 })}
         </p>
       )}
       {cohortError && (
         <p
           role="alert"
-          className="rounded-xl border border-amber-500/40 bg-amber-950/25 px-3 py-2 font-sans text-base leading-6 text-amber-100"
+          className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 font-sans text-base leading-6 text-[var(--status-warning-text)]"
         >
           {t("pn_sar_cohorte_rechazada", { motivo: cohortError })}
         </p>
       )}
 
       {/* Summary card */}
-      <div className="bg-black/40 p-4 rounded-xl border border-white/10 space-y-2 font-mono text-sm">
-        <p className="text-base text-slate-300 leading-6 font-sans">
+      <div className="bg-[var(--surface-raised)] p-4 rounded-xl border border-[var(--border)] space-y-2 font-mono text-sm">
+        <p className="text-base text-[var(--text)] leading-6 font-sans">
           {moleculeId
             ? t("auto_b5b351f33de7")
             : t("auto_51a229f168ca")}
@@ -416,18 +430,18 @@ export function ProSarTab({
 
       {/* Analog table */}
       <div className="space-y-2">
-        <span className="block text-sm font-sans font-bold uppercase tracking-widest text-zinc-300">
+        <span className="block text-sm font-sans font-bold uppercase tracking-widest text-[var(--text)]">
           {t("pn_sar_comparables")}
         </span>
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-14 gap-3 text-zinc-400">
-            <Loader2 size={28} className="text-purple-400 animate-spin" />
+          <div className="flex flex-col items-center justify-center py-14 gap-3 text-[var(--text-secondary)]">
+            <Loader2 size={28} className="text-[var(--accent-strong)] animate-spin" />
             <p className="text-sm font-sans uppercase tracking-widest">{t("z_consultando_analogos")}</p>
           </div>
         ) : comparaciones.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-14 gap-2 text-zinc-400">
-            <GitFork size={28} className="text-white/10" />
+          <div className="flex flex-col items-center justify-center py-14 gap-2 text-[var(--text-secondary)]">
+            <GitFork size={28} className="text-[var(--text-secondary)]" />
             <p className="text-base font-sans leading-6">{t("z_sin_analogos")}</p>
           </div>
         ) : (
@@ -435,8 +449,8 @@ export function ProSarTab({
             {referencia.map(filaAnalogo)}
             {analogosReales.map((a, i) => filaAnalogo(a, i + referencia.length))}
             {otras.length > 0 && (
-              <details className="rounded-xl border border-white/10 bg-black/20 p-3">
-                <summary className="cursor-pointer text-base text-zinc-300">
+              <details className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+                <summary className="cursor-pointer text-base text-[var(--text)]">
                   {t("pn_sar_otras_moleculas", { umbral: UMBRAL_ANALOGO_PCT, n: otras.length })}
                 </summary>
                 <div className="mt-2 space-y-2">
@@ -464,7 +478,7 @@ export function ProSarTab({
             <div className="px-4 pb-4">
               <section
                 aria-label={t("pn_sar_ficha_del_analogo")}
-                className="rounded-xl border border-white/10 bg-black/30 p-4"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4"
               >
                 <FichaDelAnalogo a={selected} t={t} />
               </section>
@@ -482,11 +496,22 @@ export function ProSarTab({
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-xl bg-[#0a0d16] border border-purple-500/15 rounded-2xl shadow-2xl overflow-hidden"
+            ref={detailRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={detailTitle}
+            className="relative w-full max-w-xl bg-[var(--surface-panel)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden"
           >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-3">
+              <h3 id={detailTitle} className="text-base font-semibold">{t("pn_sar_ficha_del_analogo")}</h3>
+              <button type="button" aria-label={t("c_cerrar")} onClick={() => setSelected(null)} className="rounded p-2 focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
             <div className="p-6 space-y-4">
               <FichaDelAnalogo a={selected} t={t} />
-              <p role="note" className="text-base font-sans leading-6 text-zinc-400">
+              <p role="note" className="text-base font-sans leading-6 text-[var(--text-secondary)]">
                 {t("pn_sar_sin_pose_que_comparar")}
               </p>
             </div>

@@ -66,7 +66,7 @@ para `ensamble_conformacional`, formato `social_vertical`, dispositivo GPU,
 sin `QC_ABORTADO`. Se usó `-SoloConstruir` para comprobar construcción y QC;
 no demuestra todavía el render, título, cierre y codificación del MP4 completo.
 Los hashes de todos los archivos del trabajo original permanecieron iguales.
-Evidencia local: `dist/molcy-diagnostico-20261006/resultado.json` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\dist\molcy-diagnostico-20261006) y logs anexos.
+Evidencia local: `dist/molcy-diagnostico-20261006/resultado.json` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\dist\molcy-diagnostico-20261006) y logs anexos.
 Los tres archivos Python corregidos se copiaron al runtime ya preparado y se
 precompilaron con Python embebido 3.11.9; sus hashes coinciden con el código
 fuente. El motor incluido conserva sus 54 archivos íntegros. `smoke:prod`

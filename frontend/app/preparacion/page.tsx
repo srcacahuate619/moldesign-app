@@ -14,7 +14,7 @@ import { apuntarCursorDelChat } from "@/lib/cursorDelChat";
  * `CaseProvider` aquí duplicaría el autoguardado del caso abierto en Evaluación.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { EvaluationSelect } from "@/components/preparacion/EvaluationSelect";
 import { InsigniaDeCorridaGuardada } from "@/components/science/InsigniaDeCorridaGuardada";
@@ -25,7 +25,7 @@ import { crearRepositorioDeCasos } from "@/lib/cases/factory";
 import { pedirEvaluacion } from "@/lib/peticionDeEvaluacion";
 import { escucharPeticionesDePreparacion, pedirPreparacion } from "@/lib/peticionDePreparacion";
 import { anotarDecision } from "@/lib/decisionesDeCaso";
-import { CaseError, presentCaseErrorDetail, type CaseIndexEntry, type CaseRecord, type CaseRun, type RunInputsRelation } from "@/lib/cases/types";
+import { CaseError, presentCaseErrorDetail, type CaseIndexEntry, type CaseRecord, type CaseRun } from "@/lib/cases/types";
 import {
   buildCaseProjection,
   DossierError,
@@ -41,7 +41,6 @@ import {
   type AuditoriaPreparacion,
   type BloquePreparacionId,
   type EstadoBloque,
-  type EstadoCampo,
   type EstadoPreparacion,
   type RequisitoPreparacion,
 } from "@/lib/preparacion";
@@ -52,317 +51,13 @@ import {
 } from "lucide-react";
 
 type GateId = BloquePreparacionId;
-type Locale = "es" | "en";
-
-const gates = {
-  receptor: {
-    number: "01", icon: Boxes,
-    es: { name: "Receptor y sitio", summary: "Identidad de la estructura, cadenas, residuos y sitio de unión.", details: ["Estructura y cadena trazables", "Huecos o residuos incompletos declarados", "Sitio y caja de búsqueda identificados"] },
-    en: { name: "Receptor and site", summary: "Structure identity, chains, residues and binding site.", details: ["Traceable structure and chain", "Gaps or incomplete residues declared", "Site and search box identified"] },
-  },
-  ligando: {
-    number: "02", icon: FlaskConical,
-    es: { name: "Estado químico", summary: "Protonación, tautomería y estereoquímica del ligando.", details: ["Estado usado en la evaluación", "Alternativas sin resolver visibles", "Identidad química reproducible"] },
-    en: { name: "Chemical state", summary: "Ligand protonation, tautomerism and stereochemistry.", details: ["State used in the evaluation", "Unresolved alternatives visible", "Reproducible chemical identity"] },
-  },
-  pose: {
-    number: "03", icon: ScanSearch,
-    es: { name: "Pose y correspondencia", summary: "Coordenadas, selección de pose y mapeo entre ligandos.", details: ["Pose de origen recuperable", "Regla de selección documentada", "Correspondencia atómica de la serie"] },
-    en: { name: "Pose and mapping", summary: "Coordinates, pose selection and mapping between ligands.", details: ["Source pose recoverable", "Selection rule documented", "Atomic mapping across the series"] },
-  },
-  entorno: {
-    number: "04", icon: Layers3,
-    es: { name: "Entorno del sitio", summary: "Aguas, metales, cofactores y decisiones de preparación.", details: ["Componentes cercanos identificados", "Tratamiento de aguas declarado", "Decisiones sobre metales y cofactores"] },
-    en: { name: "Site environment", summary: "Waters, metals, cofactors and preparation decisions.", details: ["Nearby components identified", "Water handling declared", "Metal and cofactor decisions"] },
-  },
-  procedencia: {
-    number: "05", icon: Database,
-    es: { name: "Procedencia y entrega", summary: "Archivos, versiones, hashes y límites de la transferencia.", details: ["Archivos de entrada y salida verificables", "Versiones y parámetros de la corrida", "Ambigüedades pendientes conservadas"] },
-    en: { name: "Provenance and handoff", summary: "Files, versions, hashes and transfer limits.", details: ["Verifiable input and output files", "Run versions and parameters", "Pending ambiguities preserved"] },
-  },
-} as const;
-
-/** Nombre de cada requisito por su clave estable. Sin entrada, se usa la etiqueta del backend. */
-const requisitos: Record<string, Record<Locale, string>> = {
-  "receptor.seccion_catalogo": { es: "Sección del catálogo", en: "Catalog section" },
-  "receptor.identidad": { es: "Receptor preparado", en: "Prepared receptor" },
-  "receptor.cadenas": { es: "Cadenas del receptor", en: "Receptor chains" },
-  "receptor.caja": { es: "Caja de búsqueda", en: "Search box" },
-  "receptor.cadenas_excluidas": { es: "Cadenas excluidas junto al sitio", en: "Excluded chains near the site" },
-  "receptor.residuos_retirados": { es: "Residuos retirados por la preparación", en: "Residues removed by preparation" },
-  "receptor.cadenas_truncadas": { es: "Cadenas laterales truncadas", en: "Truncated side chains" },
-  "receptor.huecos": { es: "Huecos del esqueleto", en: "Backbone gaps" },
-  "receptor.protonacion": { es: "Protonación del receptor", en: "Receptor protonation" },
-  "receptor.entrada": { es: "Archivo del receptor", en: "Receptor file" },
-  "receptor.confianza_estructural": { es: "Confianza de la estructura (pLDDT)", en: "Structure confidence (pLDDT)" },
-  "receptor.recorte": { es: "Recorte del receptor", en: "Receptor crop" },
-  "receptor.disulfuros": { es: "Puentes disulfuro", en: "Disulfide bridges" },
-  "receptor.altlocs": { es: "Conformaciones alternativas", en: "Alternate conformations" },
-  "receptor.constructo": { es: "Constructo cristalizado", en: "Crystallized construct" },
-  "receptor.ocupacion_cero": { es: "Ocupación cero en el depósito", en: "Zero occupancy in the deposit" },
-  "receptor.campo_de_fuerzas": { es: "Cobertura del campo de fuerzas", en: "Force-field coverage" },
-  "ligando.identidad": { es: "Ligando acoplado", en: "Docked ligand" },
-  "ligando.ph": { es: "pH de protonación", en: "Protonation pH" },
-  "ligando.especie": { es: "Especie acoplada", en: "Docked species" },
-  "ligando.tautomero": { es: "Tautómero", en: "Tautomer" },
-  "ligando.estereoquimica": { es: "Estereoquímica", en: "Stereochemistry" },
-  "ligando.covalente": { es: "Unión covalente", en: "Covalent binding" },
-  "ligando.campo_de_fuerzas": { es: "Cobertura del campo de fuerzas", en: "Force-field coverage" },
-  "pose.origen": { es: "Poses de la corrida", en: "Run poses" },
-  "pose.validez_fisica": { es: "Validez física de la pose principal", en: "Physical validity of the main pose" },
-  "pose.regla_de_seleccion": { es: "Regla de selección", en: "Selection rule" },
-  "pose.correspondencia_serie": { es: "Correspondencia atómica de la serie", en: "Atomic mapping across the series" },
-  "entorno.metales_cofactores": { es: "Metales y cofactores junto al sitio", en: "Metals and cofactors near the site" },
-  "entorno.aguas": { es: "Aguas junto al sitio", en: "Waters near the site" },
-  "entorno.otras_especies": { es: "Otras especies junto al sitio", en: "Other species near the site" },
-  "entorno.politica": { es: "Política de heteroátomos", en: "Heteroatom policy" },
-  "entorno.referencia": { es: "Referencia de las distancias", en: "Distance reference" },
-  "entorno.membrana": { es: "Proteína de membrana", en: "Membrane protein" },
-  "entorno.ensayo": { es: "Contexto de ensayo", en: "Assay context" },
-  "entorno.ensayo.ph": { es: "pH del ensayo frente al de protonación", en: "Assay pH versus protonation pH" },
-  "entorno.ensayo.cadenas": { es: "Cadenas del constructo frente a las del receptor", en: "Construct chains versus receptor chains" },
-  "entorno.ensayo.cofactores": { es: "Cofactores del ensayo frente a los conservados", en: "Assay cofactors versus kept cofactors" },
-  "procedencia.hashes": { es: "Hashes de entrada y salida", en: "Input and output hashes" },
-  "procedencia.versiones": { es: "Versiones de la corrida", en: "Run versions" },
-  "procedencia.semilla": { es: "Semilla y parámetros", en: "Seed and parameters" },
-  "procedencia.commit": { es: "Commit de código", en: "Code commit" },
-  "procedencia.relacion": { es: "Relación con los inputs del caso", en: "Relation to the case inputs" },
-  "procedencia.previa_bloqueantes": { es: "Bloqueantes de la comprobación previa", en: "Pre-check blockers" },
-  "procedencia.previa_advertencias": { es: "Advertencias de la comprobación previa", en: "Pre-check warnings" },
-  "procedencia.previa_sin_evaluar": { es: "Controles previos sin evaluar", en: "Pre-checks not evaluated" },
-};
-
-const estadosCampo: Record<EstadoCampo, Record<Locale, string>> = {
-  NO_DEFINIDO: { es: "NO DEFINIDO", en: "NOT DEFINED" },
-  NO_EVALUADO: { es: "NO EVALUADO", en: "NOT EVALUATED" },
-  NO_DISPONIBLE: { es: "NO DISPONIBLE", en: "NOT AVAILABLE" },
-  NO_APLICA: { es: "NO APLICA", en: "NOT APPLICABLE" },
-  REVISAR: { es: "REVISAR", en: "REVIEW" },
-  ABSTENCION: { es: "ABSTENCIÓN", en: "ABSTENTION" },
-  REGISTRADO: { es: "REGISTRADO", en: "RECORDED" },
-  PASA: { es: "PASA", en: "PASSES" },
-};
-
-const copy = {
-  es: {
-    eyebrow: "PREPARACIÓN ESTRUCTURAL",
-    intro: "Reúne las decisiones que convierten una pose en un sistema transferible. Una revisión honesta distingue lo resuelto, lo que requiere juicio y lo que impide continuar.",
-    draft: "Auditor en desarrollo",
-    source: "EVALUACIÓN DE ORIGEN",
-    sourceTitle: "Selecciona una corrida",
-    sourceMissing: "Aún no hay una evaluación vinculada.",
-    sourceDetail: "Aquí aparecerán el receptor, el ligando y la ejecución exacta elegida. El estado de preparación dependerá de esa evidencia.",
-    sourceLogin: "Inicia sesión para elegir uno de tus casos.",
-    sourceLoading: "Cargando casos…",
-    sourceEmpty: "Todavía no hay casos. Crea uno y evalúa una molécula en Evaluación.",
-    sourceGo: "Ir a Evaluación",
-    reevaluarCon: "Volver a evaluar en este caso con",
-    desdeMoldexBuscando: "Buscando el caso de la corrida guardada…",
-    desdeMoldexSinCaso: "Ningún caso tuyo contiene esa corrida guardada. La auditoría necesita el caso que la produjo: sus inputs, su comprobación previa y sus decisiones.",
-    decidir: "Asumir esta incertidumbre",
-    decidirBloqueante: "Dejar escrita una decisión (no levanta el bloqueo)",
-    decidirAyuda: "Queda en el caso y en el informe, con la fecha y la corrida sobre la que decidiste.",
-    decidirEtiqueta: "Justificación",
-    decidirEjemplo: "Por qué se puede seguir con esta incertidumbre",
-    decidirGuardar: "Registrar",
-    decidirCancelar: "Cancelar",
-    decidirCorta: "Escribe una justificación breve.",
-    decidirErrorOtroCaso: "No se pudo guardar la decisión del caso",
-    decidida: "Decisión del investigador",
-    decididaNoLevanta: "Queda registrada; el bloqueo sigue.",
-    decididaOtras: (n: number) => n === 1
-      ? "Hay 1 decisión de otra corrida de este caso: no se aplica a ésta."
-      : `Hay ${n} decisiones de otras corridas de este caso: no se aplican a ésta.`,
-    sourcePick: "Caso",
-    sourcePlaceholder: "Elige un caso…",
-    evaluationPick: "Evaluación del caso",
-    evaluationPlaceholder: "Elige una evaluación…",
-    evaluationHint: "Elige cualquier evaluación completada con resultado guardado. Al abrir el caso se selecciona la más reciente disponible.",
-    evaluationLoading: "Cargando evaluaciones…",
-    evaluationLabel: (n: number) => `Evaluación ${n}`,
-    evaluationDate: "Fecha de la evaluación",
-    evaluationMode: "Modo",
-    evaluationSingle: "Único",
-    evaluationEnsemble: (k: number) => `Ensamble · K=${k}`,
-    evaluationModeMissing: "Modo no registrado",
-    evaluationRunning: "En curso",
-    evaluationFailed: "Fallida",
-    evaluationCancelled: "Cancelada",
-    evaluationNoResult: "Sin resultado guardado",
-    evaluationMissing: "La evaluación seleccionada ya no está en este caso. Elige otra evaluación.",
-    sourceDataPending: "Se identifica al auditar la evaluación",
-    sourceNotRecorded: "No registrado en esta evaluación",
-    sourceRun: "Corrida",
-    sourceReceptor: "Receptor",
-    sourceLigand: "Ligando",
-    sourceListError: "No se pudieron leer los casos",
-    sinCorrida: "Este caso no tiene ninguna corrida. Evalúa una molécula antes de auditar su preparación.",
-    sinTerminar: "La evaluación no ha terminado. Sólo se auditan evaluaciones completadas.",
-    sinCompletar: "La evaluación se canceló o falló. Elige una evaluación completada o genera una nueva en Evaluación.",
-    sinMolecula: "La corrida terminó, pero el caso no guardó su molécula. Ábrelo en Evaluación para recuperar el resultado.",
-    relation: {
-      corresponde: "La corrida corresponde a los inputs actuales del caso.",
-      corrida_anterior: "La comprobación no coincide o falta: pueden haber cambiado los inputs o el método de comprobación. No se puede confirmar que la corrida corresponda a la hipótesis actual; se audita la corrida.",
-      desconocida: "La corrida no guardó la huella de sus inputs.",
-    } as Record<RunInputsRelation, string>,
-    board: "MAPA DE PREPARACIÓN",
-    boardTitle: "Lo que debe quedar explícito",
-    boardHint: "Abre cada bloque para ver qué evidencia se revisó y con qué resultado.",
-    unevaluated: "SIN EVALUAR",
-    blockState: { BLOQUEADO: "BLOQUEADO", REVISION: "REVISIÓN", REGISTRADO: "REGISTRADO" } as Record<EstadoBloque, string>,
-    essential: "imprescindible",
-    source_: "fuente",
-    status: "ESTADO DEL SISTEMA",
-    pending: "Pendiente de una corrida",
-    pendingText: "Ningún requisito se marca como cumplido hasta comprobar los archivos y decisiones de la evaluación seleccionada.",
-    auditing: "Auditando la corrida…",
-    globalState: { BLOQUEADO: "Bloqueado", REVISION: "Revisión", TRANSFERIBLE: "Transferible" } as Record<EstadoPreparacion, string>,
-    counts: (b: number, r: number) => `${b} imprescindible(s) sin resolver · ${r} para revisar`,
-    countsRutinarias: (n: number) => n === 1 ? " (1 rutinaria)" : ` (${n} rutinarias)`,
-    countsDecididos: (n: number) => n === 1 ? " · 1 decidido" : ` · ${n} decididos`,
-    revisionDe: { caso: "Del caso", rutinaria: "Sólo rutinaria" },
-    rutinaria: "Rutinaria",
-    blockRutinaria: "RUTINARIA",
-    razon: {
-      BLOQUEADO: "Falta evidencia imprescindible o hay una abstención declarada.",
-      REVISION: "Hay decisiones científicas abiertas que el cálculo siguiente heredaría.",
-      rutinaria: "Nada propio de este caso pide revisión: sólo quedan las revisiones que esta ruta pide en toda corrida. Aun resueltas, la transferencia a un cálculo FEP no está demostrada: FEP-06 sigue sin sellar.",
-      techo: "Todos los requisitos tienen dato registrado, pero la transferencia a un cálculo FEP no está demostrada: FEP-06 sigue sin sellar.",
-      techoDecidido: "Todos los requisitos tienen dato registrado o una decisión justificada, pero la transferencia a un cálculo FEP no está demostrada: FEP-06 sigue sin sellar.",
-      TRANSFERIBLE: "Controles superados para el alcance declarado.",
-    },
-    alcance: "Auditor de readiness para FEP en desarrollo",
-    refresh: "Volver a auditar",
-    auditError: "No se pudo auditar la corrida",
-    auditIdentityError: "La auditoría recibida no corresponde a la evaluación seleccionada.",
-    legend: "ESTADOS POSIBLES",
-    blocked: "Bloqueado",
-    blockedDesc: "Falta evidencia imprescindible.",
-    review: "Revisión",
-    reviewDesc: "Hay una decisión científica abierta. Si sólo queda lo que pide toda corrida de esta ruta, se marca como rutinaria.",
-    ready: "Transferible",
-    readyDesc: "Controles superados para el alcance declarado. No se emite mientras FEP-06 no esté sellado.",
-    transfer: "PAQUETE DE TRANSFERENCIA",
-    transferTitle: "Una salida reproducible",
-    transferText: "La entrega reunirá estructuras, decisiones, parámetros y un manifiesto verificable. Una pose atractiva por sí sola no basta.",
-    export: "Descargar paquete de la corrida",
-    exporting: "Preparando paquete…",
-    exportHint: "Disponible cuando haya una corrida auditada.",
-    exportNote: "Es el paquete reproducible del dossier de esta corrida. No es un paquete FEP.",
-    exportSaved: "Paquete guardado",
-    exportError: "No se pudo preparar el paquete",
-    noBackend: "Auditor de readiness para FEP en desarrollo · la transferencia a un cálculo FEP no está demostrada",
-  },
-  en: {
-    eyebrow: "STRUCTURAL PREPARATION",
-    intro: "Gather the decisions that turn a pose into a transferable system. An honest review separates what is resolved, what needs judgment and what prevents progress.",
-    draft: "Auditor in development",
-    source: "SOURCE EVALUATION",
-    sourceTitle: "Select a run",
-    sourceMissing: "No evaluation is linked yet.",
-    sourceDetail: "The exact selected receptor, ligand and run will appear here. Preparation status will depend on that evidence.",
-    sourceLogin: "Sign in to choose one of your cases.",
-    sourceLoading: "Loading cases…",
-    sourceEmpty: "There are no cases yet. Create one and evaluate a molecule in Evaluation.",
-    sourceGo: "Go to Evaluation",
-    reevaluarCon: "Evaluate again in this case with",
-    desdeMoldexBuscando: "Looking for the saved run's case…",
-    desdeMoldexSinCaso: "None of your cases contains that saved run. The audit needs the case that produced it: its inputs, its pre-check and its decisions.",
-    decidir: "Accept this uncertainty",
-    decidirBloqueante: "Record a decision (does not lift the block)",
-    decidirAyuda: "It is kept in the case and in the report, with the date and the run you decided on.",
-    decidirEtiqueta: "Justification",
-    decidirEjemplo: "Why work can continue with this uncertainty",
-    decidirGuardar: "Record",
-    decidirCancelar: "Cancel",
-    decidirCorta: "Write a brief justification.",
-    decidirErrorOtroCaso: "Could not save the decision for case",
-    decidida: "Researcher decision",
-    decididaNoLevanta: "It is recorded; the block remains.",
-    decididaOtras: (n: number) => n === 1
-      ? "There is 1 decision from another run of this case: it does not apply to this one."
-      : `There are ${n} decisions from other runs of this case: they do not apply to this one.`,
-    sourcePick: "Case",
-    sourcePlaceholder: "Choose a case…",
-    evaluationPick: "Case evaluation",
-    evaluationPlaceholder: "Choose an evaluation…",
-    evaluationHint: "Choose any completed evaluation with a saved result. The most recent available is selected when you open the case.",
-    evaluationLoading: "Loading evaluations…",
-    evaluationLabel: (n: number) => `Evaluation ${n}`,
-    evaluationDate: "Evaluation date",
-    evaluationMode: "Mode",
-    evaluationSingle: "Single",
-    evaluationEnsemble: (k: number) => `Ensemble · K=${k}`,
-    evaluationModeMissing: "Mode not recorded",
-    evaluationRunning: "In progress",
-    evaluationFailed: "Failed",
-    evaluationCancelled: "Canceled",
-    evaluationNoResult: "No saved result",
-    evaluationMissing: "The selected evaluation is no longer in this case. Choose another evaluation.",
-    sourceDataPending: "Identified when auditing the evaluation",
-    sourceNotRecorded: "Not recorded for this evaluation",
-    sourceRun: "Run",
-    sourceReceptor: "Receptor",
-    sourceLigand: "Ligand",
-    sourceListError: "Cases could not be read",
-    sinCorrida: "This case has no run. Evaluate a molecule before auditing its preparation.",
-    sinTerminar: "The evaluation has not finished. Only completed evaluations can be audited.",
-    sinCompletar: "The evaluation was canceled or failed. Choose a completed evaluation or start a new one in Evaluation.",
-    sinMolecula: "The run finished, but the case did not store its molecule. Open it in Evaluation to recover the result.",
-    relation: {
-      corresponde: "The run matches the case's current inputs.",
-      corrida_anterior: "The check does not match or is missing: the inputs or the checking method may have changed. The run cannot be confirmed to match the current hypothesis; the audit describes the run.",
-      desconocida: "The run did not store its input fingerprint.",
-    } as Record<RunInputsRelation, string>,
-    board: "PREPARATION MAP",
-    boardTitle: "What must be explicit",
-    boardHint: "Open each block to see which evidence was reviewed and with what result.",
-    unevaluated: "NOT EVALUATED",
-    blockState: { BLOQUEADO: "BLOCKED", REVISION: "REVIEW", REGISTRADO: "RECORDED" } as Record<EstadoBloque, string>,
-    essential: "essential",
-    source_: "source",
-    status: "SYSTEM STATUS",
-    pending: "Waiting for a run",
-    pendingText: "No requirement is marked as passed until the selected evaluation's files and decisions are checked.",
-    auditing: "Auditing the run…",
-    globalState: { BLOQUEADO: "Blocked", REVISION: "Review", TRANSFERIBLE: "Transferable" } as Record<EstadoPreparacion, string>,
-    counts: (b: number, r: number) => `${b} essential item(s) unresolved · ${r} to review`,
-    countsRutinarias: (n: number) => ` (${n} routine)`,
-    countsDecididos: (n: number) => n === 1 ? " · 1 decided" : ` · ${n} decided`,
-    revisionDe: { caso: "Case-specific", rutinaria: "Routine only" },
-    rutinaria: "Routine",
-    blockRutinaria: "ROUTINE",
-    razon: {
-      BLOQUEADO: "Essential evidence is missing or an abstention is declared.",
-      REVISION: "Scientific decisions remain open that the next calculation would inherit.",
-      rutinaria: "Nothing specific to this case needs review: only the reviews this route requests for every run remain. Even once resolved, transfer to an FEP calculation is not demonstrated: FEP-06 is still unsealed.",
-      techo: "Every requirement has recorded data, but transfer to an FEP calculation is not demonstrated: FEP-06 is still unsealed.",
-      techoDecidido: "Every requirement has recorded data or a justified decision, but transfer to an FEP calculation is not demonstrated: FEP-06 is still unsealed.",
-      TRANSFERIBLE: "Checks passed for the declared scope.",
-    },
-    alcance: "FEP readiness auditor in development",
-    refresh: "Audit again",
-    auditError: "The run could not be audited",
-    auditIdentityError: "The received audit does not match the selected evaluation.",
-    legend: "POSSIBLE STATES",
-    blocked: "Blocked",
-    blockedDesc: "Essential evidence is missing.",
-    review: "Review",
-    reviewDesc: "A scientific decision remains open. If only what every run of this route requests remains, it is marked as routine.",
-    ready: "Transferable",
-    readyDesc: "Checks passed for the declared scope. Not issued while FEP-06 is unsealed.",
-    transfer: "HANDOFF PACKAGE",
-    transferTitle: "A reproducible output",
-    transferText: "The handoff will include structures, decisions, parameters and a verifiable manifest. An attractive pose alone is not enough.",
-    export: "Download the run package",
-    exporting: "Preparing package…",
-    exportHint: "Available once a run has been audited.",
-    exportNote: "This is the reproducible dossier package of this run. It is not an FEP package.",
-    exportSaved: "Package saved",
-    exportError: "The package could not be prepared",
-    noBackend: "FEP readiness auditor in development · transfer to an FEP calculation is not demonstrated",
-  },
-};
+const iconosPorBloque = {
+  receptor: Boxes,
+  ligando: FlaskConical,
+  pose: ScanSearch,
+  entorno: Layers3,
+  procedencia: Database,
+} satisfies Record<GateId, typeof Boxes>;
 
 const colorEstadoGlobal: Record<EstadoPreparacion, string> = {
   BLOQUEADO: "var(--categoria-refutacion)",
@@ -403,7 +98,8 @@ function ultimaCompletada(record: CaseRecord): string {
 
 function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType<typeof useAuth>, "user" | "isLoading">) {
   const { t, locale } = useLanguage();
-  const c = copy[locale];
+  const mensajeActual = useEffectEvent((error: unknown) => mensaje(error, t));
+  const errorDeIdentidad = useEffectEvent(() => new Error(t("pe_ui_auditIdentityError")));
   const [expanded, setExpanded] = useState<GateId | null>("receptor");
 
   const ownerId = user?.user_id ?? null;
@@ -411,6 +107,8 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
 
   const [casos, setCasos] = useState<readonly CaseIndexEntry[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+  const [intentoLista, setIntentoLista] = useState(0);
+  const decisionPorEnfocar = useRef<string | null>(null);
   const [casoId, setCasoId] = useState<string>("");
   // Se actualiza al seleccionar, antes de esperar a que React vuelva a pintar.
   const casoIdActual = useRef("");
@@ -425,6 +123,7 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
   const corridas = useMemo(() => caso ? corridasDelCaso(caso) : [], [caso]);
   const corrida = useMemo(() => caso ? corridaDelCaso(caso, corridaId || undefined) : null, [caso, corridaId]);
   const [auditoria, setAuditoria] = useState<AuditoriaPreparacion | null>(null);
+  const origenDeAuditoria = useRef<{ caso: typeof caso; corrida: typeof corrida } | null>(null);
   const [auditando, setAuditando] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
@@ -472,12 +171,12 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
         setListError(null);
       })
       .catch((error: unknown) => {
-        if (vivo) setListError(mensaje(error, t));
+        if (vivo) setListError(mensajeActual(error));
       });
     return () => {
       vivo = false;
     };
-  }, [repository, t]);
+  }, [repository, intentoLista]);
 
   useEffect(() => {
     let vivo = true;
@@ -499,12 +198,12 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
       setCorridaId(elegida);
       setCaso(record);
     }).catch((error: unknown) => {
-      if (vivo && mio === lectura.current) setCaseError(mensaje(error, t));
+      if (vivo && mio === lectura.current) setCaseError(mensajeActual(error));
     }).finally(() => {
       if (vivo && mio === lectura.current) setCargandoCaso(false);
     });
     return () => { vivo = false; };
-  }, [repository, casoId, intento, invalidar, t]);
+  }, [repository, casoId, intento, invalidar]);
 
   // Preparación no se desmonta al cambiar de pestaña (PersistentKeepAliveLayout): conserva el caso abierto y su
   // auditoría, que es lo caro. Al VOLVER se refresca en silencio: la lista de casos y el caso abierto. Si el caso no
@@ -537,7 +236,10 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
 
   useEffect(() => {
     const mio = ++token.current;
-    setAuditoria(null);
+    if (origenDeAuditoria.current?.caso !== caso || origenDeAuditoria.current?.corrida !== corrida) {
+      setAuditoria(null);
+    }
+    origenDeAuditoria.current = { caso, corrida };
     setAuditError(null);
     setAuditando(false);
     if (!caso || corrida?.kind !== "auditable") return;
@@ -549,17 +251,17 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
         const resultado = await requestPreparacion(
           corrida.reportable.moleculeId, projection, controller.signal,
         );
-        if (resultado.corrida?.task_id !== corrida.reportable.taskId) throw new Error(c.auditIdentityError);
+        if (resultado.corrida?.task_id !== corrida.reportable.taskId) throw errorDeIdentidad();
         if (mio === token.current) setAuditoria(resultado);
       } catch (error) {
         if ((error as { name?: string } | null)?.name === "AbortError") return;
-        if (mio === token.current) setAuditError(mensaje(error, t));
+        if (mio === token.current) setAuditError(mensajeActual(error));
       } finally {
         if (mio === token.current) setAuditando(false);
       }
     })();
     return () => controller.abort();
-  }, [caso, corrida, locale, c.auditIdentityError, t]);
+  }, [caso, corrida, locale]);
 
   const exportar = useCallback(async () => {
     if (!caso || corrida?.kind !== "auditable" || !auditoria || auditando || exportando) return;
@@ -574,54 +276,79 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
       if (mio !== token.current || controller.signal.aborted) return;
       const nombre = artefacto.filename ?? dossierPackageFilename(caso.id, corrida.reportable.taskId);
       saveBlobAs(artefacto.blob, nombre);
-      setExportMsg({ ok: true, texto: `${c.exportSaved}: ${nombre}` });
+      setExportMsg({ ok: true, texto: `${t("pe_ui_exportSaved")}: ${nombre}` });
     } catch (error) {
-      if (mio === token.current && !controller.signal.aborted) setExportMsg({ ok: false, texto: `${c.exportError}: ${mensaje(error, t)}` });
+      if (mio === token.current && !controller.signal.aborted) setExportMsg({ ok: false, texto: `${t("pe_ui_exportError")}: ${mensaje(error, t)}` });
     } finally {
       if (exportController.current === controller) {
         exportController.current = null;
         setExportando(false);
       }
     }
-  }, [caso, corrida, auditoria, auditando, exportando, c.exportSaved, c.exportError, t]);
+  }, [caso, corrida, auditoria, auditando, exportando, t]);
 
   // Moldex pide auditar una corrida guardada. Trae el `task_id`, no el caso: se busca
   // cuál lo tiene en su libro, primero por la última corrida del índice y, si no, leyendo
   // los casos. Si ninguno lo tiene, se dice; el caso es lo que la auditoría necesita.
-  const [desdeMoldex, setDesdeMoldex] = useState<{ buscando: boolean; sinCaso: boolean }>({
-    buscando: false, sinCaso: false,
-  });
-  useEffect(() => escucharPeticionesDePreparacion(({ taskId }) => {
-    if (!repository) return;
-    setDesdeMoldex({ buscando: true, sinCaso: false });
-    void (async () => {
-      const indice = (await repository.listCases().catch(() => [] as CaseIndexEntry[]))
-        .filter((entrada) => !entrada.unavailable);
-      const directo = indice.find((entrada) => entrada.activeRun?.taskId === taskId);
-      let encontrado = directo?.id ?? null;
-      for (const entrada of encontrado ? [] : indice) {
-        const record = await repository.readCase(entrada.id).catch(() => null);
-        if (record && corridasDelCaso(record).some((run) => run.taskId === taskId)) {
-          encontrado = entrada.id;
-          break;
+  const [desdeMoldex, setDesdeMoldex] = useState<{
+    taskId: string; estado: "buscando" | "sin-caso" | "error";
+  } | null>(null);
+  const busquedaMoldex = useRef(0);
+  const abandonarBusquedaMoldex = () => {
+    ++busquedaMoldex.current;
+    setDesdeMoldex(null);
+  };
+
+  useEffect(() => {
+    let viva = true;
+    const dejarDeEscuchar = escucharPeticionesDePreparacion(({ taskId }) => {
+      if (!repository) return false;
+      const id = ++busquedaMoldex.current;
+      const vigente = () => viva && id === busquedaMoldex.current;
+      setDesdeMoldex({ taskId, estado: "buscando" });
+      void (async () => {
+        const indice = (await repository.listCases()).filter((entrada) => !entrada.unavailable);
+        if (!vigente()) return;
+        const directo = indice.find((entrada) => entrada.activeRun?.taskId === taskId);
+        let encontrado = directo?.id ?? null;
+        let falloDeLectura = false;
+        for (const entrada of encontrado ? [] : indice) {
+          const record = await repository.readCase(entrada.id).catch(() => {
+            falloDeLectura = true;
+            return null;
+          });
+          if (!vigente()) return;
+          if (record && corridasDelCaso(record).some((run) => run.taskId === taskId)) {
+            encontrado = entrada.id;
+            break;
+          }
         }
-      }
-      setDesdeMoldex({ buscando: false, sinCaso: !encontrado });
-      if (!encontrado) return;
-      ++lectura.current;
-      invalidar();
-      abandonarDecision();
-      // La corrida que pidió Moldex, no la última del caso.
-      seleccion.current = taskId;
-      seleccionExplicita.current = true;
-      setCorridaId(taskId);
-      setCaso(null);
-      casoIdActual.current = encontrado;
-      setCasoId(encontrado);
-      // Si es el mismo caso, React no vuelve a leerlo sólo por setCasoId.
-      setIntento((anterior) => anterior + 1);
-    })();
-  }), [repository, invalidar, abandonarDecision]);
+        if (!encontrado) {
+          setDesdeMoldex({ taskId, estado: falloDeLectura ? "error" : "sin-caso" });
+          return;
+        }
+        setDesdeMoldex(null);
+        ++lectura.current;
+        invalidar();
+        abandonarDecision();
+        seleccion.current = taskId;
+        seleccionExplicita.current = true;
+        setCorridaId(taskId);
+        setCaso(null);
+        casoIdActual.current = encontrado;
+        setCasoId(encontrado);
+        // Para una corrida distinta del caso abierto también hay que volver a leerlo.
+        setIntento((anterior) => anterior + 1);
+      })().catch(() => {
+        if (vigente()) setDesdeMoldex({ taskId, estado: "error" });
+      });
+      return true;
+    });
+    return () => {
+      viva = false;
+      dejarDeEscuchar();
+    };
+  }, [repository, invalidar, abandonarDecision]);
 
   // El chat de MolChat pide auditar la corrida que acaba de evaluar (acción de host `audit_case_preparation`).
   // Se atiende por el MISMO camino que la petición de Moldex —abre el caso que tiene esa corrida y esta pestaña
@@ -660,8 +387,12 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
     const pedido = peticionChat.current;
     if (!pedido) return;
     const terminar = (result: Record<string, unknown>) => { peticionChat.current = null; pedido.respond(result); };
-    if (desdeMoldex.sinCaso) { terminar({ status: "case_not_found" }); return; }
-    if (desdeMoldex.buscando || cargandoCaso || !caso || seleccion.current !== pedido.taskId) return;
+    if (desdeMoldex?.taskId === pedido.taskId) {
+      if (desdeMoldex.estado === "sin-caso") terminar({ status: "case_not_found" });
+      if (desdeMoldex.estado === "error") terminar({ status: "audit_failed", reason: t("pr_busqueda_corrida_fallida") });
+      return;
+    }
+    if (desdeMoldex?.estado === "buscando" || cargandoCaso || !caso || seleccion.current !== pedido.taskId) return;
     const normalizar = (texto: string) => texto.normalize("NFC").trim().toLocaleLowerCase();
     if (normalizar(caso.name) !== normalizar(pedido.caseName)) { terminar({ status: "case_mismatch" }); return; }
     if (corrida && corrida.kind !== "auditable") { terminar({ status: "not_auditable", reason: corrida.kind }); return; }
@@ -673,9 +404,10 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
       status: "audited", molecule_id: corrida.reportable.moleculeId, estado: auditoria.estado,
       projection: buildCaseProjection({ ...caso, activeRun: corrida.run }, corrida.reportable, corrida.relation),
     });
-  }, [auditoria, auditError, auditando, caso, corrida, desdeMoldex, cargandoCaso]);
+  }, [auditoria, auditError, auditando, caso, corrida, desdeMoldex, cargandoCaso, t]);
 
   const cambiarCaso = (id: string) => {
+    abandonarBusquedaMoldex();
     ++lectura.current;
     invalidar();
     abandonarDecision();
@@ -687,6 +419,7 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
     setCasoId(id);
   };
   const cambiarCorrida = (id: string) => {
+    abandonarBusquedaMoldex();
     invalidar();
     abandonarDecision();
     seleccion.current = id;
@@ -697,15 +430,15 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
     const date = new Date(iso);
     return Number.isFinite(date.getTime())
       ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(date)
-      : c.sourceNotRecorded;
+      : t("pe_ui_sourceNotRecorded");
   };
   const fechaCorrida = (run: CaseRun) => fecha(run.startedAt);
-  const modoCorrida = (run: CaseRun) => !run.protocol ? c.evaluationModeMissing
-    : run.protocol.conformers > 1 ? c.evaluationEnsemble(run.protocol.conformers) : c.evaluationSingle;
-  const motivoCorrida = (run: CaseRun) => run.executionState === "failed" ? c.evaluationFailed
-    : run.executionState === "cancelled" ? c.evaluationCancelled
-      : run.executionState !== "completed" ? c.evaluationRunning
-        : !run.moleculeId ? c.evaluationNoResult : null;
+  const modoCorrida = (run: CaseRun) => !run.protocol ? t("pe_ui_evaluationModeMissing")
+    : run.protocol.conformers > 1 ? t("pe_ui_evaluationEnsemble", { k: run.protocol.conformers }) : t("pe_ui_evaluationSingle");
+  const motivoCorrida = (run: CaseRun) => run.executionState === "failed" ? t("pe_ui_evaluationFailed")
+    : run.executionState === "cancelled" ? t("pe_ui_evaluationCancelled")
+      : run.executionState !== "completed" ? t("pe_ui_evaluationRunning")
+        : !run.moleculeId ? t("pe_ui_evaluationNoResult") : null;
 
   const registrarDecision = useCallback(async (clave: string, justificacion: string) => {
     const huella = auditoria?.huella_de_decision;
@@ -752,7 +485,11 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
   }, [repository, casoId, caso?.name, auditoria?.huella_de_decision]);
 
   const bloque = (id: GateId) => auditoria?.bloques.find((b) => b.id === id) ?? null;
-  const nombreRequisito = (r: RequisitoPreparacion) => requisitos[r.clave]?.[locale] ?? r.etiqueta;
+  const nombreRequisito = (r: RequisitoPreparacion) => {
+    const clave = `pe_requisito_${r.clave.replaceAll(".", "_")}`;
+    const nombre = t(clave);
+    return nombre === clave ? r.etiqueta : nombre;
+  };
   /** Se decide sobre lo que está abierto, no sobre lo que ya tiene dato ni sobre lo ya decidido. */
   const decidible = (r: RequisitoPreparacion) => Boolean(
     auditoria?.huella_de_decision && repository && !r.decision
@@ -771,65 +508,68 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
   const razonGlobal = (a: AuditoriaPreparacion) =>
     a.bloqueantes.includes("receptor.huecos") ? t("pe_hueco_estado") :
     a.estado === "REVISION" && a.en_revision.length === 0 && a.bloqueantes.length === 0
-      ? (a.decididos?.length ? c.razon.techoDecidido : c.razon.techo)
-      : a.estado === "REVISION" && a.solo_rutinaria ? c.razon.rutinaria
-      : c.razon[a.estado];
+      ? (a.decididos?.length ? t("pe_ui_razon_techoDecidido") : t("pe_ui_razon_techo"))
+      : a.estado === "REVISION" && a.solo_rutinaria ? t("pe_ui_razon_rutinaria")
+      : t(`pe_ui_razon_${a.estado}`);
   /** Lo rutinario sigue abierto: se nombra aparte, no se esconde. */
   const rutinariaAbierta = (r: RequisitoPreparacion) =>
     Boolean(r.rutinaria && auditoria?.en_revision_rutinaria?.includes(r.clave));
 
   const motivoNoAuditable =
-    corrida?.kind === "corrida_no_encontrada" ? c.evaluationMissing
-      : corrida?.kind === "sin_corrida" ? c.sinCorrida
-      : corrida?.kind === "sin_terminar" ? c.sinTerminar
-        : corrida?.kind === "sin_completar" ? c.sinCompletar
-          : corrida?.kind === "sin_molecula" ? c.sinMolecula
+    corrida?.kind === "corrida_no_encontrada" ? t("pe_ui_evaluationMissing")
+      : corrida?.kind === "sin_corrida" ? t("pe_ui_sinCorrida")
+      : corrida?.kind === "sin_terminar" ? t("pe_ui_sinTerminar")
+        : corrida?.kind === "sin_completar" ? t("pe_ui_sinCompletar")
+          : corrida?.kind === "sin_molecula" ? t("pe_ui_sinMolecula")
           : null;
   const puedeExportar = Boolean(auditoria && corrida?.kind === "auditable" && !auditando && !cargandoCaso && !exportando);
 
   return (
-    <main className="min-h-[calc(100dvh-56px)] bg-[var(--bg)] px-4 pb-16 pt-8 text-[var(--text)] sm:px-7 lg:px-10">
+    <div className="min-h-[calc(100dvh-56px)] bg-[var(--bg)] px-4 pb-16 pt-8 text-[var(--text)] sm:px-7 lg:px-10">
       <div className="mx-auto max-w-[1450px]">
-        <header className="mb-8 flex flex-wrap items-start justify-between gap-5 border-b border-[var(--border)] pb-7">
+        <header className="mb-8 grid items-start gap-3 border-b border-[var(--border)] pb-6 sm:grid-cols-[minmax(0,1fr)_max-content] sm:gap-5">
           <div className="max-w-3xl min-w-0">
-            <p className="mb-3 font-mono text-[11px] font-bold tracking-[0.22em] text-[var(--accent-strong)]">{c.eyebrow}</p>
+            <p className="mb-3 font-mono text-[11px] font-bold tracking-[0.22em] text-[var(--accent-strong)]">{t("pe_ui_eyebrow")}</p>
             <h1 className="font-display text-3xl font-bold leading-[1.08] tracking-tight [overflow-wrap:anywhere] sm:text-4xl lg:text-5xl">{t("pg_prep_titulo")}</h1>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--text-secondary)]">{c.intro}</p>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-[var(--text-secondary)]">{t("pe_ui_intro")}</p>
           </div>
-          <span className="border border-[var(--border-light)] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-dim)]">{c.draft}</span>
+          <span className="justify-self-start border border-[var(--border-light)] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-dim)]">{t("pe_ui_draft")}</span>
         </header>
 
-        {erroresDeDecision.map((error) => <p key={`${error.casoId}:${error.clave}:${error.huella}`} role="alert" className="mb-6 text-sm text-[var(--categoria-refutacion)]">
-          {c.decidirErrorOtroCaso} {error.caso}: {mensajeDecision(error.detalle, t)}
+        {erroresDeDecision.map((error) => <p key={`${error.casoId}:${error.clave}:${error.huella}`} role="alert" className="mb-6 text-sm text-[var(--status-error-text)]">
+          {t("pe_ui_decidirErrorOtroCaso")} {error.caso}: {mensajeDecision(error.detalle, t)}
         </p>)}
 
         <div className="grid items-start gap-7 lg:grid-cols-[minmax(235px,0.8fr)_minmax(360px,1.45fr)_minmax(250px,0.9fr)]">
           <section aria-labelledby="prep-source-title" className="min-w-0 border border-[var(--border)] bg-[var(--bg-card)]">
             <div className="border-b border-[var(--border)] p-5">
-              <p className="font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{c.source}</p>
-              <h2 id="prep-source-title" className="mt-2 font-display text-xl font-bold">{c.sourceTitle}</h2>
+              <p className="font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{t("pe_ui_source")}</p>
+              <h2 id="prep-source-title" className="mt-2 font-display text-xl font-bold">{t("pe_ui_sourceTitle")}</h2>
             </div>
             <div className="p-5">
               {!authLoading && !user ? (
-                <p className="text-xs leading-6 text-[var(--text-muted)]">{c.sourceLogin}</p>
+                <p className="text-xs leading-6 text-[var(--text-muted)]">{t("pe_ui_sourceLogin")}</p>
               ) : listError ? (
-                <p role="alert" className="text-xs leading-6 text-[var(--categoria-refutacion)]">{c.sourceListError}: {listError}</p>
+                <div className="space-y-2">
+                  <p role="alert" className="text-xs leading-6 text-[var(--status-error-text)]">{t("pe_ui_sourceListError")}: {listError}</p>
+                  <button type="button" className="text-xs font-semibold underline focus-visible:outline-2" onClick={() => setIntentoLista((value) => value + 1)}>{t("c_reintentar")}</button>
+                </div>
               ) : casos === null ? (
-                <p className="flex items-center gap-2 text-xs text-[var(--text-muted)]"><LoaderCircle size={14} className="animate-spin" />{c.sourceLoading}</p>
+                <p className="flex items-center gap-2 text-xs text-[var(--text-muted)]"><LoaderCircle size={14} className="animate-spin" />{t("pe_ui_sourceLoading")}</p>
               ) : casos.length === 0 ? (
                 <div className="text-xs leading-6 text-[var(--text-muted)]">
-                  <p>{c.sourceEmpty}</p>
-                  <Link href="/evaluation" className="mt-3 inline-flex items-center gap-1.5 font-semibold text-[var(--accent-strong)] hover:underline">{c.sourceGo}<ArrowRight size={13} /></Link>
+                  <p>{t("pe_ui_sourceEmpty")}</p>
+                  <Link href="/evaluation" className="mt-3 inline-flex items-center gap-1.5 font-semibold text-[var(--accent-strong)] hover:underline">{t("pe_ui_sourceGo")}<ArrowRight size={13} /></Link>
                 </div>
               ) : (
                 <label className="block">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{c.sourcePick}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{t("pe_ui_sourcePick")}</span>
                   <select
                     value={casoId}
                     onChange={(event) => cambiarCaso(event.target.value)}
                     className="mt-2 min-h-11 w-full cursor-pointer border border-[var(--border-light)] bg-[var(--bg-secondary)] px-3 py-2.5 text-sm text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
                   >
-                    <option value="">{c.sourcePlaceholder}</option>
+                    <option value="">{t("pe_ui_sourcePlaceholder")}</option>
                     {casos.map((entrada) => <option key={entrada.id} value={entrada.id}>{entrada.name}</option>)}
                   </select>
                 </label>
@@ -840,42 +580,44 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
                   <EvaluationSelect
                     key={`${casoId}:${cargandoCaso}`}
                     id="prep-evaluation"
-                    label={c.evaluationPick}
+                    label={t("pe_ui_evaluationPick")}
                     hintId="prep-evaluation-hint"
                     value={corridaId}
                     onChange={cambiarCorrida}
                     disabled={cargandoCaso || !caso || corridas.length === 0}
-                    placeholder={cargandoCaso ? c.evaluationLoading : corridaId ? c.evaluationMissing : c.evaluationPlaceholder}
+                    placeholder={cargandoCaso ? t("pe_ui_evaluationLoading") : corridaId ? t("pe_ui_evaluationMissing") : t("pe_ui_evaluationPlaceholder")}
+                    unavailable={t("pe_ui_evaluationNoneAvailable")}
+                    reasonsLabel={t("pe_ui_evaluationUnavailableReasons")}
                     options={corridas.map((run, index) => ({
                       value: run.taskId,
-                      summary: `${c.evaluationLabel(index + 1)} · ${fechaCorrida(run)}`,
+                      summary: `${t("pe_ui_evaluationLabel", { n: index + 1 })} · ${fechaCorrida(run)}`,
                       mode: modoCorrida(run),
                       disabledReason: motivoCorrida(run),
                     })).reverse()}
                   />
-                  <p id="prep-evaluation-hint" className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{c.evaluationHint}</p>
-                  {cargandoCaso && <p role="status" className="mt-3 flex items-center gap-2 text-xs text-[var(--text-muted)]"><LoaderCircle aria-hidden="true" size={14} className="animate-spin motion-reduce:animate-none" />{c.evaluationLoading}</p>}
+                  {(corridas.length === 0 || corridas.some((run) => !motivoCorrida(run))) && <p id="prep-evaluation-hint" className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{t("pe_ui_evaluationHint")}</p>}
+                  {cargandoCaso && <p role="status" className="mt-3 flex items-center gap-2 text-xs text-[var(--text-muted)]"><LoaderCircle aria-hidden="true" size={14} className="animate-spin motion-reduce:animate-none" />{t("pe_ui_evaluationLoading")}</p>}
                 </div>
               )}
 
               {caso && corrida?.kind === "auditable" ? (
                 <div className="mt-5 border-t border-[var(--border)] pt-4 text-xs">
                 <dl className="space-y-3">
-                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{c.evaluationDate}</dt><dd className="mt-1">{fechaCorrida(corrida.run)}</dd></div>
-                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{c.evaluationMode}</dt><dd className="mt-1">{modoCorrida(corrida.run)}</dd></div>
-                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{c.sourceReceptor}</dt><dd className="mt-1 break-words font-semibold">{auditoria?.corrida.target || c.sourceDataPending}</dd></div>
-                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{c.sourceLigand}</dt><dd className="mt-1 break-all font-mono text-[11px] leading-5">{corrida.run.ligandSmiles ?? (corrida.relation === "corresponde" ? caso.inputs?.ligand?.inputSmiles : undefined) ?? c.sourceNotRecorded}</dd></div>
-                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{c.sourceRun}</dt><dd className="mt-1 break-all font-mono text-[11px]">{corrida.reportable.taskId}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{t("pe_ui_evaluationDate")}</dt><dd className="mt-1">{fechaCorrida(corrida.run)}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{t("pe_ui_evaluationMode")}</dt><dd className="mt-1">{modoCorrida(corrida.run)}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{t("pe_ui_sourceReceptor")}</dt><dd className="mt-1 break-words font-semibold">{auditoria?.corrida.target || t("pe_ui_sourceDataPending")}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{t("pe_ui_sourceLigand")}</dt><dd className="mt-1 break-all font-mono text-[11px] leading-5">{corrida.run.ligandSmiles ?? (corrida.relation === "corresponde" ? caso.inputs?.ligand?.inputSmiles : undefined) ?? t("pe_ui_sourceNotRecorded")}</dd></div>
+                  <div><dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-dim)]">{t("pe_ui_sourceRun")}</dt><dd className="mt-1 break-all font-mono text-[11px]">{corrida.reportable.taskId}</dd></div>
                 </dl>
-                <p className="mt-3 leading-5" style={{ color: corrida.relation === "corresponde" ? "var(--text-muted)" : "var(--categoria-corrigendum)" }}>{c.relation[corrida.relation]}</p>
+                <p className="mt-3 leading-5" style={{ color: corrida.relation === "corresponde" ? "var(--text-muted)" : "var(--categoria-corrigendum)" }}>{t(`pe_ui_relation_${corrida.relation}`)}</p>
                 </div>
               ) : !cargandoCaso && (
                 <>
                   <div className="mt-5 flex h-40 flex-col items-center justify-center border border-dashed border-[var(--border-light)] bg-[var(--bg-secondary)] p-4 text-center">
                     <SquareDashed size={25} className="text-[var(--accent-strong)]" />
-                    <p className="mt-3 text-xs font-semibold">{motivoNoAuditable ?? c.sourceMissing}</p>
+                    <p className="mt-3 text-xs font-semibold">{motivoNoAuditable ?? t("pe_ui_sourceMissing")}</p>
                   </div>
-                  {!motivoNoAuditable && <p className="mt-5 text-xs leading-6 text-[var(--text-muted)]">{c.sourceDetail}</p>}
+                  {!motivoNoAuditable && <p className="mt-5 text-xs leading-6 text-[var(--text-muted)]">{t("pe_ui_sourceDetail")}</p>}
                 </>
               )}
               <div className="mt-6 flex items-center gap-2 border-t border-[var(--border)] pt-4 font-mono text-[10px] leading-5 text-[var(--text-dim)]"><LockKeyhole aria-hidden="true" size={15} className="shrink-0" />{t("pe_ultima_completada")}</div>
@@ -884,32 +626,31 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
 
           <section aria-labelledby="prep-board-title" className="min-w-0">
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div><p className="font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{c.board}</p><h2 id="prep-board-title" className="mt-2 font-display text-2xl font-bold">{c.boardTitle}</h2></div>
-              {desdeMoldex.buscando && <p role="status" className="mb-3 text-xs text-[var(--text-muted)]">{c.desdeMoldexBuscando}</p>}
-              {desdeMoldex.sinCaso && <p role="status" className="mb-3 text-xs leading-5 text-[var(--categoria-corrigendum)]">{c.desdeMoldexSinCaso}</p>}
+              <div><p className="font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{t("pe_ui_board")}</p><h2 id="prep-board-title" className="mt-2 font-display text-2xl font-bold">{t("pe_ui_boardTitle")}</h2></div>
+              {desdeMoldex?.estado === "buscando" && <p role="status" className="mb-3 text-xs text-[var(--text-muted)]">{t("pe_ui_desdeMoldexBuscando")}</p>}
+              {desdeMoldex?.estado === "sin-caso" && <p role="status" className="mb-3 text-xs leading-5 text-[var(--categoria-corrigendum)]">{t("pe_ui_desdeMoldexSinCaso")}</p>}
+              {desdeMoldex?.estado === "error" && <p role="alert" className="mb-3 text-xs leading-5 text-[var(--categoria-corrigendum)]">{t("pr_busqueda_corrida_fallida")}</p>}
               {auditoria && <InsigniaDeCorridaGuardada pdbId={auditoria.corrida?.pdb_id ?? auditoria.corrida?.target?.split(" · ")[0] ?? caso?.structuralSystem?.receptor.pdbId ?? caso?.inputs?.receptor?.pdbId} moleculeId={auditoria.corrida?.molecule_id} taskId={auditoria.corrida?.task_id} />}
-              <p className="max-w-[225px] text-xs leading-5 text-[var(--text-dim)]">{c.boardHint}</p>
+              <p className="max-w-[225px] text-xs leading-5 text-[var(--text-dim)]">{t("pe_ui_boardHint")}</p>
             </div>
             <div className="mt-5 border-t border-[var(--border)]">
-              {(Object.keys(gates) as GateId[]).map((id) => {
-                const item = gates[id];
-                const Icon = item.icon;
+              {(Object.keys(iconosPorBloque) as GateId[]).map((id) => {
+                const Icon = iconosPorBloque[id];
                 const isOpen = expanded === id;
                 const datos = bloque(id);
                 return (
                   <div key={id} className="border-b border-[var(--border)]">
                     <button type="button" aria-expanded={isOpen} aria-controls={`prep-details-${id}`} onClick={() => setExpanded(current => current === id ? null : id)} className="group flex w-full cursor-pointer items-start gap-4 py-5 text-left transition-colors hover:bg-[var(--bg-secondary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] active:bg-[var(--bg-card)]">
-                      <span className="mt-0.5 font-mono text-[11px] text-[var(--text-dim)]">{item.number}</span>
                       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center border border-[var(--border-light)] text-[var(--accent-strong)]"><Icon size={17} /></span>
-                      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{item[locale].name}</span><span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{item[locale].summary}</span></span>
+                      <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{t(`pe_bloque_${id}_name`)}</span><span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">{t(`pe_bloque_${id}_summary`)}</span></span>
                       <span className="flex shrink-0 items-center gap-2">
                         {datos ? (
                           <span className="font-mono text-[9px] font-bold tracking-[0.08em]" style={{ color: colorEstadoBloque[datos.estado] }}>
-                            {c.blockState[datos.estado]}
-                            {datos.estado === "REVISION" && datos.solo_rutinaria && <span className="text-[var(--text-dim)]"> · {c.blockRutinaria}</span>}
+                            {t(`pe_ui_blockState_${datos.estado}`)}
+                            {datos.estado === "REVISION" && datos.solo_rutinaria && <span className="text-[var(--text-dim)]"> · {t("pe_ui_blockRutinaria")}</span>}
                           </span>
                         ) : (
-                          <span className="hidden font-mono text-[9px] tracking-[0.08em] text-[var(--text-dim)] sm:block">{c.unevaluated}</span>
+                          <span className="hidden font-mono text-[9px] tracking-[0.08em] text-[var(--text-dim)] sm:block">{t("pe_ui_unevaluated")}</span>
                         )}
                         <ChevronDown size={16} className={`text-[var(--text-dim)] transition-transform ${isOpen ? "rotate-180" : ""}`} />
                       </span>
@@ -927,15 +668,15 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
                                 <span className="mt-1.5 size-2 shrink-0 rounded-full" style={rutinaria ? { border: `1.5px solid ${color}` } : { backgroundColor: color }} />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                    <span className="font-semibold text-[var(--text-secondary)]">{nombreRequisito(r)}{r.imprescindible && <span className="ml-2 font-mono text-[9px] uppercase tracking-[0.08em] text-[var(--text-dim)]">{c.essential}</span>}</span>
+                                    <span className="font-semibold text-[var(--text-secondary)]">{nombreRequisito(r)}{r.imprescindible && <span className="ml-2 font-mono text-[9px] uppercase tracking-[0.08em] text-[var(--text-dim)]">{t("pe_ui_essential")}</span>}</span>
                                     <span className="font-mono text-[9px] font-bold tracking-[0.08em]" style={{ color }}>
-                                      {estadosCampo[r.estado][locale]}
-                                      {rutinaria && <span className="text-[var(--text-dim)]"> · {c.blockRutinaria}</span>}
+                                      {t(`pe_estado_${r.estado}`)}
+                                      {rutinaria && <span className="text-[var(--text-dim)]"> · {t("pe_ui_blockRutinaria")}</span>}
                                     </span>
                                   </div>
                                   {valor && <p className="mt-1 break-words text-[var(--text)] [overflow-wrap:anywhere]">{valor}</p>}
                                   {r.razon && <p className="mt-1 text-[var(--text-muted)]">{r.razon}</p>}
-                                  {rutinaria && r.rutinaria && <p className="mt-1 text-[var(--text-dim)]"><span className="font-semibold">{c.rutinaria}.</span> {r.rutinaria.motivo}</p>}
+                                  {rutinaria && r.rutinaria && <p className="mt-1 text-[var(--text-dim)]"><span className="font-semibold">{t("pe_ui_rutinaria")}.</span> {r.rutinaria.motivo}</p>}
                                   {r.accion_recomendada && <div className="mt-2 border-l-2 border-[var(--accent-strong)] pl-3">
                                     <p className="font-semibold">{t("pe_accion")}</p>
                                     <p>{r.accion_recomendada}</p>
@@ -948,47 +689,62 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
                                             <Link key={opcion.smiles} href="/evaluation"
                                               onClick={() => pedirEvaluacion({ casoId: caso.id, tautomero: opcion.tautomero, smiles: opcion.smiles })}
                                               className="inline-flex max-w-full items-center gap-1.5 text-left font-semibold text-[var(--accent-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
-                                              <span className="min-w-0">{c.reevaluarCon} <span className="break-all font-mono font-normal">{opcion.smiles}</span></span>
+                                              <span className="min-w-0">{t("pe_ui_reevaluarCon")} <span className="break-all font-mono font-normal">{opcion.smiles}</span></span>
                                               <ArrowRight aria-hidden="true" size={13} className="shrink-0" />
                                             </Link>
                                           ))}
                                         </div>
-                                      : <Link href="/evaluation" className="mt-1 inline-flex items-center gap-1.5 font-semibold text-[var(--accent-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">{c.sourceGo}<ArrowRight aria-hidden="true" size={13} /></Link>)}
+                                      : <Link href="/evaluation" className="mt-1 inline-flex items-center gap-1.5 font-semibold text-[var(--accent-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">{t("pe_ui_sourceGo")}<ArrowRight aria-hidden="true" size={13} /></Link>)}
                                   </div>}
                                   {/* Una decisión justificada resuelve lo que pedía revisión; sobre un bloqueo queda escrita
                                       y no lo levanta (lo decide el backend con `resuelve`). */}
                                   {r.decision && <div className="mt-2 border-l-2 border-[var(--text-dim)] pl-3">
-                                    <p className="font-semibold">{c.decidida}{r.decision.registrada && <span className="ml-2 font-normal text-[var(--text-dim)]">{fecha(r.decision.registrada)}</span>}</p>
+                                    <p className="font-semibold">{t("pe_ui_decidida")}{r.decision.registrada && <span className="ml-2 font-normal text-[var(--text-dim)]">{fecha(r.decision.registrada)}</span>}</p>
                                     <p className="[overflow-wrap:anywhere]">{r.decision.justificacion}</p>
-                                    {!r.decision.resuelve && <p className="text-[var(--text-dim)]">{c.decididaNoLevanta}</p>}
+                                    {!r.decision.resuelve && <p className="text-[var(--text-dim)]">{t("pe_ui_decididaNoLevanta")}</p>}
                                   </div>}
                                   {decidible(r) && (decidiendo?.clave === r.clave
-                                    ? <div className="mt-2 border-l-2 border-[var(--accent-strong)] pl-3">
+                                    ? <div className="mt-2 border-l-2 border-[var(--accent-strong)] pl-3" onKeyDown={(event) => {
+                                        if (event.key === "Escape" && !guardandoDecision) {
+                                          event.preventDefault();
+                                          decisionPorEnfocar.current = r.clave;
+                                          setDecidiendo(null);
+                                        }
+                                      }}>
                                         <label className="block">
-                                          <span className="font-semibold">{c.decidirEtiqueta}</span>
+                                          <span className="font-semibold">{t("pe_ui_decidirEtiqueta")}</span>
                                           <textarea className="mt-1 block w-full border border-[var(--border-light)] bg-[var(--bg-secondary)] p-2 text-xs text-[var(--text)]"
                                             rows={3} value={decidiendo.texto} autoFocus
-                                            aria-label={`${c.decidirEtiqueta}: ${nombreRequisito(r)}`}
-                                            placeholder={c.decidirEjemplo}
+                                            aria-label={`${t("pe_ui_decidirEtiqueta")}: ${nombreRequisito(r)}`}
+                                            placeholder={t("pe_ui_decidirEjemplo")}
                                             onChange={(e) => setDecidiendo({ clave: r.clave, texto: e.target.value, error: null })} />
                                         </label>
-                                        <p className="mt-1 text-[var(--text-dim)]">{c.decidirAyuda}</p>
-                                        {decidiendo.error && <p role="alert" className="mt-1 text-[var(--categoria-refutacion)]">{decidiendo.error.tipo === "corta" ? c.decidirCorta : mensajeDecision(decidiendo.error.causa, t)}</p>}
+                                        <p className="mt-1 text-[var(--text-dim)]">{t("pe_ui_decidirAyuda")}</p>
+                                        {decidiendo.error && <p role="alert" className="mt-1 text-[var(--status-error-text)]">{decidiendo.error.tipo === "corta" ? t("pe_ui_decidirCorta") : mensajeDecision(decidiendo.error.causa, t)}</p>}
                                         <div className="mt-2 flex flex-wrap gap-3">
                                           <button type="button" disabled={guardandoDecision}
                                             className="font-semibold text-[var(--accent-strong)] hover:underline disabled:opacity-50"
-                                            onClick={() => void registrarDecision(r.clave, decidiendo.texto)}>{c.decidirGuardar}</button>
+                                            onClick={() => void registrarDecision(r.clave, decidiendo.texto)}>{t("pe_ui_decidirGuardar")}</button>
                                           <button type="button" disabled={guardandoDecision}
                                             className="text-[var(--text-dim)] hover:underline disabled:opacity-50"
-                                            onClick={() => setDecidiendo(null)}>{c.decidirCancelar}</button>
+                                            onClick={() => {
+                                              decisionPorEnfocar.current = r.clave;
+                                              setDecidiendo(null);
+                                            }}>{t("pe_ui_decidirCancelar")}</button>
                                         </div>
                                       </div>
                                     : <button type="button"
+                                        ref={(button) => {
+                                          if (button && decisionPorEnfocar.current === r.clave) {
+                                            decisionPorEnfocar.current = null;
+                                            button.focus();
+                                          }
+                                        }}
                                         className="mt-2 font-semibold text-[var(--accent-strong)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
                                         onClick={() => setDecidiendo({ clave: r.clave, texto: "", error: null })}>
-                                        {auditoria?.bloqueantes.includes(r.clave) ? c.decidirBloqueante : c.decidir}
+                                        {auditoria?.bloqueantes.includes(r.clave) ? t("pe_ui_decidirBloqueante") : t("pe_ui_decidir")}
                                       </button>)}
-                                  <p className="mt-1 break-all font-mono text-[10px] text-[var(--text-dim)]">{c.source_}: {r.fuente}</p>
+                                  <p className="mt-1 break-all font-mono text-[10px] text-[var(--text-dim)]">{t("pe_ui_source_")}: {r.fuente}</p>
                                 </div>
                               </li>
                             );
@@ -996,7 +752,7 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
                         </ul>
                       ) : (
                         <ul className="space-y-2">
-                          {item[locale].details.map((detail) => <li key={detail} className="flex items-start gap-3 text-xs leading-5 text-[var(--text-secondary)]"><span className="mt-1.5 size-1.5 shrink-0 rounded-full border border-[var(--accent)]" />{detail}</li>)}
+                          {[1, 2, 3].map((n) => t(`pe_bloque_${id}_details_${n}`)).map((detail) => <li key={detail} className="flex items-start gap-3 text-xs leading-5 text-[var(--text-secondary)]"><span className="mt-1.5 size-1.5 shrink-0 rounded-full border border-[var(--accent)]" />{detail}</li>)}
                         </ul>
                       )}
                     </div>
@@ -1008,60 +764,61 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
 
           <aside className="space-y-5">
             <section aria-live="polite" className="border border-[var(--border)] bg-[var(--bg-card)] p-5">
-              <p className="font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{c.status}</p>
+              <p className="font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{t("pe_ui_status")}</p>
               {auditoria ? (
                 <>
                   <div className="mt-5 flex flex-wrap items-center gap-3">
                     <ShieldAlert size={22} className="shrink-0" style={{ color: colorEstadoGlobal[auditoria.estado] }} />
-                    <h2 className="font-display text-lg font-bold" style={{ color: colorEstadoGlobal[auditoria.estado] }}>{c.globalState[auditoria.estado]}</h2>
+                    <h2 className="font-display text-lg font-bold" style={{ color: colorEstadoGlobal[auditoria.estado] }}>{t(`pe_ui_globalState_${auditoria.estado}`)}</h2>
                     {/* Sin esto, «Revisión» salía igual con un tautómero abierto que sin nada propio del caso. */}
                     {auditoria.estado === "REVISION" && auditoria.en_revision.length > 0 && (
                       <span className="border border-[var(--border-light)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-                        {auditoria.solo_rutinaria ? c.revisionDe.rutinaria : c.revisionDe.caso}
+                        {auditoria.solo_rutinaria ? t("pe_ui_revisionDe_rutinaria") : t("pe_ui_revisionDe_caso")}
                       </span>
                     )}
                   </div>
                   <p className="mt-4 text-xs leading-6 text-[var(--text-secondary)]">{razonGlobal(auditoria)}</p>
                   <p className="mt-3 font-mono text-[10px] leading-5 text-[var(--text-dim)]">
-                    {c.counts(auditoria.bloqueantes.length, auditoria.en_revision.length)}
-                    {auditoria.en_revision_rutinaria?.length ? c.countsRutinarias(auditoria.en_revision_rutinaria.length) : null}
-                    {auditoria.decididos?.length ? c.countsDecididos(auditoria.decididos.length) : null}
+                    {t("pe_ui_counts", { b: auditoria.bloqueantes.length, r: auditoria.en_revision.length })}
+                    {auditoria.en_revision_rutinaria?.length ? t(auditoria.en_revision_rutinaria.length === 1 ? "pe_ui_countsRutinarias_uno" : "pe_ui_countsRutinarias", { n: auditoria.en_revision_rutinaria.length }) : null}
+                    {auditoria.decididos?.length ? t(auditoria.decididos.length === 1 ? "pe_ui_countsDecididos_uno" : "pe_ui_countsDecididos", { n: auditoria.decididos.length }) : null}
                   </p>
+                  {auditError && <p role="alert" className="mt-2 text-xs text-[var(--status-error-text)]">{t("pe_ui_auditError")}: {auditError}</p>}
                   {/* Una decisión se registra sobre UNA corrida: si el caso tiene otras, se dice en vez de aplicarlas. */}
                   {auditoria.decisiones_de_otras_corridas ? (
-                    <p className="mt-2 text-[11px] leading-5 text-[var(--text-muted)]">{c.decididaOtras(auditoria.decisiones_de_otras_corridas)}</p>
+                    <p className="mt-2 text-[11px] leading-5 text-[var(--text-muted)]">{t(auditoria.decisiones_de_otras_corridas === 1 ? "pe_ui_decididaOtras_uno" : "pe_ui_decididaOtras", { n: auditoria.decisiones_de_otras_corridas })}</p>
                   ) : null}
-                  <p className="mt-3 border-t border-[var(--border)] pt-3 text-[11px] leading-5 text-[var(--text-muted)]">{c.alcance}</p>
-                  <button type="button" onClick={() => setIntento((n) => n + 1)} disabled={auditando} className="mt-4 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[var(--accent-strong)] hover:underline disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={13} />{c.refresh}</button>
+                  <p className="mt-3 border-t border-[var(--border)] pt-3 text-[11px] leading-5 text-[var(--text-muted)]">{t("pe_ui_alcance")}</p>
+                  <button type="button" onClick={() => setIntento((n) => n + 1)} disabled={auditando} className="mt-4 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[var(--accent-strong)] hover:underline disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw size={13} />{t("pe_ui_refresh")}</button>
                 </>
               ) : auditando || cargandoCaso ? (
-                <p className="mt-5 flex items-center gap-2 text-xs text-[var(--text-muted)]"><LoaderCircle size={15} className="animate-spin" />{c.auditing}</p>
+                <p className="mt-5 flex items-center gap-2 text-xs text-[var(--text-muted)]"><LoaderCircle size={15} className="animate-spin" />{t("pe_ui_auditing")}</p>
               ) : auditError || caseError ? (
                 <>
-                  <p role="alert" className="mt-5 text-xs leading-6 text-[var(--categoria-refutacion)]">{c.auditError}: {auditError ?? caseError}</p>
-                  <button type="button" onClick={() => setIntento((n) => n + 1)} className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[var(--accent-strong)] hover:underline"><RefreshCw size={13} />{c.refresh}</button>
+                  <p role="alert" className="mt-5 text-xs leading-6 text-[var(--status-error-text)]">{t("pe_ui_auditError")}: {auditError ?? caseError}</p>
+                  <button type="button" onClick={() => setIntento((n) => n + 1)} className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[var(--accent-strong)] hover:underline"><RefreshCw size={13} />{t("pe_ui_refresh")}</button>
                 </>
               ) : (
                 <>
-                  <div className="mt-5 flex items-center gap-3"><ShieldAlert size={22} className="shrink-0 text-[var(--text-dim)]" /><h2 className="font-display text-lg font-bold">{c.pending}</h2></div>
-                  <p className="mt-4 text-xs leading-6 text-[var(--text-muted)]">{c.pendingText}</p>
+                  <div className="mt-5 flex items-center gap-3"><ShieldAlert size={22} className="shrink-0 text-[var(--text-dim)]" /><h2 className="font-display text-lg font-bold">{t("pe_ui_pending")}</h2></div>
+                  <p className="mt-4 text-xs leading-6 text-[var(--text-muted)]">{t("pe_ui_pendingText")}</p>
                 </>
               )}
             </section>
             <section className="border border-[var(--border)] bg-[var(--bg-card)] p-5">
-              <h2 className="font-mono text-[10px] tracking-[0.18em] text-[var(--text-dim)]">{c.legend}</h2>
+              <h2 className="font-mono text-[10px] tracking-[0.18em] text-[var(--text-dim)]">{t("pe_ui_legend")}</h2>
               <dl className="mt-5 space-y-4">
                 {([
-                  { name: c.blocked, desc: t("pe_bloqueado_desc"), color: "var(--categoria-refutacion)" },
-                  { name: c.review, desc: c.reviewDesc, color: "var(--categoria-corrigendum)" },
-                  { name: c.ready, desc: c.readyDesc, color: "var(--categoria-hallazgo)" },
+                  { name: t("pe_ui_blocked"), desc: t("pe_bloqueado_desc"), color: "var(--categoria-refutacion)" },
+                  { name: t("pe_ui_review"), desc: t("pe_ui_reviewDesc"), color: "var(--categoria-corrigendum)" },
+                  { name: t("pe_ui_ready"), desc: t("pe_ui_readyDesc"), color: "var(--categoria-hallazgo)" },
                 ]).map((item) => <div key={item.name} className="flex gap-3"><span className="mt-1 size-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} /><div><dt className="text-xs font-bold">{item.name}</dt><dd className="mt-1 text-xs leading-5 text-[var(--text-muted)]">{item.desc}</dd></div></div>)}
               </dl>
             </section>
             <section className="border-t border-[var(--border)] pt-6">
-              <div className="flex items-center gap-2 text-[var(--accent-strong)]"><FileArchive size={18} /><p className="font-mono text-[10px] tracking-[0.17em]">{c.transfer}</p></div>
-              <h2 className="mt-3 font-display text-xl font-bold">{c.transferTitle}</h2>
-              <p className="mt-3 text-xs leading-6 text-[var(--text-muted)]">{c.transferText}</p>
+              <div className="flex items-center gap-2 text-[var(--accent-strong)]"><FileArchive size={18} /><p className="font-mono text-[10px] tracking-[0.17em]">{t("pe_ui_transfer")}</p></div>
+              <h2 className="mt-3 font-display text-xl font-bold">{t("pe_ui_transferTitle")}</h2>
+              <p className="mt-3 text-xs leading-6 text-[var(--text-muted)]">{t("pe_ui_transferText")}</p>
               <button
                 type="button"
                 onClick={exportar}
@@ -1069,19 +826,19 @@ function PreparacionDelUsuario({ user, isLoading: authLoading }: Pick<ReturnType
                 aria-describedby="prep-export-hint"
                 className={`mt-6 flex w-full items-center justify-between px-4 py-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] ${puedeExportar ? "cursor-pointer bg-[var(--accent-strong)] text-[var(--bg)] hover:opacity-90" : "cursor-not-allowed bg-[var(--border)] text-[var(--text-muted)] opacity-70"}`}
               >
-                <span className="flex items-center gap-2">{exportando ? <LoaderCircle size={17} className="animate-spin" /> : <ClipboardCheck size={17} />}{exportando ? c.exporting : c.export}</span><ArrowRight size={16} />
+                <span className="flex items-center gap-2">{exportando ? <LoaderCircle size={17} className="animate-spin" /> : <ClipboardCheck size={17} />}{exportando ? t("pe_ui_exporting") : t("pe_ui_export")}</span><ArrowRight size={16} />
               </button>
-              <p id="prep-export-hint" className="mt-3 text-xs leading-5 text-[var(--text-dim)]">{auditoria ? c.exportNote : c.exportHint}</p>
+              <p id="prep-export-hint" className="mt-3 text-xs leading-5 text-[var(--text-dim)]">{auditoria ? t("pe_ui_exportNote") : t("pe_ui_exportHint")}</p>
               {exportMsg && (
-                <p role={exportMsg.ok ? "status" : "alert"} className="mt-2 flex items-start gap-1.5 text-xs leading-5" style={{ color: exportMsg.ok ? "var(--text-secondary)" : "var(--categoria-refutacion)" }}>
+                <p role={exportMsg.ok ? "status" : "alert"} className="mt-2 flex items-start gap-1.5 text-xs leading-5" style={{ color: exportMsg.ok ? "var(--text-secondary)" : "var(--status-error-text)" }}>
                   {exportMsg.ok && <Check size={14} className="mt-0.5 shrink-0" />}{exportMsg.texto}
                 </p>
               )}
             </section>
           </aside>
         </div>
-        <p className="mt-10 flex items-center gap-2 border-t border-[var(--border)] pt-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)]"><CircleHelp size={14} />{c.noBackend}</p>
+        <p className="mt-10 flex items-center gap-2 border-t border-[var(--border)] pt-4 font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-dim)]"><CircleHelp size={14} />{t("pe_ui_noBackend")}</p>
       </div>
-    </main>
+    </div>
   );
 }

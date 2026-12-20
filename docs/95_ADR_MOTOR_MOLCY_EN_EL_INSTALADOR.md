@@ -59,7 +59,7 @@ registra rama y commit. El repositorio de MolDesign marca `tools/molcy/**` como 
 oferta de código fuente que pide la GPL: cada instalador lleva un `molcy-manifest.json` cuyo `fuente.commit` es el commit exacto de ese repositorio del que
 sale la copia incluida (`fuente.repositorio` es la URL, sin credenciales; `stage_molcy_motor.py` la lee del remoto `origin` y la omite si el remoto es ssh o local).
 Para actualizar el motor: se cambia **allí**, se commitea, y aquí se ejecuta `stage_molcy_motor.py --fuente ..\moldesign-molcy --write`. Nunca al revés ni a mano.
-Antes sólo existía la rama `molcy/integracion` del repositorio privado del propietario (`E:\proyect3d`, que no trae los cambios de CPU/GPU).
+Antes sólo existía la rama `molcy/integracion` del repositorio privado del propietario (`<repositorio moldesign-molcy>`, que no trae los cambios de CPU/GPU).
 
 ## Qué se corrigió en el motor antes de distribuirlo
 
@@ -67,12 +67,12 @@ La guarda de rutas de máquina (que forma parte de `check:molcy-motor`) encontr�
 
 | Dónde | Qué | Arreglo |
 |---|---|---|
-| `nucleo/rutas.py` | `ESCENAS = D:\moldesign-build\dist\scenes`, `CASOS = E:\proyect3d\moldesign\cases`, `BLENDER = E:\blender.exe` por defecto | salen de `MOLCY_SCENES_DIR`, `MOLCY_CASES_DIR`, `MOLCY_BLENDER` o de carpetas junto al proyecto |
-| `correr_caso.ps1` | `-Blender` valía `E:\blender.exe` por defecto | toma `MOLCY_BLENDER`; sin ninguno, `SIN_BLENDER` |
+| `nucleo/rutas.py` | `ESCENAS = dist\scenes`, `CASOS = <repositorio moldesign-molcy>\cases`, `BLENDER = X:\blender.exe` por defecto | salen de `MOLCY_SCENES_DIR`, `MOLCY_CASES_DIR`, `MOLCY_BLENDER` o de carpetas junto al proyecto |
+| `correr_caso.ps1` | `-Blender` valía `X:\blender.exe` por defecto | toma `MOLCY_BLENDER`; sin ninguno, `SIN_BLENDER` |
 | `marca/cierre.py` | `C:\Windows\Fonts\seguisb.ttf` y `...\CascadiaMono.ttf` por ruta fija: Cascadia Mono no está en todo Windows 10 y una fuente ausente hacía fallar el cierre de **todos** los vídeos | `_fuente_del_sistema()` busca en `%SystemRoot%\Fonts` con alternativas (Segoe UI → Arial; Cascadia Mono → Consolas → Courier) y, sin ninguna, Blender usa la suya |
-| `marca/preparar_emblema.py` | `D:\moldesign-build\msix\assets\...` | no se distribuye (herramienta de una sola vez) |
+| `marca/preparar_emblema.py` | `msix\assets\...` | no se distribuye (herramienta de una sola vez) |
 
-Quien use la interfaz Flask del propietario en su máquina debe fijar ahora `MOLCY_SCENES_DIR` (antes tomaba `D:\moldesign-build\dist\scenes`) y, si Blender no
+Quien use la interfaz Flask del propietario en su máquina debe fijar ahora `MOLCY_SCENES_DIR` (antes tomaba `dist\scenes`) y, si Blender no
 está en el PATH, `MOLCY_BLENDER`.
 
 ## Cómo lo usa el backend

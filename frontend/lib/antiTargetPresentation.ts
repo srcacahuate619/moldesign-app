@@ -1,3 +1,4 @@
+import { pro } from "../context/traducciones/pro";
 import { frontendMessage, type FrontendText, type Translate } from "./frontendError";
 export type AntiTargetTextField = "risk" | "targetFunction" | "bioDetails" | "mitigationSar";
 const KEYS: Readonly<Record<string, Partial<Record<AntiTargetTextField, string>>>> = {
@@ -20,12 +21,30 @@ const KEYS: Readonly<Record<string, Partial<Record<AntiTargetTextField, string>>
     "mitigationSar": "pr_anti_7SRQ_mitigationSar"
   }
 };
-export function antiTargetFieldMessage(pdbId: string, field: AntiTargetTextField, fallback: string): FrontendText {
+const textosOficiales: Readonly<Record<string, string>> = pro.es;
+
+export function antiTargetFieldMessage(
+  pdbId: string,
+  field: AntiTargetTextField,
+  fallback: string,
+  origin: "frontend" | "backend" = "frontend",
+): FrontendText {
+  if (origin === "backend") {
+    // El mismo PDB puede tener una descripción propia o heredada de otra receta.
+    const key = `pr_anti_riesgo_oficial_${pdbId}`;
+    return field === "risk" && textosOficiales[key] === fallback ? frontendMessage(key) : fallback;
+  }
   const key = KEYS[pdbId]?.[field];
   return key ? frontendMessage(key) : fallback;
 }
-export function antiTargetFieldText(pdbId: string, field: AntiTargetTextField, fallback: string, t: Translate): string {
-  const message = antiTargetFieldMessage(pdbId, field, fallback);
+export function antiTargetFieldText(
+  pdbId: string,
+  field: AntiTargetTextField,
+  fallback: string,
+  t: Translate,
+  origin?: "frontend" | "backend",
+): string {
+  const message = antiTargetFieldMessage(pdbId, field, fallback, origin);
   return typeof message === "string" ? message : message.render(t);
 }
 

@@ -65,7 +65,8 @@ export default function MiniaturaElevable({ moleculeId, taskId, imgSrc, alt }: P
   const estado = useRef({ encima: false, s: 0, inicio: 0, giro: 0, ultimo: 0, frame: 0 });
   const [elevada, setElevada] = useState(false);
   const [sinPose, setSinPose] = useState(false);
-  const [noFiel, setNoFiel] = useState(false);
+  const [modelo, setModelo] = useState<ModeloElevacion | null>(null);
+  const noFiel = modelo?.fiel === false;
 
   const detener = useCallback(() => {
     if (estado.current.frame) cancelAnimationFrame(estado.current.frame);
@@ -109,11 +110,12 @@ export default function MiniaturaElevable({ moleculeId, taskId, imgSrc, alt }: P
   }, [paso]);
 
   const entrar = useCallback(() => {
-    if (sinPose || prefiereMenosMovimiento()) return;
+    if (sinPose) return;
     estado.current.encima = true;
     void elevacionDeLaCorrida(moleculeId, taskId).then((modelo) => {
       if (!modelo) { setSinPose(true); return; }
-      setNoFiel(!modelo.fiel);
+      setModelo(modelo);
+      if (prefiereMenosMovimiento()) return;
       if (!datos.current || datos.current.modelo !== modelo) datos.current = { modelo, escena: prepararEscena(modelo) };
       if (!estado.current.encima) return;
       setElevada(true);
@@ -128,7 +130,6 @@ export default function MiniaturaElevable({ moleculeId, taskId, imgSrc, alt }: P
 
   useEffect(() => detener, [detener]);
 
-  const modelo = datos.current?.modelo;
   const avisos = modelo ? avisosDePose(modelo) : [];
   const textoDeAviso = (aviso: AvisoDePose): string => {
     if (!modelo) return "";
@@ -200,7 +201,7 @@ export default function MiniaturaElevable({ moleculeId, taskId, imgSrc, alt }: P
         role="img"
         aria-label={t("el_pose_chip")}
       />
-      {elevada && (
+      {(elevada || avisos.length > 0) && (
         <span
           className={`pointer-events-none absolute bottom-0 left-0 right-0 px-0.5 text-center font-mono text-[7px] font-bold uppercase leading-[10px] tracking-[0.06em] ${
             avisos.length ? "bg-amber-100/95 text-amber-900" : "bg-white/85 text-zinc-700"

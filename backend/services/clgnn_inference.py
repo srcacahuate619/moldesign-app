@@ -91,8 +91,7 @@ def _load_model():
     # h=128 matches the CL-GNN trained checkpoint (gnn_v2_cl_best.pt).
     # The previous h=64 + clgnn_finetuned.pt wiring caused a silent
     # load_state_dict failure (shape mismatch) → predict returned 0.5
-    # every time. See docs/STOCHASTICITY_REPORT.md and the audit saved
-    # under engram topic_key validation/gnn-ab-harness-live.
+    # every time. See docs/STOCHASTICITY_REPORT.md.
     _MODEL = GNNv2Classifier(hidden_dim=128)
     model_path = _PROJECT_ROOT / "rescoring" / "artifacts" / "gnn_v2_cl_best.pt"
 

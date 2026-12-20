@@ -25,30 +25,29 @@ export interface PeticionDePreparacionRecibida extends PeticionDePreparacion {
   readonly nonce: number;
 }
 
+type Oyente = (peticion: PeticionDePreparacionRecibida) => boolean;
+
 let pendiente: PeticionDePreparacionRecibida | null = null;
 let contador = 0;
-const oyentes = new Set<(peticion: PeticionDePreparacionRecibida) => void>();
+const oyentes = new Set<Oyente>();
+
+function ofrecer(oyente: Oyente, peticion: PeticionDePreparacionRecibida): void {
+  if (oyente(peticion) && pendiente === peticion) pendiente = null;
+}
 
 export function pedirPreparacion(peticion: PeticionDePreparacion): void {
   const recibida = { ...peticion, nonce: ++contador };
-  if (oyentes.size === 0) {
-    pendiente = recibida;
-    return;
+  pendiente = recibida;
+  for (const oyente of oyentes) {
+    ofrecer(oyente, recibida);
+    if (pendiente !== recibida) break;
   }
-  pendiente = null;
-  oyentes.forEach((oyente) => oyente(recibida));
 }
 
-/** Se suscribe y entrega en el acto la petición que esperaba, si había una. */
-export function escucharPeticionesDePreparacion(
-  oyente: (peticion: PeticionDePreparacionRecibida) => void,
-): () => void {
+/** Una petición espera hasta que un oyente devuelva true al recibirla. */
+export function escucharPeticionesDePreparacion(oyente: Oyente): () => void {
   oyentes.add(oyente);
-  if (pendiente) {
-    const esperada = pendiente;
-    pendiente = null;
-    oyente(esperada);
-  }
+  if (pendiente) ofrecer(oyente, pendiente);
   return () => {
     oyentes.delete(oyente);
   };

@@ -49,7 +49,7 @@ export function DownloadCard({ entry }: { entry: ModuleEntry }) {
             </div>
           )}
         </div>
-        <span className={`w-fit shrink-0 border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${status === "ready" ? "border-emerald-500/40 text-emerald-400" : "border-[var(--border)] text-[var(--text-secondary)]"}`} aria-live="polite">
+        <span className={`w-fit shrink-0 border px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${status === "ready" ? "border-emerald-500/40 text-[var(--status-ok-text)]" : "border-[var(--border)] text-[var(--text-secondary)]"}`} aria-live="polite">
           {status === "ready" ? t("op_download_installed") : status === "extracting" ? t("op_download_extracting") : status === "downloading" ? `${percentage}%` : status === "error" ? t("error") : t("op_download_not_installed")}
         </span>
       </div>
@@ -70,7 +70,7 @@ export function DownloadCard({ entry }: { entry: ModuleEntry }) {
       <div className="mt-4">
         {status === "ready" && (
           <div data-testid="modulo-instalado">
-            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-400">
+            <p className="flex items-center gap-2 text-sm font-semibold text-[var(--status-ok-text)]">
               <CheckCircle2 size={16} aria-hidden="true" /> {t("op_download_already_installed")}
             </p>
             <p className="mt-1 text-xs leading-5 text-[var(--text-dim)]">{t("op_download_already_installed_detail")}</p>

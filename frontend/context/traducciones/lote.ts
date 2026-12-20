@@ -107,6 +107,8 @@ export const lote: ModuloDeTraduccion = {
     lo_evaluacion_no_completada: "La evaluación no pudo completarse.",
 
     // ── 1 · Definir ───────────────────────────────────────────────
+    lo_limites_numericos: "Introduce enteros: exhaustividad de 1 a 128, poses de 1 a 20 y semilla de 1 a 2147483647.",
+    lo_limites_workers: "Introduce un número entero de procesos de 1 a 4.",
     lo_nombre_cohorte: "Nombre de la cohorte",
     lo_nombre_ejemplo: "Serie de anilinas · lote 3",
     lo_prepara_archivo: "Prepara el archivo",
@@ -148,13 +150,6 @@ export const lote: ModuloDeTraduccion = {
     lo_reintentar_catalogo: "Reintentar catálogo de receptores",
     lo_abrir_catalogo: "Abrir catálogo de receptores",
     lo_catalogo_con_cuenta: "Catálogo ({n})",
-    lo_motor_disponible: "Motor disponible para cohortes nuevas.",
-    lo_qvina_proximamente: "QuickVina 2 · Próximamente",
-    lo_qvina_no_disponible:
-      "QuickVina 2 no está disponible en esta versión; la evidencia histórica "
-      + "sigue siendo legible.",
-    lo_qvina_requiere_binario:
-      "Requiere un binario Windows validado. Esta versión ejecuta únicamente Vina.",
 
     // ── 2 · Comprobación previa ───────────────────────────────────
     lo_titulo_comprobacion: "2 · Comprobación previa",
@@ -165,7 +160,13 @@ export const lote: ModuloDeTraduccion = {
     lo_cobertura_no_medible: "no medible (sin filas)",
     lo_cobertura: "{porcentaje} % · {elegibles} de {total}",
 
-    // ── 4 · Ejecución ─────────────────────────────────────────────
+    // ── 3 · Cohorte guardada y 4 · Ejecución ─────────────────────
+    lo_titulo_guardada: "3 · Cohorte guardada",
+    lo_cohorte_bloqueada_titulo: "Cohorte guardada (solo lectura)",
+    lo_cohorte_bloqueada_desc: "Los parámetros de «{nombre}» están congelados para no perder la comprobación ni las corridas. Inicia una nueva cohorte para editar.",
+    lo_volver_a_paso: "Volver a {n} · {paso}",
+    lo_ir_a_paso: "Ir a {n} · {paso}",
+    lo_nueva_cohorte: "Nueva cohorte",
     lo_titulo_ejecucion: "4 · Ejecución",
     lo_run_id_label: "Corrida {id}",
     lo_paralelismo: "Paralelismo",
@@ -295,6 +296,8 @@ export const lote: ModuloDeTraduccion = {
       + "backend; you can retry.",
     lo_evaluacion_no_completada: "The evaluation could not be completed.",
 
+    lo_limites_numericos: "Enter whole numbers: exhaustiveness from 1 to 128, poses from 1 to 20, and seed from 1 to 2147483647.",
+    lo_limites_workers: "Enter a whole number of workers from 1 to 4.",
     lo_nombre_cohorte: "Cohort name",
     lo_nombre_ejemplo: "Aniline series · batch 3",
     lo_prepara_archivo: "Prepare the file",
@@ -330,13 +333,6 @@ export const lote: ModuloDeTraduccion = {
     lo_reintentar_catalogo: "Retry the receptor catalog",
     lo_abrir_catalogo: "Open the receptor catalog",
     lo_catalogo_con_cuenta: "Catalog ({n})",
-    lo_motor_disponible: "Engine available for new cohorts.",
-    lo_qvina_proximamente: "QuickVina 2 · Coming soon",
-    lo_qvina_no_disponible:
-      "QuickVina 2 is not available in this version; the historical evidence "
-      + "remains readable.",
-    lo_qvina_requiere_binario:
-      "It needs a validated Windows binary. This version runs Vina only.",
 
     lo_titulo_comprobacion: "2 · Pre-flight check",
     lo_filas: "Rows",
@@ -346,6 +342,12 @@ export const lote: ModuloDeTraduccion = {
     lo_cobertura_no_medible: "not measurable (no rows)",
     lo_cobertura: "{porcentaje} % · {elegibles} of {total}",
 
+    lo_titulo_guardada: "3 · Saved cohort",
+    lo_cohorte_bloqueada_titulo: "Saved cohort (read-only)",
+    lo_cohorte_bloqueada_desc: "Parameters for \"{nombre}\" are frozen so the check and runs are not lost. Start a new cohort to edit.",
+    lo_volver_a_paso: "Back to {n} · {paso}",
+    lo_ir_a_paso: "Go to {n} · {paso}",
+    lo_nueva_cohorte: "New cohort",
     lo_titulo_ejecucion: "4 · Run",
     lo_run_id_label: "Run {id}",
     lo_paralelismo: "Parallelism",

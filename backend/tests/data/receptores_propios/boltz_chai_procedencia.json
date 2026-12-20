@@ -1,7 +1,7 @@
 {
   "fuente": "Segunda ejecución del cuaderno de Colab (2026-11-15, NVIDIA L4): Boltz 2.2.1 y chai_lab 0.6.1",
   "acta": "docs/auditorias/convencion-plddt-boltz-chai-2026-11-15/README.md",
-  "archivo": "F:\\Backups\\moldesign-evidencia\\2026-11-15-colab-plddt-boltz-chai",
+  "archivo": "<archivo de evidencia>\\2026-11-15-colab-plddt-boltz-chai",
   "originales": {
     "descarga-20261115T011719Z/moldesign_plddt_boltz_chai/resultados/boltz/cdk2_lig__pdb/boltz_results_cdk2_lig/predictions/cdk2_lig/cdk2_lig_model_0.pdb": "6279bc94429728705b9e3df1c1890b100a203a5be1ad7b728e3097e322d1c64f",
     "descarga-20261115T011719Z/moldesign_plddt_boltz_chai/resultados/boltz/cdk2_apo__mmcif/boltz_results_cdk2_apo/predictions/cdk2_apo/cdk2_apo_model_0.cif": "bbe8d0c7c979e310d5d92a42913edd73a66fd26ce1cd96272bde3326fe7242e5",

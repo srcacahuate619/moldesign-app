@@ -9,6 +9,8 @@ export type VerificacionReceptor = {
   pose: { semillas: number; semillas_rmsd_ok: number; rmsd_top1_A?: number[]; posebusters_valida?: boolean; protocolo_h?: string };
   calibracion: { metrica?: string; rho: number; ic95: [number, number]; n: number; endpoint: string; panel: string; fallos?: number; artefacto?: string };
   fecha?: string;
+  /** El experimento sellado que concede el sello; la tarjeta enlaza a él en Ciencia. */
+  experimento?: string;
 };
 
 /** Un resultado publicado informa; nunca concede por sí mismo el sello. */

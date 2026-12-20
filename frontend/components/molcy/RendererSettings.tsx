@@ -1,21 +1,31 @@
 "use client";
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R5 V4 */
 
 import { presentError } from "../../lib/frontendError";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { AlertTriangle, Check, RefreshCw, Settings2, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { FALTA_PARA_EL_PAQUETE, configurarMolcy, instalacionMolcy, type MolcyInstallation, type MolcyRenderer } from "@/lib/molcy";
 
 /**
  * Qué Blender usa Molcy (el de MolDesign o uno del equipo) y «Comprobar».
  *
  * Descargar e instalar ya no vive aquí: lo hace la tarjeta del estudio, debajo del guion visual (`PaqueteMolcyCard`), que
- * encadena Blender y Molecular Nodes. Había dos botones de descarga y un tercero de Molecular Nodes repartidos por la columna,
- * y no se veía cuál tocar (propietario, 2026-10-12).
+ * encadena Blender y Molecular Nodes (propietario, 2026-10-12).
+ *
+ * Vive en una tarjeta compacta en `03 / SALIDA` que abre un modal centrado, evitando que las rutas largas y el selector de
+ * Blenders detectados compriman o alarguen la columna derecha.
  */
 export function RendererSettings({ renderer, onChanged, busy }: {
   renderer: MolcyRenderer | null; onChanged: () => Promise<void>; busy: boolean;
 }) {
   const { t } = useLanguage();
+  const uid = useId();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   const [status, setStatus] = useState<MolcyInstallation | null>(null);
   // Sin opción marcada hasta saber qué hay: antes salía «Blender de MolDesign» por defecto y, al llegar la lista de los
   // Blender del equipo, saltaba sola a «Usar mi Blender» (medido en el export, 2026-10-10).
@@ -26,12 +36,20 @@ export function RendererSettings({ renderer, onChanged, busy }: {
   const encontrados = renderer?.blenders_encontrados ?? [];
   // Un Blender hallado que el motor puede usar (versión suficiente o aún desconocida): se ofrece de entrada, sin pedir su ruta.
   const sugerido = encontrados.find(e => e.apto !== false)?.ruta ?? "";
+
+  useModalFocus(dialogRef, {
+    open,
+    onClose: () => setOpen(false),
+    opener: triggerRef,
+  });
+
   useEffect(() => {
     let alive = true;
     instalacionMolcy().then(value => { if (alive) setStatus(value); })
       .catch((e: Error) => { if (alive) setError(presentError(e, t)); });
     return () => { alive = false; };
   }, [renderer?.blender, t]);
+
   // La propuesta se decide UNA vez, con la instalación y los Blender encontrados ya a la vista. Después sólo la cambia el
   // investigador; una consulta nueva no la pisa.
   useEffect(() => {
@@ -42,49 +60,247 @@ export function RendererSettings({ renderer, onChanged, busy }: {
     // `encontrados` cambia de identidad en cada consulta; lo que decide es `sugerido` (un texto estable).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, status, renderer, sugerido]);
-  const perform = async (action: () => Promise<MolcyInstallation>, refresh = false) => {
+
+  const perform = async (action: () => Promise<MolcyInstallation>, refresh = false, closeOnSuccess = false) => {
     setPending(true); setError(null);
-    try { setStatus(await action()); if (refresh) await onChanged(); }
+    try {
+      setStatus(await action());
+      if (refresh) await onChanged();
+      if (closeOnSuccess) setOpen(false);
+    }
     catch (e) { setError(presentError((e as Error), t)); }
     finally { setPending(false); }
   };
+
   const installing = status?.estado === "instalando";
   const disabled = pending || busy || installing;
-  // Abierta sólo si lo que falla es de configuración; si falta Blender o Molecular Nodes, la acción está en el estudio.
-  const abierta = Boolean(renderer && !renderer.disponible && !FALTA_PARA_EL_PAQUETE.has(renderer.motivo_codigo ?? ""));
-  return <details className="mt-4 border border-[var(--border)] p-3 text-xs leading-5" open={abierta}>
-    <summary className="cursor-pointer font-semibold">{t("cy_setup")}</summary>
-    <p className="mt-3">{t("cy_setup_hint")}</p>
-    <p className="mt-2 break-all text-[var(--text-muted)]">{status?.ruta}</p>
-    <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t("cy_setup")}>
-      {(["administrado", "existente"] as const).map(id => <button type="button" key={id} aria-pressed={mode === id}
-        disabled={disabled} onClick={() => setMode(id)} className="border border-[var(--border)] px-3 py-2 disabled:opacity-50">
-        {t(id === "administrado" ? "cy_managed" : "cy_existing")}
-      </button>)}
-    </div>
-    {mode === "existente" && (encontrados.length > 0
-      ? <label className="mt-3 block">{t("cy_detected")}
-        <select data-testid="blender-encontrado" value={encontrados.some(e => e.ruta === blender) ? blender ?? "" : ""} disabled={disabled}
-          onChange={e => setBlender(e.target.value)} className="mt-1 w-full border border-[var(--border)] bg-[var(--bg)] p-2">
-          <option value="">{t("cy_detected_other")}</option>
-          {encontrados.map(e => <option key={e.ruta} value={e.ruta} disabled={e.apto === false}>
-            {`${t(`cy_origin_${e.origen}`)} · ${e.version ?? t("cy_version_unknown")}${e.apto === false ? ` (${t("cy_too_old")})` : ""} — ${e.ruta}`}
-          </option>)}
-        </select>
-      </label>
-      : <p className="mt-3 text-[var(--text-muted)]" data-testid="sin-blender-encontrado">{t("cy_detected_none")}</p>)}
-    {mode === "existente" && <label className="mt-3 block">{t("cy_blender_path")}
-      <input value={blender ?? ""} disabled={disabled} onChange={e => setBlender(e.target.value)}
-        className="mt-1 w-full border border-[var(--border)] bg-[var(--bg)] p-2" />
-    </label>}
-    {/* No hay campo para elegir motor: el cierre de MolDesign (la firma al final de todo video) lo pone el motor incluido. */}
-    {renderer?.motor_incluido === false && <p className="mt-3 text-red-400" role="alert">{t("cy_engine_missing")}</p>}
-    {renderer?.motor_incluido === true && <p className="mt-3" data-testid="motor-incluido">{t("cy_engine_included")}</p>}
-    <button type="button" disabled={disabled || mode === null || (mode === "existente" && !blender)}
-      onClick={() => mode && perform(() => configurarMolcy({ modo: mode, blender: mode === "existente" ? blender : null, motor: null }), true)}
-      className="mt-3 border border-[var(--accent-strong)] px-3 py-2 disabled:opacity-50">{t("cy_save_setup")}</button>
-    <button type="button" disabled={pending || installing || busy} onClick={() => perform(instalacionMolcy, true)}
-      className="ml-2 mt-3 border border-[var(--border)] px-3 py-2 disabled:opacity-50">{t("cy_recheck")}</button>
-    {error && <p role="alert" className="mt-2 text-red-400">{error}</p>}
-  </details>;
+  // Si lo que falla es de configuración (no falta Blender/MN, que se instala en el estudio), la tarjeta resalta el aviso sin abrir un modal sorpresa.
+  const requiereRevision = Boolean(renderer && !renderer.disponible && !FALTA_PARA_EL_PAQUETE.has(renderer.motivo_codigo ?? ""));
+  const modeBadge = mode === "administrado"
+    ? t("cy_setup_mode_managed")
+    : mode === "existente"
+      ? t("cy_setup_mode_existing")
+      : null;
+  const activePath = mode === "existente" ? (blender || renderer?.blender || status?.ruta) : status?.ruta;
+
+  return (
+    <>
+      <div
+        data-testid="molcy-renderer-settings-card"
+        data-needs-review={requiereRevision ? "true" : "false"}
+        className={`mt-4 border bg-[var(--bg-card)] p-4 text-xs ${requiereRevision ? "border-[var(--categoria-corrigendum)]" : "border-[var(--border)]"}`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className="flex items-center gap-2 font-semibold text-[var(--text)]">
+            {requiereRevision
+              ? <AlertTriangle size={14} className="shrink-0 text-[var(--categoria-corrigendum)]" aria-hidden="true" />
+              : <Settings2 size={14} className="shrink-0 text-[var(--accent-strong)]" aria-hidden="true" />}
+            <span>{t("cy_setup")}</span>
+          </span>
+          {requiereRevision ? (
+            <span className="shrink-0 border border-[var(--categoria-corrigendum)] bg-[var(--bg-secondary)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--categoria-corrigendum)]">
+              {t("cy_setup_needs_review")}
+            </span>
+          ) : modeBadge ? (
+            <span className="shrink-0 border border-[var(--border)] px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+              {modeBadge}
+            </span>
+          ) : null}
+        </div>
+
+        {activePath && (
+          <p className="mt-2 truncate font-mono text-[10px] text-[var(--text-secondary)]" title={activePath}>
+            {activePath}
+          </p>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            ref={triggerRef}
+            type="button"
+            data-testid="molcy-renderer-settings-trigger"
+            onClick={() => setOpen(true)}
+            className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 border border-[var(--border-light)] bg-[var(--bg-secondary)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+          >
+            <Settings2 size={13} aria-hidden="true" />
+            <span>{t("cy_setup_open")}</span>
+          </button>
+          <button
+            type="button"
+            disabled={pending || installing || busy}
+            onClick={() => { void perform(instalacionMolcy, true); }}
+            title={t("cy_recheck")}
+            aria-label={t("cy_recheck")}
+            className="inline-flex min-h-10 cursor-pointer items-center justify-center border border-[var(--border)] px-2.5 text-xs text-[var(--text-secondary)] transition-colors hover:border-[var(--border-light)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={pending ? "animate-spin" : undefined} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {open && (
+        <div className="fixed inset-0 z-[140] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-[1px]" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div
+            ref={dialogRef}
+            data-testid="molcy-renderer-settings-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${uid}-setup-title`}
+            className="relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden border border-[var(--border-light)] bg-[var(--bg)] shadow-2xl"
+          >
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-card)] px-5 py-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Settings2 size={16} className="shrink-0 text-[var(--accent-strong)]" aria-hidden="true" />
+                <h2 id={`${uid}-setup-title`} className="truncate font-display text-lg font-bold text-[var(--text)]">
+                  {t("cy_setup")}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label={t("cy_setup_close")}
+                className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center border border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-light)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+            </header>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 text-xs leading-5">
+              <p className="text-[var(--text-secondary)]">{t("cy_setup_hint")}</p>
+
+              {status?.ruta && (
+                <div className="border border-[var(--border)] bg-[var(--bg-secondary)] px-3.5 py-2.5">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                    {t("cy_setup_installed_path")}
+                  </p>
+                  <p className="mt-1 break-all font-mono text-xs text-[var(--text)]">{status.ruta}</p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="group" aria-label={t("cy_setup")}>
+                {(["administrado", "existente"] as const).map(id => {
+                  const selected = mode === id;
+                  return (
+                    <button
+                      type="button"
+                      key={id}
+                      aria-pressed={selected}
+                      disabled={disabled}
+                      onClick={() => setMode(id)}
+                      className={`flex min-h-11 cursor-pointer items-center justify-between gap-2 border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50 ${
+                        selected
+                          ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)] text-[var(--text)]"
+                          : "border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-light)] hover:text-[var(--text)]"
+                      }`}
+                    >
+                      <span>{t(id === "administrado" ? "cy_managed" : "cy_existing")}</span>
+                      {selected && <Check size={14} className="shrink-0 text-[var(--accent-strong)]" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {mode === "existente" && (encontrados.length > 0 ? (
+                <label className="grid gap-1.5 font-medium text-[var(--text)]">
+                  {t("cy_detected")}
+                  <select
+                    data-testid="blender-encontrado"
+                    value={encontrados.some(e => e.ruta === blender) ? blender ?? "" : ""}
+                    disabled={disabled}
+                    onChange={e => setBlender(e.target.value)}
+                    className="min-h-10 w-full border border-[var(--text-dim)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+                  >
+                    <option value="">{t("cy_detected_other")}</option>
+                    {encontrados.map(e => (
+                      <option key={e.ruta} value={e.ruta} disabled={e.apto === false}>
+                        {`${t(`cy_origin_${e.origen}`)} · ${e.version ?? t("cy_version_unknown")}${e.apto === false ? ` (${t("cy_too_old")})` : ""} — ${e.ruta}`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <p className="border border-[var(--border)] bg-[var(--bg-secondary)] px-3.5 py-2.5 text-[var(--text-secondary)]" data-testid="sin-blender-encontrado">
+                  {t("cy_detected_none")}
+                </p>
+              ))}
+
+              {mode === "existente" && (
+                <label className="grid gap-1.5 font-medium text-[var(--text)]">
+                  {t("cy_blender_path")}
+                  <input
+                    value={blender ?? ""}
+                    disabled={disabled}
+                    onChange={e => setBlender(e.target.value)}
+                    className="min-h-10 w-full border border-[var(--text-dim)] bg-[var(--bg)] px-3 py-2 font-mono text-xs text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+                  />
+                </label>
+              )}
+
+              {/* Si Blender sirve pero falta Molecular Nodes, se recuerda dónde está el instalador al cerrar el modal. */}
+              {renderer?.motivo_codigo === "falta_addon" && (
+                <p
+                  role="status"
+                  data-testid="molcy-setup-missing-addon-hint"
+                  className="flex items-start gap-2 border border-[var(--categoria-corrigendum)] bg-[var(--bg-secondary)] px-3.5 py-2.5 text-[var(--text)]"
+                >
+                  <AlertTriangle size={14} className="mt-0.5 shrink-0 text-[var(--categoria-corrigendum)]" aria-hidden="true" />
+                  <span>{t("cy_setup_missing_addon_hint")}</span>
+                </p>
+              )}
+
+              {/* No hay campo para elegir motor: el cierre de MolDesign (la firma al final de todo video) lo pone el motor incluido. */}
+              {renderer?.motor_incluido === false && (
+                <p className="border border-[var(--status-error-text)] bg-[var(--status-error-bg)] px-3.5 py-2.5 text-[var(--status-error-text)]" role="alert">
+                  {t("cy_engine_missing")}
+                </p>
+              )}
+              {renderer?.motor_incluido === true && (
+                <p className="flex items-start gap-2 border border-[var(--border)] bg-[var(--bg-card)] px-3.5 py-2.5 text-[var(--text-secondary)]" data-testid="motor-incluido">
+                  <Check size={14} className="mt-0.5 shrink-0 text-[var(--categoria-hallazgo)]" aria-hidden="true" />
+                  <span>{t("cy_engine_included")}</span>
+                </p>
+              )}
+
+              {error && (
+                <p role="alert" className="border border-[var(--status-error-text)] bg-[var(--status-error-bg)] px-3.5 py-2.5 text-[var(--status-error-text)]">
+                  {error}
+                </p>
+              )}
+            </div>
+
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--bg-card)] px-5 py-3.5">
+              <button
+                type="button"
+                disabled={pending || installing || busy}
+                onClick={() => { void perform(instalacionMolcy, true); }}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 border border-[var(--border-light)] bg-[var(--bg-secondary)] px-3 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={pending ? "animate-spin" : undefined} aria-hidden="true" />
+                <span>{t("cy_recheck")}</span>
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="min-h-10 cursor-pointer border border-[var(--border)] px-3.5 text-xs font-semibold text-[var(--text-secondary)] hover:border-[var(--border-light)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"
+                >
+                  {t("cy_setup_close_btn")}
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled || mode === null || (mode === "existente" && !blender)}
+                  onClick={() => { if (mode) void perform(() => configurarMolcy({ modo: mode, blender: mode === "existente" ? blender : null, motor: null }), true, true); }}
+                  className="button-primary min-h-10 cursor-pointer px-4 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t("cy_save_setup")}
+                </button>
+              </div>
+            </footer>
+          </div>
+        </div>
+      )}
+    </>
+  );
 }

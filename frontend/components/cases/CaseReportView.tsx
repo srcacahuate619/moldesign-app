@@ -79,9 +79,9 @@ export function CaseReportView({
   };
 
   return (
-    <main className="flex h-full min-h-0 w-full flex-col overflow-y-auto px-4 py-3 font-sans sm:px-6 xl:overflow-hidden">
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_auto] gap-4 xl:h-full xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:grid-rows-1 xl:items-stretch">
-        <section aria-labelledby="case-report-title" className="flex min-h-0 min-w-0 flex-col">
+    <article className="flex h-full min-h-0 w-full flex-col overflow-y-auto px-4 py-3 font-sans sm:px-6 xl:overflow-hidden">
+      <div className="grid shrink-0 grid-cols-1 grid-rows-[auto_auto] gap-4 xl:h-full xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,2.3fr)_minmax(280px,0.9fr)] xl:grid-rows-1 xl:items-stretch">
+        <section aria-labelledby="case-report-title" className="flex min-w-0 flex-col xl:min-h-0">
           <header className="shrink-0 border-b border-surface-800 pb-3">
             <h2 id="case-report-title" className="text-2xl font-semibold tracking-tight text-zinc-100">
               {t("ca_dossier_caso")}
@@ -94,7 +94,7 @@ export function CaseReportView({
           {runRelation !== "corresponde" && (
             <p
               role="status"
-              className="mt-3 shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm leading-5 text-amber-200"
+              className="mt-3 shrink-0 rounded-md border border-amber-500/30 bg-[var(--status-warning-bg)] px-4 py-2 text-sm leading-5 text-[var(--status-warning-text)]"
             >
               {runRelation === "corrida_anterior" ? (
                 <>
@@ -115,7 +115,7 @@ export function CaseReportView({
             </span>
           </div>
 
-          <div className="mt-3 min-h-0 min-w-0 flex-1">
+          <div className="mt-3 min-w-0 xl:min-h-0 xl:flex-1">
             <CaseDossierViewer
               caseRecord={caseRecord}
               reportable={reportable}
@@ -162,12 +162,12 @@ export function CaseReportView({
           {showDisposition && !disposition && (
             <footer className="border-t border-surface-800 bg-surface-900/50 px-4 py-4">
               <p className="mb-3 text-sm leading-5 text-zinc-400">{t("ca_disposition_save_all_hint")}</p>
-              {dispositionError && <p role="alert" className="mb-3 text-sm text-amber-300">{dispositionError}</p>}
+              {dispositionError && <p role="alert" className="mb-3 text-sm text-[var(--status-warning-text)]">{dispositionError}</p>}
               <button
                 type="button"
                 onClick={() => void saveDisposition()}
                 disabled={dispositionSaving}
-                className="min-h-11 w-full rounded-md bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-wait disabled:opacity-70"
+                className="min-h-11 w-full rounded-md bg-[var(--accent-fill)] px-4 text-sm font-semibold text-[var(--text-on-accent)] transition-colors hover:bg-[var(--accent-fill-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-wait disabled:opacity-70"
               >
                 {dispositionSaving
                   ? t("ca_disposition_saving")
@@ -179,7 +179,7 @@ export function CaseReportView({
           )}
         </aside>
       </div>
-    </main>
+    </article>
   );
 }
 

@@ -140,4 +140,21 @@ describe("un visor para toda la sesión", () => {
     expect(creados).toHaveLength(1);
     expect(a.visor).toBe(b.visor);
   });
+
+  it("actualizar modifica la escena en la misma cola sin vaciar el receptor ni filtrar al siguiente caso", async () => {
+    const a = await pedirMolstar(destino(), crear);
+    await a.cargar(async (v) => { await v.cargar("receptor"); await v.cargar("pose-1"); });
+    const vaciadosAntes = a.visor.plugin.clear.mock.calls.length;
+    await a.actualizar(async (v) => {
+      v.estructuras.pop();
+      await v.cargar("pose-2");
+    });
+    expect(a.visor.plugin.clear).toHaveBeenCalledTimes(vaciadosAntes);
+    expect(a.visor.estructuras).toEqual(["receptor", "pose-2"]);
+    // Al devolver el préstamo, el vaciado sí limpia todo antes del siguiente caso.
+    a.devolver();
+    const b = await pedirMolstar(destino(), crear);
+    await asentar();
+    expect(b.visor.estructuras).toEqual([]);
+  });
 });

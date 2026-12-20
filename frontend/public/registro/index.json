@@ -1,5 +1,5 @@
 {
- "generado_en": "2026-11-16T01:33:03.625431+00:00",
+ "generado_en": "2026-12-20T02:04:14.225403+00:00",
  "generador": "scripts/build_registro_cientifico.py",
  "advertencia": "El cociente GO/NO_GO del manifest NO es una tasa de aciertos: mezcla prerregistros -sellados GO al declararse-, mediciones sin gate y experimentos con gate real. Esta vista separa las tres poblaciones.",
  "categorias": {
@@ -11,15 +11,15 @@
   "inconcluso": "Ejecutado y declarado sin conclusion. No se reclasifica a posteriori."
  },
  "conteo": {
-  "hallazgo": 32,
+  "hallazgo": 33,
   "refutacion": 34,
   "medicion": 47,
   "prerregistro": 42,
   "corrigendum": 13,
   "inconcluso": 24
  },
- "total": 192,
- "con_paper": 103,
+ "total": 193,
+ "con_paper": 104,
  "destacados": {
   "hallazgo": [
    "FEP-04",
@@ -1036,6 +1036,51 @@
    "entradilla": null
   },
   {
+   "id": "FEP-01-TAUT-MLIP-01",
+   "categoria": "hallazgo",
+   "etiquetas": [],
+   "decision": "GO",
+   "hipotesis": "¿Un modelo energético en GPU (AIMNet2 ωB97M-D3 en fase gas, xTB GFN2-ALPB en agua, y compuesto AIMNet2_gas + ΔG_solv_ALPB) recupera el tautómero elegido por los curadores de OpenFF en los 302 ligandos MULTIESTADO_REQUERIDO (y en especial en los 62 donde RDKit canónico discrepa), y permite podar candidatos fuera de 2–3 kcal/mol para elevar la resolución efectiva de FEP-01?",
+   "protocolo": "Cohorte congelada de los 302 ligandos MULTIESTADO_REQUERIDO (1 518 tautómeros, 62 discrepantes curador vs canónico RDKit) de openforcefield/protein-ligand-benchmark (commit fd88824f, datos CC BY 4.0) enumerados localmente con backend/chem/declaracion_tautomeros.py (v2, RDKit 2025.09.6, maxTautomers=32). En Google Colab (NVIDIA L4, CUDA 13.0): 12 confórmeros ETKDGv3 -> top 3 MMFF94s deduplicados -> optimización geométrica con AIMNet2 (aimnet 0.2.6, ωB97M-D3, fmax=0.05 eV/Å, max_steps=150) + comprobación de conectividad H/pesados (detección de transferencia protónica) + puntos únicos xTB 6.8.0 GFN2 en gas y con solvatación implícita ALPB(agua) sobre las geometrías optimizadas con AIMNet2. Contraste de 4 modelos energéticos (MMFF94s gas, AIMNet2 gas, xTB GFN2-ALPB agua, AIMNet2_gas+ΔG_solv_ALPB) frente a la línea base RDKit canónico.",
+   "gate": "GO si algún modelo alcanza recall >= 0.90 del tautómero curado dentro de ΔE <= 3.0 kcal/mol en n=302, mejora Top-1 sobre RDKit canónico en los 62 discrepantes, mantiene recall >= 0.85 en los 240 coincidentes y reduce la mediana de candidatos supervivientes a <= 2 (con <= 5 % fallos técnicos). NO_GO si ningún modelo supera 0.80 de recall a 3.0 kcal/mol o >15 % de falsos descartes.",
+   "razonamiento": "GO por todos los criterios del prerregistro sobre los 302 ligandos MULTIESTADO_REQUERIDO de OpenFF (0 errores, 1 518 tautómeros): xTB 6.8.0 GFN2-ALPB(agua) sobre geometrías optimizadas con AIMNet2 obtiene 302/302 (100.0 %) recall a <=2 y <=3 kcal/mol (0 falsos descartes), 297/302 (98.34 %) Top-1 (58/62 = 93.55 % en los 62 discrepantes donde RDKit canónico acierta 0/62, y 239/240 = 99.58 % en los coincidentes) y colapsa 268/302 (88.74 %) a un único tautómero (268/268 correcto a 3 kcal/mol), elevando la resolución a tautómero único en FEP-08 de 18.2 % (67/369) a 90.8 % (335/369). AIMNet2+ALPB da 99.67 % recall (1 falso descarte en anión syk) y MMFF94s queda refutado (27.48 % recall, 219 falsos descartes). Condición crítica: xTB corrió como single-point sobre geometrías AIMNet2; validar localmente con tools/xtb 6.7.1 sin AIMNet2 antes de integrar en producto.",
+   "sellado_en": "2026-11-29T07:45:35.640600+00:00",
+   "creado_en": "2026-11-29T07:45:34.151737+00:00",
+   "duracion_s": 1813.0,
+   "semillas": 42,
+   "git": {
+    "rama": "codex/release-hygiene",
+    "commit": "ebc1e78ba1",
+    "sucio": true
+   },
+   "entorno": {
+    "os": "Windows",
+    "cpu": 12,
+    "ram_mb": 32659,
+    "gpu": "NVIDIA GeForce GTX 1660 SUPER"
+   },
+   "n_hashes": 12,
+   "n_complejos": 302,
+   "n_fallos": 0,
+   "metricas": {
+    "experimento": "FEP-01-TAUT-MLIP-01",
+    "generado_utc": "2026-11-29T07:34:01.826587+00:00",
+    "duracion_reloj_s": 1813.0,
+    "completados": 302,
+    "solicitados": 302,
+    "errores": 0,
+    "decision_prerregistro": "GO",
+    "modelo_ganador": "xtb_gfn2_alpb_water",
+    "condicion_critica": "xTB 6.8.0 GFN2-ALPB(agua) se evaluó como punto único sobre geometrías optimizadas con AIMNet2. Antes de integrarlo en MolDesign con tools/xtb (6.7.1) sin AIMNet2, debe medirse directamente desde geometrías MMFF94s o con optimización xTB local.",
+    "archivo_bruto_sha256": "6149a3c2ac76f25f02e48495bce0e1d4a1e8acb82e95d2bdcf922fe825521f0c"
+   },
+   "mantenimiento_sello": 0,
+   "reemplazado_por": null,
+   "tiene_paper": true,
+   "titulo": "¿Puede una energía elegir el tautómero de un ligando? Recupera la elección de los curadores de OpenFF, con geometrías de AIMNet2",
+   "entradilla": "En los 302 ligandos de OpenFF que Preparación deja con varios tautómeros, la energía de xTB en agua sobre geometrías de AIMNet2 mantiene el elegido por los curadores dentro de 3 kcal/mol en 302 de 302. Mide acuerdo con los curadores, no equilibrio experimental, y el producto no lo usa."
+  },
+  {
    "id": "FEP-02",
    "categoria": "medicion",
    "etiquetas": [],
@@ -1324,7 +1369,7 @@
    "reemplazado_por": null,
    "tiene_paper": true,
    "titulo": "Una pose que sabe cuándo no confiar en sí misma",
-   "entradilla": "Tres señales gratuitas predicen si la pose entregada es correcta. Abstenerse en el 75% menos confiable casi duplica la precisión del resto: de 0.330 a 0.620."
+   "entradilla": "En un análisis retrospectivo de la piscina de poses de MolFlex, la precisión top-1 fue 0.330 en los 200 complejos analizables y 0.620 en los 50 con menos modos empatados. El resultado está pendiente de calibración y validación en el flujo de producción de Vina."
   },
   {
    "id": "FEP-07",

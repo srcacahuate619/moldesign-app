@@ -6,9 +6,9 @@
  * comprueba que el estado sigue en revisión. En cada paso guarda la pantalla y la caja del control que el tutorial señala.
  * Se ejecuta contra una cápsula de QA (backend real, export estático, datos nuevos):
  *
- *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula D:\moldesign-qa\tutorial-prep
+ *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula <carpeta de la cápsula>
  *   cd frontend && node scripts/capturas-tutorial-preparacion.mjs --app http://localhost:13015
- *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula D:\moldesign-qa\tutorial-prep --down
+ *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula <carpeta de la cápsula> --down
  *
  * Escribe `public/tutorial/preparacion/{es,en}/<paso>.webp` y `lib/tutorial/preparacion-marcas.json`. Con
  * `--idioma es|en` repite sólo ese idioma; el otro conserva sus marcas. El paquete descargado queda en `--zip <carpeta>`

@@ -22,7 +22,9 @@ COPIAS = {
 
 # Lo que una copia no puede decir: un modelo local «por omisión» para el asistente.
 AFIRMACION_FALSA = re.compile(
-    r"(por omisi[oó]n,? el modelo es local|by default,? the model is local)", re.IGNORECASE
+    r"(por omisi[oó]n,? el modelo es local|by default,? the model is local"
+    r"|el modelo corre en local por omisi[oó]n|the model runs locally by default)",
+    re.IGNORECASE,
 )
 # Lo que sí tiene que decir, en cada idioma que lleve la copia.
 LECTURA_VERDADERA = (
@@ -37,6 +39,11 @@ def incumplimientos(texto: str) -> list[str]:
         fallos.append("afirma un modelo local por omisión")
     if not any(patron.search(texto) for patron in LECTURA_VERDADERA):
         fallos.append("no dice que MolChat no trae proveedor activo por omisión")
+    # PRIVACY.md lleva el texto en castellano y un resumen en inglés: cada idioma tiene que
+    # decirlo por su cuenta. Bastaba con uno, y el resumen inglés siguió prometiendo un modelo
+    # local por omisión después de corregir el castellano (reconocimiento de cierre, 2026-11-18).
+    if "## English summary" in texto and not LECTURA_VERDADERA[1].search(texto):
+        fallos.append("el resumen en inglés no dice que MolChat no trae proveedor activo por omisión")
     return fallos
 
 
@@ -54,6 +61,11 @@ def test_la_guardia_demuestra_que_ve():
     assert "afirma un modelo local por omisión" in incumplimientos(anterior_en)
     bueno = "MolChat no trae un proveedor de IA activo por omisión: hasta que la persona elige uno, no responde."
     assert incumplimientos(bueno) == []
+    # El resumen inglés que quedó sin corregir en 60630fe4, junto a un castellano correcto.
+    resumen_anterior = bueno + "\n## English summary\nThe model runs locally by default; a cloud provider is used only if..."
+    assert "afirma un modelo local por omisión" in incumplimientos(resumen_anterior)
+    assert "el resumen en inglés no dice que MolChat no trae proveedor activo por omisión" in incumplimientos(
+        resumen_anterior)
 
 
 def test_las_copias_de_privacy_md_son_la_misma():

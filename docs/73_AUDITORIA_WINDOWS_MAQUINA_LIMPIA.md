@@ -55,7 +55,7 @@ entorno del proceso, y los subprocesos —Vina, los sidecars, MM-GBSA— lo here
 ## 2. MM-GBSA no podía funcionar en ninguna máquina
 
 ```python
-sys.path.insert(0, r"D:\moldesign-build\backend")
+sys.path.insert(0, r"backend")
 ```
 
 En `mmgbsa_subprocess.py`, que corre como **proceso aparte** y necesita el
@@ -125,7 +125,7 @@ permitido.
 ## 6. Un nombre de usuario que viajaba en el producto
 
 ```python
-DEFAULT_DB = Path(r"C:\Users\Johan Amezcua\MolDesign\data\moldesign_local.db")
+DEFAULT_DB = Path(r"%USERPROFILE%\MolDesign\data\moldesign_local.db")
 ```
 
 En `backend/scripts/reclassify_targets.py`. El empaquetador copia `backend/`
@@ -137,7 +137,7 @@ y la ruta no existía en ninguna que no fuera aquélla. Ahora se deriva de
 
 ## 7. Rutas muertas de un repositorio anterior
 
-`services/xtb/service.py` buscaba xTB en `D:\moldesign-app\…`, un directorio de
+`services/xtb/service.py` buscaba xTB en `…`, un directorio de
 una versión anterior del repositorio. En otra máquina apunta a la nada —o peor, a
 lo que esa persona tenga en su disco D—. Las candidatas relativas de arriba son
 las que de verdad resuelven una instalación.
@@ -383,9 +383,9 @@ contra un receptor del catálogo.
 | Gate | Resultado | Evidencia |
 |---|---|---|
 | Evaluación (Vina 1.2.7, reinicio, dos cuentas) | **PASS** | `tmp/evaluation-runtime-20260903T195936Z` (no localizado en D: ni en F:) |
-| Batch / cohortes | **PASS** | `tmp/batch-runtime-20260903T200027Z` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\tmp\batch-runtime-20260903T200027Z) |
-| Moldex | **PASS** | `tmp/moldex-runtime-20260903T200051Z` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\tmp\moldex-runtime-20260903T200051Z) |
-| MolChat (modelo local + herramientas) | **PASS** | `tmp/molchat-runtime-20260903T200139Z` (ahora en F:\Backups\moldesign-evidencia\2026-10-10-limpieza-D\tmp\molchat-runtime-20260903T200139Z) |
+| Batch / cohortes | **PASS** | `tmp/batch-runtime-20260903T200027Z` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\tmp\batch-runtime-20260903T200027Z) |
+| Moldex | **PASS** | `tmp/moldex-runtime-20260903T200051Z` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\tmp\moldex-runtime-20260903T200051Z) |
+| MolChat (modelo local + herramientas) | **PASS** | `tmp/molchat-runtime-20260903T200139Z` (ahora en <archivo de evidencia>\2026-10-10-limpieza-D\tmp\molchat-runtime-20260903T200139Z) |
 
 La corrida de Evaluación acopló de verdad: afinidad −5,31 kcal/mol, receptor
 sellado por SHA-256, seis denegaciones de autorización comprobadas, y en su log

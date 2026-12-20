@@ -74,8 +74,8 @@ LOG_FILE      = GPU_POSES_DIR / "log.jsonl"
 VINA_CPU    = PROJECT_ROOT / "tools" / "vina" / "vina.exe"
 MEEKO_PREP  = "mk_prepare_ligand.py"   # se llama via python -m meeko
 
-# ── Orchestrator GPU (D:/ad-gpu-project) ─────────────────────────────────
-AD_GPU_DIR  = Path("D:/ad-gpu-project")
+# ── Orchestrator GPU (ad-gpu-project, carpeta hermana del repositorio) ─────────────────────────────────
+AD_GPU_DIR  = PROJECT_ROOT.parent / "ad-gpu-project"
 sys.path.insert(0, str(AD_GPU_DIR))
 
 # ── Imports propios del rescoring ─────────────────────────────────────────
@@ -282,7 +282,7 @@ def process_complex(args: dict) -> dict:
         # 5. Docking GPU → CPU hybrid
         try:
             import sys as _sys
-            _ad_gpu_dir = str(Path("D:/ad-gpu-project"))
+            _ad_gpu_dir = str(PROJECT_ROOT.parent / "ad-gpu-project")
             if _ad_gpu_dir not in _sys.path:
                 _sys.path.insert(0, _ad_gpu_dir)
             from orchestrator import dock as gpu_dock

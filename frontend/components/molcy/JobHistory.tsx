@@ -2,13 +2,27 @@
 
 import { presentError } from "../../lib/frontendError";
 
-import { useEffect, useRef, useState } from "react";
-import { Camera, FolderOpen, MonitorPlay, Play, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Camera, ChevronLeft, ChevronRight, FolderOpen, MonitorPlay, Play, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useKeepAliveActive } from "@/context/KeepAliveContext";
+import { Ayuda } from "@/components/ui/Ayuda";
 import { eliminarMolcy, revelarMolcy, trabajosMolcy, videoMolcy, type MolcyJob } from "@/lib/molcy";
+import { causaNoDisponible } from "@/lib/molcyNoDisponible";
 
 const HISTORY_PAGE_SIZE = 9;
+/** Números de página que caben a la vez; con más páginas aparecen las flechas de los extremos. */
+const MAX_PAGE_BUTTONS = 7;
+
+/**
+ * Qué números enseñar: una ventana de `MAX_PAGE_BUTTONS` que sigue a la página
+ * activa. Antes «Mostrar 9 más» iba alargando la página sin tope (2026-12-02).
+ */
+export function ventanaDePaginas(page: number, total: number): { numbers: number[]; arrows: boolean } {
+  if (total <= MAX_PAGE_BUTTONS) return { numbers: Array.from({ length: total }, (_, i) => i), arrows: false };
+  const start = Math.min(Math.max(page - Math.floor(MAX_PAGE_BUTTONS / 2), 0), total - MAX_PAGE_BUTTONS);
+  return { numbers: Array.from({ length: MAX_PAGE_BUTTONS }, (_, i) => start + i), arrows: true };
+}
 
 export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onEnCurso }: {
   userId?: string;
@@ -28,7 +42,22 @@ export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onE
   const [confirm, setConfirm] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [revealing, setRevealing] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
+  const [page, setPage] = useState(0);
+  // Las páginas no miden lo mismo (la última puede tener menos tarjetas): al cambiar, los números se quedan en el
+  // mismo punto de la pantalla. Antes, al volver de la 3 a la 1 la rejilla crecía y los empujaba hacia abajo (2026-12-02).
+  const pagerRef = useRef<HTMLElement>(null);
+  const pagerTop = useRef<number | null>(null);
+  const goToPage = (next: number) => {
+    pagerTop.current = pagerRef.current?.getBoundingClientRect().top ?? null;
+    setPage(next);
+  };
+  useLayoutEffect(() => {
+    const before = pagerTop.current;
+    pagerTop.current = null;
+    const after = pagerRef.current?.getBoundingClientRect().top;
+    if (before === null || after === undefined || after === before) return;
+    window.scrollBy({ top: after - before, behavior: "instant" as ScrollBehavior });
+  }, [page]);
   const [preview, setPreview] = useState<MolcyJob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState(false);
@@ -108,7 +137,13 @@ export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onE
     return new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" })
       .format(new Date(seconds * 1000));
   };
-  const visibleJobs = jobs.slice(0, visibleCount);
+  const totalPages = Math.max(1, Math.ceil(jobs.length / HISTORY_PAGE_SIZE));
+  // Al borrar el último trabajo de la última página, se vuelve a la que queda.
+  const currentPage = Math.min(page, totalPages - 1);
+  const firstIndex = currentPage * HISTORY_PAGE_SIZE;
+  const visibleJobs = jobs.slice(firstIndex, firstIndex + HISTORY_PAGE_SIZE);
+  const paginas = ventanaDePaginas(currentPage, totalPages);
+  const pageButton = "inline-flex min-h-11 min-w-11 items-center justify-center border px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-40";
 
   return <>
     <section className="mt-8 border-t border-[var(--border)] pt-6" aria-labelledby="molcy-history-title">
@@ -136,39 +171,56 @@ export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onE
           const created = fecha(job.creado_s);
           const finished = !["en_cola", "renderizando"].includes(job.estado);
           const fotos = job.tipo === "fotos";
+          // Su caso o su carpeta ya no están: el render no falló y sus archivos pueden seguir en otro sitio. No se abre en
+          // el estudio ni en el Explorador; sólo se explica y se puede quitar del archivo (2026-12-02).
+          const unavailable = job.estado === "no_disponible";
+          const causa = causaNoDisponible(job);
+          const number = jobs.length - firstIndex - index;
           return <li key={job.id} className={`min-w-0 border bg-[var(--bg-card)] p-4 ${isCurrent ? "border-[var(--accent-strong)]" : "border-[var(--border)]"}`}>
             <div className="flex min-w-0 items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="font-semibold">
-                  <button type="button" aria-pressed={isCurrent} onClick={() => onSelect(job)}
+                  {unavailable ? <span className="inline-flex min-h-11 items-center leading-5 text-[var(--text)]">
+                    {t("cy_history_unavailable_job", { number })} · {t("cy_no_disponible")}
+                  </span> : <button type="button" aria-pressed={isCurrent} onClick={() => onSelect(job)}
                     className="min-h-11 max-w-full cursor-pointer text-left leading-5 text-[var(--text)] underline decoration-[var(--border-light)] underline-offset-4 hover:decoration-[var(--accent-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
-                    {t(fotos ? "cy_history_photos" : "cy_history_job", { number: jobs.length - index })} · {fotos && job.estado === "completo"
+                    {t(fotos ? "cy_history_photos" : "cy_history_job", { number })} · {fotos && job.estado === "completo"
                       ? t("cy_history_photos_count", { count: job.fotos?.length ?? 0 }) : t(`cy_${job.estado}`)}
-                  </button>
+                  </button>}
                 </h3>
-                <p className="mt-1 text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">{t("cy_history_receptor")}</p>
-                <p className="break-words text-sm text-[var(--text-secondary)]">{receptorName}</p>
+                {unavailable ? <div className="mt-1 flex items-start gap-2 text-sm text-[var(--text-secondary)]">
+                  <p className="min-w-0 break-words">{causa ? t(`cy_unavailable_${causa}`) : job.motivo}</p>
+                  {causa && <Ayuda titulo={t("cy_history_unavailable_help_title")} etiqueta={t("cy_history_unavailable_help_label")} className="mt-0.5">
+                    <p>{t(`cy_unavailable_${causa}_problem`)}</p>
+                    <p className="mt-2">{t(`cy_unavailable_${causa}_fix`)}</p>
+                  </Ayuda>}
+                </div> : <>
+                  <p className="mt-1 text-[10px] uppercase tracking-[0.1em] text-[var(--text-muted)]">{t("cy_history_receptor")}</p>
+                  <p className="break-words text-sm text-[var(--text-secondary)]">{receptorName}</p>
+                </>}
               </div>
-              <span className="shrink-0 border border-[var(--border)] px-2 py-1 font-mono text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
+              {!unavailable && <span className="shrink-0 border border-[var(--border)] px-2 py-1 font-mono text-[10px] uppercase tracking-wide text-[var(--text-muted)]">
                 {t(job.fuente?.origen === "moldex" ? "cy_origen_moldex" : "cy_origen_receptor")}
-              </span>
+              </span>}
             </div>
 
-            <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--border)] pt-3 text-xs">
+            {(!unavailable || created) && <dl className="mt-4 grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 border-t border-[var(--border)] pt-3 text-xs">
               {job.fuente?.case_name && <div className="col-span-2 min-w-0">
                 <dt className="text-[var(--text-muted)]">{t("cy_history_case")}</dt>
                 <dd className="mt-1 break-words text-[var(--text-secondary)]">{job.fuente.case_name}</dd>
               </div>}
-              <div className="min-w-0">
-                <dt className="text-[var(--text-muted)]">{t("cy_history_pdb")}</dt>
-                <dd className="mt-1 break-words font-mono text-[var(--text-secondary)]">{pdbId || "—"}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[var(--text-muted)]">{t("cy_history_moldex_id")}</dt>
-                <dd className="mt-1 break-words font-mono text-[var(--text-secondary)]">
-                  {targetId || (job.fuente?.origen === "moldex" ? t("cy_history_moldex_id_missing") : "—")}
-                </dd>
-              </div>
+              {!unavailable && <>
+                <div className="min-w-0">
+                  <dt className="text-[var(--text-muted)]">{t("cy_history_pdb")}</dt>
+                  <dd className="mt-1 break-words font-mono text-[var(--text-secondary)]">{pdbId || "—"}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[var(--text-muted)]">{t("cy_history_receptor_id")}</dt>
+                  <dd className="mt-1 break-words font-mono text-[var(--text-secondary)]">
+                    {targetId || (job.fuente?.origen === "moldex" ? t("cy_history_moldex_id_missing") : "—")}
+                  </dd>
+                </div>
+              </>}
               {job.receptor?.cadena && <div className="min-w-0">
                 <dt className="text-[var(--text-muted)]">{t("cy_history_chain")}</dt>
                 <dd className="mt-1 font-mono text-[var(--text-secondary)]">{job.receptor.cadena}</dd>
@@ -181,7 +233,7 @@ export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onE
                 <dt className="text-[var(--text-muted)]">{t("cy_history_saved_at")}</dt>
                 <dd className="mt-1 text-[var(--text-secondary)]"><time dateTime={new Date((job.creado_s ?? 0) * 1000).toISOString()}>{created}</time></dd>
               </div>}
-            </dl>
+            </dl>}
 
             <div className="mt-4 flex flex-wrap gap-2">
               {job.estado === "completo" && !fotos && <button type="button" onClick={() => setPreview(job)}
@@ -198,39 +250,46 @@ export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onE
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-[var(--accent-strong)] px-3 text-sm font-semibold text-[var(--accent-strong)] transition-colors hover:bg-[var(--bg-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
                 <Camera size={15} aria-hidden="true" />{t("cy_history_open_studio")}
               </button>}
-              <button type="button" onClick={() => reveal(job)} disabled={revealing === job.id}
+              {!unavailable && <button type="button" onClick={() => reveal(job)} disabled={revealing === job.id}
                 className="inline-flex min-h-11 cursor-pointer items-center gap-2 border border-[var(--border-light)] px-3 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--bg-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-wait disabled:opacity-60">
                 <FolderOpen size={15} aria-hidden="true" />{revealing === job.id ? t("cy_history_reveal_busy")
                   : t(fotos ? (job.fotos?.length ? "cy_history_reveal_photo" : "cy_history_reveal_folder")
                     : job.estado === "completo" ? "cy_history_reveal_video" : "cy_history_reveal_folder")}
-              </button>
+              </button>}
               {finished && <button type="button" disabled={deleting} onClick={() => setConfirm(job.id)}
                 className="min-h-11 cursor-pointer border border-[var(--border)] px-3 text-sm text-[var(--text-secondary)] transition-colors hover:border-red-400/70 hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:opacity-60">
-                {t(fotos ? "cy_delete_photos" : "cy_delete_job")}
+                {t(unavailable ? "cy_history_remove_entry" : fotos ? "cy_delete_photos" : "cy_delete_job")}
               </button>}
             </div>
 
             {revealError?.id === job.id && revealing === null && <p role="alert" className="mt-2 break-words text-xs text-red-400">{revealError.message}</p>}
             {confirm === job.id && <div className="mt-3 border-t border-[var(--border)] pt-3 text-xs">
-              <p>{t(fotos ? "cy_delete_photos_confirm" : "cy_delete_confirm")}</p>
+              <p>{t(unavailable ? "cy_history_remove_confirm" : fotos ? "cy_delete_photos_confirm" : "cy_delete_confirm")}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button type="button" disabled={deleting} onClick={() => remove(job.id)} className="min-h-11 border border-red-400/60 px-3 font-semibold text-red-300 disabled:opacity-60">{t(fotos ? "cy_delete_photos" : "cy_delete_job")}</button>
+                <button type="button" disabled={deleting} onClick={() => remove(job.id)} className="min-h-11 border border-red-400/60 px-3 font-semibold text-red-300 disabled:opacity-60">{t(unavailable ? "cy_history_remove_entry" : fotos ? "cy_delete_photos" : "cy_delete_job")}</button>
                 <button type="button" disabled={deleting} onClick={() => setConfirm(null)} className="min-h-11 border border-[var(--border)] px-3">{t("cy_keep_job")}</button>
               </div>
             </div>}
           </li>;
         })}
       </ul>
-      {(visibleCount < jobs.length || visibleCount > HISTORY_PAGE_SIZE) && <div className="mt-4 flex flex-wrap gap-2">
-        {visibleCount < jobs.length && <button type="button" onClick={() => setVisibleCount(count => count + HISTORY_PAGE_SIZE)}
-          className="min-h-11 border border-[var(--border-light)] px-4 text-sm font-semibold hover:bg-[var(--bg-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
-          {t("cy_history_show_more", { count: Math.min(HISTORY_PAGE_SIZE, jobs.length - visibleCount) })}
+      {totalPages > 1 && <nav ref={pagerRef} aria-label={t("cy_history_pages")} className="mt-4 flex flex-wrap items-center justify-center gap-2">
+        {paginas.arrows && <button type="button" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 0}
+          aria-label={t("cy_history_prev")} title={t("cy_history_prev")}
+          className={`${pageButton} border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]`}>
+          <ChevronLeft size={16} aria-hidden="true" />
         </button>}
-        {visibleCount > HISTORY_PAGE_SIZE && <button type="button" onClick={() => setVisibleCount(HISTORY_PAGE_SIZE)}
-          className="min-h-11 border border-[var(--border)] px-4 text-sm text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]">
-          {t("cy_history_show_less")}
+        {paginas.numbers.map(number => <button key={number} type="button" onClick={() => goToPage(number)}
+          aria-current={number === currentPage ? "page" : undefined} aria-label={t("cy_history_page", { number: number + 1 })}
+          className={`${pageButton} ${number === currentPage ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)] text-[var(--accent-strong)]" : "border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)] hover:text-[var(--text)]"}`}>
+          {number + 1}
+        </button>)}
+        {paginas.arrows && <button type="button" onClick={() => goToPage(currentPage + 1)} disabled={currentPage === totalPages - 1}
+          aria-label={t("cy_history_next")} title={t("cy_history_next")}
+          className={`${pageButton} border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-secondary)]`}>
+          <ChevronRight size={16} aria-hidden="true" />
         </button>}
-      </div>}
+      </nav>}
       {error && <p role="alert" className="mt-3 text-sm text-red-400">{error}</p>}
     </section>
 

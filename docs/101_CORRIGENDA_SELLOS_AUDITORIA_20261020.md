@@ -1,7 +1,7 @@
 # Corrigenda de los experimentos sellados — auditoría científica, Fase B (2026-10-20)
 
 **Fuente:** Fase B de la auditoría científica anclada en `bef67706`
-(`D:\moldesign-audits\AUDIT_ciencia_bef67706\revision_integral\ENTREGA_AUDITOR\`,
+(`<auditorías>\AUDIT_ciencia_bef67706\revision_integral\ENTREGA_AUDITOR\`,
 `LEDGER_VIGENTE.json`). Revisó los 171 sellos presentes en ese commit.
 
 **Qué es este documento.** La lista de conclusiones que **dejan de valer** en los

@@ -129,6 +129,8 @@ export interface CaseRepository {
    * manifiesto sigue en disco por si alguien quiere rescatarlo a mano.
    */
   forgetCase(id: string): Promise<void>;
+  /** Envía la carpeta autorizada a la Papelera. */
+  deleteCase?(id: string): Promise<void>;
 
   /**
    * Abre una carpeta del sistema. Solo si `capabilities.canOpenFolder`.

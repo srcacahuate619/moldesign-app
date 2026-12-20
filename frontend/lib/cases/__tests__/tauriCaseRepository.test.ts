@@ -15,6 +15,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTauriCaseRepository } from "../tauriCaseRepository";
 import { createCaseRecord, serializeCaseManifest } from "../schema";
 import { mockTauriInvoke, setTauriEnv } from "../../../vitest.setup";
+import { TRADUCCIONES_POR_SUPERFICIE } from "@/context/traducciones";
+import { presentError, type Translate } from "@/lib/frontendError";
+import { CaseError } from "../types";
+
+const traducir = (idioma: "es" | "en"): Translate => (key, values) =>
+  (TRADUCCIONES_POR_SUPERFICIE[idioma][key] ?? key).replace(/\{(\w+)\}/g,
+    (original, name: string) => values && name in values ? String(values[name]) : original);
 
 const PATH = "/casos/serie-a";
 
@@ -184,6 +191,32 @@ describe("listado: un caso roto no desaparece", () => {
       return null;
     });
     await repo().forgetCase("movido");
+  });
+
+  it("envía el caso a la Papelera en una sola llamada por identidad", async () => {
+    mockTauriInvoke.mockResolvedValueOnce(undefined);
+    await expect(repo().deleteCase?.("caso-1")).resolves.toBeUndefined();
+    expect(mockTauriInvoke).toHaveBeenCalledExactlyOnceWith("case_delete", {
+      caseId: "caso-1", ownerUserId: "test-owner",
+    });
+  });
+
+  it("explica en palabras una Papelera llena (0x80270037) y conserva el código como detalle", async () => {
+    mockTauriInvoke.mockRejectedValueOnce(
+      "IO_ERROR: Windows no pudo enviar la carpeta a la Papelera (0x80270037).",
+    );
+    const error = await repo().deleteCase?.("caso-1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CaseError);
+    expect((error as CaseError).code).toBe("IO_ERROR");
+    expect(presentError(error, traducir("es"))).toMatch(/Papelera de esa unidad está llena/);
+    expect(presentError(error, traducir("en"))).toMatch(/Recycle Bin on that drive is full/);
+    expect((error as CaseError).detail).toBe("0x80270037");
+  });
+
+  it("control: un fallo de borrado sin código de Papelera conserva su texto", async () => {
+    mockTauriInvoke.mockRejectedValueOnce("IO_ERROR: la carpeta sigue en su ubicación original.");
+    const error = await repo().deleteCase?.("caso-1").catch((e: unknown) => e);
+    expect((error as CaseError).message).toBe("la carpeta sigue en su ubicación original.");
   });
 
   it("`relocateCase` delega la identidad en Rust y NO abre antes de verificar", async () => {

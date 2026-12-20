@@ -8,7 +8,7 @@
 ## Base URL
 
 - **Desktop:** `http://localhost:8000`
-- **Cloud:** `http://192.168.1.64:8010` (via ngrok)
+- **Cloud:** `http://el servidor de laboratorio:8010` (via ngrok)
 
 ---
 

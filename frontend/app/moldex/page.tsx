@@ -8,11 +8,14 @@ import { presentError } from "../../lib/frontendError";
 import type { CSSProperties } from "react";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useLanguage } from "../../context/LanguageContext";
+import { useAuth } from "@/lib/auth";
+import { useModalFocus } from "@/hooks/useModalFocus";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   getMoldex,
   getProteinFile,
   getPoseFile,
+  getInteractions,
   downloadCertificate,
   downloadComplexFile,
   checkBlockchainHealth,
@@ -34,12 +37,20 @@ import { useDownload } from "../../hooks/useDownload";
 import { useKeepAliveActive } from "../../context/KeepAliveContext";
 import { isDesktopRuntime } from "../../lib/tauri";
 import { MoleculeViewer3D } from "../../components/MoleculeViewer3D";
+import type { InteractionDatum } from "../../lib/types";
+import dynamic from "next/dynamic";
+import { FronteraDelVisor } from "../../components/interfaces/pro/FronteraDelVisor";
+import type { EstadoVisorMolstar } from "../../lib/molstarEstado";
+import type { EstadoVisor3Dmol } from "../../components/MoleculeViewer3D";
 import Link from "next/link";
 import { InsigniaDelCatalogo } from "@/components/science/InsigniaDelCatalogo";
 import { pedirPreparacion } from "@/lib/peticionDePreparacion";
+import { escucharPeticionesDeMoldex } from "@/lib/peticionDeMoldex";
 import MoldexCard from "../../components/MoldexCard";
 import { MoldexUbicacion } from "../../components/MoldexUbicacion";
-import MolecularComparison from "../../components/MolecularComparison";
+import { MoldexComparisonSummary, etiquetaDeFichaParaComparador } from "../../components/MoldexComparisonSummary";
+import { PoseComparisonDialog } from "../../components/interfaces/pro/PoseComparisonDialog";
+import type { FuenteDeCorrida } from "../../lib/comparadorDePoses";
 import { PDFReportViewer } from "../../components/PDFReportViewer";
 import { CertificationModal, type CertificationSuccess } from "../../components/CertificationModal";
 import { ThinkingOrb } from "../../components/ui/ThinkingOrb";
@@ -59,10 +70,11 @@ import { ExternalLink } from "@/components/ui/ExternalLink";
 // ─────────────────────────────────────────────────────────────────────
 
 const NAV_HEIGHT = 56; // h-14 del Navigation.tsx
+const PAGE_SIZE = 100;
 // Los paneles sólo se desplazan (transform, en el compositor); nunca animan width ni tocan el canvas.
 const PANEL_TRANSITION = { type: "tween", duration: 0.2, ease: "easeOut" } as const;
 
-type MoldexErrorKind = "engine" | "request" | "download";
+type MoldexErrorKind = "engine" | "request";
 
 type MoldexError = {
   kind: MoldexErrorKind;
@@ -81,7 +93,21 @@ function isTransportError(message: string): boolean {
   return /no se pudo establecer contacto|failed to fetch|networkerror|econnrefused|econnreset|timeout/i.test(message);
 }
 
+const MotionLink = motion.create(Link);
+/** Los dos visores de Moldex: valor, nombre (propio del programa, no se traduce) y su descripción. */
+const VISORES_DE_MOLDEX = [
+  ["3dmol", "3Dmol", "mx_visor_3dmol_desc"],
+  ["molstar", "Mol*", "mx_visor_molstar_desc"],
+] as const;
+// El mismo visor de Mol* que Evaluación, cargado sólo si el usuario lo pide; aquí con instancia desechable.
+const MolstarDeMoldex = dynamic(() => import("../../components/interfaces/pro/AdvancedMolstarViewer"), { ssr: false });
+
 export default function MoldexPage() {
+  const { user } = useAuth();
+  return <MoldexWorkspace key={user?.user_id ?? "sin-sesion"} />;
+}
+
+function MoldexWorkspace() {
   const { t } = useLanguage();
   const allTargetsLabel = t("mx_filter_all");
   // Los enlaces de descarga se construyen EN RENDER, así que no pueden esperar
@@ -98,6 +124,9 @@ export default function MoldexPage() {
   const isActive = useKeepAliveActive();
   const [molecules, setMolecules] = useState<MoldexMolecule[]>([]);
   const [catalogTotal, setCatalogTotal] = useState(0);
+  const [canLoadMore, setCanLoadMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -114,12 +143,58 @@ export default function MoldexPage() {
   const [showLeftPanel, setShowLeftPanel] = useState(true);
   const [showRightPanel, setShowRightPanel] = useState(true);
 
-  // Comparison state — t("mx_comparador")
+  // ── Visor: 3Dmol (por defecto) o un Mol* desechable ──
+  // Decisión del propietario (2026-12-18): el Mol* de Evaluación (el residente) no se toca; Moldex crea el suyo cuando el
+  // usuario lo pide y lo destruye al salir de la pestaña, volver a 3Dmol o cambiar de complejo. La elección se recuerda:
+  // al volver a Moldex se crea otro y queda exactamente como lo dejó (cámara, ajustes del lienzo, modo selección y capas).
+  const [visorMoldex, setVisorMoldex] = useState<"3dmol" | "molstar">("3dmol");
+  const [molstarNoDisponible, setMolstarNoDisponible] = useState(false);
+  /** Cómo dejó el usuario Mol* en cada complejo (por ficha), y el último estado, para los complejos nuevos. */
+  const estadosMolstarRef = useRef(new Map<string, EstadoVisorMolstar>());
+  const ultimoEstadoMolstarRef = useRef<EstadoVisorMolstar | null>(null);
+  // Lo mismo para 3Dmol: su cámara y sus controles por ficha, para que no vuelva siempre al encuadre automático.
+  const estados3DmolRef = useRef(new Map<string, EstadoVisor3Dmol>());
+  const ultimoEstado3DmolRef = useRef<EstadoVisor3Dmol | null>(null);
+  const leerVista3Dmol = useCallback((clave: string): EstadoVisor3Dmol | null => {
+    const propio = estados3DmolRef.current.get(clave);
+    if (propio) return propio;
+    const ultimo = ultimoEstado3DmolRef.current;
+    // Un complejo nuevo hereda los controles, no la cámara: ésa es de otra estructura.
+    return ultimo ? { ...ultimo, vista: null } : null;
+  }, []);
+  const guardarVista3Dmol = useCallback((clave: string, estado: EstadoVisor3Dmol) => {
+    estados3DmolRef.current.set(clave, estado);
+    ultimoEstado3DmolRef.current = estado;
+  }, []);
+  // La franja del pie: los controles del visor activo se montan en `ranuraDeControles`, y su alto (puede ocupar dos
+  // filas si el visor es estrecho) decide dónde termina el visor.
+  const [ranuraDeControles, setRanuraDeControles] = useState<HTMLElement | null>(null);
+  const [altoPie, setAltoPie] = useState(56);
+  // Ref de callback y no efecto: la franja no existe mientras la página enseña la carga o la lista vacía.
+  const observadorDelPie = useRef<ResizeObserver | null>(null);
+  const pieRef = useCallback((pie: HTMLDivElement | null) => {
+    observadorDelPie.current?.disconnect();
+    observadorDelPie.current = null;
+    if (!pie || typeof ResizeObserver === "undefined") return;
+    const medir = () => setAltoPie(Math.max(56, Math.round(pie.getBoundingClientRect().height)));
+    const observador = new ResizeObserver(medir);
+    observador.observe(pie);
+    medir();
+    observadorDelPie.current = observador;
+  }, []);
+  const alFallarMolstar = useCallback(() => {
+    setVisorMoldex("3dmol");
+    setMolstarNoDisponible(true);
+  }, []);
+
+  // Selección y apertura del comparador.
   const [compareMode, setCompareMode] = useState(false);
   const [selectionForCompare, setSelectionForCompare] = useState<string[]>([]);
 
   // 3D View state
   const [proteinData, setProteinData] = useState<string | null>(null);
+  /** De qué ficha son `proteinData` y `poseData`: el visor sólo recuerda la vista de un complejo con sus datos delante. */
+  const [fichaDeLosDatos, setFichaDeLosDatos] = useState<string | null>(null);
   const [poseData, setPoseData] = useState<string | null>(null);
   const [loading3D, setLoading3D] = useState(false);
   const [viewerError, setViewerError] = useState(false);
@@ -129,6 +204,7 @@ export default function MoldexPage() {
   const [windowWidth, setWindowWidth] = useState(1440);
   const [showCertificationModal, setShowCertificationModal] = useState(false);
   const [showPdfViewer, setShowPdfViewer] = useState(false);
+  const reportRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<MoldexError | null>(null);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -154,11 +230,13 @@ export default function MoldexPage() {
 
   // ── Descargas autenticadas (MOLDEX-INT-006) ──
   const [descargando, setDescargando] = useState<"pdf" | "complejo" | null>(null);
+  const [errorDescarga, setErrorDescarga] = useState<{ ficha: string; mensaje: string } | null>(null);
 
   const descargar = async (que: "pdf" | "complejo") => {
     if (!selectedMolecule) return;
+    const ficha = selectedMolecule.entry_id;
     setDescargando(que);
-    setError(null);
+    setErrorDescarga(null);
     // El archivo es el de la corrida de la ficha, no el de la última evaluación
     // de la molécula: una molécula guardada varias veces tiene varias fichas.
     const corrida = selectedMolecule.provenance?.task_id ?? null;
@@ -166,9 +244,9 @@ export default function MoldexPage() {
       if (que === "pdf") await downloadCertificate(selectedMolecule.id, "general", corrida);
       else await downloadComplexFile(selectedMolecule.id, "general", corrida);
     } catch (e) {
-      setError({
-        kind: "download",
-        message: e instanceof Error ? presentError(e, t) : t("mx_descarga_fallida"),
+      setErrorDescarga({
+        ficha,
+        mensaje: e instanceof Error ? presentError(e, t) : t("mx_descarga_fallida"),
       });
     } finally {
       setDescargando(null);
@@ -209,7 +287,7 @@ export default function MoldexPage() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // ── Carga inicial de moléculas desde getMoldex() — limitado a 100 para memoria ──
+  // Cargamos por páginas y conservamos las que el usuario ya pidió al volver a Moldex.
   // `preferir`: si llega (ej: desde el handler de `moldex:invalidated`, cuando
   // el usuario recién guardó una evaluación en /evaluation), se respeta como
   // selección final SIEMPRE que esa ficha exista en la respuesta. Se identifica
@@ -220,59 +298,96 @@ export default function MoldexPage() {
   // `silencioso`: al volver a la pestaña (keep-alive) la lista que había se queda en pantalla hasta que llega la nueva,
   // sin «cargando», y la ficha elegida sigue elegida si sigue en la lista. Un fallo silencioso no tapa la lista.
   const cargada = useRef(false);
-  const loadMoldex = useCallback((preferir?: { moleculeId?: string; taskId?: string }, opciones?: { silencioso?: boolean }) => {
+  const paginas = useRef(0);
+  const peticion = useRef(0);
+  const cargandoCatalogo = useRef(false);
+  useEffect(() => () => { peticion.current += 1; }, []);
+  const loadMoldex = useCallback(async (preferir?: { moleculeId?: string; taskId?: string }, opciones?: { silencioso?: boolean; mas?: boolean }) => {
     const silencioso = Boolean(opciones?.silencioso);
-    if (!silencioso) {
+    const mas = Boolean(opciones?.mas);
+    if (mas && cargandoCatalogo.current) return;
+    const request = ++peticion.current;
+    cargandoCatalogo.current = true;
+    setLoadingMore(mas);
+    setMoreError(null);
+    if (!silencioso && !mas) {
       setError(null);
       setLoading(true);
     }
-    getMoldex(undefined, 100, 0)
-      .then((data) => {
-        // FIX: el backend serializa `target.hotspots` (y a veces `hotspots_hit`)
-        // como string JSON, no como array. Si llega string, parsear; si no, [].
-        // Sin esto, `(hotspots || []).map` revienta porque `"[...]" || []` cae
-        // al truthy string y `.map` no existe en String.
-        const normalizeArr = (v: any): any[] => {
-          if (Array.isArray(v)) return v;
-          if (typeof v === "string" && v.trim()) {
-            try { return JSON.parse(v); } catch { return []; }
-          }
-          return [];
-        };
-        const normalized: MoldexMolecule[] = (data.results || []).map((m) => ({
-          ...m,
-          hotspots_hit: hotspotsTocados(m.hotspots_hit),
-          target: m.target
-            ? { ...m.target, hotspots: normalizeArr(m.target.hotspots) }
-            : m.target,
-        }));
-        setMolecules(normalized);
-        setCatalogTotal(typeof data.total === "number" ? data.total : normalized.length);
-        cargada.current = true;
-        if (normalized.length > 0) {
-          // Si el caller pidió una molécula concreta (recién guardada), la
-          // respetamos solo si está en la respuesta. Si no está (típicamente
-          // porque el backend todavía no la commiteó — no debería pasar si el
-          // CustomEvent se emite post-await), caemos al default: la primera.
-          const preferida = preferir?.moleculeId
-            ? normalized.find((m) =>
-                m.id === preferir.moleculeId
-                && (!preferir.taskId || m.provenance?.task_id === preferir.taskId))
-            : undefined;
-          setSelectedId((anterior) => preferida ? preferida.entry_id
-            : silencioso && anterior && normalized.some((m) => m.entry_id === anterior) ? anterior
-              : normalized[0].entry_id);
+    try {
+      const indices = mas ? [paginas.current] : Array.from({ length: Math.max(1, paginas.current) }, (_, i) => i);
+      const datos = [];
+      for (const pagina of indices) {
+        const resultado = await getMoldex(undefined, PAGE_SIZE, pagina * PAGE_SIZE);
+        if (request !== peticion.current) return;
+        datos.push(resultado);
+        if (resultado.has_next === false) break;
+      }
+      const data = datos[0];
+      // FIX: el backend serializa `target.hotspots` (y a veces `hotspots_hit`)
+      // como string JSON, no como array. Si llega string, parsear; si no, [].
+      // Sin esto, `(hotspots || []).map` revienta porque `"[...]" || []` cae
+      // al truthy string y `.map` no existe en String.
+      const normalizeArr = (v: any): any[] => {
+        if (Array.isArray(v)) return v;
+        if (typeof v === "string" && v.trim()) {
+          try { return JSON.parse(v); } catch { return []; }
         }
-      })
-      .catch((err) => {
-        console.error("Error loading Moldex library:", err);
-        if (silencioso) return;
-        setError({
-          kind: "request",
-          message: err instanceof Error ? presentError(err, t) : String(err),
-        });
-      })
-      .finally(() => setLoading(false));
+        return [];
+      };
+      const normalized: MoldexMolecule[] = datos.flatMap(({ results }) => results ?? []).map((m) => ({
+        ...m,
+        hotspots_hit: hotspotsTocados(m.hotspots_hit),
+        target: m.target
+          ? { ...m.target, hotspots: normalizeArr(m.target.hotspots) }
+          : m.target,
+      }));
+      paginas.current = mas ? paginas.current + 1 : datos.length;
+      setMolecules((anteriores) => {
+        const fichas = new Map((mas ? anteriores : []).map((m) => [m.entry_id, m]));
+        normalized.forEach((m) => fichas.set(m.entry_id, m));
+        return Array.from(fichas.values());
+      });
+      const total = typeof data.total === "number" ? data.total : data.offset + normalized.length;
+      setCatalogTotal(total);
+      setCanLoadMore(datos.at(-1)?.has_next ?? paginas.current * PAGE_SIZE < total);
+      cargada.current = true;
+      if (!mas) {
+        const ids = new Set(normalized.map((m) => m.entry_id));
+        setSelectionForCompare((anteriores) => anteriores.filter((id) => ids.has(id)));
+        // Si el caller pidió una molécula concreta (recién guardada), la
+        // respetamos solo si está en la respuesta. Si no está (típicamente
+        // porque el backend todavía no la commiteó — no debería pasar si el
+        // CustomEvent se emite post-await), caemos al default: la primera.
+        const preferida = preferir?.moleculeId
+          ? normalized.find((m) =>
+              m.id === preferir.moleculeId
+              && (!preferir.taskId || m.provenance?.task_id === preferir.taskId))
+          : undefined;
+        if (preferida) {
+          setSearch("");
+          setTargetFilter("ALL");
+        }
+        setSelectedId((anterior) => preferida ? preferida.entry_id
+          : anterior && ids.has(anterior) ? anterior : normalized[0]?.entry_id ?? null);
+      }
+    } catch (err) {
+      if (request !== peticion.current) return;
+      console.error("Error loading Moldex library:", err);
+      const message = err instanceof Error ? presentError(err, t) : String(err);
+      if (mas) {
+        setMoreError(message);
+        return;
+      }
+      if (silencioso) return;
+      setError({ kind: "request", message });
+    } finally {
+      if (request === peticion.current) {
+        cargandoCatalogo.current = false;
+        setLoadingMore(false);
+        setLoading(false);
+      }
+    }
   }, [t]);
 
   // Cargar al montar Y cada vez que la página se vuelve activa (keep-alive):
@@ -321,6 +436,11 @@ export default function MoldexPage() {
     return () => window.removeEventListener("moldex:invalidated", handler);
   }, [loadMoldex]);
 
+  useEffect(() => escucharPeticionesDeMoldex((peticion) => {
+    void loadMoldex({ moleculeId: peticion.moleculeId, taskId: peticion.taskId }, { silencioso: cargada.current });
+    return true;
+  }), [loadMoldex]);
+
   const selectedMolecule = useMemo(() =>
     molecules.find(m => m.entry_id === selectedId),
   [selectedId, molecules]);
@@ -349,12 +469,17 @@ export default function MoldexPage() {
     setSelectedId(id);
     if (typeof window !== "undefined" && window.innerWidth < 768) setActiveView("3d");
   }, []);
+  // Al marcar la segunda ficha el comparador se abre solo: antes hacía falta un tercer clic en «Abrir comparación»
+  // (que se queda para volver a abrirlo después de cerrarlo). Marcar una tercera sustituye a la más antigua y vuelve a
+  // abrirlo con el par nuevo; desmarcar una deja la selección a medias, sin abrir nada.
+  const seleccionRef = useRef<string[]>([]);
+  useEffect(() => { seleccionRef.current = selectionForCompare; }, [selectionForCompare]);
   const handleToggleCompare = useCallback((id: string) => {
-    setSelectionForCompare(prev => {
-      const next = prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id].slice(-2);
-      if (next.length === 2) setTimeout(() => setCompareMode(true), 0);
-      return next;
-    });
+    const prev = seleccionRef.current;
+    const next = prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id].slice(-2);
+    seleccionRef.current = next;
+    setSelectionForCompare(next);
+    setCompareMode(next.length === 2 && !prev.includes(id));
   }, []);
 
   // ── Cargar proteinData + poseData 3D al cambiar selección ──
@@ -367,10 +492,11 @@ export default function MoldexPage() {
     if (!selectedMoleculeId) {
       setProteinData(null);
       setPoseData(null);
+      setFichaDeLosDatos(null);
       return;
     }
     if (!selectedTaskId) {
-      setProteinData(null); setPoseData(null); setLoading3D(false); setViewerError(true);
+      setProteinData(null); setPoseData(null); setFichaDeLosDatos(null); setLoading3D(false); setViewerError(true);
       return;
     }
     let cancelled = false;
@@ -378,6 +504,7 @@ export default function MoldexPage() {
     setViewerError(false);
     setProteinData(null);
     setPoseData(null);
+    setFichaDeLosDatos(null);
     Promise.all([
       getProteinFile(selectedMoleculeId, selectedTaskId),
       getPoseFile(selectedMoleculeId, selectedTaskId)
@@ -385,6 +512,7 @@ export default function MoldexPage() {
       if (cancelled) return;
       setProteinData(protein);
       setPoseData(pose);
+      setFichaDeLosDatos(`${selectedMoleculeId}|${selectedTaskId}`);
       setViewerError(!protein || !pose);
     }).catch(err => {
       if (cancelled) return;
@@ -394,12 +522,40 @@ export default function MoldexPage() {
     return () => { cancelled = true; };
   }, [selectedMoleculeId, selectedTaskId, viewerRetry]);
 
+  // ── Interacciones ProLIF de la pose que se ve (la 1), para Mol* ──
+  // Evaluación las pide al backend y Mol* las dibuja como capa «Interacciones» con su leyenda; Moldex no las pedía y en
+  // su Mol* faltaban esa capa y su acceso directo. Se piden sólo con Mol* elegido y se guardan por corrida.
+  const [interaccionesMolstar, setInteraccionesMolstar] = useState<{ clave: string; items: InteractionDatum[] } | null>(null);
+  const interaccionesPorCorridaRef = useRef(new Map<string, InteractionDatum[]>());
+  useEffect(() => {
+    if (visorMoldex !== "molstar" || !selectedMoleculeId || !selectedTaskId) return;
+    const clave = `${selectedMoleculeId}|${selectedTaskId}`;
+    const enCache = interaccionesPorCorridaRef.current.get(clave);
+    if (enCache) {
+      setInteraccionesMolstar({ clave, items: enCache });
+      return;
+    }
+    let cancelado = false;
+    void getInteractions(selectedMoleculeId, 1, selectedTaskId).then((informe) => {
+      if (cancelado || !informe || informe.task_id !== selectedTaskId || informe.pose_rank !== 1) return;
+      const items = informe.interactions ?? [];
+      interaccionesPorCorridaRef.current.set(clave, items);
+      setInteraccionesMolstar({ clave, items });
+    });
+    return () => { cancelado = true; };
+  }, [visorMoldex, selectedMoleculeId, selectedTaskId]);
+  const interaccionesDelVisor = interaccionesMolstar?.clave === `${selectedMoleculeId}|${selectedTaskId}` && interaccionesMolstar.items.length > 0
+    ? interaccionesMolstar.items
+    : undefined;
+
   const filteredMolecules = useMemo(() => {
-    const q = search.toLowerCase();
+    const query = search.trim();
+    const q = query.toLowerCase();
     return molecules.filter(m => {
       const name = m.name?.toLowerCase() || "";
       const smiles = m.smiles || "";
-      const matchesSearch = name.includes(q) || smiles.includes(search);
+      const matchesSearch = name.includes(q) || smiles.includes(query) ||
+        m.target?.pdb_id?.toLowerCase().includes(q) || m.entry_id.toLowerCase().includes(q);
       const matchesTarget = targetFilter === "ALL" || m.target?.pdb_id === targetFilter;
       return matchesSearch && matchesTarget;
     }).sort((a, b) => {
@@ -417,6 +573,11 @@ export default function MoldexPage() {
     });
   }, [molecules, search, targetFilter, sortMode]);
 
+  useEffect(() => {
+    setSelectedId((current) => filteredMolecules.some((m) => m.entry_id === current)
+      ? current : filteredMolecules[0]?.entry_id ?? null);
+  }, [filteredMolecules]);
+
   const targets = useMemo(() => {
     const t = new Set(molecules.map(m => m.target?.pdb_id).filter(Boolean));
     return ["ALL", ...Array.from(t)];
@@ -425,8 +586,9 @@ export default function MoldexPage() {
   const leftWidth = compactDesktop ? 280 : 320;
   const rightWidth = compactDesktop ? 320 : 400;
 
-  // Moléculas del comparador memoizadas (refs estables para el memo de
-  // MolecularComparison; antes se recomputaban con .find() en cada render).
+  useModalFocus(reportRef, { open: showPdfViewer && Boolean(selectedMolecule), onClose: () => setShowPdfViewer(false) });
+
+  // Moléculas y corridas del comparador unificado (refs estables para no reiniciar PoseComparisonDialog).
   const compareMols = useMemo(() => {
     if (selectionForCompare.length !== 2) return { molA: undefined, molB: undefined };
     return {
@@ -435,19 +597,56 @@ export default function MoldexPage() {
     };
   }, [molecules, selectionForCompare]);
 
-  // ── Comparador: toggle, máx 2, autoabrir modal cuando hay 2 (ver handleToggleCompare arriba) ──
+  const { moldexRuns, molPorTaskId } = useMemo(() => {
+    const porId = new Map<string, MoldexMolecule>();
+    const cuentasPorMol = new Map<string, number>();
+    for (const m of molecules) {
+      cuentasPorMol.set(m.id, (cuentasPorMol.get(m.id) ?? 0) + 1);
+    }
+    const runs: FuenteDeCorrida[] = [];
+    for (const m of molecules) {
+      const tid = m.provenance?.task_id;
+      if (!tid || porId.has(tid)) continue;
+      porId.set(tid, m);
+      const desambiguar = (cuentasPorMol.get(m.id) ?? 0) > 1;
+      const nombre = etiquetaDeFichaParaComparador(m, desambiguar).mostrado;
+      const pdb = m.target?.pdb_id;
+      const etiqueta = pdb && !nombre.includes(pdb) ? `${nombre} · ${pdb}` : nombre;
+      runs.push({ moleculeId: m.id, taskId: tid, etiqueta });
+    }
+    return { moldexRuns: runs, molPorTaskId: porId };
+  }, [molecules]);
+
+  const compareSources = useMemo(() => {
+    if (!compareMols.molA || !compareMols.molB) return null;
+    const { molA, molB } = compareMols;
+    const misma = molA.id === molB.id;
+    const labelDe = (m: MoldexMolecule) => {
+      const nombre = etiquetaDeFichaParaComparador(m, misma).mostrado;
+      const pdb = m.target?.pdb_id;
+      return pdb && !nombre.includes(pdb) ? `${nombre} · ${pdb}` : nombre;
+    };
+    return {
+      leftLabel: labelDe(molA),
+      rightSource: {
+        moleculeId: molB.id,
+        taskId: molB.provenance?.task_id ?? "",
+        etiqueta: labelDe(molB),
+      } satisfies FuenteDeCorrida,
+    };
+  }, [compareMols]);
 
   // ────────── ESTADOS DE PANTALLA ──────────
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[var(--bg)] font-sans text-muted dark:bg-[#05080f] dark:text-slate-300">
+      <div className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center bg-[var(--bg)] font-sans text-muted dark:bg-[#05080f] dark:text-slate-300">
         <div className="flex flex-col items-center gap-8">
           {/* ThinkingOrb: 12 puntos orbitando en canvas 2D, color purple-400 en processing */}
           <ThinkingOrb state="processing" size="lg" label={t("mx_sincronizando_bioteca")} />
 
           {/* Sub-line decorativo, mono uppercase, visible sobre dark */}
-          <p className="font-mono text-xs uppercase tracking-[0.4em] text-dim opacity-60 dark:text-white/60 motion-safe:animate-latido">
+          <p className="font-mono text-xs uppercase tracking-[0.4em] text-[var(--text-secondary)]">
             {t("pg_mx_cargando")}
           </p>
         </div>
@@ -469,7 +668,7 @@ export default function MoldexPage() {
         : presentError(error, t);
 
     return (
-      <div className="flex h-screen items-center justify-center bg-[var(--bg)] p-6 font-sans text-muted dark:bg-[#05080f] dark:text-slate-300">
+      <div className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center bg-[var(--bg)] p-6 font-sans text-muted dark:bg-[#05080f] dark:text-slate-300">
         <div role="alert" className="w-full max-w-md rounded-2xl border border-red-300 bg-red-50 p-8 text-center shadow-2xl backdrop-blur-xl dark:border-red-500/20 dark:bg-red-950/20">
           <div className="mb-4 inline-block p-3 rounded-full bg-red-500/10 border border-red-500/30">
             <AlertCircle size={32} className="text-red-500" />
@@ -496,7 +695,7 @@ export default function MoldexPage() {
 
   if (molecules.length === 0) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--bg)] font-sans text-muted dark:bg-[#050508] dark:text-slate-300">
+      <div className="relative flex min-h-[calc(100dvh-3.5rem)] items-center justify-center overflow-hidden bg-[var(--bg)] font-sans text-muted dark:bg-[#050508] dark:text-slate-300">
 
         {/* Glow ambiental purple radial (estático, llama desde el fondo) */}
         <div
@@ -587,19 +786,19 @@ export default function MoldexPage() {
           </motion.div>
 
           {/* CTA épico — estilo del botón Play de ProEvaluation */}
-          <motion.a
+          <MotionLink
             href="/evaluation"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 0.6, duration: 0.5, type: "spring", stiffness: 200, damping: 18 }}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
-            className="group relative inline-flex items-center gap-3 rounded-xl border border-purple-400/30 bg-purple-600 px-8 py-4 font-mono text-xs font-bold uppercase tracking-[0.2em] text-white shadow-lg shadow-purple-950/50 transition-all hover:bg-purple-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
+            className="button-primary group relative inline-flex items-center gap-3 rounded-xl border border-transparent px-8 py-4 font-mono text-xs font-bold uppercase tracking-[0.2em] shadow-lg shadow-purple-950/50 transition-all"
           >
-            <Play size={14} className="fill-white" />
+            <Play size={14} className="fill-current" />
             {t("c_lanzar_pipeline")}
             <ChevronRight size={14} className="group-hover:translate-x-1 transition-transform" />
-          </motion.a>
+          </MotionLink>
         </div>
 
         {/* Footer status mono */}
@@ -615,7 +814,7 @@ export default function MoldexPage() {
   // ────────── RENDER PRINCIPAL: estación de trabajo de escritorio ──────────
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-50 flex flex-col overflow-hidden bg-[var(--bg)] font-sans text-[var(--text)]"
+      className="fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden bg-[var(--bg)] font-sans text-[var(--text)]"
       style={{ top: NAV_HEIGHT }}
     >
       <header className="hidden h-[72px] shrink-0 items-center justify-between gap-6 border-b border-[var(--border)] bg-[var(--bg-card)] px-8 md:flex">
@@ -625,11 +824,21 @@ export default function MoldexPage() {
             <p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("mx_subtitulo_bioteca")}</p>
             <h1 className="font-display text-xl font-bold leading-tight">Moldex</h1>
           </div>
-          <div className="ml-5 min-w-0 border-l border-[var(--border)] pl-5">
+          {/* La ficha activa vive en la cabecera: antes era una etiqueta sobre el visor que tapaba la escena. */}
+          <div className="ml-5 min-w-0 border-l border-[var(--border)] pl-5" data-ficha-activa>
             <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">{t("mx_molecula")}</p>
-            <p className="truncate text-sm font-semibold text-[var(--text-secondary)]">{selectedMolecule ? nombreDeLaFicha(selectedMolecule) : "—"}</p>
+            <p className="truncate text-sm font-semibold text-[var(--text)]">{selectedMolecule ? nombreDeLaFicha(selectedMolecule) : "—"}</p>
+            {selectedMolecule?.smiles && (
+              <p className="max-w-[48ch] truncate font-mono text-[10px] text-[var(--text-dim)]" title={selectedMolecule.smiles}>{selectedMolecule.smiles}</p>
+            )}
           </div>
         </div>
+        {selectedMolecule && (
+          <div className="ml-auto shrink-0 border-r border-[var(--border)] pr-5 text-right">
+            <p className="font-mono text-[9px] font-bold uppercase tracking-wide text-[var(--text-dim)]" title={t("mx_indice_compuesto_nota")}>{t("mx_indice_compuesto")}</p>
+            <p className="font-display text-xl font-bold tabular-nums text-[var(--accent-strong)]">{selectedMolecule.metrics?.score?.toFixed(1) ?? "—"}</p>
+          </div>
+        )}
         <div className="flex shrink-0 items-center gap-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
           <span className="size-1.5 rounded-full bg-[var(--accent-strong)]" />
           {molecules.length}/{catalogTotal} {t(molecules.length === 1 ? "mx_molecula_cargada" : "mx_moleculas_cargadas")}
@@ -641,17 +850,105 @@ export default function MoldexPage() {
           abrir/cerrar paneles reconstruía el framebuffer WebGL en cada fotograma de la animación. */}
       <div
         className="absolute inset-0 z-0 overflow-hidden"
-        style={isMobile ? undefined : ({ "--viewer-inset-l": `${showLeftPanel ? leftWidth : 0}px`, "--viewer-inset-r": `${showRightPanel ? rightWidth : 0}px` } as CSSProperties)}
+        style={isMobile ? undefined : ({
+          "--viewer-inset-l": `${showLeftPanel ? leftWidth : 0}px`,
+          "--viewer-inset-r": `${showRightPanel ? rightWidth : 0}px`,
+        } as CSSProperties)}
       >
-        <MoleculeViewer3D
-          proteinData={proteinData ?? undefined}
-          poseData={poseData ?? undefined}
-          height={Math.max(260, windowHeight - NAV_HEIGHT - (isMobile ? 0 : 72) - 76)}
-          hotspots={viewerHotspots}
-          hotspotsHit={viewerHotspotsHit}
-          pocketFocus
-          mobileTopOffset={false} // noOverlap: nosotros ya topamos por contenedor, no por offset absoluto
-        />
+        {/* El visor ocupa hasta la franja del pie; la franja lleva el selector de visor y sus controles. */}
+        <div className="absolute inset-x-0 top-0" style={{ bottom: altoPie }}>
+          {visorMoldex === "molstar" ? (
+            // Sólo con la pestaña activa y una ficha elegida. La `key` es la ficha: otro complejo es otro Mol*.
+            isActive && selectedId ? (
+              <div
+                className="absolute"
+                style={{
+                  left: "var(--viewer-inset-l, 0px)",
+                  right: "var(--viewer-inset-r, 0px)",
+                  top: 0,
+                  bottom: 0,
+                }}
+              >
+                <FronteraDelVisor key={selectedId} onFallo={alFallarMolstar}>
+                  <MolstarDeMoldex
+                    instancia="desechable"
+                    proteinData={proteinData ?? undefined}
+                    poseData={poseData ?? undefined}
+                    poseRank={1}
+                    interactions={interaccionesDelVisor}
+                    hotspots={viewerHotspots}
+                    hotspotsHit={viewerHotspotsHit}
+                    height="100%"
+                    isActive={isActive}
+                    ranuraDeControles={ranuraDeControles}
+                    onNoDisponible={alFallarMolstar}
+                    leerEstadoGuardado={() => {
+                      const propio = estadosMolstarRef.current.get(selectedId);
+                      if (propio) return propio;
+                      const ultimo = ultimoEstadoMolstarRef.current;
+                      // Un complejo nuevo hereda los ajustes y las capas, no la cámara: ésa es de otra estructura.
+                      return ultimo ? { ...ultimo, camara: null } : null;
+                    }}
+                    onGuardarEstado={(estado) => {
+                      estadosMolstarRef.current.set(selectedId, estado);
+                      ultimoEstadoMolstarRef.current = estado;
+                    }}
+                  />
+                </FronteraDelVisor>
+              </div>
+            ) : null
+          ) : (
+            <MoleculeViewer3D
+              proteinData={proteinData ?? undefined}
+              poseData={poseData ?? undefined}
+              height="100%"
+              hideLegend
+              claveDeVista={fichaDeLosDatos ?? undefined}
+              leerVista={leerVista3Dmol}
+              onGuardarVista={guardarVista3Dmol}
+              hotspots={viewerHotspots}
+              hotspotsHit={viewerHotspotsHit}
+              pocketFocus
+              mobileTopOffset={false} // noOverlap: nosotros ya topamos por contenedor, no por offset absoluto
+              ranuraDeControles={ranuraDeControles}
+            />
+          )}
+        </div>
+        <div
+          ref={pieRef}
+          role="toolbar"
+          aria-label={t("mx_controles_visor")}
+          className="absolute bottom-0 z-10 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-t border-[var(--border)] bg-[var(--bg-card)] px-3 py-2"
+          style={{ left: "var(--viewer-inset-l, 0px)", right: "var(--viewer-inset-r, 0px)" }}
+        >
+          <div role="group" aria-label={t("mx_visor")} className="flex shrink-0 items-center gap-2">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--text-dim)]">{t("mx_visor")}</span>
+            <div className="flex border border-[var(--border-light)] bg-[var(--bg-card)] p-1">
+              {VISORES_DE_MOLDEX.map(([valor, nombre, desc]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  aria-pressed={visorMoldex === valor}
+                  title={t(desc)}
+                  onClick={() => {
+                    if (valor === "molstar") setMolstarNoDisponible(false);
+                    setVisorMoldex(valor);
+                  }}
+                  className={`min-h-8 cursor-pointer px-3 py-1.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)] ${visorMoldex === valor ? "bg-[var(--bg-secondary)] text-[var(--text)]" : "text-[var(--text-dim)] hover:text-[var(--text)]"}`}
+                >
+                  {nombre}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div ref={setRanuraDeControles} className="ml-auto flex min-w-0 flex-1 justify-end" />
+        </div>
+        {molstarNoDisponible && visorMoldex === "3dmol" && (
+          <div role="status" className="pointer-events-auto absolute inset-x-6 top-16 mx-auto flex max-w-md items-start gap-3 border border-[var(--border-light)] bg-[var(--bg-card)] p-3 text-xs leading-5 text-[var(--text-secondary)] shadow-lg">
+            <p className="flex-1">{t("mx_molstar_no_disponible")}</p>
+            <button type="button" onClick={() => setMolstarNoDisponible(false)} aria-label={t("mx_cerrar_aviso")} className="cursor-pointer px-1 text-[var(--text-dim)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]">✕</button>
+          </div>
+        )}
         {loading3D && (
           <div role="status" className="pointer-events-none absolute inset-x-0 top-24 flex justify-center">
             <span className="border border-[var(--border-light)] bg-[var(--bg-card)] px-3 py-2 font-mono text-[11px] text-[var(--text-secondary)]">{t("pg_mx_cargando")}</span>
@@ -685,7 +982,7 @@ export default function MoldexPage() {
                   aria-pressed={activeView === btn.id}
                   className={`p-2 rounded-lg transition-all ${
                     activeView === btn.id
-                      ? "bg-indigo-500 text-white shadow-lg shadow-indigo-500/20"
+                      ? "bg-[var(--accent-fill)] text-[var(--text-on-accent)] shadow-lg shadow-indigo-500/20"
                       : "bg-[var(--bg-secondary)] text-muted dark:bg-slate-900 dark:text-slate-500"
                   } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/70`}
                 >
@@ -709,7 +1006,7 @@ export default function MoldexPage() {
             x: showLeftPanel ? 0 : -leftWidth
           }}
           transition={isMobile ? { type: "spring", stiffness: 300, damping: 35 } : PANEL_TRANSITION}
-          inert={!isMobile && !showLeftPanel}
+          inert={isMobile ? activeView !== "list" : !showLeftPanel}
           className={`pointer-events-auto flex flex-col border-r border-[var(--border)] bg-[var(--bg-card)] ${
             isMobile ? 'absolute inset-x-0 bottom-0 top-[60px] z-40 overflow-y-auto'
                      : 'absolute inset-y-0 left-0 z-30 will-change-transform md:overflow-hidden'
@@ -741,18 +1038,7 @@ export default function MoldexPage() {
                   {targets.map(t => (
                     <button
                       key={t}
-                      onClick={() => {
-                        setTargetFilter(t);
-                        // Re-selecciona la primera molécula filtrada
-                        const newFiltered = molecules.filter(m => {
-                          const name = m.name?.toLowerCase() || "";
-                          const smiles = m.smiles || "";
-                          const matchesSearch = name.includes(search.toLowerCase()) || smiles.includes(search);
-                          const matchesTarget = t === "ALL" || m.target?.pdb_id === t;
-                          return matchesSearch && matchesTarget;
-                        });
-                        if (newFiltered.length > 0) setSelectedId(newFiltered[0].entry_id);
-                      }}
+                      onClick={() => setTargetFilter(t)}
                       aria-pressed={targetFilter === t}
                       className={`min-h-8 flex-shrink-0 cursor-pointer border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)] ${
                         targetFilter === t ? 'border-[var(--accent-strong)] bg-[var(--bg-secondary)] text-[var(--text)]'
@@ -809,7 +1095,25 @@ export default function MoldexPage() {
               />
             )}
           </div>
-          {!isMobile && <MoldexUbicacion />}
+          {(canLoadMore || selectionForCompare.length > 0 || moreError) && (
+            <div className="space-y-2 border-t border-[var(--border)] px-3 py-2 text-xs">
+              {canLoadMore && <>
+                <button type="button" onClick={() => void loadMoldex(undefined, { mas: true })} disabled={loadingMore}
+                  className="w-full cursor-pointer border border-[var(--border-light)] px-2 py-2 font-semibold focus-visible:outline-2 disabled:opacity-60">
+                  {t(loadingMore ? "mx_cargando_mas" : "mx_cargar_mas")}
+                </button>
+                <p className="text-[var(--text-secondary)]">{t("mx_fichas_cargadas", { n: molecules.length, total: catalogTotal })}</p>
+              </>}
+              {moreError && <p role="alert" className="text-[var(--status-error-text)]">{moreError}</p>}
+              {selectionForCompare.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
+                <span role="status">{t("mx_seleccion_comparar", { n: selectionForCompare.length })}</span>
+                <button type="button" onClick={() => setSelectionForCompare([])} className="cursor-pointer underline focus-visible:outline-2">{t("mx_limpiar_comparacion")}</button>
+                <button type="button" onClick={() => setCompareMode(true)} disabled={!compareMols.molA || !compareMols.molB}
+                  className="w-full cursor-pointer border border-[var(--accent-strong)] px-2 py-2 font-semibold focus-visible:outline-2 disabled:opacity-60">{t("mx_abrir_comparacion")}</button>
+              </div>}
+            </div>
+          )}
+          <MoldexUbicacion />
         </motion.aside>
 
         {/* Toggle Left Button (chevron colapsa biblioteca) */}
@@ -833,13 +1137,15 @@ export default function MoldexPage() {
         >
           {/* HUD Inferior (Info de Molécula activa) */}
           <AnimatePresence mode="wait">
-            {((!isMobile && selectedId) || (isMobile && activeView === "3d" && selectedId)) && (
+            {/* En escritorio la ficha activa está en la cabecera; en el móvil, que no la tiene, sigue aquí, sobre el pie. */}
+            {isMobile && activeView === "3d" && selectedId && (
               <motion.div
                 key={selectedId}
                 initial={{ y: 12, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ y: 12, opacity: 0 }}
-                className="pointer-events-auto absolute bottom-4 left-4 right-4 md:bottom-[84px]"
+                className="pointer-events-auto absolute left-4 right-4"
+                style={{ bottom: altoPie + 16 }}
               >
                 <div className="mx-auto flex max-w-3xl flex-col gap-3 border border-[var(--border-light)] bg-[var(--bg-card)] px-4 py-3 shadow-lg md:flex-row md:items-center md:gap-5">
                   <div className="min-w-0 flex-1">
@@ -850,14 +1156,6 @@ export default function MoldexPage() {
                     <p className="hidden truncate font-mono text-[10px] text-[var(--text-dim)] md:block">{selectedMolecule?.smiles}</p>
                   </div>
                   <div className="flex items-center justify-between gap-5 border-t border-[var(--border)] pt-2 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-                    <div>
-                      <p className="mb-1 font-mono text-[9px] font-bold uppercase tracking-wide text-[var(--text-dim)]">{t(selectedMolecule?.metrics?.affinity_origin === "vina" ? "mx_afinidad_observada" : "mx_afinidad_heredada")}</p>
-                      <div className="font-display text-xl font-bold tabular-nums text-[var(--text)]">
-                        {selectedMolecule?.metrics?.affinity !== null && selectedMolecule?.metrics?.affinity !== undefined
-                          ? selectedMolecule.metrics.affinity.toFixed(1)
-                          : "—"} <span className="font-mono text-[10px] font-normal text-[var(--text-secondary)]">kcal/mol</span>
-                      </div>
-                    </div>
                     <div>
                       <p className="mb-1 font-mono text-[9px] font-bold uppercase tracking-wide text-[var(--text-dim)]" title={t("mx_indice_compuesto_nota")}>{t("mx_indice_compuesto")}</p>
                       <div className="font-display text-xl font-bold tabular-nums text-[var(--accent-strong)]">
@@ -898,7 +1196,7 @@ export default function MoldexPage() {
             x: showRightPanel ? 0 : rightWidth
           }}
           transition={isMobile ? { type: "spring", stiffness: 300, damping: 35 } : PANEL_TRANSITION}
-          inert={!isMobile && !showRightPanel}
+          inert={isMobile ? activeView !== "info" : !showRightPanel}
           className={`custom-scrollbar pointer-events-auto flex flex-col overflow-y-auto border-l border-[var(--border)] bg-[var(--bg-card)] p-5 ${
             isMobile ? 'absolute inset-x-0 bottom-0 top-[60px] z-40'
                      : 'absolute inset-y-0 right-0 z-30 will-change-transform'
@@ -1117,6 +1415,9 @@ export default function MoldexPage() {
                     <Box size={14} />
                     {descargando === "complejo" ? t("auto_bdd6a9ac7cec") : t("mx_descargar_complejo_pdb")}
                   </button>
+                  {errorDescarga && errorDescarga.ficha === selectedMolecule?.entry_id && (
+                    <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{errorDescarga.mensaje}</p>
+                  )}
                 </div>
               </section>
 
@@ -1126,12 +1427,22 @@ export default function MoldexPage() {
       </div>
       </div>
 
-      {/* ── Comparador Modal (cuando 2 moléculas seleccionadas) ── */}
-      {compareMode && compareMols.molA && compareMols.molB && (
-        <MolecularComparison
-          molA={compareMols.molA}
-          molB={compareMols.molB}
-          onClose={() => { setCompareMode(false); setSelectionForCompare([]); }}
+      {/* ── Comparador 3D unificado (el mismo de Evaluación + resumen fisicoquímico de Moldex) ── */}
+      {compareMode && compareMols.molA && compareMols.molB && compareSources && (
+        <PoseComparisonDialog
+          moleculeId={compareMols.molA.id}
+          taskId={compareMols.molA.provenance?.task_id ?? null}
+          leftLabel={compareSources.leftLabel}
+          leftRank={1}
+          rightRank={1}
+          rightSource={compareSources.rightSource}
+          runs={moldexRuns}
+          renderFicha={(left, right) => {
+            const a = (left.taskId ? molPorTaskId.get(left.taskId) : undefined) ?? compareMols.molA!;
+            const b = (right.taskId ? molPorTaskId.get(right.taskId) : undefined) ?? compareMols.molB!;
+            return <MoldexComparisonSummary molA={a} molB={b} />;
+          }}
+          onClose={() => setCompareMode(false)}
         />
       )}
 
@@ -1142,6 +1453,8 @@ export default function MoldexPage() {
           onClick={() => setShowPdfViewer(false)}
         >
           <div
+            ref={reportRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="moldex-report-title"

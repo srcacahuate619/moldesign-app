@@ -82,8 +82,9 @@ async def test_paquete_semilla_por_fila_en_csv_pdf_readme(entorno, evaluador, la
     readme=files["README.md"].decode("utf-8")
     pdf=_pdf_text(files["dossier.pdf"])
     assert expected in readme and expected in pdf
-    for r in rows:
-        assert f"{int(r['source_row_index'])+1}: 42" in readme
+    n_rows = len(rows)
+    assert (f"All rows ({n_rows}/{n_rows})" if lang == "en" else f"Todas las filas ({n_rows}/{n_rows})") in readme
+    assert "42" in readme and "rows.csv" in readme
     assert "Audited cohort evidence package" in readme if lang == "en" else "Paquete de evidencia auditada de cohorte" in readme
 
 
@@ -120,3 +121,122 @@ def test_exporta_semilla_observada_del_resultado_exactamente():
     evidence=build_molecule_evidence([row],{rid:result},effective_config={"seed":73,"seed_origin":"explicit","row_seeds":{"0":73}})
     assert evidence[0]["observed_vina_seed"] == 73
     assert evidence[0]["effective_vina_seed"] == 73
+
+
+def _evidencia_semillas(molecules):
+    return {
+        "contract": "cohort_evidence/v1",
+        "run_id": str(uuid.uuid4()),
+        "cohort_id": str(uuid.uuid4()),
+        "cohort_name": "Cohorte semillas",
+        "run_status": "completed",
+        "sorted_by": "afinidad_vina_observada",
+        "cohort_fingerprint": "sha256:" + "a" * 64,
+        "run_fingerprint": "sha256:" + "b" * 64,
+        "effective_config": {
+            "grid_center": [0, 0, 0], "grid_size": [20, 20, 20], "grid_origin": "catalogo",
+            "docking_engine": "vina", "engine_version": "AutoDock Vina v1.2.7",
+            "exhaustiveness": 8, "num_poses": 9, "seed": 42, "seed_origin": "explicit",
+        },
+        "receptor": {"pdb_id": "7E2Y", "chain": "A"},
+        "coverage": {
+            "source_rows": len(molecules), "eligible_rows": len(molecules), "not_eligible_rows": 0,
+            "unique_molecules_executed": len(molecules), "completed_rows": len(molecules),
+            "duplicate_reused_rows": 0, "failed_rows": 0, "not_evaluated_rows": 0,
+            "interrupted_rows": 0, "cancelled_rows": 0,
+        },
+        "molecules": molecules,
+        "labeled_metrics": {"status": "not_evaluated", "reason_code": "SIN_ETIQUETAS", "reason": "Sin etiquetas."},
+        "provenance": {"cohort": {}, "execution_contract": "cohort_execution/v1", "evidence_contract": "cohort_evidence/v1", "stages": ["docking"]},
+        "limits": ["Completar un acoplamiento no demuestra actividad."],
+    }
+
+
+def _capturar_pdf(evidencia, idioma="es"):
+    from reportlab.platypus import Paragraph, Table
+    from core.i18n import reset_request_locale, set_request_locale
+    from services.cohort import dossier as cohort_dossier
+
+    tablas = []
+    textos = []
+    orig = cohort_dossier.SimpleDocTemplate
+
+    class _Cap(orig):
+        def build(self, flowables, *a, **kw):
+            def visit(f):
+                if isinstance(f, str):
+                    textos.append(f)
+                elif isinstance(f, Paragraph):
+                    textos.append(f.getPlainText())
+                elif isinstance(f, Table):
+                    filas = [[c.getPlainText() if isinstance(c, Paragraph) else str(c) for c in r] for r in f._cellvalues]
+                    tablas.append(filas)
+                    for r in filas:
+                        textos.extend(r)
+                else:
+                    for ch in getattr(f, "_content", ()):
+                        visit(ch)
+            for f in flowables:
+                visit(f)
+            return super().build(flowables, *a, **kw)
+
+    cohort_dossier.SimpleDocTemplate = _Cap
+    token = set_request_locale(idioma)
+    try:
+        pdf_bytes = cohort_dossier.render_cohort_dossier_pdf(evidencia).getvalue()
+    finally:
+        reset_request_locale(token)
+        cohort_dossier.SimpleDocTemplate = orig
+    return pdf_bytes, textos, tablas
+
+
+@pytest.mark.parametrize("idioma, esperado", [
+    ("es", "Todas las filas (5/5): semilla efectiva: 42 · semilla observada: 42 · origen: elegida por el usuario."),
+    ("en", "All rows (5/5): effective seed: 42 · observed seed: 42 · origin: chosen by the user."),
+])
+def test_semillas_uniformes_se_colapsan_en_una_linea(idioma, esperado):
+    # Orden por afinidad (no por índice de fila), todas con la misma semilla/origen.
+    molecules = [
+        {
+            "source_row_index": idx, "source_name": f"mol-{idx}", "status": "completed",
+            "observed_vina_affinity_kcal_mol": -9.0 + pos * 0.5, "active_label": None,
+            "control_role": "none", "effective_vina_seed": 42, "observed_vina_seed": 42,
+            "seed_origin": "explicit",
+        }
+        for pos, idx in enumerate([3, 0, 4, 1, 2])
+    ]
+    _, textos, tablas = _capturar_pdf(_evidencia_semillas(molecules), idioma=idioma)
+
+    assert any(esperado in t for t in textos)
+    # No se imprime tabla fila a fila de semillas cuando todas coinciden.
+    cabeceras = [t[0] for t in tablas if t]
+    assert not any(c[0] in ("Fila", "Row") for c in cabeceras)
+
+
+def test_semillas_heterogeneas_se_expanden_ordenadas_por_fila_1_a_n():
+    # Orden de entrada mezclado (como al ordenar por afinidad); la fila 1 (idx 0) difiere en semilla observada.
+    molecules = [
+        {
+            "source_row_index": 2, "source_name": "mol-c", "status": "completed",
+            "observed_vina_affinity_kcal_mol": -9.5, "active_label": None, "control_role": "none",
+            "effective_vina_seed": 42, "observed_vina_seed": 42, "seed_origin": "explicit",
+        },
+        {
+            "source_row_index": 0, "source_name": "mol-a", "status": "completed",
+            "observed_vina_affinity_kcal_mol": -8.5, "active_label": None, "control_role": "none",
+            "effective_vina_seed": 42, "observed_vina_seed": 99, "seed_origin": "explicit",
+        },
+        {
+            "source_row_index": 1, "source_name": "mol-b", "status": "completed",
+            "observed_vina_affinity_kcal_mol": -7.5, "active_label": None, "control_role": "none",
+            "effective_vina_seed": 73, "observed_vina_seed": 73, "seed_origin": "default",
+        },
+    ]
+    _, textos, tablas = _capturar_pdf(_evidencia_semillas(molecules), idioma="es")
+
+    assert not any("Todas las filas (" in t for t in textos)
+    tabla_semillas = next(t for t in tablas if t and t[0][0] == "Fila")
+    assert [fila[0] for fila in tabla_semillas[1:]] == ["1", "2", "3"]
+    assert tabla_semillas[1] == ["1", "42", "99", "elegida por el usuario"]
+    assert tabla_semillas[2] == ["2", "73", "73", "predeterminada"]
+    assert tabla_semillas[3] == ["3", "42", "42", "elegida por el usuario"]

@@ -70,7 +70,7 @@ puede reducir o ampliar el resto.
 
 **Fase 0, ya preparada.** [`scripts/spike_nvidia_nim.py`](../scripts/spike_nvidia_nim.py) envía sólo datos públicos
 (proteasa del VIH-1, indinavir y el PDB 1HSG de RCSB), lee la clave de un archivo **fuera del repo** o de
-`NVIDIA_API_KEY`, la redacta en todo lo que escribe y guarda lo observado en `D:\moldesign-dev-data\spike-nvidia\`.
+`NVIDIA_API_KEY`, la redacta en todo lo que escribe y guarda lo observado en `<datos de desarrollo>\spike-nvidia\`.
 `--dry-run` valida las cargas sin red ni clave. Una prueba (`test_spike_nvidia_no_filtra_clave.py`) fija que la clave no
 se filtra.
 
@@ -90,7 +90,7 @@ se filtra.
 ## 4b. Resultados de la Fase 0 (2026-10-07, clave temporal del propietario)
 
 Sólo se enviaron datos públicos: un fragmento de KRAS, la proteasa del VIH-1 con indinavir y EGFR (1M17) con
-erlotinib. Lo guardado está en `D:\moldesign-dev-data\spike-nvidia\` y no contiene la clave.
+erlotinib. Lo guardado está en `<datos de desarrollo>\spike-nvidia\` y no contiene la clave.
 
 **Quedó confirmado** lo que la documentación pública no daba (la lista «no confirmado» de arriba ya no vale):
 
@@ -214,5 +214,5 @@ Orden propuesto: `score_only` → puente de DiffDock → conexión en la interfa
 - Qué motores quieres probar primero (propongo DiffDock y Boltz-2, que son los dos con API alojada en NIM).
 - Una clave temporal entregada **sin que quede escrita en el repositorio, en la memoria ni en un commit**. Dos
   formas, de más a menos recomendable: (a) un archivo **fuera del repo**, por ejemplo
-  `D:\moldesign-dev-data\secretos\nvidia.key`, que el script lee al ejecutarse y nunca imprime; (b) pegarla en el
+  `<datos de desarrollo>\secretos\nvidia.key`, que el script lee al ejecutarse y nunca imprime; (b) pegarla en el
   chat, sabiendo que queda en la transcripción de la sesión. En ambos casos conviene **revocarla al terminar**.

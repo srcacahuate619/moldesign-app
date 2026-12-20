@@ -62,7 +62,6 @@ const PRESUPUESTO: Readonly<Record<string, number>> = {
   "components/interfaces/pro/EstadoDelLigando.tsx": 4,
   "components/interfaces/pro/ProSarTab.tsx": 4,
   "components/interfaces/pro/ReceptorVariantModal.tsx": 4,
-  "components/MolecularComparison.tsx": 4,
   "components/registro/ContrasteInicio.tsx": 4,
   "components/SupportPanel.tsx": 4,
   "components/TraspasoInvitado.tsx": 4,

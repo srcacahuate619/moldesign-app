@@ -36,28 +36,28 @@ interface EstiloDeAviso {
 // El fallo y su medición están documentados en `lib/avisos.ts`.
 const ESTILO: Record<Severidad, EstiloDeAviso> = {
   positiva: {
-    cardStyle: "bg-emerald-950/40 border-emerald-500/40 text-emerald-200 shadow-[0_0_15px_rgba(16,185,129,0.08)]",
-    icon: <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />,
+    cardStyle: "bg-[var(--status-ok-bg)] border-emerald-500/40 text-[var(--status-ok-text)] shadow-[0_0_15px_rgba(16,185,129,0.08)]",
+    icon: <CheckCircle2 size={18} className="shrink-0 mt-0.5" />,
     badge: "DESTACADO POSITIVO",
-    badgeStyle: "bg-emerald-500/25 text-emerald-300 border-emerald-500/40",
+    badgeStyle: "bg-emerald-500/10 border-emerald-500/40",
   },
   critica: {
-    cardStyle: "bg-rose-950/40 border-rose-500/40 text-rose-200 shadow-[0_0_15px_rgba(244,63,94,0.08)]",
-    icon: <AlertCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />,
+    cardStyle: "bg-[var(--status-error-bg)] border-rose-500/40 text-[var(--status-error-text)] shadow-[0_0_15px_rgba(244,63,94,0.08)]",
+    icon: <AlertCircle size={18} className="shrink-0 mt-0.5" />,
     badge: "ALERTA CRÍTICA",
-    badgeStyle: "bg-rose-500/25 text-rose-300 border-rose-500/40",
+    badgeStyle: "bg-rose-500/10 border-rose-500/40",
   },
   precaucion: {
-    cardStyle: "bg-amber-950/40 border-amber-500/40 text-amber-200 shadow-[0_0_15px_rgba(245,158,11,0.08)]",
-    icon: <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />,
+    cardStyle: "bg-[var(--status-warning-bg)] border-amber-500/40 text-[var(--status-warning-text)] shadow-[0_0_15px_rgba(245,158,11,0.08)]",
+    icon: <AlertTriangle size={18} className="shrink-0 mt-0.5" />,
     badge: "PRECAUCIÓN",
-    badgeStyle: "bg-amber-500/25 text-amber-300 border-amber-500/40",
+    badgeStyle: "bg-amber-500/10 border-amber-500/40",
   },
   info: {
-    cardStyle: "bg-indigo-950/40 border-indigo-500/40 text-indigo-200 shadow-[0_0_15px_rgba(99,102,241,0.08)]",
-    icon: <Info size={18} className="text-indigo-400 shrink-0 mt-0.5" />,
+    cardStyle: "bg-indigo-50 border-indigo-500/40 text-indigo-800 shadow-[0_0_15px_rgba(99,102,241,0.08)] dark:bg-indigo-950/40 dark:text-indigo-200",
+    icon: <Info size={18} className="shrink-0 mt-0.5" />,
     badge: "NOTA CIENTÍFICA",
-    badgeStyle: "bg-indigo-500/25 text-indigo-300 border-indigo-500/40",
+    badgeStyle: "bg-indigo-500/10 border-indigo-500/40",
   },
   // Sin color: un aviso sin severidad declarada no dice cuánto importa, y
   // pintarlo de azul sería volver a decidirlo por él. No implica que la corrida
@@ -116,7 +116,7 @@ export function ProAlertsTab({ warnings, inApplicabilityDomain, modelUsed }: Pro
               <span className="min-w-0 break-all font-mono text-sm text-zinc-400">{aviso.codigo}</span>
             )}
           </div>
-          <p className="text-base sm:text-base font-medium leading-6 text-slate-200 break-words font-sans">
+          <p className="text-base sm:text-base font-medium leading-6 text-[var(--text)] break-words font-sans">
             {aviso.mensaje}
           </p>
           {estilo.pie && (

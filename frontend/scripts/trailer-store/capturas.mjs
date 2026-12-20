@@ -10,9 +10,9 @@
  *
  * Se ejecuta contra una cápsula de QA NUEVA (el primer paso es Evaluación sin ningún caso), con el Blender de esta máquina:
  *
- *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula D:\moldesign-qa\trailer-es
+ *   node scripts/qa_sandbox/sandbox-up.mjs --agente 5 --capsula <carpeta de la cápsula>
  *   cd frontend && node scripts/trailer-store/capturas.mjs --idioma es --app http://localhost:13015 \
- *     --backend http://127.0.0.1:18015 --blender E:\blender.exe --salida D:\moldesign-qa\trailer-es\tomas
+ *     --backend http://127.0.0.1:18015 --blender <blender.exe> --salida <carpeta de tomas>
  *
  * La cápsula redirige el perfil: para que el Blender existente vea Molecular Nodes, lánzala con BLENDER_USER_EXTENSIONS
  * apuntando a las extensiones reales (también después de un `--reset`). Escribe `<salida>/<toma>.png` y

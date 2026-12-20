@@ -29,7 +29,7 @@ de MolDesign para docking proteína-péptido (Nivel 3 del pipeline).
 ### 1. Instalar dependencias (una sola vez)
 
 ```powershell
-cd D:\molecular-design\local_services\esmfold
+cd backend\sidecars\esmfold
 pip install -r requirements.txt
 ```
 
@@ -198,7 +198,7 @@ solo valida que el flujo end-to-end (server Ubuntu → tu PC → respuesta → p
 3. Configurar:
    ```powershell
    set ESMFOLD_MODE=real
-   set ESMFOLD_MODEL_DIR=D:\molecular-design\local_services\esmfold\models
+   set ESMFOLD_MODEL_DIR=backend\sidecars\esmfold\models
    start.bat
    ```
 

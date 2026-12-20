@@ -149,6 +149,7 @@ export type EvaluationResult = {
       motor?: string | null;
       alternativas?: number | null;
       motivo?: string | null;
+      modo?: "entrada" | "canonico" | string | null;
       /**
        * Declaración FEP-ready (`backend/chem/declaracion_tautomeros.py`, desde
        * 56e8733). Sólo en corridas nuevas: las anteriores no la traen y no se

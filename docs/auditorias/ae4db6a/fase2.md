@@ -2,7 +2,7 @@
 
 Fecha: 2026-09-24  
 Auditoría base: commit `ae4db6a`; plan `AUDIT/03_PLAN_DE_CORRECCION.md`, fase 2.  
-Trabajo: `D:\moldesign-build\.worktrees\audit-phase-2`, rama `codex/audit-phase-2`, creada desde el checkpoint local de fase 1 `2cb93e140d55f6f20235e787574c12d31e19f6f7`.  
+Trabajo: `.worktrees\audit-phase-2`, rama `codex/audit-phase-2`, creada desde el checkpoint local de fase 1 `2cb93e140d55f6f20235e787574c12d31e19f6f7`.  
 Checkpoint local: `65a9db3dc810499fe3b1e7b5a07c7259ebaa2c8e` (`audit: phase 2 ligand identity and chemical state`).  
 Publicación: **ningún push, tag, release ni cambio en main**. El árbol de esta rama quedó limpio. No se tocó `scripts/artifacts_science/`. Los ensayos y enlaces temporales se hicieron en D: y se retiraron.
 
@@ -37,9 +37,9 @@ El informe `investigaciones/informe_verificacion_fuentes_pr_lig_04.md` y sus die
 
 ## Verificación transversal
 
-- Python distribuido: `D:\moldesign-build\python-embed\python.exe`, RDKit 2025.09.6 y Dimorphite-DL instalado en ese runtime.
+- Python distribuido: `python-embed\python.exe`, RDKit 2025.09.6 y Dimorphite-DL instalado en ese runtime.
 - Suite backend completa, primera pasada tras los cambios de fase 2: **2630 aprobadas, 49 omitidas, 2 fallos**. Ambos fallos eran la misma discrepancia esperada del golden M4 tras unificar `1.364`; el diff mostró exactamente un campo. Tras actualizarlo, `test_corridas_doradas.py`: **29 aprobadas, 1 omitida**. Después de ajustes localizados de incertidumbre y fosfato, las suites afectadas de ionización, BBB, dossier, estereoquímica y reporte pasaron; **no se repitió la suite completa** tras esos ajustes.
-- `scripts/generate_goldens.py --check`: **8 corridas doradas verificadas** usando enlaces duros temporales a los tres checkpoints no distribuidos que ya existen en `D:\moldesign-build\data`. Los enlaces se retiraron; sin ellos `m5_zn_replay` difiere porque informa `checkpoint_ausente`, no por la fórmula.
+- `scripts/generate_goldens.py --check`: **8 corridas doradas verificadas** usando enlaces duros temporales a los tres checkpoints no distribuidos que ya existen en `data`. Los enlaces se retiraron; sin ellos `m5_zn_replay` difiere porque informa `checkpoint_ausente`, no por la fórmula.
 - Determinismo: cinco procesos independientes × nueve ligandos (lisina, histidina, propranolol, metformina, cimetidina, celecoxib, glucosa 6 fosfato, talidomida, losartán). SMILES elegido y SHA-256 **idénticos entre los cinco** para cada ligando. También se ejecutó `_construir_conformero` real para metformina, cimetidina, glucosa 6 fosfato y talidomida y se revisaron cargas, advertencias y hash de SDF.
 - `git diff --check` limpio antes del commit. No hubo cambios en frontend; no se construyó instalador ni se ejecutó `smoke:prod`, que requiere staging del runtime.
 

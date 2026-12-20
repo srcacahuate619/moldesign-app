@@ -306,11 +306,11 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
       className={activo ? "absolute inset-0 z-10 flex flex-col bg-white" : "hidden"}
       data-testid="visor-elevacion"
     >
-      <div className="flex items-start justify-between gap-2 border-b border-zinc-200 px-3 py-2">
-        <p className="text-xs leading-5 text-zinc-600">
+      <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-panel)] px-3 py-2">
+        <p className="text-xs leading-5 text-[var(--text-secondary)]">
           {vista === "acoplada" ? (
             <>
-              <strong className="font-semibold text-zinc-900">{t("el_acoplada_titulo")}</strong>{" "}
+              <strong className="font-semibold text-[var(--text)]">{t("el_acoplada_titulo")}</strong>{" "}
               {especie && t("el_acoplada_nota", {
                 ph: especie.ph === null ? "—" : formatoDeNumero(especie.ph, locale),
                 modo: especie.tautomero.modo === "canonico" ? t("el_tautomero_canonico") : t("el_tautomero_entrada"),
@@ -319,7 +319,7 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
             </>
           ) : (
             <>
-              <strong className="font-semibold text-zinc-900">{t("el_conformador_titulo")}</strong>{" "}
+              <strong className="font-semibold text-[var(--text)]">{t("el_conformador_titulo")}</strong>{" "}
               {modelo?.conformador
                 ? t("el_conformador_nota", { campo: modelo.conformador.campo_de_fuerza })
                 : t("el_conformador_nota", { campo: "MMFF94" })}
@@ -334,7 +334,7 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
               type="button"
               aria-pressed={vista === opcion}
               onClick={() => setVista(opcion)}
-              className={vista === opcion ? "bg-zinc-900 px-2 py-1 text-white" : "bg-white px-2 py-1 text-zinc-600 hover:bg-zinc-50"}
+              className={vista === opcion ? "button-primary px-2 py-1" : "bg-[var(--surface-raised)] px-2 py-1 text-[var(--text-secondary)] hover:bg-[var(--surface-panel)]"}
             >
               {opcion === "escrita" ? t("el_vista_escrita") : t("el_vista_acoplada")}
             </button>
@@ -342,13 +342,13 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
         </div>
       </div>
       {vista === "acoplada" && especie && (
-        <ul className="max-h-24 overflow-y-auto border-b border-zinc-200 px-3 py-1.5 text-[11px] leading-5 text-zinc-700" data-testid="cambios-de-la-preparacion">
+        <ul className="max-h-24 overflow-y-auto border-b border-[var(--border)] bg-[var(--surface-panel)] px-3 py-1.5 text-[11px] leading-5 text-[var(--text)]" data-testid="cambios-de-la-preparacion">
           {sinCambios && <li>{t("el_sin_cambios")}</li>}
           {lineasDeCambio.map((linea) => <li key={linea}>{linea}</li>)}
         </ul>
       )}
       {notas.length > 0 && (
-        <ul className="max-h-24 overflow-y-auto border-b border-zinc-200 px-3 py-1.5 text-[11px] leading-5 text-zinc-600" data-testid="notas-del-modelo">
+        <ul className="max-h-24 overflow-y-auto border-b border-[var(--border)] bg-[var(--surface-panel)] px-3 py-1.5 text-[11px] leading-5 text-[var(--text-secondary)]" data-testid="notas-del-modelo">
           {notas.map((linea) => <li key={linea}>{linea}</li>)}
         </ul>
       )}
@@ -370,7 +370,7 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
           style={{ display: modelo ? "block" : "none" }}
         />
         {carga.tipo !== "listo" && (
-          <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-zinc-500">
+          <div className="absolute inset-0 flex items-center justify-center bg-[var(--surface-panel)] p-8 text-center text-sm text-[var(--text-secondary)]">
             {carga.tipo === "cargando" && (
               <span className="flex items-center gap-3">
                 <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-transparent" />
@@ -382,12 +382,12 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
           </div>
         )}
         {modelo && (
-          <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-[0.1em] text-zinc-400">
+          <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-[0.1em] bg-[var(--surface-panel)] text-[var(--text-secondary)]">
             {t("el_arrastrar")}
           </p>
         )}
         {modelo && (
-          <p className="pointer-events-none absolute right-3 top-3 font-mono text-[10px] text-zinc-400">
+          <p className="pointer-events-none absolute right-3 top-3 font-mono text-[10px] bg-[var(--surface-panel)] text-[var(--text-secondary)]">
             {t("el_ajuste", { px: formatoDeNumero(modelo.desajuste_px, locale), lienzo: String(modelo.lienzo) })}
           </p>
         )}

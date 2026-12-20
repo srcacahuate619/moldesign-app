@@ -16,7 +16,7 @@ Este script es el ÚNICO punto de entrada necesario para el Perfil 2
 
 Uso:
   python scripts/prepare_training_data.py --acknowledge-pdbbind-license
-  python scripts/prepare_training_data.py --acknowledge-pdbbind-license --data-dir D:\\data\\pdbbind
+  python scripts/prepare_training_data.py --acknowledge-pdbbind-license --data-dir <carpeta de PDBbind>
   python scripts/prepare_training_data.py --acknowledge-pdbbind-license --skip-download   (si ya descargó)
 
 En Windows:

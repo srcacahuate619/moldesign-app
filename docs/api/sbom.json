@@ -88,41 +88,41 @@
       "version": "3.1.1.23"
     },
     {
-      "bytes": 47653,
+      "bytes": 47574,
       "ficheros": 66,
       "invocacion": "subproceso (vídeo: PowerShell → Blender -b --python maestro.py; fotos: Python → correr_foto.py → Blender); programa independiente",
       "licencia": "GPL-3.0-or-later",
       "licencia_origen": "tools/molcy/molcy-manifest.json",
       "nombre": "maestro.py",
       "procedencia": {
-        "commit": "a3d0d106eb9ab38c6aed4e88c93cc04fb05c8143",
+        "commit": "ddda09db072d5147c9b8d41e5a3d38a393674600",
         "proyecto": "moldesign-molcy",
         "rama": "main",
         "repositorio": "https://github.com/srcacahuate619/moldesign-molcy"
       },
       "programa": "Molcy (motor de vídeo de MolDesign)",
       "ruta": "tools/molcy/scripts/maestro.py",
-      "sha256": "9c084bd341d89f9f039854feed27c09d60507fcbe9cb00d8e12b12898e2a13b2",
-      "sha256_conjunto": "90d1c3409e2f5801c8fe2a35b7c4c97074a37877713f4d66b1c69e0d3ef819ae",
-      "version": "a3d0d106eb9a"
+      "sha256": "7d38a4524360ba3b10245347c66ed8086c50dc271e19243f1e6310685a78b945",
+      "sha256_conjunto": "6fdf2fb2e3cb36b51d01b36b0320196dfcf5a3e923474ff948f5741717391d60",
+      "version": "ddda09db072d"
     },
     {
       "bytes": 381,
-      "ficheros": 82,
+      "ficheros": 85,
       "invocacion": "subproceso Python con bootstrap de src vendorizado en loopback; programa independiente",
       "licencia": "GPL-3.0-or-later",
       "licencia_origen": "tools/molchat/molchat-manifest.json",
       "nombre": "__main__.py",
       "procedencia": {
-        "commit": "945c4d7a79dcc0480b6d109e4c13885b1e2f508b",
+        "commit": "9c8bf408dcb6ef55cebc6ebe283b2b043b5a0b11",
         "proyecto": "moldesign-molchat",
-        "rama": "master",
+        "rama": "publicar/molchat-1.0.4",
         "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
       },
       "programa": "MolChat (asistente de laboratorio de MolDesign)",
       "ruta": "tools/molchat/src/molchat_agent/__main__.py",
       "sha256": "3be72ae355fb6bc5f180778033398acc9a37148b99405e06a688022bb2fb3d47",
-      "sha256_conjunto": "7890fdd475bffae16579ad162ae642827042a0ec38cc183fd73307f73725e2c6",
+      "sha256_conjunto": "3bed45b440479f1451f0aa9475a94e1c1b788763b18a0dd53cf72d0b5d9b4ab8",
       "version": "0.1.0"
     }
   ],
@@ -301,41 +301,41 @@
         "version": "3.1.1.23"
       },
       {
-        "bytes": 47653,
+        "bytes": 47574,
         "ficheros": 66,
         "invocacion": "subproceso (vídeo: PowerShell → Blender -b --python maestro.py; fotos: Python → correr_foto.py → Blender); programa independiente",
         "licencia": "GPL-3.0-or-later",
         "licencia_origen": "tools/molcy/molcy-manifest.json",
         "nombre": "maestro.py",
         "procedencia": {
-          "commit": "a3d0d106eb9ab38c6aed4e88c93cc04fb05c8143",
+          "commit": "ddda09db072d5147c9b8d41e5a3d38a393674600",
           "proyecto": "moldesign-molcy",
           "rama": "main",
           "repositorio": "https://github.com/srcacahuate619/moldesign-molcy"
         },
         "programa": "Molcy (motor de vídeo de MolDesign)",
         "ruta": "tools/molcy/scripts/maestro.py",
-        "sha256": "9c084bd341d89f9f039854feed27c09d60507fcbe9cb00d8e12b12898e2a13b2",
-        "sha256_conjunto": "90d1c3409e2f5801c8fe2a35b7c4c97074a37877713f4d66b1c69e0d3ef819ae",
-        "version": "a3d0d106eb9a"
+        "sha256": "7d38a4524360ba3b10245347c66ed8086c50dc271e19243f1e6310685a78b945",
+        "sha256_conjunto": "6fdf2fb2e3cb36b51d01b36b0320196dfcf5a3e923474ff948f5741717391d60",
+        "version": "ddda09db072d"
       },
       {
         "bytes": 381,
-        "ficheros": 82,
+        "ficheros": 85,
         "invocacion": "subproceso Python con bootstrap de src vendorizado en loopback; programa independiente",
         "licencia": "GPL-3.0-or-later",
         "licencia_origen": "tools/molchat/molchat-manifest.json",
         "nombre": "__main__.py",
         "procedencia": {
-          "commit": "945c4d7a79dcc0480b6d109e4c13885b1e2f508b",
+          "commit": "9c8bf408dcb6ef55cebc6ebe283b2b043b5a0b11",
           "proyecto": "moldesign-molchat",
-          "rama": "master",
+          "rama": "publicar/molchat-1.0.4",
           "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
         },
         "programa": "MolChat (asistente de laboratorio de MolDesign)",
         "ruta": "tools/molchat/src/molchat_agent/__main__.py",
         "sha256": "3be72ae355fb6bc5f180778033398acc9a37148b99405e06a688022bb2fb3d47",
-        "sha256_conjunto": "7890fdd475bffae16579ad162ae642827042a0ec38cc183fd73307f73725e2c6",
+        "sha256_conjunto": "3bed45b440479f1451f0aa9475a94e1c1b788763b18a0dd53cf72d0b5d9b4ab8",
         "version": "0.1.0"
       }
     ],
@@ -3201,7 +3201,7 @@
       {
         "licencia": "MIT",
         "nombre": "cross-spawn",
-        "version": "7.0.6"
+        "version": "7.1.2"
       },
       {
         "licencia": "MIT",

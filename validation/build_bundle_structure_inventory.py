@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PRODUCT_ROOT = Path(os.environ.get("MOLDESIGN_PRODUCT_ROOT", r"D:/moldesign-build")).resolve()
+PRODUCT_ROOT = Path(os.environ.get("MOLDESIGN_PRODUCT_ROOT", str(Path(__file__).resolve().parents[1]))).resolve()
 
 EXTENSIONES = (".pdb", ".pdb.gz", ".pdbqt", ".pdbqt.gz", ".cif", ".cif.gz", ".ent", ".ent.gz")
 

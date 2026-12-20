@@ -16,12 +16,14 @@ describe("Acciones persistentes de la corrida", () => {
     const {rerender}=render(<EvaluationActionBar onDownloadReport={report} onViewReport={preview} onDownloadComplex={complex} onSave={save} integrityAction={integrityAction}/>);
     const bar=screen.getByRole("navigation",{name:"Acciones del resultado"});
     expect(bar.querySelectorAll("button")).toHaveLength(5);
-    for(const name of ["Descargar informe de evaluación","Ver informe de evaluación","Complejo .PDB","Guardar en MolDex","Registrar integridad en Solana"]){
+    for(const name of ["Descargar PDF de esta corrida","Ver PDF de esta corrida","Complejo .PDB","Guardar en MolDex","Registrar integridad en Solana"]){
       fireEvent.click(screen.getByRole("button",{name}));
     }
+    expect(bar.querySelector('[data-action="complex"]')).toHaveTextContent("PDB");
+    expect(bar.querySelector('[data-action="integrity"]')).toHaveTextContent("Certificar");
     for(const action of [report,preview,complex,save,integrity])expect(action).toHaveBeenCalledTimes(1);
     rerender(<EvaluationActionBar onDownloadReport={next} onViewReport={preview} onDownloadComplex={complex} onSave={save} isSaved integrityAction={integrityAction}/>);
-    fireEvent.click(screen.getByRole("button",{name:"Descargar informe de evaluación"}));
+    fireEvent.click(screen.getByRole("button",{name:"Descargar PDF de esta corrida"}));
     expect(next).toHaveBeenCalledTimes(1);expect(report).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button",{name:/Guardad/})).toBeVisible();
   });

@@ -78,7 +78,7 @@ export function CaseEmptyState({
         )}
 
         {!canOpenFolder && openFolderUnavailableReason && (
-          <p id="open-folder-reason" className="mt-3 text-xs leading-relaxed text-zinc-500">
+          <p id="open-folder-reason" className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
             {openFolderUnavailableReason}
           </p>
         )}

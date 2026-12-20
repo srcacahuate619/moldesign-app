@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
 from typing import Any, AsyncIterator
 from urllib.parse import urlsplit
 
@@ -22,12 +23,18 @@ from .base import (
     CatalogEntry,
     ChatEvent,
     HealthCheckResult,
+    ESPERA_LOCAL_S,
+    ESPERA_REMOTA_S,
+    SIN_RESPUESTA_A_TIEMPO,
     HealthStatus,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
     TurnContext,
+    con_limite,
+    limite_local,
     plan_from_content,
+    publicar_en_linea,
     read_only_catalog,
     readonly_plan_schema,
 )
@@ -51,10 +58,13 @@ class OpenAICompatibleProvider:
                  model: str | None = None, temperature: float = 0.1,
                  json_mode: str | None = None, disable_thinking: bool | None = None,
                  client: httpx.AsyncClient | None = None,
-                 provider_id: str | None = None) -> None:
-        # Un proveedor del catálogo (openai, deepseek, nvidia...) es una instancia
+                 provider_id: str | None = None,
+                 extra_headers: dict[str, str] | None = None) -> None:
+        # Un proveedor del catálogo (openai, opencode-go, deepseek, nvidia...) es una instancia
         # con su id; sin id queda el genérico de siempre.
         self.id = provider_id or type(self).id
+        self._session_id = f"molchat-{uuid.uuid4().hex[:16]}"
+        self._extra_headers = dict(extra_headers or {})
         config = load_config()
         self.json_mode = json_mode if json_mode is not None else config.openai_compat_json_mode
         if self.json_mode not in ("schema", "object"):
@@ -88,7 +98,10 @@ class OpenAICompatibleProvider:
     def _http(self) -> httpx.AsyncClient:
         """Transport, created on first use (fast builds, no leaks)."""
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=60.0, trust_env=False)
+            espera = (httpx.Timeout(ESPERA_REMOTA_S, connect=10.0)
+                      if self.locality == "remote"
+                      else httpx.Timeout(ESPERA_LOCAL_S, connect=5.0))
+            self._client = httpx.AsyncClient(timeout=espera, trust_env=False)
         return self._client
 
     def get_info(self) -> ProviderInfo:
@@ -108,10 +121,13 @@ class OpenAICompatibleProvider:
             await self._client.aclose()
             self._client = None
 
-    def _headers(self) -> dict[str, str]:
-        headers = {"Content-Type": "application/json"}
+    def _headers(self, session_id: str | None = None) -> dict[str, str]:
+        headers = {"Content-Type": "application/json", **self._extra_headers}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
+        if self.id == "opencode-go":
+            headers.setdefault("User-Agent", "MolChat/1.0")
+            headers["x-opencode-session"] = session_id or self._session_id
         return headers
 
     async def health(self) -> HealthCheckResult:
@@ -169,7 +185,6 @@ class OpenAICompatibleProvider:
         payload: dict[str, Any] = {
             "model": self.config.model,
             "temperature": self.config.temperature,
-            "max_tokens": min(self.config.max_tokens, 2048),
             "messages": [
                 {"role": "system", "content": instruction},
                 {"role": "user", "content": json.dumps(
@@ -180,11 +195,27 @@ class OpenAICompatibleProvider:
                 "schema": readonly_plan_schema(safe_tools),
             }},
         }
+        if self.locality == "local":
+            # Un plan es JSON corto: en local se acota para no agotar la espera.
+            payload["max_tokens"] = min(self.config.max_tokens or 2048, 2048)
         if self.json_mode == "object":
             payload["response_format"] = {"type": "json_object"}
         if self.disable_thinking:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
         return payload
+
+    async def _completar(self, payload: dict[str, Any], *,
+                         acotado: bool = False) -> httpx.Response:
+        """POST a chat/completions con la política de límite de salida."""
+        async def enviar(limite: int | None) -> httpx.Response:
+            return await self._http.post(
+                f"{self.config.base_url}/chat/completions",
+                json=con_limite(payload, "max_tokens", limite), headers=self._headers())
+
+        if self.locality == "remote":
+            return await publicar_en_linea(enviar, self.config, self.config.base_url)
+        # ``acotado``: el payload ya trae su límite (el planificador local).
+        return await enviar(None if acotado else limite_local(self.config))
 
     async def plan(self, goal: str, catalog: list[CatalogEntry] | None = None) -> Plan:
         if not self.config.base_url:
@@ -194,9 +225,7 @@ class OpenAICompatibleProvider:
         if not self.config.model:
             raise ValueError("Falta OPENAI_COMPAT_MODEL; el endpoint no sabe qué servir.")
         try:
-            response = await self._http.post(
-                f"{self.config.base_url}/chat/completions",
-                json=self._payload(goal, catalog), headers=self._headers())
+            response = await self._completar(self._payload(goal, catalog), acotado=True)
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(
                     f"El endpoint devolvió HTTP {response.status_code}.")
@@ -217,14 +246,10 @@ class OpenAICompatibleProvider:
         messages = turn.messages or [{"role": "user", "content": turn.text}]
         try:
             payload = {"model": self.config.model, "messages": messages,
-                       "temperature": self.config.temperature,
-                       "max_tokens": self.config.max_tokens}
+                       "temperature": self.config.temperature}
             if self.disable_thinking:
                 payload["chat_template_kwargs"] = {"enable_thinking": False}
-            response = await self._http.post(
-                f"{self.config.base_url}/chat/completions",
-                json=payload,
-                headers=self._headers())
+            response = await self._completar(payload)
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(
                     f"El endpoint devolvió HTTP {response.status_code}.")
@@ -242,20 +267,20 @@ class OpenAICompatibleProvider:
         if self.locality == "remote" and not self.config.api_key:
             raise ProviderError("Falta la clave del proveedor.")
         payload: dict[str, Any] = {"model": self.config.model, "messages": messages,
-                                  "temperature": self.config.temperature,
-                                  "max_tokens": self.config.max_tokens}
+                                  "temperature": self.config.temperature}
         if tools:
             payload.update({"tools": tools, "tool_choice": "auto"})
         if self.disable_thinking:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
         try:
-            response = await self._http.post(f"{self.config.base_url}/chat/completions",
-                                             json=payload, headers=self._headers())
+            response = await self._completar(payload)
             if response.status_code >= 400 or response.is_redirect:
                 raise ProviderError(f"El proveedor rechazó las herramientas (HTTP {response.status_code}).")
             message = response.json()["choices"][0]["message"]
             if not isinstance(message, dict):
                 raise ProviderError("Respuesta del proveedor no válida.")
             return message
+        except httpx.ReadTimeout as exc:
+            raise ProviderError(SIN_RESPUESTA_A_TIEMPO) from exc
         except (httpx.RequestError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError("El proveedor no entregó una respuesta válida de herramientas.") from exc

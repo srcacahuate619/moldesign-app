@@ -451,7 +451,7 @@ lo que se cierra en minutos.
 Prerregistro **sellado** (`MF-33-B-RET-PRE`), ~42.6 CPU-h, ~4.5 h con 10 workers, un comando:
 
 ```
-MF33BRET_VINA=D:/moldesign-build/tools/vina/vina.exe python scripts/run_mf33bret_top1_flexible.py --workers 10
+MF33BRET_VINA=tools/vina/vina.exe python scripts/run_mf33bret_top1_flexible.py --workers 10
 ```
 
 Repite el brazo B **sin tirar las poses**, para medir `top-1`/`top-5` y validez física sobre

@@ -25,8 +25,8 @@ export function contactMapMatches(report:InteractionsReport,molecule:string,task
   return map.contacts.every(contact=>Number.isInteger(contact.contact_index)&&contact.contact_index>=0&&contact.contact_index<report.interactions.length&&Array.isArray(contact.atom_indices)&&contact.atom_indices.every(index=>indices.has(index)&&report.interactions[contact.contact_index].ligand_atom_indices?.includes(index)))&&map.highlighted_atom_indices.every(index=>indices.has(index)&&map.contacts!.some(contact=>contact.atom_indices.includes(index)));
 }
 
-export function ContactMapPanel({moleculeId,taskId,poses}:{moleculeId?:string|null;taskId?:string|null;poses?:readonly {rank:number}[]|null}) {
-  const {t}=useLanguage(),uid=useId(),active=useKeepAliveActive();
+export function ContactMapPanel({moleculeId,taskId,poses,visible=true}:{moleculeId?:string|null;taskId?:string|null;poses?:readonly {rank:number}[]|null;visible?:boolean}) {
+  const {t}=useLanguage(),uid=useId(),active=useKeepAliveActive() && visible;
   const ranks=[...new Set((poses??[{rank:1}]).map(pose=>pose.rank).filter(rank=>Number.isInteger(rank)&&rank>=1))];
   const [chosenRank,setChosenRank]=useState(1),[selected,setSelected]=useState<number|null>(null),[attempt,setAttempt]=useState(0);
   const [zoom,setZoom]=useState(1);

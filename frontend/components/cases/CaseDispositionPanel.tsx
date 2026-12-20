@@ -100,7 +100,7 @@ export function CaseDispositionPanel({
         ) : (
           <>
             {!relationOk && (
-              <p role="status" className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm leading-5 text-amber-200">
+              <p role="status" className="rounded-md border border-amber-500/30 bg-[var(--status-warning-bg)] px-3 py-2 text-sm leading-5 text-[var(--status-warning-text)]">
                 {t("ca_disposicion_sin_huella")}
               </p>
             )}
@@ -146,12 +146,12 @@ export function CaseDispositionPanel({
                 type="button"
                 onClick={() => void submit()}
                 disabled={isSaving}
-                className={`min-h-11 shrink-0 whitespace-nowrap rounded-md bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-wait disabled:opacity-70 ${embedded ? "w-full" : ""}`}
+                className={`button-primary min-h-11 shrink-0 whitespace-nowrap rounded-md  px-4 text-sm font-semibold  transition-colors  focus-visible:outline-none focus-visible:ring-2  disabled:cursor-wait  ${embedded ? "w-full" : ""}`}
               >
                 {isSaving ? t("ca_disposition_saving") : kind === "abstain" ? t("auto_fc11ec3c0679") : t("auto_b579df9fd203")}
               </button>
             )}
-            {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
+            {error && <p role="alert" className="text-sm text-[var(--status-warning-text)]">{error}</p>}
           </>
         )}
 

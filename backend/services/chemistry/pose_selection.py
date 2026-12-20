@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,59 @@ FISICO_PASA = "passed"
 FISICO_FALLA = "failed"
 FISICO_REVISION = "review"
 FISICO_NO_EVALUADO = "not_evaluated"
+
+
+_SELECTOR_CACHE_LOCK = threading.Lock()
+_SELECTOR_CACHE: dict[
+    tuple[str, str, int, int, int, int],
+    tuple[Any, str | None, str | None, threading.Lock, type],
+] = {}
+
+
+def _clear_selector_cache() -> None:
+    with _SELECTOR_CACHE_LOCK:
+        _SELECTOR_CACHE.clear()
+
+
+def _obtener_selector_cacheado(
+    modelo_path: Path,
+    meta_path: Path,
+    pose_selector_cls: type,
+) -> tuple[Any, str | None, str | None, threading.Lock]:
+    modelo_stat = modelo_path.stat()
+    meta_stat = meta_path.stat()
+    cache_key = (
+        str(modelo_path),
+        str(meta_path),
+        modelo_stat.st_mtime_ns,
+        modelo_stat.st_size,
+        meta_stat.st_mtime_ns,
+        meta_stat.st_size,
+    )
+    with _SELECTOR_CACHE_LOCK:
+        entry = _SELECTOR_CACHE.get(cache_key)
+        if entry is not None and entry[4] is pose_selector_cls:
+            return entry[0], entry[1], entry[2], entry[3]
+
+        model_sha256 = _sha256_de(modelo_path)
+        meta_sha256 = _sha256_de(meta_path)
+        selector = pose_selector_cls(str(modelo_path), str(meta_path))
+        predict_lock = threading.Lock()
+        stale = [
+            key
+            for key in _SELECTOR_CACHE
+            if key[0] == cache_key[0] and key[1] == cache_key[1]
+        ]
+        for key in stale:
+            _SELECTOR_CACHE.pop(key, None)
+        _SELECTOR_CACHE[cache_key] = (
+            selector,
+            model_sha256,
+            meta_sha256,
+            predict_lock,
+            pose_selector_cls,
+        )
+        return selector, model_sha256, meta_sha256, predict_lock
 
 
 def _sha256_de(ruta: Path) -> str | None:
@@ -282,8 +336,8 @@ def build_pose_selection(
         "name": None,
         "version": None,
         "model_path": modelo_path.name,
-        "model_sha256": _sha256_de(modelo_path),
-        "meta_sha256": _sha256_de(meta_path),
+        "model_sha256": None,
+        "meta_sha256": None,
         "abstention_threshold": None,
     }
 
@@ -293,7 +347,11 @@ def build_pose_selection(
         get_sidecar_dir()
         from pose_selector.selector import UMBRAL_ABSTENCION_DEFECTO, PoseSelector
 
-        selector = PoseSelector(str(modelo_path), str(meta_path))
+        selector, model_sha256, meta_sha256, predict_lock = _obtener_selector_cacheado(
+            modelo_path, meta_path, PoseSelector
+        )
+        modelo_info["model_sha256"] = model_sha256
+        modelo_info["meta_sha256"] = meta_sha256
         modelo_info["abstention_threshold"] = float(selector.abstention_threshold)
         modelo_info["name"] = selector.nombre_modelo
         modelo_info["version"] = str((selector.meta or {}).get("modelo") or selector.nombre_modelo)
@@ -304,12 +362,17 @@ def build_pose_selection(
             )
 
         afinidades = [float(_campo(p, "affinity", 0.0)) for p in ordenadas]
-        resultado, motivo = selector.seleccionar_pose(
-            pose_blocks=list(bloques),
-            vina_scores=afinidades,
-            target_pdb_path=str(receptor_pdb_path),
-        )
+        with predict_lock:
+            resultado, motivo = selector.seleccionar_pose(
+                pose_blocks=list(bloques),
+                vina_scores=afinidades,
+                target_pdb_path=str(receptor_pdb_path),
+            )
     except Exception as exc:                                   # noqa: BLE001
+        if modelo_info["model_sha256"] is None:
+            modelo_info["model_sha256"] = _sha256_de(modelo_path)
+        if modelo_info["meta_sha256"] is None:
+            modelo_info["meta_sha256"] = _sha256_de(meta_path)
         log.warning("pose_selector_fallo_no_fatal", error=str(exc)[:200])
         return _abstencion(
             STATUS_ERROR, SELECTOR_FALLO,

@@ -1,22 +1,18 @@
 ---
 titulo: "Una pose que sabe cuándo no confiar en sí misma"
-entradilla: "Tres señales gratuitas predicen si la pose entregada es correcta. Abstenerse en el 75% menos confiable casi duplica la precisión del resto: de 0.330 a 0.620."
+entradilla: "En un análisis retrospectivo de la piscina de poses de MolFlex, la precisión top-1 fue 0.330 en los 200 complejos analizables y 0.620 en los 50 con menos modos empatados. El resultado está pendiente de calibración y validación en el flujo de producción de Vina."
 ---
 
-Un programa de docking entrega una pose y no dice nada más. El químico que la recibe
-tiene que decidir si construir encima de ella, y no tiene con qué. Si el motor acierta
-un tercio de las veces —que es aproximadamente lo que acierta el nuestro, y lo que
-acierta la mayoría— entonces dos de cada tres decisiones que se tomen sobre su salida
-serán decisiones tomadas sobre una pose equivocada, y nada en la interfaz lo advierte.
-
-Este experimento pregunta si la propia salida del motor ya contiene la advertencia.
+Quien recibe una pose de docking tiene que decidir si vale la pena trabajar a partir de
+ella. Este experimento pregunta si la distribución de las alternativas permite detectar
+los casos en los que conviene revisar la pose principal.
 
 ## La pregunta
 
-Cuando Vina termina, además de la pose ganadora deja un rastro: los otros ocho modos que
-consideró, sus puntuaciones, y cuánto se parecen entre sí. Ese rastro se descarta. La
-hipótesis es que no debería descartarse, porque un motor que duda deja huellas de que
-duda.
+El análisis usa retrospectivamente la piscina de poses que generó MolFlex. Para cada
+complejo se consideran las poses de esa piscina, sus puntuaciones y cuánto se parecen
+entre sí. La hipótesis es que esa información permite ordenar los casos según el riesgo
+de que falle la pose principal.
 
 Se midieron tres señales, todas calculables **sin conocer la respuesta** y sin entrenar
 ningún modelo:
@@ -27,9 +23,9 @@ ningún modelo:
 
 ## Qué pasó
 
-Las tres funcionan. Sobre los 203 complejos, la precisión del top-1 global es **0.330**.
-Si se ordenan los casos por confianza y se descarta el 75% menos confiable, la precisión
-del cuarto restante sube a:
+De los 203 complejos, 200 fueron analizables y su precisión top-1 global fue **0.330**.
+Al ordenar esos mismos casos por cada señal, la precisión de los 50 mejor clasificados
+fue la siguiente.
 
 | Señal | Precisión al 25% más confiable |
 |---|---:|
@@ -78,8 +74,9 @@ honesta debería incorporar repeticiones, y esta no lo hace.
 
 ## Por qué está en la columna de la izquierda
 
-Porque es el único resultado del programa que se traduce directamente en algo que un
-usuario nota. No hace al motor mejor. Hace que el motor deje de mentir sobre lo que sabe.
+El resultado identifica señales candidatas para decidir cuándo revisar una pose. Aplicar
+una regla de abstención a las corridas de Vina en MolDesign requeriría calibrarla y medirla
+en datos independientes del flujo de producción.
 
 ## Correcciones
 

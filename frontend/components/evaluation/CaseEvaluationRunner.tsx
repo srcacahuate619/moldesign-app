@@ -92,9 +92,9 @@ interface EvaluationIntent {
 const ProEvaluation = dynamic(() => import("../interfaces/pro/ProEvaluation"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[24rem] items-center justify-center bg-surface-950 text-zinc-100 font-mono p-6">
+    <div className="flex h-full min-h-[24rem] items-center justify-center bg-[var(--surface-panel)] text-[var(--text)] font-mono p-6">
       <div className="text-center">
-        <div className="h-10 w-10 animate-spin rounded-full border-2 border-surface-700 border-t-transparent mx-auto mb-4" />
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--border)] border-t-transparent mx-auto mb-4" />
         <span className="text-[10px] font-bold uppercase tracking-[0.2em] animate-pulse"><Translated id="z_cargando_pro" /></span>
       </div>
     </div>
@@ -164,7 +164,15 @@ export interface CaseEvaluationRunnerProps {
    * backend una vez para recuperar el resultado; si no es terminal, además se
    * REANUDA el polling. Así se conserva tanto el trabajo vivo como su evidencia.
    */
-  readonly activeRun?: ActiveRun;
+  readonly activeRun?: CaseRun;
+  /**
+   * Corrida histórica elegida desde el historial para cargarla completa en
+   * Evaluación. No reescribe `runs[]` ni `activeRun`; si el usuario lanza una
+   * evaluación nueva, se bifurca como la más reciente del historial.
+   */
+  readonly selectedRun?: CaseRun;
+  /** Sale de la inspección histórica y vuelve a la corrida más reciente. */
+  readonly onClearSelectedRun?: () => void;
   /** Notifica trabajo vivo NO persistido (MM-GBSA). */
   readonly onLiveWorkChange?: (patch: LiveWorkPatch) => void;
   /** Registra o cierra la corrida persistida. `null` la cierra. */
@@ -208,7 +216,7 @@ export interface CaseEvaluationRunnerProps {
   /** Cuántas corridas tiene el caso en su libro. */
   readonly runCount?: number;
   /** Abre el historial de corridas del caso, si el contenedor lo ofrece. */
-  readonly onOpenRunHistory?: () => void;
+  readonly onOpenRunHistory?: (opener: HTMLButtonElement) => void;
   /** Persiste receptor/ligando/caja. Invalida el preflight si algo cambió. */
   readonly onInputsChange?: (patch: Partial<CaseInputs>, scope?: CaseOperationScope) => void;
   /** Resumen del último preflight guardado en el caso. */
@@ -293,10 +301,28 @@ function configuracionPorDefecto(inputs: CaseInputs | undefined): CasePipelineCo
   };
 }
 
+function skeletonStatusForRun(run: CaseRun): JobStatus {
+  return {
+    task_id: run.taskId,
+    status:
+      run.executionState === "completed" ? "SUCCESS"
+      : run.executionState === "failed" || run.executionState === "cancelled" ? "FAILURE"
+      : run.executionState === "interrupted" ? "PENDING"
+      : "STARTED",
+    progress: run.lastKnownProgress ?? 0,
+    result: null,
+    error: run.lastError ?? null,
+    started_at: run.startedAt,
+    finished_at: run.finishedAt ?? null,
+  };
+}
+
 export default function CaseEvaluationRunner({
   caseId,
   caseRuns,
   activeRun,
+  selectedRun,
+  onClearSelectedRun,
   onLiveWorkChange,
   onActiveRunChange,
   onRunRegistered,
@@ -341,33 +367,56 @@ export default function CaseEvaluationRunner({
   const [loadingTargets, setLoadingTargets] = useState(catalogoInicial === null);
   const [catalogFailed, setCatalogFailed] = useState(false);
 
+  const viewingRun = selectedRun ?? activeRun;
+  const isHistoricalView = Boolean(selectedRun && activeRun && selectedRun.taskId !== activeRun.taskId);
+  const viewingHistoricalTaskIdRef = useRef<string | null>(
+    isHistoricalView ? viewingRun?.taskId ?? null : null,
+  );
+  const pendingSmilesSyncTaskIdRef = useRef<string | null>(null);
+  const pendingParamsSyncTaskIdRef = useRef<string | null>(null);
+  const nextProtocolSyncNonceRef = useRef(0);
+  type HistoricalProtocolDraft = {
+    readonly dockingEngine?: string;
+    readonly exhaustiveness?: number;
+    readonly numPoses?: number;
+    readonly conformers?: number;
+    readonly protonationPh?: number;
+    readonly tautomerMode?: "canonico" | "entrada";
+    readonly peptideEngine?: "esmfold" | null;
+    readonly enableSelectivity?: boolean;
+  };
+  // Borrador local de parámetros mientras se inspecciona una evaluación anterior.
+  // Evita escribir `setInputs` en `case.json` sólo por mirar una corrida pasada
+  // (que retiraba el `preflight` y la `disposition` vigentes del caso).
+  const [historicalDraft, setHistoricalDraft] = useState<HistoricalProtocolDraft | null>(null);
+  const historicalDraftRef = useRef<HistoricalProtocolDraft | null>(null);
+  historicalDraftRef.current = historicalDraft;
+  const [runProtocolSync, setRunProtocolSync] = useState<
+    | {
+        readonly nonce: number;
+        readonly exhaustiveness?: number;
+        readonly numPoses?: number;
+        readonly protonationPh?: number;
+        readonly tautomerMode?: "canonico" | "entrada";
+        readonly peptideEngine?: "esmfold" | null;
+        readonly enableSelectivity?: boolean;
+      }
+    | undefined
+  >(undefined);
+
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   // Arranca DESDE la corrida persistida: si el caso trae una, este componente
   // no empieza en blanco.
-  const [taskId, setTaskId] = useState<string | null>(activeRun?.taskId ?? null);
+  const [taskId, setTaskId] = useState<string | null>(viewingRun?.taskId ?? null);
   const [status, setStatus] = useState<JobStatus | null>(
-    activeRun
-      ? {
-          task_id: activeRun.taskId,
-          status:
-            activeRun.executionState === "completed" ? "SUCCESS"
-            : activeRun.executionState === "failed" || activeRun.executionState === "cancelled" ? "FAILURE"
-            : activeRun.executionState === "interrupted" ? "PENDING"
-            : "STARTED",
-          progress: activeRun.lastKnownProgress ?? 0,
-          result: null,
-          error: activeRun.lastError ?? null,
-          started_at: activeRun.startedAt,
-          finished_at: null,
-        }
-      : null,
+    viewingRun ? skeletonStatusForRun(viewingRun) : null,
   );
   const [resultRecovery, setResultRecovery] = useState<{
     state: "recovering" | "blocked";
     message?: string;
     requiresLogin?: boolean;
   } | null>(
-    activeRun?.executionState === "completed" ? { state: "recovering" } : null,
+    viewingRun?.executionState === "completed" ? { state: "recovering" } : null,
   );
   /**
    * El seguimiento se perdio, NO el backend fallo.
@@ -378,7 +427,7 @@ export default function CaseEvaluationRunner({
    * el `taskId` y se ofrece volver a preguntar.
    */
   const [pollingInterrupted, setPollingInterrupted] = useState(
-    activeRun?.executionState === "interrupted",
+    viewingRun?.executionState === "interrupted",
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -403,7 +452,7 @@ export default function CaseEvaluationRunner({
   const pollingEpochRef = useRef(0);
   /** Distingue cancelación explícita de un FAILURE real del backend. */
   const cancelledTaskRef = useRef<string | null>(
-    activeRun?.executionState === "cancelled" ? activeRun.taskId : null,
+    viewingRun?.executionState === "cancelled" ? viewingRun.taskId : null,
   );
 
   const [proteinData, setProteinData] = useState<string | null>(null);
@@ -439,12 +488,12 @@ export default function CaseEvaluationRunner({
   // trabajo que esta siendo seguido. Mantenerla como activa bloqueaba toda la
   // barra lateral aun despues de detener el polling.
   const persistedRunIsTerminal =
-    activeRun?.executionState === "completed" ||
-    activeRun?.executionState === "failed" ||
-    activeRun?.executionState === "cancelled";
+    viewingRun?.executionState === "completed" ||
+    viewingRun?.executionState === "failed" ||
+    viewingRun?.executionState === "cancelled";
   const runActive =
     submitting ||
-    (Boolean(taskId) && !isTerminal && !persistedRunIsTerminal && !pollingInterrupted);
+    (Boolean(taskId) && !isTerminal && !(viewingRun?.taskId === taskId && persistedRunIsTerminal) && !pollingInterrupted);
 
   // Refs para el manejador de `auth_expired`, que no debe recrearse en cada
   // cambio de estado: si lo hiciera, se re-suscribiría en cada render.
@@ -455,12 +504,12 @@ export default function CaseEvaluationRunner({
   const recoveryAttemptsRef = useRef<Map<string, number>>(new Map());
   const recoveryRetryTimerRef = useRef<number | null>(null);
   const resumeRunRef = useRef<
-    ((tid: string, expectReport?: boolean, persistedMoleculeId?: string) => Promise<void>) | null
+    ((tid: string, expectReport?: boolean, persistedMoleculeId?: string, persistedStartedAt?: string) => Promise<void>) | null
   >(null);
   const isTerminalRef = useRef(isTerminal);
   isTerminalRef.current = isTerminal;
   const terminalNotificationRef = useRef<string | null>(
-    persistedRunIsTerminal ? activeRun?.taskId ?? null : null,
+    persistedRunIsTerminal ? viewingRun?.taskId ?? null : null,
   );
 
   useEffect(() => {
@@ -520,6 +569,9 @@ export default function CaseEvaluationRunner({
   }, [activeRun?.inputFingerprint, activeRun?.taskId, structuralSystem, taskId]);
 
   useEffect(() => {
+    // Inspeccionar una evaluación anterior NO puede sobrescribir ni reordenar
+    // `runs[]` / `activeRun` en `case.json`.
+    if (isHistoricalView || (taskId && viewingHistoricalTaskIdRef.current === taskId)) return;
     if (!taskId) {
       notifyActiveRun.current?.(null);
       return;
@@ -571,7 +623,7 @@ export default function CaseEvaluationRunner({
         ? { lastError: t("ev_frontend_071") }
         : {}),
     });
-  }, [taskId, status, pollingInterrupted, activeRun?.startedAt, activeRun?.moleculeId, t]);
+  }, [isHistoricalView, taskId, status, pollingInterrupted, activeRun?.startedAt, activeRun?.moleculeId, t]);
 
   // ── Referencia al resultado publicable ────────────────────────────
   //
@@ -630,15 +682,99 @@ export default function CaseEvaluationRunner({
 
   const notifyInputs = useRef(onInputsChange);
   notifyInputs.current = onInputsChange;
+  const inputsRef = useRef(inputs);
+  inputsRef.current = inputs;
+
+  const buildInputsPatchWithProtocol = useCallback(
+    (
+      baseInputs: CaseInputs | undefined,
+      params: HistoricalProtocolDraft,
+    ): Partial<CaseInputs> => {
+      const basePipeline = configuracionDelPipeline(baseInputs);
+      const nextStageParams: Record<string, Record<string, unknown>> = {
+        ...(basePipeline.stage_params ?? {}),
+        docking: {
+          ...(basePipeline.stage_params?.docking ?? {}),
+          ...(params.exhaustiveness !== undefined ? { exhaustiveness: params.exhaustiveness } : {}),
+          ...(params.numPoses !== undefined ? { num_poses: params.numPoses } : {}),
+        },
+        conformer: {
+          ...(basePipeline.stage_params?.conformer ?? {}),
+          ...(params.conformers !== undefined ? { conformers: params.conformers } : {}),
+          ...(params.protonationPh !== undefined ? { ph: params.protonationPh } : {}),
+          ...(params.tautomerMode !== undefined ? { tautomero: params.tautomerMode } : {}),
+        },
+      };
+      const nextPipeline: CasePipelineConfig = {
+        ...basePipeline,
+        ...(params.dockingEngine !== undefined ? { docking_engine: params.dockingEngine } : {}),
+        ...(params.peptideEngine !== undefined
+          ? { peptide_docking_engine: params.peptideEngine ?? undefined }
+          : {}),
+        ...(params.enableSelectivity !== undefined
+          ? { pro_selectivity: params.enableSelectivity }
+          : {}),
+        stage_params: nextStageParams,
+      };
+      return {
+        ...(params.dockingEngine !== undefined ? { dockingEngine: params.dockingEngine } : {}),
+        ...(params.exhaustiveness !== undefined ? { exhaustiveness: params.exhaustiveness } : {}),
+        ...(params.numPoses !== undefined ? { numPoses: params.numPoses } : {}),
+        ...(params.conformers !== undefined ? { conformers: params.conformers } : {}),
+        pipelineConfig: nextPipeline,
+      };
+    },
+    [],
+  );
+
+  // Sincroniza los controles visibles de «Parámetros de la evaluación» con la
+  // corrida inspeccionada SIN mutar `case.json` (`preflight`, `disposition` ni
+  // `updatedAt` se tocan mientras el usuario sólo consulta el historial).
+  const sincronizarParametrosVisuales = useCallback(
+    (params: HistoricalProtocolDraft, guardarEnBorrador: boolean) => {
+      const hasAny =
+        params.dockingEngine !== undefined ||
+        params.exhaustiveness !== undefined ||
+        params.numPoses !== undefined ||
+        params.conformers !== undefined ||
+        params.protonationPh !== undefined ||
+        params.tautomerMode !== undefined ||
+        params.peptideEngine !== undefined ||
+        params.enableSelectivity !== undefined;
+      if (!hasAny) return;
+      if (guardarEnBorrador) {
+        setHistoricalDraft((prev) => ({ ...(prev ?? {}), ...params }));
+      }
+      setRunProtocolSync({
+        nonce: ++nextProtocolSyncNonceRef.current,
+        exhaustiveness: params.exhaustiveness,
+        numPoses: params.numPoses,
+        protonationPh: params.protonationPh,
+        tautomerMode: params.tautomerMode,
+        peptideEngine: params.peptideEngine,
+        enableSelectivity: params.enableSelectivity,
+      });
+    },
+    [],
+  );
 
   // Se persiste lo que la persona escribe, tal cual. El canónico llega
   // después, con el preflight; escribirlo aquí sería inventarlo.
   const escribirSmiles = useCallback((next: string) => {
     setSmiles(next);
+    const draft = historicalDraftRef.current;
+    if (draft) {
+      setHistoricalDraft(null);
+      notifyInputs.current?.({
+        ...buildInputsPatchWithProtocol(inputsRef.current, draft),
+        ligand: { inputSmiles: next },
+      });
+      return;
+    }
     notifyInputs.current?.({
       ligand: { inputSmiles: next },
     });
-  }, []);
+  }, [buildInputsPatchWithProtocol]);
 
   const chatAplicado = useRef<string | null>(null);
   useEffect(() => {
@@ -681,11 +817,20 @@ export default function CaseEvaluationRunner({
   // Antes había que editarla (aunque fuera para dejarla igual) antes de poder
   // siquiera comprobar: la primera experiencia empezaba por un callejón sin salida.
   const ligandoDeEjemplo = !inputs?.ligand?.inputSmiles?.trim() && smiles.trim().length > 0;
-  const entradas: CaseInputs | undefined = ligandoDeEjemplo
-    ? { ...inputs, ligand: { inputSmiles: smiles.trim() } }
-    : inputs;
+  const hayBorradorHistorico = isHistoricalView || historicalDraft !== null;
+  const entradas: CaseInputs | undefined = hayBorradorHistorico
+    ? {
+        ...inputs,
+        ...(historicalDraft ? buildInputsPatchWithProtocol(inputs, historicalDraft) : {}),
+        ...(smiles.trim() ? { ligand: { inputSmiles: smiles.trim() } } : {}),
+      }
+    : ligandoDeEjemplo
+      ? { ...inputs, ligand: { inputSmiles: smiles.trim() } }
+      : inputs;
 
-  const runBlockedReason = describeRunBlock(entradas, preflight, t);
+  // Mientras se inspecciona una corrida anterior, un bloqueo del preflight de la
+  // corrida más reciente no describe el ligando que ahora está en pantalla.
+  const runBlockedReason = describeRunBlock(entradas, isHistoricalView ? undefined : preflight, t);
 
   /**
    * La comprobación previa. Ya no es un botón: la lanza `handleSubmit` dentro de
@@ -863,7 +1008,7 @@ export default function CaseEvaluationRunner({
    * también cuando el usuario pulsa «Reintentar seguimiento».
    */
   const resumeRun = useCallback(
-    async (tid: string, expectReport = false, persistedMoleculeId?: string) => {
+    async (tid: string, expectReport = false, persistedMoleculeId?: string, persistedStartedAt?: string) => {
       stopPolling();
       const epoch = pollingEpochRef.current;
       setPollingInterrupted(false);
@@ -901,7 +1046,7 @@ export default function CaseEvaluationRunner({
                 "La lectura del resultado guardado",
               ),
               error: null,
-              started_at: activeRun?.startedAt ?? null,
+              started_at: persistedStartedAt ?? viewingRun?.startedAt ?? activeRun?.startedAt ?? null,
               finished_at: null,
             };
           } catch (cause) {
@@ -930,6 +1075,64 @@ export default function CaseEvaluationRunner({
         if (pollingEpochRef.current !== epoch) return;
         isTerminalRef.current = polled.status === "SUCCESS" || polled.status === "FAILURE";
         setStatus(polled);
+        if (pendingSmilesSyncTaskIdRef.current === tid) {
+          pendingSmilesSyncTaskIdRef.current = null;
+          const legacyResult = polled.result as
+            | (typeof polled.result & { smiles?: string | null; canonical_smiles?: string | null })
+            | null;
+          const recoveredSmiles =
+            polled.result?.ligand_state?.smiles_entrada?.trim() ||
+            polled.result?.ligand_state?.smiles_acoplado?.trim() ||
+            legacyResult?.smiles?.trim() ||
+            legacyResult?.canonical_smiles?.trim();
+          if (recoveredSmiles) {
+            setSmiles(recoveredSmiles);
+          }
+        }
+        if (pendingParamsSyncTaskIdRef.current === tid) {
+          pendingParamsSyncTaskIdRef.current = null;
+          const res = polled.result;
+          if (res) {
+            const phRaw =
+              res.ligand_state?.protonacion?.ph_solicitado ??
+              res.ligand_state?.protonacion?.ph;
+            const modoRaw = res.ligand_state?.tautomeria?.modo;
+            const modoResuelto: "entrada" | "canonico" | undefined =
+              modoRaw === "entrada" || modoRaw === "canonico"
+                ? modoRaw
+                : res.ligand_state?.tautomeria?.aplicada === true
+                  ? "canonico"
+                  : undefined;
+            const esHistorica = viewingHistoricalTaskIdRef.current === tid;
+            sincronizarParametrosVisuales(
+              {
+                ...(typeof res.docking_protocol?.engine === "string"
+                  ? { dockingEngine: res.docking_protocol.engine }
+                  : {}),
+                ...(typeof res.docking_protocol?.exhaustiveness === "number"
+                  ? { exhaustiveness: res.docking_protocol.exhaustiveness }
+                  : {}),
+                ...(typeof res.docking_protocol?.num_poses === "number"
+                  ? { numPoses: res.docking_protocol.num_poses }
+                  : {}),
+                ...(typeof res.docking_protocol?.conformers_requested === "number"
+                  ? { conformers: res.docking_protocol.conformers_requested }
+                  : {}),
+                ...(typeof phRaw === "number" && Number.isFinite(phRaw)
+                  ? { protonationPh: phRaw }
+                  : {}),
+                ...(modoResuelto ? { tautomerMode: modoResuelto } : {}),
+                ...(res.ligand_state
+                  ? { peptideEngine: res.ligand_state.peptide_transfer ? "esmfold" : null }
+                  : {}),
+                ...(typeof res.selectivity_ran === "boolean"
+                  ? { enableSelectivity: res.selectivity_ran }
+                  : {}),
+              },
+              esHistorica,
+            );
+          }
+        }
         if (expectReport) {
           recoveryAttemptsRef.current.delete(tid);
           // Se declara recuperado SÓLO con el `molecule_id` en la mano. Un
@@ -960,7 +1163,7 @@ export default function CaseEvaluationRunner({
             });
             if (recoveryRetryTimerRef.current) clearTimeout(recoveryRetryTimerRef.current);
             recoveryRetryTimerRef.current = window.setTimeout(() => {
-              void resumeRunRef.current?.(tid, true, persistedMoleculeId);
+              void resumeRunRef.current?.(tid, true, persistedMoleculeId, persistedStartedAt);
             }, retryDelay);
             return;
           }
@@ -985,7 +1188,7 @@ export default function CaseEvaluationRunner({
         setPollingInterrupted(true);
       }
     },
-    [activeRun?.startedAt, startPolling, stopPolling, t],
+    [activeRun?.startedAt, sincronizarParametrosVisuales, startPolling, stopPolling, t, viewingRun?.startedAt],
   );
 
   resumeRunRef.current = resumeRun;
@@ -1012,25 +1215,131 @@ export default function CaseEvaluationRunner({
   }, [caseId, authUser?.user_id, stopPolling]);
 
   const resumedIdentityRef = useRef<string | null>(null);
+  const lastViewingTaskIdRef = useRef<string | null>(viewingRun?.taskId ?? null);
+
+  // Cambio explícito de corrida mostrada (abrir una evaluación anterior desde el
+  // historial o volver a la más reciente). Sincroniza el editor 2D (Ketcher) y el
+  // campo SMILES con el ligando de esa corrida (Opción B) y recarga su resultado
+  // completo sin alterar `runs[]`.
   useEffect(() => {
-    if (authLoading || !activeRun) return;
+    const nextTaskId = viewingRun?.taskId ?? null;
+    const prevTaskId = lastViewingTaskIdRef.current;
+    if (nextTaskId === prevTaskId) return;
+    lastViewingTaskIdRef.current = nextTaskId;
+
+    // Si esta transición viene de una nueva evaluación recién enviada desde esta
+    // misma instancia, `taskIdRef.current` ya apunta a ella y el polling está vivo.
+    if (!viewingRun || nextTaskId === taskIdRef.current) return;
+
+    stopPolling();
+    if (recoveryRetryTimerRef.current) {
+      clearTimeout(recoveryRetryTimerRef.current);
+      recoveryRetryTimerRef.current = null;
+    }
+    viewingHistoricalTaskIdRef.current = isHistoricalView ? viewingRun.taskId : null;
+    cancelledTaskRef.current = viewingRun.executionState === "cancelled" ? viewingRun.taskId : null;
+    const terminalPersisted =
+      viewingRun.executionState === "completed" ||
+      viewingRun.executionState === "failed" ||
+      viewingRun.executionState === "cancelled";
+    terminalNotificationRef.current = terminalPersisted ? viewingRun.taskId : null;
+    isTerminalRef.current = terminalPersisted;
+    taskIdRef.current = viewingRun.taskId;
+    const skeleton = skeletonStatusForRun(viewingRun);
+    statusRef.current = skeleton;
+
+    setTaskId(viewingRun.taskId);
+    setStatus(skeleton);
+    setResultRecovery(viewingRun.executionState === "completed" ? { state: "recovering" } : null);
+    setPollingInterrupted(viewingRun.executionState === "interrupted");
+    setError(null);
+    setValidation(null);
+    setBusy(false);
+    setSuggestions([]);
+    setPoseData(null);
+    setProteinData(null);
+
+    if (isHistoricalView) {
+      const runSmiles = viewingRun.ligandSmiles?.trim();
+      if (runSmiles) {
+        pendingSmilesSyncTaskIdRef.current = null;
+        setSmiles(runSmiles);
+      } else {
+        pendingSmilesSyncTaskIdRef.current = viewingRun.taskId;
+      }
+
+      setHistoricalDraft(null);
+      pendingParamsSyncTaskIdRef.current = viewingRun.taskId;
+      if (viewingRun.protocol) {
+        sincronizarParametrosVisuales(
+          {
+            dockingEngine: viewingRun.protocol.dockingEngine,
+            exhaustiveness: viewingRun.protocol.exhaustiveness,
+            numPoses: viewingRun.protocol.numPoses,
+            conformers: viewingRun.protocol.conformers,
+          },
+          true,
+        );
+      }
+    } else {
+      // Al volver a la evaluación más reciente se restituyen el SMILES y los
+      // parámetros vigentes del caso sin escribir ni invalidar su `preflight`.
+      setHistoricalDraft(null);
+      const liveSmiles =
+        inputsRef.current?.ligand?.inputSmiles?.trim() || viewingRun.ligandSmiles?.trim();
+      if (liveSmiles) {
+        pendingSmilesSyncTaskIdRef.current = null;
+        setSmiles(liveSmiles);
+      } else {
+        pendingSmilesSyncTaskIdRef.current = viewingRun.taskId;
+      }
+      const liveInputs = inputsRef.current;
+      const livePipeline = configuracionDelPipeline(liveInputs);
+      const livePh = Number(livePipeline.stage_params?.conformer?.ph ?? 7.4);
+      const liveTautomeroRaw = livePipeline.stage_params?.conformer?.tautomero;
+      const liveTautomero: "canonico" | "entrada" =
+        liveTautomeroRaw === "canonico" || liveTautomeroRaw === "entrada"
+          ? liveTautomeroRaw
+          : liveInputs?.pipelineConfig
+            ? "canonico"
+            : "entrada";
+      pendingParamsSyncTaskIdRef.current = viewingRun.taskId;
+      sincronizarParametrosVisuales(
+        {
+          dockingEngine: liveInputs?.dockingEngine ?? viewingRun.protocol?.dockingEngine ?? "vina",
+          exhaustiveness: liveInputs?.exhaustiveness ?? viewingRun.protocol?.exhaustiveness ?? 8,
+          numPoses: liveInputs?.numPoses ?? viewingRun.protocol?.numPoses ?? 9,
+          conformers: liveInputs?.conformers ?? viewingRun.protocol?.conformers ?? 1,
+          protonationPh: Number.isFinite(livePh) ? livePh : 7.4,
+          tautomerMode: liveTautomero,
+          peptideEngine: livePipeline.peptide_docking_engine === "esmfold" ? "esmfold" : null,
+          enableSelectivity: Boolean(livePipeline.pro_selectivity),
+        },
+        false,
+      );
+    }
+
+    resumedIdentityRef.current = null;
+  }, [viewingRun, isHistoricalView, stopPolling, sincronizarParametrosVisuales]);
+
+  useEffect(() => {
+    if (authLoading || !viewingRun) return;
     // La identidad forma parte de la llave: si el usuario vuelve a iniciar
     // sesión con la cuenta correcta, la misma instancia reintenta sin exigir
     // cerrar el caso ni recargar la aplicación.
-    const identity = `${activeRun.taskId}:${authUser?.user_id ?? "anonymous"}:${authToken ? "token" : "no-token"}`;
+    const identity = `${viewingRun.taskId}:${authUser?.user_id ?? "anonymous"}:${authToken ? "token" : "no-token"}`;
     if (resumedIdentityRef.current === identity) return;
     resumedIdentityRef.current = identity;
-    if (activeRun) {
-      // Sólo una corrida COMPLETADA promete evidencia recuperable. Para las
-      // demás la consulta sigue siendo útil —reanuda el seguimiento— pero no
-      // se anuncia una recuperación de informe que nadie esperaba.
-      void resumeRun(
-        activeRun.taskId,
-        activeRun.executionState === "completed",
-        activeRun.moleculeId,
-      );
-    }
-  }, [activeRun, authLoading, authToken, authUser?.user_id, resumeRun]);
+    // Sólo una corrida COMPLETADA promete evidencia recuperable. Para las
+    // demás la consulta sigue siendo útil —reanuda el seguimiento— pero no
+    // se anuncia una recuperación de informe que nadie esperaba.
+    void resumeRun(
+      viewingRun.taskId,
+      viewingRun.executionState === "completed",
+      viewingRun.moleculeId,
+      viewingRun.startedAt,
+    );
+  }, [viewingRun, authLoading, authToken, authUser?.user_id, resumeRun]);
 
   // FIX (sesión cambia): si la sesión caduca/cambia (refresh fallido, logout, o
   // auto-login Desktop silencioso), resetear TODO el estado visible de la
@@ -1200,7 +1509,7 @@ export default function CaseEvaluationRunner({
     // devuelve, no el estado del caso, que todavía no se enteró. Un resumen
     // vigente se reutiliza tal cual, como siempre: describe exactamente estos
     // inputs, y repetir la comprobación daría la misma huella.
-    const bloqueoPrevio = describeRunBlock(entradas, preflight, t);
+    const bloqueoPrevio = describeRunBlock(entradas, isHistoricalView ? undefined : preflight, t);
     if (bloqueoPrevio) {
       setError(bloqueoPrevio);
       responderChat("blocked", undefined, bloqueoPrevio);
@@ -1221,12 +1530,22 @@ export default function CaseEvaluationRunner({
     setError(null);
     notifyLiveWork.current?.({ evaluation: true, taskId: taskIdRef.current });
     try {
-      let inspeccion: PreflightSummary | null | undefined = preflight;
+      const lanzarDesdeHistorico =
+        isHistoricalView || historicalDraftRef.current !== null;
+      let inspeccion: PreflightSummary | null | undefined =
+        lanzarDesdeHistorico ? undefined : preflight;
       const hayQueComprobar = !inspeccion?.executionConfig || !inspeccion.fingerprint;
       if (hayQueComprobar && entradas) {
         setBusy(true);
         setError(null);
-        if (ligandoDeEjemplo) {
+        if (lanzarDesdeHistorico) {
+          const draft = historicalDraftRef.current;
+          setHistoricalDraft(null);
+          notifyInputs.current?.({
+            ...(draft ? buildInputsPatchWithProtocol(inputsRef.current, draft) : {}),
+            ...(smiles.trim() ? { ligand: { inputSmiles: smiles.trim() } } : {}),
+          });
+        } else if (ligandoDeEjemplo) {
           notifyInputs.current?.({ ligand: { inputSmiles: smiles.trim() } });
         }
         try {
@@ -1344,6 +1663,12 @@ export default function CaseEvaluationRunner({
       // La tarea aceptada ya se preservó en su origen. Una instancia antigua
       // no vuelve a mostrarla ni inicia polling bajo otra sesión/caso.
       if (!scopeIsCurrent(intent.scope) || intent.invalidated) return;
+      viewingHistoricalTaskIdRef.current = null;
+      pendingSmilesSyncTaskIdRef.current = null;
+      pendingParamsSyncTaskIdRef.current = null;
+      lastViewingTaskIdRef.current = result.task_id;
+      resumedIdentityRef.current = `${result.task_id}:${authUser?.user_id ?? "anonymous"}:${authToken ? "token" : "no-token"}`;
+      onClearSelectedRun?.();
       runFingerprintRef.current = newRun.inputFingerprint;
       initialRegistrationDone.current = true;
 
@@ -1393,6 +1718,11 @@ export default function CaseEvaluationRunner({
     // No se puede borrar la identidad de un envío que aún espera aceptación.
     if (pendingIntent.current || runActive) return;
     stopPolling();
+    viewingHistoricalTaskIdRef.current = null;
+    pendingSmilesSyncTaskIdRef.current = null;
+    pendingParamsSyncTaskIdRef.current = null;
+    setHistoricalDraft(null);
+    onClearSelectedRun?.();
     cancelledTaskRef.current = null;
     initialRegistrationDone.current = false;
     runFingerprintRef.current = undefined;
@@ -1522,7 +1852,7 @@ export default function CaseEvaluationRunner({
       {pollingInterrupted && taskId && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs leading-relaxed text-amber-200"
+          className="flex flex-wrap items-center gap-2 border-b border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-4 py-2 text-xs leading-relaxed text-[var(--status-warning-text)]"
         >
           <span className="min-w-0 flex-1">
             {isTerminal ? (
@@ -1533,8 +1863,8 @@ export default function CaseEvaluationRunner({
           </span>
           <button
             type="button"
-            onClick={() => void resumeRun(taskId, activeRun?.executionState === "completed", activeRun?.moleculeId)}
-            className="shrink-0 whitespace-nowrap rounded border border-amber-500/40 px-2 py-0.5 text-[11px] hover:text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+            onClick={() => void resumeRun(taskId, viewingRun?.executionState === "completed", viewingRun?.moleculeId, viewingRun?.startedAt)}
+            className="shrink-0 whitespace-nowrap rounded border border-[var(--status-warning-text)] px-2 py-0.5 text-[11px] hover:text-[var(--status-warning-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
           >
             {t("c_reintentar_seguimiento")}
           </button>
@@ -1543,7 +1873,7 @@ export default function CaseEvaluationRunner({
       {avisoDePeticion && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 border-b border-purple-400/30 bg-purple-500/10 px-4 py-2 text-xs leading-relaxed text-purple-100"
+          className="flex flex-wrap items-center gap-2 border-b border-[var(--border-light)] bg-[var(--surface-raised)] px-4 py-2 text-xs leading-relaxed text-[var(--accent-strong)]"
         >
           <span className="min-w-0 flex-1 break-all">
             {t("ev_peticion_preparacion", {
@@ -1555,7 +1885,7 @@ export default function CaseEvaluationRunner({
             type="button"
             onClick={() => setAvisoDePeticion(null)}
             aria-label={t("c_cerrar")}
-            className="shrink-0 rounded border border-purple-400/40 px-2 py-0.5 text-[11px] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-300"
+            className="shrink-0 rounded border border-[var(--border-light)] px-2 py-0.5 text-[11px] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
           >
             {t("c_cerrar")}
           </button>
@@ -1564,7 +1894,7 @@ export default function CaseEvaluationRunner({
       <div className="min-h-0 flex-1">
       <ProEvaluation
       caseId={caseId}
-      activeConformers={inputs?.conformers ?? 1}
+      activeConformers={historicalDraft?.conformers ?? inputs?.conformers ?? 1}
       caseRuns={caseRuns}
       ejemploEnEditor={!inputs?.ligand?.inputSmiles}
       smiles={smiles}
@@ -1574,6 +1904,8 @@ export default function CaseEvaluationRunner({
       setTarget={seleccionarReceptor}
       targets={targets}
       loadingTargets={loadingTargets}
+      catalogFailed={catalogFailed}
+      onRetryCatalog={() => loadTargets(true)}
       // Subir un receptor propio cambia el catálogo para TODA la aplicación:
       // se invalida lo guardado antes de volver a pedirlo, o los demás casos
       // seguirían mostrando un catálogo sin el receptor recién subido. Se
@@ -1591,7 +1923,7 @@ export default function CaseEvaluationRunner({
       cancelled={
         Boolean(taskId) &&
         (cancelledTaskRef.current === taskId ||
-          (activeRun?.taskId === taskId && activeRun?.executionState === "cancelled"))
+          (viewingRun?.taskId === taskId && viewingRun?.executionState === "cancelled"))
       }
       resultRecovery={resultRecovery}
       onRetryResultRecovery={() => {
@@ -1603,8 +1935,9 @@ export default function CaseEvaluationRunner({
         }
         void resumeRun(
           taskId,
-          activeRun?.executionState === "completed",
-          activeRun?.moleculeId,
+          viewingRun?.executionState === "completed",
+          viewingRun?.moleculeId,
+          viewingRun?.startedAt,
         );
       }}
       setStatus={setStatus}
@@ -1709,7 +2042,16 @@ export default function CaseEvaluationRunner({
       runBlockedReason={runBlockedReason}
       initialRunConfiguration={initialRunConfiguration}
       tautomeroPedido={peticion ? { modo: peticion.tautomero, nonce: peticion.nonce } : undefined}
+      runProtocolSync={runProtocolSync}
       onRunConfigurationChange={(config) => {
+        // Si el usuario aplica cambios explícitos en «Parámetros de la evaluación»
+        // mientras miraba una corrida anterior, adopta también su SMILES visible
+        // y sale del borrador pasivo.
+        const ligandPatch =
+          isHistoricalView || historicalDraftRef.current
+            ? (smiles.trim() ? { ligand: { inputSmiles: smiles.trim() } } : {})
+            : {};
+        if (historicalDraftRef.current) setHistoricalDraft(null);
         // Con el sistema SELLADO viaja sólo el protocolo. La caja y los
         // residuos no se reenvían siquiera: `setInputs` los restituiría desde
         // el ancla y de paso levantaría un aviso de que se intentó cambiarlos,
@@ -1719,6 +2061,7 @@ export default function CaseEvaluationRunner({
         // terminado— viaja todo: todavía se puede corregir.
         if (structuralSystemSealed && structuralSystem) {
           notifyInputs.current?.({
+            ...ligandPatch,
             dockingEngine: config.dockingEngine,
             exhaustiveness: config.exhaustiveness,
             numPoses: config.numPoses,
@@ -1728,7 +2071,8 @@ export default function CaseEvaluationRunner({
           return;
         }
         notifyInputs.current?.({
-          grid: { center: config.center, size: config.size },
+          ...ligandPatch,
+          grid: config.center && config.size ? { center: config.center, size: config.size } : undefined,
           customHotspots: config.customHotspots,
           dockingEngine: config.dockingEngine,
           exhaustiveness: config.exhaustiveness,

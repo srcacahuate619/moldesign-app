@@ -43,7 +43,7 @@ def disponible() -> bool:
 
 def carpeta(salida_id: str) -> dict[str, Any]:
     """La carpeta autorizada con ese id, o `ValueError` con la causa."""
-    from .storage import _redireccion
+    from .storage import UbicacionNoDisponible, _redireccion
 
     try:
         uuid.UUID(salida_id)
@@ -51,11 +51,13 @@ def carpeta(salida_id: str) -> dict[str, Any]:
         raise ValueError("La carpeta de salida elegida no es válida.") from exc
     ruta = _registro().get(salida_id)
     if ruta is None or not ruta.is_absolute():
-        raise ValueError("La carpeta de salida ya no está autorizada. Elígela de nuevo en Molcy.")
+        raise UbicacionNoDisponible("La carpeta de salida ya no está autorizada. Elígela de nuevo en Molcy.",
+                                    "salida_desconocida")
     try:
         real = ruta.resolve(strict=True)
     except OSError as exc:
-        raise ValueError(f"La carpeta de salida no está disponible ({ruta}). ¿Falta el disco? Elige otra.") from exc
+        raise UbicacionNoDisponible(f"La carpeta de salida no está disponible ({ruta}). ¿Falta el disco? Elige otra.",
+                                    "salida_ausente") from exc
     if not real.is_dir() or _redireccion(real):
         raise ValueError("La carpeta de salida no es una carpeta ordinaria. Elige otra.")
     return {"id": salida_id, "ruta": real}

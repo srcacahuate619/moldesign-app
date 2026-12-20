@@ -269,7 +269,7 @@ export interface EntradaDeEscena {
 export function construirEscena({ pdb, sdf, caja }: EntradaDeEscena): Escena | null {
   const receptor = pdb && pdb.trim().length > 10 ? leerAtomosDelReceptor(pdb) : [];
   const ligando = sdf && sdf.trim().length > 10 ? leerLigando(sdf) : { atomos: [], enlaces: [] };
-  if (receptor.length === 0 && ligando.atomos.length === 0) return null;
+  if (!caja && receptor.length === 0 && ligando.atomos.length === 0) return null;
 
   // ── Esqueleto: Cα consecutivos de la misma cadena, sin saltar huecos ──────
   const alfas = receptor.filter((a) => !a.hetero && a.nombre === "CA" && a.elemento === "C");
@@ -343,7 +343,8 @@ export function construirEscena({ pdb, sdf, caja }: EntradaDeEscena): Escena | n
   }
   const radioTotal = Math.max(radio, radioDesde(centro, receptor), caja ? Math.hypot(caja.sizeX, caja.sizeY, caja.sizeZ) / 2 : 0);
 
-  let haciaElObservador: Vec3 | null = null;
+  // La caja sola se ve en perspectiva desde el primer encuadre.
+  let haciaElObservador: Vec3 | null = caja && !centroDelReceptor && !ligando.atomos.length ? [1, 0.75, 1] : null;
   if (centroDelReceptor && (ligando.atomos.length > 0 || caja)) {
     const d: Vec3 = [centro[0] - centroDelReceptor[0], centro[1] - centroDelReceptor[1], centro[2] - centroDelReceptor[2]];
     const n = Math.hypot(d[0], d[1], d[2]);

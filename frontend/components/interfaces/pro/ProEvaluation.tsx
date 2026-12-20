@@ -42,7 +42,7 @@ import { FronteraDelVisor } from "./FronteraDelVisor";
 import { siguienteVisor, type Motor3D, type Visor } from "../../../lib/cadenaDeVisores";
 import { InsigniaDelCatalogo } from "@/components/science/InsigniaDelCatalogo";
 import TargetSelectorModal from "./TargetSelectorModal";
-import ProOptionsModal from "./ProOptionsModal";
+import ProOptionsModal, { DEFAULT_GRID } from "./ProOptionsModal";
 import { PDFReportViewer } from "../../PDFReportViewer";
 import { CertificationModal } from "../../CertificationModal";
 import type { DockingEngineConfig, GridBoxConfig, AdvancedConfig } from "./ProOptionsModal";
@@ -52,12 +52,13 @@ import { EvaluationActionBar } from "./EvaluationActionBar";
 import resultStyles from "./ResultReadingPresentation.module.css";
 import { ResultReadingPresentation } from "./ResultReadingPresentation";
 import { PoseComparisonDialog } from "./PoseComparisonDialog";
+import { extractPoseFromSdf, posesDeLaCorrida } from "@/lib/comparadorDePoses";
 import { etiquetaDeCorrida, fuentesDelCaso } from "../../../lib/comparadorDePoses";
 import { PipelineTimeline, stagesForPipeline } from "./PipelineTimeline";
-import { getTargetPdb, getPoseFile, getProteinFile, getJobStatus, getInteractions, validateSmiles } from "../../../lib/api";
+import { getTargetPdb, getPoseFile, getProteinFile, getInteractions, validateSmiles } from "../../../lib/api";
 import { leerSelloDelResultado } from "../../../lib/moldex";
 import type { Target } from "../../../lib/api";
-import { runAdmet, runMmgbsa } from "../../../lib/proApi";
+import { runAdmet } from "../../../lib/proApi";
 import { subscribeToPipelineEvents, stageEventToOrbUpdate } from "../../../lib/pipelineStream";
 import type { PipelineEvent } from "../../../lib/pipelineStream";
 import { PIPELINES_BY_FAMILY, FAMILY_LABELS, FAMILY_LABEL_KEYS, localizePipeline } from "../../../lib/pipelineDefinitions";
@@ -77,6 +78,8 @@ interface ProEvaluationProps {
   setTarget: (target: string) => void;
   targets: Target[];
   loadingTargets?: boolean;
+  catalogFailed?: boolean;
+  onRetryCatalog?: () => void;
   validation?: ValidationResult | null;
   setValidation?: (validation: ValidationResult | null) => void;
   taskId?: string | null;
@@ -112,7 +115,7 @@ interface ProEvaluationProps {
   handleCertify?: (signature: string) => Promise<void> | void;
   handleDownloadCertificate?: () => Promise<void>;
   /**
-   * Notifica trabajo asincrono LARGO que no pasa por `taskId` (MM-GBSA).
+   * Notifica el análisis de selectividad en curso fuera de la corrida.
    * Existe para que el workspace de casos pueda impedir el cambio de caso
    * mientras ese calculo corre; sin esto quedaria huerfano al desmontar.
    */
@@ -149,7 +152,7 @@ interface ProEvaluationProps {
    */
   structuralSystemSealed?: boolean;
   /** Abre el historial de corridas del caso. Ausente fuera de un caso. */
-  onOpenRunHistory?: () => void;
+  onOpenRunHistory?: (opener: HTMLButtonElement) => void;
   /** Cuántas corridas tiene el caso en su libro. */
   runCount?: number;
   /**
@@ -207,8 +210,8 @@ interface ProEvaluationProps {
   ejemploEnEditor: boolean;
   /** Persiste toda la configuración de docking que invalida la comprobación. */
   onRunConfigurationChange?: (config: {
-    center: [number, number, number];
-    size: [number, number, number];
+    center?: [number, number, number];
+    size?: [number, number, number];
     /** Ausente = sin decidir (catálogo); `[]` = «ninguno»; lista = sólo esos. */
     customHotspots?: string[];
     dockingEngine: string;
@@ -219,6 +222,19 @@ interface ProEvaluationProps {
   }) => void;
   /** Preparación pidió volver a evaluar con este tautómero: se aplica como desde Opciones, una vez por `nonce`. */
   tautomeroPedido?: { modo: "canonico" | "entrada"; nonce: number };
+  /**
+   * Sincronización explícita de parámetros registrados al abrir una evaluación
+   * anterior desde el historial (o al volver a la más reciente).
+   */
+  runProtocolSync?: {
+    readonly nonce: number;
+    readonly exhaustiveness?: number;
+    readonly numPoses?: number;
+    readonly protonationPh?: number;
+    readonly tautomerMode?: "canonico" | "entrada";
+    readonly peptideEngine?: "esmfold" | null;
+    readonly enableSelectivity?: boolean;
+  };
 }
 
 // ── Pipelines por familia (Family-Gated Stacking) ──
@@ -233,6 +249,9 @@ export default function ProEvaluation({
   target,
   setTarget,
   targets,
+  loadingTargets,
+  catalogFailed,
+  onRetryCatalog,
   proteinData,
   poseData,
   onTargetUploadSuccess,
@@ -264,6 +283,7 @@ export default function ProEvaluation({
   runBlockedReason,
   initialRunConfiguration,
   tautomeroPedido,
+  runProtocolSync,
   activeConformers,
   caseRuns,
   ejemploEnEditor,
@@ -319,6 +339,7 @@ export default function ProEvaluation({
   const [showResults, setShowResults] = useState(true);
   const [selectivityWorking, setSelectivityWorking] = useState(false);
   const [physicalFocusRequest, setPhysicalFocusRequest] = useState(0);
+  const poseComparisonOpener = useRef<HTMLElement | null>(null);
   const [poseComparison, setPoseComparison] = useState<{ leftRank: number; rightRank: number } | null>(null);
   // El sistema PROVISIONAL se enseña pero todavía se puede corregir; el
   // SELLADO ya no. `structuralSystemLocked` congela sólo lo que define el
@@ -359,8 +380,10 @@ export default function ProEvaluation({
   const [resourcePending, setResourcePending] = useState(false);
   const [realPoseData, setRealPoseData] = useState<string | null>(null);
   const [realProteinData, setRealProteinData] = useState<string | null>(null);
-  // Interacciones no-covalentes ligando-proteína (PLIF) para el Web3D
-  const [interactions, setInteractions] = useState<InteractionDatum[]>([]);
+  // Interacciones no-covalentes ligando-proteína (ProLIF) compartidas entre Mol* y Web3D (cacheadas por corrida+pose)
+  const [viewerPose, setViewerPose] = useState<{ run: string; rank: number | "all" } | null>(null);
+  const [viewerContacts, setViewerContacts] = useState<{ run: string; rank: number; items: InteractionDatum[] } | null>(null);
+  const viewerContactsCacheRef = useRef(new Map<string, InteractionDatum[]>());
 
   // Resultado real: solo cuando el polling (autoridad final) dice SUCCESS.
   // Sin resultado real la sección de resultados no se renderiza (estado vacío).
@@ -375,13 +398,13 @@ export default function ProEvaluation({
   const failed = hasJob && status!.status === "FAILURE";
   const reviewingResult = showResults && !showProcessing && !failed && realResult !== null;
   const [configurationOpen, setConfigurationOpen] = useState(false);
+  const preparandoOtraEvaluacion = reviewingResult && !configurationOpen;
   const configurationRef = useRef<HTMLDetailsElement>(null);
   const configurationLabelId = useId();
-  useEffect(() => { setConfigurationOpen(false); }, [selectedResultKey]);
   useEffect(() => {
-    const input = realResult?.ligand_state?.smiles_entrada;
-    if (input && smiles.trim() !== input.trim()) setConfigurationOpen(true);
-  }, [smiles, selectedResultKey]);
+    setConfigurationOpen(false);
+    if (selectedResultKey !== ":") setShowResults(true);
+  }, [selectedResultKey]);
   const recordedProtocol = realResult?.docking_protocol;
   const recordedProtocolFacts = [
     recordedProtocol?.engine ?? realResult?.engine_used,
@@ -560,8 +583,8 @@ export default function ProEvaluation({
     // ejecución. Persistir sólo la caja dejaba cambiar el motor después
     // del preflight sin invalidarlo.
     onRunConfigurationChange?.({
-      center: [grid.centerX, grid.centerY, grid.centerZ],
-      size: [grid.sizeX, grid.sizeY, grid.sizeZ],
+      center: grid.centroSinDefinir ? undefined : [grid.centerX, grid.centerY, grid.centerZ],
+      size: grid.centroSinDefinir ? undefined : [grid.sizeX, grid.sizeY, grid.sizeZ],
       customHotspots: seleccionParaGuardar(seleccionAplicada(hotspots)),
       dockingEngine: engine.engine,
       exhaustiveness: grid.exhaustiveness,
@@ -610,6 +633,53 @@ export default function ProEvaluation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tautomeroPedido, advancedOpts.antiTargetsPending]);
 
+  // Al cambiar explícitamente a una evaluación anterior (o volver a la más
+  // reciente), los controles de «Parámetros de la evaluación» adoptan el
+  // protocolo y la preparación registrados de esa corrida.
+  const protocoloSincronizado = useRef<number | null>(null);
+  useEffect(() => {
+    if (!runProtocolSync || protocoloSincronizado.current === runProtocolSync.nonce) return;
+    protocoloSincronizado.current = runProtocolSync.nonce;
+    if (
+      runProtocolSync.exhaustiveness !== undefined ||
+      runProtocolSync.numPoses !== undefined
+    ) {
+      setGridBox((prev) => ({
+        ...prev,
+        ...(runProtocolSync.exhaustiveness !== undefined
+          ? { exhaustiveness: runProtocolSync.exhaustiveness }
+          : {}),
+        ...(runProtocolSync.numPoses !== undefined
+          ? { numModes: runProtocolSync.numPoses }
+          : {}),
+      }));
+    }
+    if (runProtocolSync.peptideEngine !== undefined) {
+      setDockingEngine((prev) => ({
+        ...prev,
+        peptideEngine: runProtocolSync.peptideEngine ?? null,
+      }));
+    }
+    if (
+      runProtocolSync.protonationPh !== undefined ||
+      runProtocolSync.tautomerMode !== undefined ||
+      runProtocolSync.enableSelectivity !== undefined
+    ) {
+      setAdvancedOpts((prev) => ({
+        ...prev,
+        ...(runProtocolSync.protonationPh !== undefined
+          ? { protonationPh: runProtocolSync.protonationPh }
+          : {}),
+        ...(runProtocolSync.tautomerMode !== undefined
+          ? { tautomerMode: runProtocolSync.tautomerMode }
+          : {}),
+        ...(runProtocolSync.enableSelectivity !== undefined
+          ? { enableSelectivity: runProtocolSync.enableSelectivity }
+          : {}),
+      }));
+    }
+  }, [runProtocolSync]);
+
   const effectiveAntiTargets = antiDianasParaEnviar(anti.targets, advancedOpts.selectedAntiTargets);
   const antiNeedsReview = advancedOpts.enableSelectivity && (anti.targets === null || anti.error || effectiveAntiTargets.length !== advancedOpts.selectedAntiTargets.length);
 
@@ -624,97 +694,9 @@ export default function ProEvaluation({
     return [...new Set(sitio)].sort().join("+");
   }, [selectedTargetObj, structuralSystem]);
 
-  // ── Estado MM-GBSA: flujo real (POST /pro/mmgbsa/{id}) ──
-  // El modal abre SOLO si el usuario todavía no tiene resultado: pipeline con
-  // mmgbsa_score serializado (WS2) o cálculo on-demand completado → sin modal.
-  const [showMmgbsaModal, setShowMmgbsaModal] = useState(false);
-  const [mmgbsaState, setMmgbsaState] = useState<"idle" | "running" | "done" | "error">("idle");
-  const [mmgbsaResult, setMmgbsaResult] = useState<Awaited<ReturnType<typeof runMmgbsa>> | null>(null);
-  const [mmgbsaError, setMmgbsaError] = useState<string | null>(null);
-  const [mmgbsaPoseRank, setMmgbsaPoseRank] = useState(1);
-  const [mmgbsaNumSteps, setMmgbsaNumSteps] = useState(1000);
-
   useEffect(() => {
-    if (!showMmgbsaModal) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && mmgbsaState !== "running") {
-        event.preventDefault();
-        setShowMmgbsaModal(false);
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [showMmgbsaModal, mmgbsaState]);
-
-  // Reporta los análisis como TRABAJO VIVO al contenedor del caso. Es un cálculo
-  // largo que no pasa por `taskId`, así que sin este aviso el workspace lo
-  // daría por inexistente y permitiría cambiar de caso a mitad, dejándolo
-  // huérfano. No altera el cálculo: sólo lo declara.
-  useEffect(() => {
-    onLongRunningWorkChange?.(mmgbsaState === "running" || selectivityWorking);
-  }, [mmgbsaState, selectivityWorking, onLongRunningWorkChange]);
-  // ── "Ya calculado": el usuario YA tiene resultado MM-GBSA ──
-  // 1) El pipeline lo corrió (pro_mmgbsa) → mmgbsa_score serializado (WS2).
-  //    ΔG es negativo en kcal/mol → `!= null` (no truthy), por si diera 0.
-  // 2) El usuario lo calculó on-demand desde el modal → estado local, porque
-  //    el endpoint /pro/mmgbsa/{id} NO persiste al ORM (verificado en
-  //    backend/api/routers/pro_features.py).
-  // En ambos casos el orb NO es clickeable y muestra el valor directo.
-  //
-  // ACTUALIZADO: el endpoint on-demand ya NO es «solo compute + return». Antes
-  // devolvía el ΔG sin escribirlo, así que recargar la página borraba minutos
-  // de minimización y el dossier declaraba «no calculado» algo que el usuario
-  // había visto en pantalla. Ahora persiste `mmgbsa_score`, y por eso esta
-  // condición basta para reconocerlo tras un remontaje.
-  const mmgbsaAlreadyDone =
-    (realResult != null && realResult.mmgbsa_score != null) ||
-    mmgbsaState === "done";
-  const availablePoseRanks = useMemo(() => {
-    const ranks = (realResult?.docking_poses ?? []).map((pose: any, index: number) => {
-      const rank = Number(pose?.rank);
-      return Number.isInteger(rank) && rank > 0 ? rank : index + 1;
-    });
-    return ranks.length > 0 ? [...new Set(ranks)] : [1];
-  }, [realResult?.docking_poses]);
-
-  useEffect(() => {
-    if (!availablePoseRanks.includes(mmgbsaPoseRank)) {
-      setMmgbsaPoseRank(availablePoseRanks[0] ?? 1);
-    }
-  }, [availablePoseRanks, mmgbsaPoseRank]);
-
-  // Ejecutar únicamente el cálculo real; nunca fabricar una salida demo.
-  const handleRunMmgbsa = useCallback(async () => {
-    if (mmgbsaState === "running") return;
-    setMmgbsaState("running");
-    setMmgbsaError(null);
-    setMmgbsaResult(null);
-    const moleculeId = realResult?.molecule_id;
-    if (!moleculeId) {
-      setMmgbsaError("MM-GBSA requiere una evaluación real con molecule_id.");
-      setMmgbsaState("error");
-      return;
-    }
-    try {
-      const res = await runMmgbsa(moleculeId, mmgbsaPoseRank, mmgbsaNumSteps);
-      setMmgbsaResult(res);
-      setMmgbsaState("done");
-      // Refetch del job: si el backend algún día persiste mmgbsa_score en el
-      // ORM, el orb pasa a done vía realResult. Hoy NO persiste → el orb
-      // queda done por el estado local (mmgbsaAlreadyDone).
-      if (taskId) {
-        try {
-          const fresh = await getJobStatus(taskId);
-          setStatus?.(fresh);
-        } catch {
-          // El polling del page (2s) sigue siendo la autoridad; no bloquear.
-        }
-      }
-    } catch (err) {
-      setMmgbsaError(err instanceof Error ? presentError(err, t) : String(err));
-      setMmgbsaState("error");
-    }
-  }, [mmgbsaState, realResult?.molecule_id, mmgbsaPoseRank, mmgbsaNumSteps, taskId, setStatus, t]);
+    onLongRunningWorkChange?.(selectivityWorking);
+  }, [selectivityWorking, onLongRunningWorkChange]);
 
   // ── ADMET-AI post-docking ────────────────────────────────────────────────
   //
@@ -809,12 +791,20 @@ export default function ProEvaluation({
     if (hasRealCenter) {
       setGridBox((prev) => ({
         ...prev,
+        centroSinDefinir: false,
         centerX: Number(t.grid_center_x),
         centerY: Number(t.grid_center_y),
         centerZ: Number(t.grid_center_z),
         sizeX: Number(t.grid_size_x ?? prev.sizeX),
         sizeY: Number(t.grid_size_y ?? prev.sizeY),
         sizeZ: Number(t.grid_size_z ?? prev.sizeZ),
+      }));
+    } else {
+      setGridBox((prev) => ({
+        ...DEFAULT_GRID,
+        exhaustiveness: prev.exhaustiveness,
+        numModes: prev.numModes,
+        centroSinDefinir: true,
       }));
     }
   }, [structuralSystemLocked, target, targets, t]);
@@ -903,20 +893,54 @@ export default function ProEvaluation({
     let cancelled = false;
     setResourceKey(`${mid ?? ""}:${runId ?? ""}`);
     setResourcePending(Boolean(mid));
-    setRealPoseData(null); setRealProteinData(null); setInteractions([]);
+    setRealPoseData(null); setRealProteinData(null);
     if (!mid || !runId) { setResourcePending(false); return; }
     void getPoseFile(mid, runId).then(sdf => { if (!cancelled) setRealPoseData(sdf || null); }).catch(() => {});
     void getProteinFile(mid, runId).then(pdb => { if (!cancelled) setRealProteinData(pdb || null); }).catch(() => {}).finally(() => { if (!cancelled) setResourcePending(false); });
-    void getInteractions(mid, 1, runId).then(report => {
-      if (!cancelled && (!runId || report?.task_id === runId)) setInteractions(report?.interactions ?? []);
-    }).catch(() => {});
     return () => { cancelled = true; };
   }, [realResult?.molecule_id, realResult?.task_id, realResult?.poses_file_path]);
 
   const resourcesMatch = resourceKey === `${realResult?.molecule_id ?? ""}:${realResult?.task_id ?? ""}`;
+  const posesDelVisor = useMemo(() => resourcesMatch && realPoseData && realResult?.task_id
+    ? posesDeLaCorrida(realPoseData, realResult) : [], [resourcesMatch, realPoseData, realResult]);
+  const rankDelVisor: number | "all" =
+    viewerPose?.run === selectedResultKey &&
+    (viewerPose.rank === "all" || posesDelVisor.some(({ rank }) => rank === viewerPose.rank))
+      ? viewerPose.rank
+      : posesDelVisor[0]?.rank ?? 1;
+  const mostrandoTodasLasPoses = rankDelVisor === "all" && posesDelVisor.length > 1;
+  const displayedRunId = realResult?.task_id;
+  const displayedMoleculeId = realResult?.molecule_id;
+  useEffect(() => {
+    if (!displayedRunId || !displayedMoleculeId || typeof rankDelVisor !== "number") return;
+    if (viewerMode !== "molstar" && viewerMode !== "web3d") return;
+    const cacheKey = `${displayedRunId}:${rankDelVisor}`;
+    const cached = viewerContactsCacheRef.current.get(cacheKey);
+    if (cached) {
+      setViewerContacts({ run: selectedResultKey, rank: rankDelVisor, items: cached });
+      return;
+    }
+    let cancelled = false;
+    void getInteractions(displayedMoleculeId, rankDelVisor, displayedRunId).then(report => {
+      if (!cancelled && report?.task_id === displayedRunId && report.pose_rank === rankDelVisor) {
+        const items = report.interactions ?? [];
+        viewerContactsCacheRef.current.set(cacheKey, items);
+        setViewerContacts({ run: selectedResultKey, rank: rankDelVisor, items });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [displayedRunId, displayedMoleculeId, selectedResultKey, rankDelVisor, viewerMode]);
+  const interactions = typeof rankDelVisor === "number" && viewerContacts?.run === selectedResultKey && viewerContacts.rank === rankDelVisor
+    ? viewerContacts.items : undefined;
   // Lo que enseña el visor, sea cual sea: con resultado, los archivos de ESA corrida; sin él, el receptor elegido.
   const proteinaDelVisor = realResult ? (resourcesMatch ? realProteinData ?? undefined : undefined) : proteinData ?? receptorPdb ?? undefined;
-  const poseDelVisor = realResult ? (resourcesMatch ? realPoseData ?? undefined : undefined) : poseData ?? undefined;
+  const poseDelVisor = realResult
+    ? (resourcesMatch && realPoseData
+      ? (mostrandoTodasLasPoses
+        ? realPoseData
+        : extractPoseFromSdf(realPoseData, typeof rankDelVisor === "number" ? rankDelVisor : 1) ?? (rankDelVisor === 1 ? realPoseData : undefined))
+      : undefined)
+    : poseData ?? undefined;
 
   const executedBox = realResult?.docking_protocol?.execution_provenance;
   const numericTriple = (value: unknown): value is [number, number, number] =>
@@ -944,7 +968,6 @@ export default function ProEvaluation({
   /** Sólo se defiende la molécula del chat si la cargó hace poco: una edición a mano posterior no se deshace. */
   const CARGA_RECIENTE_MS = 120000;
   const verificacionChat = useRef<{ requestId: string; smiles: string; estado: "pendiente" | "igual" | "distinta"; reintentos: number } | null>(null);
-  const mmgbsaLabelRef = useRef<HTMLSpanElement>(null);
 
   const handleOpenTarget = () => {
     if (structuralSystemLocked) return;
@@ -1003,7 +1026,7 @@ export default function ProEvaluation({
       requestAnimationFrame(() => runReveal());
     }, 60);
     return () => clearTimeout(timeout);
-  }, [showProcessing, showResults, displayResult?.id, runReveal]);
+  }, [showProcessing, showResults, selectedResultKey, runReveal]);
 
   const systemPanel = structuralSystem ? (
     <ConfigurationSystem system={structuralSystem} provisional={structuralSystemProvisional} chains={cadenasDelSistema ?? null} />
@@ -1021,6 +1044,12 @@ export default function ProEvaluation({
       reviewing: reviewingResult && !configurationOpen, exampleLigand: Boolean(ejemploEnEditor),
       canRun: canRunEvaluation, runBlocked: Boolean(runBlockedReason), antiNeedsReview: Boolean(antiNeedsReview),
       hasButton: Boolean(handleSubmit && ejecutarRef.current), busy: Boolean(busy || isRunning || ejecutarRef.current?.disabled) });
+    // Con los resultados de una corrida a la vista, el botón sólo abre la configuración (la primera pulsación no evalúa).
+    // Para el chat eso no es un rechazo: se hace lo que haría quien mira la pantalla, se abre la configuración y se sigue.
+    if (blocked === "needs_review") {
+      setConfigurationOpen(true);
+      return;
+    }
     // Al abrir el caso, el editor y los receptores todavía cargan y el botón aún no responde:
     // no se rinde a la primera. Espera, sin pulsar nada, a que la pantalla esté lista.
     if (debeEsperarLaPantalla(blocked, ahora - (evaluacionChatInicio.current?.at ?? ahora), ESPERA_DE_PANTALLA_MS)) {
@@ -1105,6 +1134,66 @@ export default function ProEvaluation({
   }, [evaluacionDesdeChat, reviewingResult, configurationOpen, ejemploEnEditor, canRunEvaluation,
       runBlockedReason, antiNeedsReview, handleSubmit, busy, isRunning, latidoEvaluacionChat, t, smiles, setSmiles]);
 
+  const selectorDePose = posesDelVisor.length > 1 ? (
+    <select
+      aria-label={t("ev_pose_visor")}
+      className="min-h-9 min-w-0 max-w-full cursor-pointer rounded-md border border-[var(--border-light)] bg-[var(--bg-card)] px-2 text-[13px] font-semibold text-[var(--text)] focus-visible:outline-2"
+      value={mostrandoTodasLasPoses ? "all" : rankDelVisor}
+      onChange={(event) =>
+        setViewerPose({
+          run: selectedResultKey,
+          rank: event.target.value === "all" ? "all" : Number(event.target.value),
+        })
+      }
+    >
+      {posesDelVisor.map(({ rank, affinity }) => (
+        <option key={rank} value={rank}>
+          {t("ev_mmgbsa_pose_numero", { rank })}
+          {affinity != null ? ` · ${affinity.toFixed(2)} kcal/mol` : ""}
+        </option>
+      ))}
+      <option value="all">{t("ev_pose_visor_todas", { count: posesDelVisor.length })}</option>
+    </select>
+  ) : null;
+
+  // Comprobación previa + duración estimada. Se pinta en el estado vacío (sin resultados) o dentro
+  // del desplegable de configuración (con una corrida): nunca en los dos a la vez.
+  const preparacionEnEstadoVacio = showResults && !showProcessing && !failed && realResult === null && !silentResultLoss && !resultRecovery;
+  const panelDeConfiguracion = !preparacionEnEstadoVacio && !(showProcessing && realResult === null);
+  const contenidoDePreparacion = (enEstadoVacio: boolean) => <>
+      {/* Preparación de la corrida.
+          Aquí vivía `EvaluationReadinessPanel`, que respondía a esta misma
+          pregunta CONJETURANDO desde el navegador: «SMILES presente; se
+          validará al ejecutar». Dos respuestas distintas a la misma pregunta,
+          y la que ocupaba el sitio era la que no había mirado los archivos.
+          Ahora el hueco lo llena la comprobación previa real. */}
+      <div className={`${configurationStyles.columns}${enEstadoVacio ? ` ${configurationStyles.emptyColumns}` : ""}`} data-has-preflight={Boolean(preparationSlot)} data-has-estimate={Boolean(canRunEvaluation)}>
+        <div>{preparationSlot}</div>
+
+      {/* Cuánto va a tardar, JUSTO antes del botón. Aquí es donde se hace la
+          pregunta —no al configurar—, y por eso el estimador que ya existía no
+          lo leía nadie: vivía en un panel de opciones que ningún componente
+          importaba. Se oculta solo si no hay receptor y ligando: estimar sin
+          saber qué se va a correr sería inventar. */}
+      {Boolean(canRunEvaluation) && <aside className={configurationStyles.durationColumn}><EstimacionDeCorrida
+        visible={Boolean(canRunEvaluation)}
+        exhaustiveness={gridBox.exhaustiveness}
+        // CAS-04: el K VIGENTE del caso —el que el modal de parámetros
+        // acaba de aplicar y el preflight va a firmar—, no el congelado en
+        // el sistema de la primera corrida.
+        conformers={activeConformers}
+        targetPdbId={structuralSystem?.receptor.pdbId ?? target}
+        gridSize={[gridBox.sizeX, gridBox.sizeY, gridBox.sizeZ]}
+        antiTargets={advancedOpts.enableSelectivity ? effectiveAntiTargets.length : 0}
+        mmgbsa={false}
+      /></aside>}
+      </div>
+
+      {advancedOpts.enableSelectivity && <AntiDianasAviso targets={anti.targets} selected={advancedOpts.selectedAntiTargets} />}
+      {advancedOpts.enableSelectivity && (anti.targets === null || anti.error) && <p role="status">{t(anti.error ? "pn_anti_error" : "pn_anti_cargando")}</p>}
+
+  </>;
+
   return (
     <div className={`${resultStyles.workspace} min-h-full bg-surface-950 p-3 sm:p-4 md:p-8 flex flex-col items-center justify-start space-y-4 sm:space-y-6`}>
       
@@ -1113,12 +1202,12 @@ export default function ProEvaluation({
         
         {/* Left Column: 2D Ketcher Visor & Standalone SMILES Element */}
         <div className="space-y-4">
-          <div ref={editorVisible} data-testid="editor-del-caso" className="h-[min(56vh,480px)] min-h-[320px] sm:h-[min(62vh,560px)] md:h-[640px] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col justify-center">
+          <div ref={editorVisible} data-testid="editor-del-caso" className="h-[var(--alto-editor)] [--alto-editor:max(320px,min(56vh,480px))] sm:[--alto-editor:max(320px,min(62vh,560px))] md:[--alto-editor:640px] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col justify-center">
             <KetcherEditor
               caseId={caseId}
               initialSmiles={smiles}
               onSmilesChange={(newSmiles: string) => setSmiles(newSmiles)}
-              height={640}
+              height="calc(var(--alto-editor) - 4px)"
               showSmilesInput={false}
               preparacion={{ ph: advancedOpts.protonationPh, tautomero: advancedOpts.tautomerMode ?? "entrada" }}
             />
@@ -1163,7 +1252,7 @@ export default function ProEvaluation({
 
         {/* Right Column: 3D Visor (MolStar ↔ Web3D) & Standalone Receptor Element */}
         <div className="space-y-4">
-          <div className="h-[min(56vh,480px)] min-h-[320px] sm:h-[min(62vh,560px)] md:h-[640px] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl relative flex items-center justify-center">
+          <div className="h-[var(--alto-visor)] [--alto-visor:max(320px,min(56vh,480px))] sm:[--alto-visor:max(320px,min(62vh,560px))] md:[--alto-visor:640px] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl relative flex items-center justify-center">
             {/* Sólo se monta el visor activo: evita dos motores WebGL consumiendo
                 memoria y contexto GPU a la vez. La cámara de cada modo se
                 conserva en el estado del contenedor al cambiar. */}
@@ -1185,7 +1274,10 @@ export default function ProEvaluation({
               <AdvancedMolstarViewer
                 proteinData={proteinaDelVisor}
                 poseData={poseDelVisor}
-                height={640}
+                poseRank={typeof rankDelVisor === "number" ? rankDelVisor : null}
+                showAllPoses={mostrandoTodasLasPoses}
+                interactions={resourcesMatch && interactions?.length ? interactions : undefined}
+                height="calc(var(--alto-visor) - 2px)"
                 isActive={isActive}
                 onSwitchViewer={() => setViewerMode("web3d")}
                 viewerLabel="Web3D"
@@ -1200,7 +1292,7 @@ export default function ProEvaluation({
               <Web3DViewer
                 proteinData={proteinaDelVisor}
                 poseData={poseDelVisor}
-                interactions={resourcesMatch && interactions.length > 0 ? interactions : undefined}
+                interactions={resourcesMatch && interactions?.length ? interactions : undefined}
                 chain={realResult ? undefined : selectedTargetObj?.chain ?? undefined}
                 hotspots={realResult ? realResult.target_hotspots ?? SIN_HOTSPOTS_DEL_RESULTADO : targetHotspotsList}
                 origenDelReceptor={realResult ? "corrida" : "deposito"}
@@ -1224,12 +1316,6 @@ export default function ProEvaluation({
             )}
           </div>
 
-          {cambioAlVisorLigero && viewerMode === "web3d" && webglDisponible && (
-            <p role="status" className="text-sm leading-6 text-amber-300">{t("pn_visor_cambio_a_ligero")}</p>
-          )}
-
-          {realResult && resourcesMatch && !resourcePending && !realProteinData && <p role="status" className="text-sm leading-6 text-amber-300">{t("rx_sin_receptor_exacto")}</p>}
-
           {/* Standalone Receptor Selector Element (Strict h-14 equal height) */}
           <button
             type="button"
@@ -1245,7 +1331,7 @@ export default function ProEvaluation({
           >
             <div className="flex items-center gap-2.5 truncate">
               <Database size={15} className="shrink-0 text-purple-400 transition-colors group-hover:text-purple-300" />
-              <span className="text-sm font-sans font-bold uppercase tracking-wider text-white truncate">
+              <span className="text-sm font-sans font-bold uppercase tracking-wider text-[var(--text)] truncate">
                 {loadingReceptor ? (
                   <span className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-purple-400 animate-pulse" />
@@ -1263,26 +1349,26 @@ export default function ProEvaluation({
             </span>
           </button>
 
-          {/* Lo que se sabe del sitio de ESTE receptor, dicho donde el usuario
-              está a punto de lanzar la evaluación. El catálogo ya lo declara en
-              la tarjeta; repetirlo aquí no es redundancia: quien abre un caso
-              guardado, o vuelve tras cambiar de pestaña, no pasa por el
-              catálogo y se llevaría el número sin la condición. */}
-          {selectedTargetObj && (
-            <div className="mt-2 space-y-2 px-1">
+          {selectedTargetObj ? (
+            <div className="px-1">
               <InsigniaDelCatalogo
                 ayudaFlotante
                 target={selectedTargetObj}
                 corrida={realResult}
                 etiquetaAdicional={<>
                   <DetalleDelSitio key={selectedTargetObj.pdb_id} target={selectedTargetObj} variante="etiqueta" />
+                  {selectorDePose}
                   <ChipsDelSitio target={selectedTargetObj} variante="linea" mostrarEtiquetaDelSitio={false} />
                 </>}
               />
-              {/* La etiqueta del sitio abre su explicación; los otros chips
-                  conservan evidencia y procedencia de los hotspots. */}
             </div>
+          ) : selectorDePose}
+
+          {cambioAlVisorLigero && viewerMode === "web3d" && webglDisponible && (
+            <p role="status" className="text-sm leading-6 text-[var(--status-warning-text)]">{t("pn_visor_cambio_a_ligero")}</p>
           )}
+
+          {realResult && resourcesMatch && !resourcePending && !realProteinData && <p role="status" className="text-sm leading-6 text-[var(--status-warning-text)]">{t("rx_sin_receptor_exacto")}</p>}
         </div>
 
         {/* El sistema pertenece al par ligando-receptor, no sólo al receptor.
@@ -1292,78 +1378,52 @@ export default function ProEvaluation({
 
       </div>
 
-      <details ref={configurationRef} className={`${resultStyles.configuration} ${configurationStyles.disclosure}`} open={!reviewingResult || configurationOpen}
-        onToggle={event => { if (reviewingResult) setConfigurationOpen(event.currentTarget.open); }} data-evaluation-configuration="true">
+      {/* Sin resultados, la comprobación previa y la duración van dentro del estado vacío, en tres
+          columnas (decisión del propietario, 2026-12-10): es justo cuando importan, y el desplegable
+          las escondía. Con una corrida, el desplegable sigue: su cabecera lleva el protocolo y el
+          sistema registrados, y «Preparar siguiente» lo abre para la corrida siguiente. */}
+      {panelDeConfiguracion && <details ref={configurationRef} className={`${resultStyles.configuration} ${configurationStyles.disclosure}`} open={configurationOpen}
+        onToggle={event => setConfigurationOpen(event.currentTarget.open)} data-evaluation-configuration="true">
         <summary className={configurationStyles.toggle} data-configuration-toggle data-has-system={reviewingResult && Boolean(structuralSystem)}
           aria-labelledby={configurationLabelId}
           aria-describedby={reviewingResult ? `${configurationLabelId}-protocol${structuralSystem ? ` ${configurationLabelId}-system` : ""}` : undefined}>
-          <span className={configurationStyles.toggleTitle}><span id={configurationLabelId} className={resultStyles.configurationLabel}>{t(reviewingResult ? "ux_configuration" : "ux_prepare_next")}</span>
+          <span className={configurationStyles.toggleTitle}><span id={configurationLabelId} className={resultStyles.configurationLabel}>{t("ux_configuration")}</span>
           {reviewingResult && <span id={`${configurationLabelId}-protocol`} className={resultStyles.configurationFacts}>{recordedProtocolFacts || t("pn_no_registrado_corrida")}</span>}</span>
           {reviewingResult && structuralSystem && <ConfigurationSystem system={structuralSystem} provisional={structuralSystemProvisional} chains={cadenasDelSistema ?? null} compact id={`${configurationLabelId}-system`} />}
           <ChevronDown className={configurationStyles.toggleChevron} size={18} aria-hidden="true"/>
         </summary>
         <ConfigurationPresentation>
           {reviewingResult && <p className={configurationStyles.intro}>{t("ux_prepare_note")}</p>}
-      {/* Preparación de la corrida.
-          Aquí vivía `EvaluationReadinessPanel`, que respondía a esta misma
-          pregunta CONJETURANDO desde el navegador: «SMILES presente; se
-          validará al ejecutar». Dos respuestas distintas a la misma pregunta,
-          y la que ocupaba el sitio era la que no había mirado los archivos.
-          Ahora el hueco lo llena la comprobación previa real. */}
-      <div className={configurationStyles.columns} data-has-preflight={Boolean(preparationSlot)} data-has-estimate={Boolean(canRunEvaluation)}>
-        <div>{preparationSlot}</div>
-
-      {/* Cuánto va a tardar, JUSTO antes del botón. Aquí es donde se hace la
-          pregunta —no al configurar—, y por eso el estimador que ya existía no
-          lo leía nadie: vivía en un panel de opciones que ningún componente
-          importaba. Se oculta solo si no hay receptor y ligando: estimar sin
-          saber qué se va a correr sería inventar. */}
-      {Boolean(canRunEvaluation) && <aside className={configurationStyles.durationColumn}><EstimacionDeCorrida
-        visible={Boolean(canRunEvaluation)}
-        exhaustiveness={gridBox.exhaustiveness}
-        // CAS-04: el K VIGENTE del caso —el que el modal de parámetros
-        // acaba de aplicar y el preflight va a firmar—, no el congelado en
-        // el sistema de la primera corrida.
-        conformers={activeConformers}
-        targetPdbId={structuralSystem?.receptor.pdbId ?? target}
-        gridSize={[gridBox.sizeX, gridBox.sizeY, gridBox.sizeZ]}
-        antiTargets={advancedOpts.enableSelectivity ? effectiveAntiTargets.length : 0}
-        mmgbsa={false}
-      /></aside>}
-      </div>
-
-      {advancedOpts.enableSelectivity && <AntiDianasAviso targets={anti.targets} selected={advancedOpts.selectedAntiTargets} />}
-      {advancedOpts.enableSelectivity && (anti.targets === null || anti.error) && <p role="status">{t(anti.error ? "pn_anti_error" : "pn_anti_cargando")}</p>}
-
+      {contenidoDePreparacion(false)}
         </ConfigurationPresentation>
-      </details>
+      </details>}
 
       {/* ── Botonera de Control ── */}
-      <div className="w-full max-w-[1600px] flex flex-wrap items-center justify-between gap-4 p-4 border border-zinc-800/80 rounded-2xl bg-[var(--bg-card)] backdrop-blur-xl">
-        <div className="flex items-center gap-3">
+      <div className="w-full max-w-[1600px] flex flex-wrap items-center justify-center gap-4 p-4 border border-zinc-800/80 rounded-2xl bg-[var(--bg-card)] backdrop-blur-xl">
+        {displayResult && <div className="flex items-center gap-3">
           <button
             ref={evaluarRef}
             onClick={() => setShowResults((v) => !v)}
             className={`flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 font-sans text-sm font-bold uppercase tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer ${
               showResults 
                 ? "bg-[var(--bg-secondary)] border border-purple-500/40 text-[var(--accent-strong)] shadow-sm" 
-                : "bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white"
+                : "bg-zinc-900 border border-zinc-800 text-[var(--text-secondary)] hover:text-[var(--text)]"
             }`}
           >
             <Activity size={15} className="text-purple-400" />
             {showResults ? t("ev_ocultar_resultados") : t("ev_ver_resultados")}
           </button>
-        </div>
+        </div>}
 
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <button 
+        <div className="flex min-w-0 flex-wrap items-center justify-center gap-3">
+          <button
             onClick={() => setShowOptionsModal(true)}
             title={
               structuralSystemLocked
                 ? t("ev_opciones_fijadas")
                 : undefined
             }
-            className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer"
+            className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer"
           >
             <Settings size={14} />
             {t("ev_parametros_corrida")}
@@ -1376,14 +1436,14 @@ export default function ProEvaluation({
           {onOpenRunHistory && (
             <button
               type="button"
-              onClick={onOpenRunHistory}
+              onClick={(event) => onOpenRunHistory(event.currentTarget)}
               disabled={runCount === 0}
               title={
                 runCount === 0
                   ? t("ev_sin_evaluaciones_aun")
                   : t("ev_ver_evaluaciones_anteriores")
               }
-              className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
             >
               <History size={14} />
               {t("ev_evaluaciones_anteriores")}
@@ -1397,7 +1457,7 @@ export default function ProEvaluation({
 
           <button ref={ejecutarRef}
             onClick={() => {
-              if (reviewingResult && !configurationOpen) {
+              if (preparandoOtraEvaluacion) {
                 setConfigurationOpen(true);
                 configurationRef.current?.scrollIntoView({block:"nearest"});
                 return;
@@ -1441,12 +1501,12 @@ export default function ProEvaluation({
                 }
               );
             }}
-            disabled={busy || isRunning || !canRunEvaluation || Boolean(runBlockedReason) || antiNeedsReview}
+            disabled={busy || isRunning || (!preparandoOtraEvaluacion && (!canRunEvaluation || Boolean(runBlockedReason) || antiNeedsReview))}
             title={
-              runBlockedReason ??
+              preparandoOtraEvaluacion ? undefined : runBlockedReason ??
               (!canRunEvaluation ? t("ev_falta_smiles_o_receptor") : undefined)
             }
-            aria-describedby={runBlockedReason ? "run-blocked-reason" : undefined}
+            aria-describedby={!preparandoOtraEvaluacion && runBlockedReason ? "run-blocked-reason" : undefined}
             className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-purple-400/30 bg-purple-600 px-6 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-[#fff] shadow-lg shadow-purple-950/50 transition-colors hover:bg-purple-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-300 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy || isRunning ? (
@@ -1457,7 +1517,7 @@ export default function ProEvaluation({
             ) : (
               <>
                 <Play size={14} />
-                {t(reviewingResult && !configurationOpen ? "ux_prepare_next" : "ev_ejecutar")}
+                {t(preparandoOtraEvaluacion ? "ux_prepare_next" : "ev_ejecutar")}
               </>
             )}
           </button>
@@ -1588,15 +1648,19 @@ export default function ProEvaluation({
       )}
 
       {/* ───── SIN RESULTADOS TODAVÍA: estado honesto, sin mock ───── */}
-      {showResults && !showProcessing && !failed && realResult === null && !silentResultLoss && !resultRecovery && (
-        <div className="w-full max-w-[1600px] rounded-2xl border border-white/5 bg-white/[0.02] p-10 flex flex-col items-center gap-3 text-center animate-in fade-in duration-300">
-          <Activity size={32} className="text-zinc-400" />
-          <p className="text-sm font-black uppercase tracking-widest text-zinc-400 font-sans">
-            {t("ev_sin_resultados_aun")}
-          </p>
-          <p className="text-base font-sans text-zinc-300 max-w-md leading-6">
-            {t("ev_elige_para_empezar")}
-          </p>
+      {preparacionEnEstadoVacio && (
+        <div className="w-full max-w-[1600px] overflow-hidden rounded-2xl border border-white/5 bg-white/[0.02] animate-in fade-in duration-300" data-evaluation-empty>
+          <div className="flex flex-col items-center gap-3 p-10 text-center">
+            <Activity size={32} className="text-zinc-400" />
+            <p className="text-sm font-black uppercase tracking-widest text-zinc-400 font-sans">
+              {t("ev_sin_resultados_aun")}
+            </p>
+            <p className="text-base font-sans text-zinc-300 max-w-md leading-6">
+              {t("ev_elige_para_empezar")}
+            </p>
+          </div>
+          {/* Sin receptor y molécula no hay nada que comprobar ni que estimar: sólo el mensaje. */}
+          {canRunEvaluation && <ConfigurationPresentation>{contenidoDePreparacion(true)}</ConfigurationPresentation>}
         </div>
       )}
 
@@ -1663,7 +1727,7 @@ export default function ProEvaluation({
               if (realResult) {
                 const vinaAff = realResult.docking_poses?.[0]?.affinity;
                 if (vinaAff != null) realDot.vina = { value: `${vinaAff.toFixed(1)} kcal/mol` };
-                if (realResult.xgb_score != null) realDot.xgb = { value: `salida ${realResult.xgb_score.toFixed(2)}` };
+                if (realResult.xgb_score != null) realDot.xgb = { value: t("ev_xgb_salida", { value: realResult.xgb_score.toFixed(2) }) };
                 if (realResult.clgnn_score != null) realDot.clgnn = { value: realResult.clgnn_score.toFixed(2) };
                 if (realResult.gnn_score != null) realDot.gnn = { value: realResult.gnn_score.toFixed(2) };
                 if (realResult.quantum_score != null) realDot.quantum = { value: realResult.quantum_score.toFixed(2) };
@@ -1672,18 +1736,13 @@ export default function ProEvaluation({
                 // —warheads + donantes + MolChamb— y sólo se muestra cuando la
                 // corrida es anterior a SCHEMA 18, diciendo que es el histórico.
                 if (realResult.ums_warhead != null) {
-                  realDot.ums = { value: realResult.ums_warhead.toFixed(2), sub: "SMARTS · informativa" };
+                  realDot.ums = { value: realResult.ums_warhead.toFixed(2), sub: t("ev_smarts_informativa") };
                 } else if (realResult.ums_score != null) {
                   realDot.ums = { value: realResult.ums_score.toFixed(2), sub: t("ev_ums_historico") };
                 }
 
-                // MM-GBSA on-demand (modal): el endpoint NO persiste al ORM,
-                // así que el valor vive en estado local → override acá.
-                if (mmgbsaResult?.delta_g_total_kcal != null) {
-                  realDot.mmgbsa = {
-                    value: `${mmgbsaResult.delta_g_total_kcal.toFixed(1)} kcal/mol`,
-                    sub: mmgbsaResult.platform ?? t("ev_mmgbsa_motor_predeterminado"),
-                  };
+                if (realResult.mmgbsa_score != null) {
+                  realDot.mmgbsa = { value: `${realResult.mmgbsa_score.toFixed(1)} kcal/mol` };
                 }
                 if (!perfilM5Calculado) {
                   for (const [id, weight] of Object.entries(registroDePesos.values)) {
@@ -1723,14 +1782,14 @@ export default function ProEvaluation({
                   <PipelineDeLaCorrida resultado={realResult} />
                 </div>
 
-                <section ref={dotRef} className="border-b border-white/5 pb-5">
+                <section ref={dotRef} className="border-b border-[var(--border)] pb-5">
                   <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-                    <h3 className="text-sm font-bold text-zinc-200">{t("pr_signals_recorded_title")}</h3>
-                    <span className="text-sm text-zinc-300 border border-white/10 rounded px-2 py-1">
+                    <h3 className="text-sm font-bold text-[var(--text)]">{t("pr_signals_recorded_title")}</h3>
+                    <span className="text-sm text-[var(--text)] border border-[var(--border)] rounded px-2 py-1">
                       {t("auto_e198b2927fa4")} {famLabel}
                     </span>
                   </div>
-                  {!perfilM5Calculado && <p className="mb-4 break-words text-base leading-6 text-zinc-300 font-sans">
+                  {!perfilM5Calculado && <p className="mb-4 break-words text-base leading-6 text-[var(--text)] font-sans">
                     {registroDePesos.source === "missing" ? t("pr_signals_weights_missing")
                       : t(registroDePesos.source === "effective" ? "pr_signals_effective_weights" : "pr_signals_individual_weights", {
                         weights: Object.entries(registroDePesos.values).map(([id, weight]) =>
@@ -1742,12 +1801,12 @@ export default function ProEvaluation({
                   {ausentes.length > 0 && (
                     <div
                       role="status"
-                      className="mb-4 rounded-lg border border-amber-500/25 bg-amber-500/[0.05] px-3 py-2.5"
+                      className="mb-4 rounded-lg border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2.5"
                     >
-                      <p className="font-sans text-sm font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      <p className="font-sans text-sm font-bold uppercase tracking-wider text-[var(--status-warning-text)] dark:text-[var(--status-warning-text)]">
                         {t("ev_pipeline_degradado")}
                       </p>
-                      <p className="mt-1.5 max-w-[78ch] text-base leading-6 text-amber-800 dark:text-amber-100 font-sans">
+                      <p className="mt-1.5 max-w-[78ch] text-base leading-6 text-[var(--status-warning-text)] dark:text-[var(--status-warning-text)] font-sans">
                         {t("pr_signals_missing_weighted", {
                           signals: ausentes.map((etapa) => `${etapa.label} w=${etapa.pesoDeDiseno.toFixed(4)}`).join(" · "),
                         })}
@@ -1758,72 +1817,59 @@ export default function ProEvaluation({
                     {activeStages.map((node, i, arr) => {
                       const dimmed =
                         node.weight === 0 && !node.post_hoc && !node.degraded;
-                      const isMmgbsa = node.id === "mmgbsa";
-                      // Sin modal si ya hay resultado (pipeline o modal).
-                      const mmgbsaDone = isMmgbsa && mmgbsaAlreadyDone;
-                      const mmgbsaRunning = isMmgbsa && mmgbsaState === "running";
-                      // Clickable cuando NO hay resultado: idle o error (retry).
-                      const mmgbsaClickable = false;
+                      const mmgbsaDone = node.id === "mmgbsa" && realResult?.mmgbsa_score != null;
 
                       const dotNodeContent = (
                         <>
                           <div
-                            className={`w-2.5 h-2.5 rounded-full ${mmgbsaRunning ? "animate-pulse" : ""}`}
+                            className="w-2.5 h-2.5 rounded-full"
                             style={{
                               backgroundColor: node.color,
                               opacity: dimmed ? 0.25 : 1,
                             }}
                           />
                           <span
-                            ref={mmgbsaClickable ? mmgbsaLabelRef : undefined}
-                            className="text-sm font-bold uppercase tracking-wider font-sans whitespace-nowrap"
-                            style={{
-                              color: mmgbsaClickable ? "#c4b5fd" : mmgbsaRunning ? "#6ee7b7" : mmgbsaDone ? "#34d399" : dimmed ? "#ffffff20" : "#ffffffb3",
-                            }}
+                            className={`text-sm font-bold uppercase tracking-wider font-sans whitespace-nowrap ${mmgbsaDone ? "text-[var(--status-ok-text)]" : dimmed ? "text-[var(--text-secondary)]" : "text-[var(--text)]"}`}
                           >
-                            {mmgbsaRunning ? t("auto_bbaf37d0b894") : node.label}
+                            {node.label}
                           </span>
                           <span
-                            className="text-sm font-bold font-mono"
-                            style={{
-                              color: mmgbsaRunning ? "#34d399" : mmgbsaDone ? "#34d399" : dimmed ? "#ffffff20" : "#ffffffe6",
-                              opacity: mmgbsaRunning ? 0.7 : 1,
-                            }}
+                            className={`text-sm font-bold font-mono ${mmgbsaDone ? "text-[var(--status-ok-text)]" : dimmed ? "text-[var(--text-secondary)]" : "text-[var(--text)]"}`}
                           >
-                            {mmgbsaRunning ? "···" : node.value}
+                            {node.value}
                           </span>
-                          <span className="text-sm font-mono text-zinc-400 whitespace-nowrap">
+                          <span className="text-sm font-mono text-[var(--text-secondary)] whitespace-nowrap">
                             {node.sub}
                           </span>
                           {mmgbsaDone && (
-                            <span className="text-sm font-sans uppercase tracking-wider text-emerald-400 border border-emerald-500/20 rounded px-1 py-0.5">
+                            <span className="text-sm font-sans uppercase tracking-wider text-[var(--status-ok-text)] border border-[var(--status-ok-text)] rounded px-1 py-0.5">
                               {t("auto_1699d016aa59")}
                             </span>
                           )}
                           {node.post_hoc && (
-                            <span className="text-sm font-sans uppercase tracking-wider text-zinc-400 border border-white/10 rounded px-1 py-0.5">
+                            <span className="text-sm font-sans uppercase tracking-wider text-[var(--text-secondary)] border border-[var(--border)] rounded px-1 py-0.5">
                               {t("ev_post_hoc_badge")}
                             </span>
                           )}
                           {!node.post_hoc && node.weight > 0 && node.reportedWeight != null && (
-                            <span className="text-sm font-mono text-purple-400">
+                            <span className="text-sm font-mono text-[var(--accent-strong)]">
                               w={node.reportedWeight.toFixed(2)}
                             </span>
                           )}
                           {!node.post_hoc && node.weight > 0 && node.reportedWeight == null && (
-                            <span className="text-sm font-sans uppercase tracking-wider text-zinc-400">
+                            <span className="text-sm font-sans uppercase tracking-wider text-[var(--text-secondary)]">
                               {t("ev_peso_no_reportado")}
                             </span>
                           )}
                           {!perfilM5Calculado && node.weight === 0 &&
                             !node.post_hoc &&
                             !node.degraded && (
-                              <span className="text-sm font-sans uppercase tracking-wider text-zinc-400 border border-white/5 rounded px-1 py-0.5">
+                              <span className="text-sm font-sans uppercase tracking-wider text-[var(--text-secondary)] border border-[var(--border)] rounded px-1 py-0.5">
                                 {t("ev_fuera_de_uso")}
                               </span>
                             )}
                           {!perfilM5Calculado && node.note && (
-                            <span className="text-sm font-mono text-zinc-400 max-w-[120px] text-center leading-tight mt-0.5">
+                            <span className="text-sm font-mono text-[var(--text-secondary)] max-w-[120px] text-center leading-tight mt-0.5">
                               {node.note}
                             </span>
                           )}
@@ -1832,50 +1878,12 @@ export default function ProEvaluation({
 
                       return (
                         <React.Fragment key={node.id}>
-                          {isMmgbsa && !mmgbsaDone ? (
-                            <button
-                              onClick={() => {}}
-                              disabled
-                              className="dot-node flex min-h-11 shrink-0 flex-col items-center gap-1.5 rounded-lg px-3 transition-[background-color,border-color,box-shadow,opacity,transform] duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
-                              style={{
-                                boxShadow: mmgbsaClickable
-                                  ? "0 0 16px rgba(139,92,246,0.10), inset 0 0 8px rgba(139,92,246,0.04)"
-                                  : mmgbsaRunning
-                                  ? "0 0 10px rgba(16,185,129,0.08)"
-                                  : "none",
-                                border: mmgbsaClickable
-                                  ? "1px solid rgba(139,92,246,0.15)"
-                                  : mmgbsaRunning
-                                  ? "1px solid rgba(16,185,129,0.12)"
-                                  : "1px solid transparent",
-                                backgroundColor: mmgbsaClickable
-                                  ? "rgba(139,92,246,0.03)"
-                                  : "transparent",
-                                cursor: mmgbsaRunning ? "wait" : "pointer",
-                              }}
-                              onMouseEnter={(e) => {
-                                if (mmgbsaClickable) {
-                                  e.currentTarget.style.boxShadow = "0 0 24px rgba(139,92,246,0.18), inset 0 0 12px rgba(139,92,246,0.06)";
-                                  e.currentTarget.style.borderColor = "rgba(139,92,246,0.3)";
-                                }
-                              }}
-                              onMouseLeave={(e) => {
-                                if (mmgbsaClickable) {
-                                  e.currentTarget.style.boxShadow = "0 0 16px rgba(139,92,246,0.10), inset 0 0 8px rgba(139,92,246,0.04)";
-                                  e.currentTarget.style.borderColor = "rgba(139,92,246,0.15)";
-                                }
-                              }}
-                            >
-                              {dotNodeContent}
-                            </button>
-                          ) : (
-                            <div
-                              className="dot-node flex flex-col items-center gap-1.5 px-3 shrink-0 rounded-lg"
-                              style={mmgbsaDone ? { border: "1px solid rgba(16,185,129,0.12)", backgroundColor: "rgba(16,185,129,0.03)" } : undefined}
-                            >
-                              {dotNodeContent}
-                            </div>
-                          )}
+                          <div
+                            className="dot-node flex flex-col items-center gap-1.5 px-3 shrink-0 rounded-lg"
+                            style={mmgbsaDone ? { border: "1px solid rgba(16,185,129,0.12)", backgroundColor: "rgba(16,185,129,0.03)" } : undefined}
+                          >
+                            {dotNodeContent}
+                          </div>
                           {i < arr.length - 1 && (
                             <div
                               className="flex-1 h-px min-w-[20px]"
@@ -1891,7 +1899,7 @@ export default function ProEvaluation({
                       );
                     })}
                   </div>
-                  {!perfilM5Calculado && <p className="text-base text-zinc-400 mt-2 font-sans leading-6">
+                  {!perfilM5Calculado && <p className="text-base text-[var(--text-secondary)] mt-2 font-sans leading-6">
                     {t("ev_pesos_no_calibrados")}
                   </p>}
                 </section>
@@ -1914,14 +1922,12 @@ export default function ProEvaluation({
               caseRuns={caseRuns}
               structuralEvidenceResult={realResult}
               physicalFocusRequest={physicalFocusRequest}
-              onComparePoses={realResult?.task_id ? (leftRank, rightRank) => setPoseComparison({ leftRank, rightRank }) : undefined}
+              onComparePoses={realResult?.task_id ? (leftRank, rightRank, opener) => {
+                poseComparisonOpener.current = opener;
+                setPoseComparison({ leftRank, rightRank });
+              } : undefined}
               enableSelectivity={advancedOpts.enableSelectivity}
               onSelectivityWorkChange={setSelectivityWorking}
-              onRequestMmgbsa={() => {
-                // MM-GBSA retirado hasta validar un motor de reemplazo.
-              }}
-              mmgbsaRunning={mmgbsaState === "running"}
-              mmgbsaDone={mmgbsaAlreadyDone}
               onRequestAdmet={handleRunAdmet}
               admetRunning={admetState === "running"}
               admetDone={admetYaEsta}
@@ -1969,6 +1975,9 @@ export default function ProEvaluation({
           isOpen={showTargetModal}
           onClose={() => setShowTargetModal(false)}
           targets={targets}
+          loading={loadingTargets}
+          loadFailed={catalogFailed}
+          onRetry={onRetryCatalog}
           onSelect={(tId: string) => {
             setTarget(tId);
             setShowTargetModal(false);
@@ -1995,7 +2004,7 @@ export default function ProEvaluation({
             <div className="flex items-center justify-between px-5 py-4 border-b border-surface-800 bg-surface-950 rounded-t-2xl shrink-0">
               <div className="flex items-center gap-3">
                 <FileText size={16} className="text-purple-400" />
-                <h3 id="evaluation-pdf-title" className="text-sm font-black text-white uppercase tracking-widest">{t("ev_reporte_vista_previa")}</h3>
+                <h3 id="evaluation-pdf-title" className="text-sm font-black text-[var(--text)] uppercase tracking-widest">{t("ev_reporte_vista_previa")}</h3>
               </div>
               <button
                 onClick={() => setShowPdfPreview(false)}
@@ -2049,6 +2058,7 @@ export default function ProEvaluation({
         <PoseComparisonDialog
           moleculeId={realResult.molecule_id}
           taskId={realResult.task_id}
+          opener={poseComparisonOpener}
           leftRank={poseComparison.leftRank}
           rightRank={poseComparison.rightRank}
           runs={fuentesDelCaso(caseRuns, realResult.task_id, (run) => etiquetaDeCorrida(run, t, locale), realResult.molecule_id)}
@@ -2056,245 +2066,6 @@ export default function ProEvaluation({
         />
       )}
 
-      {/* ── MM-GBSA post-docking (cálculo real) ── */}
-      {showMmgbsaModal && (
-        <div
-          className="fixed inset-0 z-[130] flex items-start justify-center bg-black/80 backdrop-blur-xl"
-          style={{ paddingTop: "calc(57px + 12px)", paddingBottom: "12px", paddingLeft: "16px", paddingRight: "16px" }}
-          onClick={() => { if (mmgbsaState !== "running") setShowMmgbsaModal(false); }}
-          role="presentation"
-        >
-          <div
-            className="bg-zinc-950/95 border border-emerald-500/20 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col overflow-hidden"
-            style={{ maxHeight: "calc(100vh - 57px - 24px)" }}
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mmgbsa-dialog-title"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                  <FlaskConical size={18} className="text-emerald-400" />
-                </div>
-                <div>
-                  <h3 id="mmgbsa-dialog-title" className="text-sm font-black text-white uppercase tracking-widest">{t("ev_mmgbsa_titulo")}</h3>
-                  <p className="text-base text-zinc-300 font-sans mt-0.5 leading-6">{t("ev_mmgbsa_nombre_completo")}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => { if (mmgbsaState !== "running") setShowMmgbsaModal(false); }}
-                disabled={mmgbsaState === "running"}
-                aria-label={t("ev_mmgbsa_cerrar")}
-                className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/5 text-zinc-400 hover:text-white hover:bg-white/10 transition-colors text-sm disabled:opacity-40"
-              >✕</button>
-            </div>
-
-            {/* Explanation */}
-            <div className="px-6 py-3 bg-emerald-500/5 border-b border-emerald-500/10 shrink-0">
-              <p className="text-base text-emerald-300 font-sans leading-6">
-                <span className="font-bold text-emerald-300">{t("ev_mmgbsa_que_calcula")}</span> {t("ev_mmgbsa_explicacion")}
-              </p>
-            </div>
-
-            {/* Config */}
-            <div className="px-6 py-4 border-b border-white/5 shrink-0">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-black uppercase tracking-widest text-zinc-400 mb-2">{t("ev_mmgbsa_pose_a_refinar")}</label>
-                  <select
-                    value={mmgbsaPoseRank}
-                    onChange={(e) => setMmgbsaPoseRank(Number(e.target.value))}
-                    disabled={mmgbsaState === "running"}
-                    className="w-full h-9 px-3 font-mono text-sm font-bold rounded-lg outline-none cursor-pointer disabled:opacity-40 bg-black border border-white/10 text-white"
-                  >
-                    {availablePoseRanks.map(r => (
-                      <option key={r} value={r}>{t("ev_mmgbsa_pose_numero", { rank: r })} {r === 1 ? t("auto_0489bdaf3ead") : ""}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-black uppercase tracking-widest text-zinc-400 mb-2">{t("ev_mmgbsa_pasos")}</label>
-                  <select
-                    value={mmgbsaNumSteps}
-                    onChange={(e) => setMmgbsaNumSteps(Number(e.target.value))}
-                    disabled={mmgbsaState === "running"}
-                    className="w-full h-9 px-3 font-mono text-sm font-bold rounded-lg outline-none cursor-pointer disabled:opacity-40 bg-black border border-white/10 text-white"
-                  >
-                    <option value={500}>{t("ev_mmgbsa_pasos_rapido")}</option>
-                    <option value={1000}>{t("ev_mmgbsa_pasos_estandar")}</option>
-                    <option value={2500}>{t("auto_d922d95776df")}</option>
-                    <option value={5000}>{t("ev_mmgbsa_pasos_maximo")}</option>
-                  </select>
-                </div>
-              </div>
-              <button
-                onClick={handleRunMmgbsa}
-                disabled={mmgbsaState === "running"}
-                className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg font-sans text-sm font-black uppercase tracking-widest transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-                style={{
-                  backgroundColor: mmgbsaState === "running" ? "rgba(16,185,129,0.15)" : "rgba(16,185,129,0.9)",
-                  color: mmgbsaState === "running" ? "#6ee7b7" : "#fff",
-                  border: "1px solid rgba(16,185,129,0.3)",
-                }}
-              >
-                {mmgbsaState === "running" ? (
-                  <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-300 border-t-transparent inline-block" />
-                    {t("ev_mmgbsa_calculando_pasos", { steps: mmgbsaNumSteps.toLocaleString() })}
-                  </>
-                ) : (
-                  <>
-                    <Play size={16} />
-                    {t("ev_mmgbsa_ejecutar")}
-                  </>
-                )}
-              </button>
-            </div>
-
-            {/* Content: idle → processing → results */}
-            <div className="flex-1 overflow-y-auto">
-              {mmgbsaState === "idle" && (
-                <div className="flex flex-col items-center justify-center py-16 gap-3 text-zinc-400">
-                  <FlaskConical size={48} className="text-emerald-500/20" />
-                  <p className="text-base font-bold text-zinc-300 font-sans leading-6">{t("ev_mmgbsa_configura")}</p>
-                  <p className="text-base text-zinc-300 text-center max-w-xs font-sans leading-6">{t("ev_mmgbsa_depende_gpu")}</p>
-                </div>
-              )}
-
-              {mmgbsaState === "running" && (
-                <div className="flex flex-col items-center justify-center py-16 gap-4">
-                  <div className="relative">
-                    <div className="h-16 w-16 animate-spin rounded-full border-2 border-emerald-500/20 border-t-emerald-500" />
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-300/30 border-t-emerald-300" style={{ animationDirection: "reverse" } as React.CSSProperties} />
-                    </div>
-                  </div>
-                  <div className="text-center space-y-1">
-                    <p className="text-sm font-black text-emerald-400 uppercase tracking-widest animate-pulse">{t("ev_mmgbsa_en_curso")}</p>
-                    <p className="text-base text-zinc-300 font-sans leading-6">{mmgbsaNumSteps.toLocaleString()} {t("auto_db10d518faf4")}</p>
-                    <p className="text-base text-zinc-300 font-sans leading-6">{t("ev_mmgbsa_puede_tardar")}</p>
-                  </div>
-                </div>
-              )}
-
-              {mmgbsaState === "error" && (
-                <div className="flex flex-col items-center justify-center py-12 gap-3 px-6">
-                  <AlertTriangle size={40} className="text-rose-400" />
-                  <p className="text-sm font-black text-rose-300 uppercase tracking-widest font-sans">{t("ev_mmgbsa_fallo")}</p>
-                  <p className="text-base font-sans text-zinc-300 text-center max-w-md leading-6">
-                    {mmgbsaError ?? t("ev_mmgbsa_error_desconocido")}
-                  </p>
-                  <p className="text-base font-sans text-zinc-300 leading-6">{t("ev_mmgbsa_puedes_reintentar")}</p>
-                </div>
-              )}
-
-              {mmgbsaState === "done" && (() => {
-                if (!mmgbsaResult) return null;
-                const r = mmgbsaResult;
-                const totalKcal = r.delta_g_total_kcal;
-
-                const components = [
-                  { label: t("ev_mmgbsa_van_der_waals"), key: "vdw", value: r.delta_g_vdw, color: "#6366f1", desc: t("auto_898e5bcf715e") },
-                  { label: t("ev_mmgbsa_electrostatica"), key: "elec", value: r.delta_g_electrostatic, color: "#f59e0b", desc: t("auto_56307dd72ba4") },
-                  { label: t("ev_mmgbsa_solvatacion_gb"), key: "gb", value: r.delta_g_gb_polar, color: "#3b82f6", desc: t("auto_0ef026dc501a") },
-                  { label: t("ev_mmgbsa_solvatacion_sasa"), key: "sasa", value: r.delta_g_nonpolar_sasa, color: "#14b8a6", desc: t("auto_f1b31204597b") },
-                ];
-                // FIX MM-GBSA (2026-08-04): el endpoint /pro/mmgbsa ahora devuelve
-                // ΔG real (g_complex - g_protein - g_ligand) pero SIN descomposición
-                // por contribución (None) — no está disponible. Filtrar nulls para
-                // no crashear en toFixed() y mostrar solo lo que venga.
-                const numericComponents = components.filter(c => typeof c.value === "number" && !Number.isNaN(c.value));
-                const hasDecomposition = numericComponents.length > 0;
-                const maxAbs = Math.max(...numericComponents.map(c => Math.abs(c.value as number)), 0.1);
-
-                return (
-                  <div className="p-6 space-y-6">
-                    {/* ΔG Total Hero */}
-                    <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.05] p-5 text-center">
-                      <p className="mb-1 text-sm font-black uppercase tracking-widest text-emerald-300">{t("ev_mmgbsa_estimacion")}</p>
-                      <p className="font-sans text-4xl font-black text-emerald-300">
-                        {totalKcal.toFixed(2)} <span className="text-xl font-bold">kcal/mol</span>
-                      </p>
-                      <p className="mx-auto mt-3 max-w-md text-base leading-6 text-zinc-300 font-sans">
-                        {t("ev_mmgbsa_post_hoc")}
-                      </p>
-                      <p className="text-base text-zinc-300 mt-2 font-sans leading-6">
-                        {t("ev_mmgbsa_pose_numero", { rank: r.pose_rank ?? mmgbsaPoseRank })} {t("auto_b27be63607e8")} {r.minimized ? "✓" : "—"} · {r.platform ?? t("ev_mmgbsa_motor_predeterminado")} · {r.execution_time_s != null ? `${r.execution_time_s.toFixed(1)}s` : "—"}
-                      </p>
-                    </div>
-
-                    {/* La condición de validez la manda el backend junto al
-                        número (`services/chemistry/mmgbsa_contrato.py`) y va
-                        aquí, debajo de la cifra grande, no al final del panel.
-                        Un ΔG de MM-GBSA cuyo ligando está tipado con átomos de
-                        proteína no significa lo que el lector supone que
-                        significa, y esa frase es la mitad del dato. */}
-                    {r.condicion_de_validez && (
-                      <p className="rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3.5 text-base leading-6 text-amber-800 dark:text-amber-100 font-sans">
-                        <strong className="font-semibold">{t("ev_mmgbsa_como_usarlo")}</strong>{" "}
-                        {r.condicion_de_validez}
-                      </p>
-                    )}
-
-                    {/* Decomposition */}
-                    <div>
-                      <p className="text-sm font-black uppercase tracking-widest text-zinc-400 mb-3">{t("ev_mmgbsa_descomposicion")}</p>
-                      {hasDecomposition ? (
-                        <div className="space-y-3">
-                          {numericComponents.map((comp) => {
-                            const cvalue = comp.value as number;
-                            const pct = Math.abs(cvalue) / maxAbs * 100;
-                            const isFavorable = cvalue < 0;
-                            return (
-                              <div key={comp.key} className="rounded-xl p-3 border border-white/5 bg-white/[0.02]">
-                                <div className="flex items-center justify-between mb-1.5">
-                                  <div>
-                                    <span className="text-sm font-bold text-white/80">{comp.label}</span>
-                                    <span className="ml-2 text-sm text-zinc-400 font-mono">{comp.desc}</span>
-                                  </div>
-                                  <span className={`text-sm font-black font-mono ${isFavorable ? "text-emerald-400" : "text-red-400"}`}>
-                                    {cvalue > 0 ? "+" : ""}{cvalue.toFixed(3)} kcal/mol
-                                  </span>
-                                </div>
-                                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full"
-                                    style={{
-                                      width: `${Math.min(pct, 100)}%`,
-                                      backgroundColor: isFavorable ? comp.color : "#ef4444",
-                                      opacity: 0.8,
-                                    }}
-                                  />
-                                </div>
-                                <p className="text-base mt-1 font-sans leading-6" style={{ color: isFavorable ? "#6ee7b7" : "#fca5a5" }}>
-                                  {isFavorable ? t("auto_2d325f1fbc1d") : t("auto_6dbd2d03ab5b")}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="rounded-xl p-4 border border-white/5 bg-white/[0.02] text-base text-slate-400 leading-6 font-sans">
-                          {t("ev_mmgbsa_sin_descomposicion")}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* ΔG Bind */}
-                    <div className="flex items-center justify-between p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/10">
-                      <span className="text-sm font-bold font-mono text-white/70">{t("auto_da25b074a86c")}</span>
-                      <span className="text-sm font-black font-mono text-emerald-400">{(r.delta_g_bind ?? r.delta_g_total_kcal).toFixed(2)} kcal/mol</span>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

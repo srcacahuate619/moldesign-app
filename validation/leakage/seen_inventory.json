@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "product_root": "D:/moldesign-build",
+  "product_root": ".",
   "generated_at_utc": "2026-09-10T20:06:47.427779+00:00",
   "purpose": "Marcar SEEN/RELATED/EXTERNAL antes de conocer resultados.",
   "seen_pdb_ids": {

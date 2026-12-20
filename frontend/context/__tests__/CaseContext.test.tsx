@@ -150,6 +150,54 @@ describe("el drenaje bloquea la transición", () => {
   });
 });
 
+describe("renombrar", () => {
+  it("el caso abierto se renombra sin perder lo pendiente, y otro caso se renombra sin abrirlo", async () => {
+    window.localStorage.clear();
+    const { repository } = controllableRepository();
+    const { result } = renderHook(() => useCases(), { wrapper: wrapper(repository) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.createCase("A", "explore-hypothesis"); });
+    const idA = result.current.activeCase!.id;
+    await act(async () => { await result.current.createCase("B", "explore-hypothesis"); });
+    const idB = result.current.activeCase!.id;
+
+    act(() => result.current.updateContext({ question: "pendiente" }));
+    let ok = false;
+    await act(async () => { ok = await result.current.renameCase(idB, "  B renombrado  "); });
+    expect(ok).toBe(true);
+    expect(result.current.activeCase?.name).toBe("B renombrado");
+    const b = await repository.readCase(idB);
+    expect(b.name).toBe("B renombrado");
+    expect(b.context.question).toBe("pendiente");
+
+    await act(async () => { ok = await result.current.renameCase(idA, "A renombrado"); });
+    expect(ok).toBe(true);
+    expect((await repository.readCase(idA)).name).toBe("A renombrado");
+    expect(result.current.activeCase?.id).toBe(idB);
+    await waitFor(() => expect(result.current.cases.map((c) => c.name).sort()).toEqual(["A renombrado", "B renombrado"]));
+  });
+
+  it("si el disco falla, el nombre queda pendiente de «Reintentar», como cualquier edición", async () => {
+    window.localStorage.clear();
+    const { repository, failNextWrites } = controllableRepository();
+    const { result } = renderHook(() => useCases(), { wrapper: wrapper(repository) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.createCase("Original", "explore-hypothesis"); });
+    const id = result.current.activeCase!.id;
+
+    failNextWrites(true);
+    let ok = true;
+    await act(async () => { ok = await result.current.renameCase(id, "Nuevo"); });
+    expect(ok).toBe(false);
+    expect(result.current.saveState).toBe("error");
+    expect((await repository.readCase(id)).name).toBe("Original");
+
+    failNextWrites(false);
+    await act(async () => { await result.current.retrySave(); });
+    await waitFor(async () => expect((await repository.readCase(id)).name).toBe("Nuevo"));
+  });
+});
+
 describe("corrida persistida", () => {
   it("el sistema queda PROVISIONAL mientras ninguna corrida ha terminado", async () => {
     window.localStorage.clear();

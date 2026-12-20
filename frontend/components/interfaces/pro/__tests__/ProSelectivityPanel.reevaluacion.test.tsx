@@ -83,7 +83,7 @@ describe("AMP-09: el progreso de lo recuperado cuenta sobre el panel real", () =
 
   it("la barra y el contador usan el mismo total", () => {
     abrirReabierto();
-    const barra = document.querySelector<HTMLElement>(".bg-purple-500.h-full");
+    const barra = document.querySelector<HTMLElement>("[class*=\"bg-[var(--accent-fill)]\"].h-full");
     expect(barra?.style.width).toBe(`${(2 / 3) * 100}%`);
   });
 });

@@ -6,7 +6,7 @@
 # GPU Benchmark Results — Factor Xa
 
 > **Fecha**: Julio 6, 2026
-> **Módulo**: `D:\ad-gpu-project\`
+> **Módulo**: `<proyecto ad-gpu externo>\`
 > **Binary**: Vina-GPU 2.1 compilado desde source (MSYS2/MinGW-w64)
 
 ---
@@ -148,7 +148,7 @@ El warm-start solo con posición no basta para idéntico resultado.
 
 ```python
 # vina_service.py
-VINA_EXE = "D:/ad-gpu-project/AutoDock-Vina-GPU-2-1.exe"
+VINA_EXE = "<proyecto ad-gpu externo>/AutoDock-Vina-GPU-2-1.exe"
 command += ["--cpu_only"]  # idéntico a vina.exe
 ```
 

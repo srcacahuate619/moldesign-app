@@ -12,7 +12,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, AsyncIterator, Literal, Protocol
+from typing import Any, AsyncIterator, Awaitable, Callable, Literal, Protocol
 
 from ..tools import PlanValidationError, catalog as get_catalog
 from ..plan import MAX_STEPS, Plan
@@ -67,7 +67,8 @@ class ProviderConfig:
     base_url: str = ""
     model: str = ""
     temperature: float = 0.5
-    max_tokens: int = 4096
+    #: ``None`` = política automática (ver ``limite_de_salida``); un entero la fija a mano.
+    max_tokens: int | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -182,6 +183,88 @@ def plan_from_content(content: str, goal: str, planner: str,
         raise ProviderError(f"El proveedor no entregó un plan válido: {exc}") from exc
     except PlanValidationError as exc:
         raise ProviderError(f"El proveedor propuso pasos fuera de contrato: {exc}") from exc
+
+
+# ── Límite de salida ───────────────────────────────────────────────────
+#
+# En línea no queremos recortar respuestas largas: se pide el escalón más alto y,
+# si el modelo lo rechaza, se baja al siguiente. Cada modelo tiene su tope y
+# pedir 262 144 a secas falla con HTTP 400 en muchos de ellos. El tope de 8 192
+# queda sólo para modelos locales pequeños, que sin él pueden divagar hasta
+# agotar el tiempo de espera.
+
+ESCALERA_DE_SALIDA: tuple[int, ...] = (262_144, 128_000, 64_000, 32_768, 16_384, 8_192)
+LIMITE_MODELO_PEQUENO = 8_192
+#: Hasta este tamaño, en miles de millones de parámetros, un modelo local es «pequeño».
+MILES_DE_MILLONES_PEQUENO = 8.0
+#: Lectura larga: una respuesta de decenas de miles de tokens no cabe en 60 s.
+ESPERA_REMOTA_S = 600.0
+#: Un modelo local en un equipo modesto tarda minutos sólo en leer el prompt con las herramientas.
+ESPERA_LOCAL_S = 900.0
+SIN_RESPUESTA_A_TIEMPO = ("El modelo no respondió dentro del tiempo de espera; "
+                          "uno más pequeño responde antes.")
+
+# El tamaño tal como lo escriben los nombres: «Qwen3.5-4B», «llama3.2:1b», «270m».
+# «8x7b» no cuenta: es una mezcla de expertos, no un modelo de 7B.
+_TAMANO = re.compile(r"(?<![a-z0-9.])(\d+(?:\.\d+)?)([bm])(?![a-z])", re.IGNORECASE)
+_RECHAZO_DEL_LIMITE = (
+    "max_tokens", "max_completion_tokens", "max_output_tokens", "maxoutputtokens",
+    "output token", "context length", "streaming is required",
+)
+#: Escalón que aceptó cada (destino, modelo) en este proceso, para no repetir rechazos.
+_ESCALON_ACEPTADO: dict[tuple[str, str], int | None] = {}
+
+
+def es_modelo_pequeno(model: str) -> bool:
+    """Verdadero sólo si el nombre declara un tamaño de hasta 8B. Sin tamaño, no."""
+    nombre = re.split(r"[\\/]", model or "")[-1]
+    for cifra, unidad in _TAMANO.findall(nombre):
+        miles_de_millones = float(cifra) / (1000.0 if unidad.lower() == "m" else 1.0)
+        return miles_de_millones <= MILES_DE_MILLONES_PEQUENO
+    return False
+
+
+def limite_local(config: "ProviderConfig") -> int | None:
+    """El límite de un modelo local: fijado a mano, 8 192 si es pequeño, o ninguno."""
+    if config.max_tokens is not None:
+        return config.max_tokens
+    return LIMITE_MODELO_PEQUENO if es_modelo_pequeno(config.model) else None
+
+
+def con_limite(payload: dict[str, Any], campo: str, limite: int | None) -> dict[str, Any]:
+    """Añade el campo del límite sólo cuando hay límite."""
+    return payload if limite is None else {**payload, campo: limite}
+
+
+async def publicar_en_linea(
+    enviar: Callable[[int | None], Awaitable[Any]],
+    config: "ProviderConfig",
+    destino: str,
+    *,
+    puede_omitirse: bool = True,
+) -> Any:
+    """Envía una llamada remota bajando de escalón mientras el rechazo sea por el límite.
+
+    ``enviar(limite)`` hace la petición; ``None`` significa no mandar el campo. Un
+    error que no habla del límite se devuelve tal cual, sin reintentar.
+    """
+    if config.max_tokens is not None:
+        return await enviar(config.max_tokens)
+    escalones: list[int | None] = list(ESCALERA_DE_SALIDA)
+    if puede_omitirse:
+        escalones.append(None)
+    clave = (destino, config.model)
+    previo = _ESCALON_ACEPTADO.get(clave, escalones[0])
+    inicio = escalones.index(previo) if previo in escalones else 0
+    for posicion in range(inicio, len(escalones)):
+        respuesta = await enviar(escalones[posicion])
+        if (respuesta.status_code in (400, 422) and posicion + 1 < len(escalones)
+                and any(pista in respuesta.text.lower() for pista in _RECHAZO_DEL_LIMITE)):
+            continue
+        if respuesta.status_code < 300:
+            _ESCALON_ACEPTADO[clave] = escalones[posicion]
+        return respuesta
+    raise AssertionError("la escalera de salida no puede quedar vacía")
 
 
 class LLMProvider(Protocol):

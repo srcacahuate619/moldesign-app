@@ -174,7 +174,7 @@ export function MoleculeTechViewer() {
               initial={{ scale: 0.95, y: 15, opacity: 0 }}
               animate={{ scale: 1, y: 0, opacity: 1 }}
               exit={{ scale: 0.95, y: 15, opacity: 0 }}
-              className="bg-[#050505]/95 border border-zinc-800 p-8 max-w-lg w-full relative shadow-[0_0_50px_rgba(140,122,153,0.15)] ring-1 ring-white/5"
+              className="bg-[var(--surface-panel)]/95 border border-zinc-800 p-8 max-w-lg w-full relative shadow-[0_0_50px_rgba(140,122,153,0.15)] ring-1 ring-white/5"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="absolute left-0 top-0 bottom-0 w-1" style={{ background: `linear-gradient(to bottom, ${TECH[active].color}, transparent)` }} />
@@ -188,7 +188,7 @@ export function MoleculeTechViewer() {
                 </div>
                 <div className="flex flex-col">
                   <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-[0.2em]">{TECH[active].role}</span>
-                  <span className="text-2xl font-black text-white uppercase tracking-tight">{TECH[active].name}</span>
+                  <span className="text-2xl font-black text-[var(--text)] uppercase tracking-tight">{TECH[active].name}</span>
                 </div>
               </div>
               <div className="pl-2">

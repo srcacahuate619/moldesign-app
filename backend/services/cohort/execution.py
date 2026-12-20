@@ -30,12 +30,11 @@ Una cohorte con moléculas silenciosamente omitidas no es una cohorte.
     excluidas        clgnn (GNN) · openmm · selectivity
     ADMET-AI         desactivado por `stage_params`
 
-**Limitación declarada:** `xgb` está marcado `required=True` en
-`services/pipeline/registry.py`, así que el motor lo añade aunque no se pida.
-No se puede excluir sin cambiar el registro, y cambiarlo alteraría el
-comportamiento de la evaluación individual y del modo PRO, que este sprint no
-toca. El rescoring XGBoost corre, y esta corrida **no lo usa para nada**: no
-entra en el estado de la fila, ni en los contadores, ni en la salida.
+**Alcance del scoring:** el runner recibe `required_stage_ids=set(COHORT_RUN_STAGES)`
+y `run_auxiliary_scoring=False`, por lo que `xgb`, el índice cuántico, UMS, M5-Zn
+y `calculate_score_breakdown` no se ejecutan en una corrida de cohorte. La afinidad
+Vina observada, la evidencia estructural (PoseBusters) y el selector de pose siguen
+ejecutándose con el mismo contrato del producto.
 
 # Qué NO produce
 
@@ -578,6 +577,7 @@ async def _evaluate_one(
         },
         required_stage_ids=set(COHORT_RUN_STAGES),
         prepared_receptor_bytes=receptor.prepared_bytes,
+        run_auxiliary_scoring=False,
     )
 
 

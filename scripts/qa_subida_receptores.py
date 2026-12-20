@@ -59,7 +59,7 @@ import calibracion_receptor as cr  # noqa: E402
 
 DESIPRAMINA = "CNCCCN1c2ccccc2CCc2ccccc21"
 CENTRO_8HFI = ("100.281", "100.843", "101.442")
-FUENTE = Path(r"D:\moldesign-audits\cal-8hfi-01\datos-01\targets\8HFI")
+FUENTE = (Path(__file__).resolve().parents[1].parent / "moldesign-audits") / "cal-8hfi-01" / "datos-01" / "targets" / "8HFI"
 
 
 def _casos_por_defecto() -> list[dict]:
@@ -73,7 +73,7 @@ def _casos_por_defecto() -> list[dict]:
          "esperado": ok},
         {"archivo": str(FUENTE / "raw.pdb"), "nombre": "8HFI_CRUDO.PDB", "campos": {**caja, "is_curated": "false"},
          "esperado": {**ok, "igual_a": "8hfi_crudo.pdb"}},
-        {"archivo": r"D:\moldesign-audits\verificacion-8hfi-20261008\fuentes\8HFI.cif", "nombre": "8hfi.cif",
+        {"archivo": str((Path(__file__).resolve().parents[1].parent / "moldesign-audits") / "verificacion-8hfi-20261008" / "fuentes" / "8HFI.cif"), "nombre": "8hfi.cif",
          "campos": {**caja, "is_curated": "false"}, "esperado": {**ok, "igual_a": "8hfi_crudo.pdb"}},
     ]
 
