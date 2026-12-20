@@ -18,6 +18,7 @@ import { StandaloneStructServiceProvider } from "ketcher-standalone";
 import { provideEditorInstance, type Ketcher } from "ketcher-core";
 import { claimEditorExport, editorInstanceId, registerEditorReader, type EditorSnapshot } from "../lib/editorSnapshot";
 import { vigilarKetcher, type VigiaDeKetcher } from "../lib/ketcherOyentes";
+import { retenerFocoAlArrancar } from "../lib/ketcherFocoAlArrancar";
 import { protegerWorkerDeIndigo } from "../lib/indigoSinFuga";
 import { protegerReactRefresh } from "../lib/reactRefreshSinFuga";
 
@@ -100,6 +101,27 @@ export default function KetcherEditorInner({
       ketcherRef.current = null;
     };
   }, []);
+  // Mientras Ketcher arranca, el foco que se lleva sin que nadie se lo pida vuelve a su sitio (HI-04: le quitaba el foco
+  // al botón al que acababa de volver un diálogo). Se suelta poco después de que la molécula inicial esté cargada.
+  const soltarFoco = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const caja = envoltura.current;
+    if (!caja) return;
+    const soltar = retenerFocoAlArrancar(caja);
+    soltarFoco.current = soltar;
+    return () => {
+      soltar();
+      if (soltarFoco.current === soltar) soltarFoco.current = null;
+    };
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const espera = setTimeout(() => {
+      soltarFoco.current?.();
+      soltarFoco.current = null;
+    }, 1_500);
+    return () => clearTimeout(espera);
+  }, [ready]);
   const lastReportedSmiles = useRef<string | null>(null);
   // Lo que Ketcher devuelve justo después de cargar un SMILES externo. No es una
   // edición del usuario: es su reescritura del texto, y en un macrociclo cambia
@@ -169,14 +191,8 @@ export default function KetcherEditorInner({
     // cargarse. Ketcher puede responder vacío durante setMolecule(); tratar ese
     // estado transitorio como una edición borraba el ligando persistido.
 
-    // On mobile, Ketcher internally focuses an input after mounting which
-    // triggers the virtual keyboard. We explicitly blur it away.
-    setTimeout(() => {
-      const focused = document.activeElement;
-      if (focused instanceof HTMLElement && envoltura.current?.contains(focused)) {
-        focused.blur();
-      }
-    }, 100);
+    // Ketcher enfoca su `.cliparea` al montarse (en el móvil, eso abría el teclado virtual). Lo devuelve a su sitio
+    // `retenerFocoAlArrancar`, que sigue activo hasta un momento después de `ready`.
 
     if (initialSmiles) {
       try {
