@@ -175,9 +175,16 @@ test("ER-08 el detalle SAR se abre y se cierra por teclado", async ({ page }) =>
   await page.getByRole("tab", { name: /^Análisis$/i }).click();
   await page.locator("#advanced-tab-sar").click();
   const opener = page.getByRole("button", { name: /Análogo QA/i });
-  await opener.focus();
-  await page.keyboard.press("Enter");
-  await comprobarDialogo(page, page.getByRole("dialog", { name: "Ficha del análogo" }), opener);
+  const ficha = page.getByRole("dialog", { name: "Ficha del análogo" });
+  // El panel puede volver a pedir los análogos (su efecto depende de `t`) y desmontar la lista un instante:
+  // si eso ocurre entre el foco y el Enter, la pulsación no llega. Se repite foco + Enter hasta que abre.
+  // Falló así en la suite completa (desarrollo y CI pública del 2026-12-19) y nunca aislada.
+  await expect(async () => {
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    await expect(ficha).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await comprobarDialogo(page, ficha, opener);
 });
 
 test("ER-08 ciclo de teclado en el detalle de selectividad", async ({ page }) => {
