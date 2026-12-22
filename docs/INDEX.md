@@ -195,6 +195,7 @@ Este listado localiza todos los ficheros públicos de `docs/`. La inclusión no 
 - [molchamb_v2.md](molchamb_v2.md)
 - [MOLCY_DEVOPS_CPU.md](MOLCY_DEVOPS_CPU.md)
 - [MOLCY_IGPU_01_PREREGISTRO.md](MOLCY_IGPU_01_PREREGISTRO.md)
+- [MOLCY_IGPU_01_RESULTADOS.md](MOLCY_IGPU_01_RESULTADOS.md)
 - [MolGraph.md](MolGraph.md)
 - [molgraph_v2.md](molgraph_v2.md)
 - [plan_early_exit.md](plan_early_exit.md)

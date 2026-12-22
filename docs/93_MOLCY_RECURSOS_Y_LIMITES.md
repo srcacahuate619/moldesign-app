@@ -46,7 +46,7 @@ Instalar Blender requiere el ZIP, hasta 3 GiB de extracción y 1 GiB de reserva 
 | Carpeta protegida o rechazo UAC | Elevación sólo de extracción oficial, backend/render sin privilegios; mensaje de fallo | Ruta de rechazo simulada; UAC real en Program Files pendiente |
 | Descarga cancelada | Cancela antes de aplicar y limpia su carpeta temporal; no afirma éxito | Prueba de cancelación; aplicación/elevación ya iniciada no es cancelable |
 | GPU ausente/no compatible | Cycles CPU habilitado sólo si supera sondeo; GPU deshabilitada si EEVEE falla | Simulación de fallo GPU y render CPU real; PC físicamente sin hardware gráfico pendiente |
-| CPU con gráficos integrados | Puede ofrecer CPU y GPU si ambos sondeos funcionan; recomienda GPU con caveat de rendimiento | No se dispone de equipo integrado ensayado; una prueba pequeña no acredita toda escena |
+| CPU con gráficos integrados | Puede ofrecer CPU y GPU si ambos sondeos funcionan; recomienda GPU con caveat de rendimiento | Medido el 2026-12-22 en una Radeon Vega 3 (Linux): estable y con imagen correcta, pero el vídeo horizontal completo proyecta ≈ 106 min (umbral 30) y la variante al 67 % ≈ 35 min: [MOLCY-IGPU-01](MOLCY_IGPU_01_RESULTADOS.md). Integradas actuales y Windows, sin medir |
 | CPU/GPU con memoria insuficiente | Un trabajo activo, CPU limita sus hilos a N−1 (mínimo uno), error del proceso recuperable, opción CPU manual | Pico RAM/VRAM y receptores grandes aún sin medir; no hay fallback silencioso |
 | Doble clic o abrir otro video mientras se renderiza | Reserva antes de exportación, envío bloqueado e historial identifica activo | Pruebas backend/UI |
 | Cambiar instalación durante render/addon | Rechazo 409 y controles bloqueados | Pruebas de concurrencia |
