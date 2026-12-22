@@ -14,9 +14,14 @@ concreto:
 > controles superó, qué incertidumbre permanece y qué sería justificable hacer
 > después?
 
-**Reto abierto hasta el 2026-12-06: [FEP-06-HUM](challenge/FEP-06-HUM/README.md).** ¿Preparas cálculos de energía libre
-o de dinámica molecular? Intenta montar uno con sólo un paquete exportado por MolDesign y dinos qué pierde sin decirlo
-([vídeo](https://youtu.be/g6BiVi3rCKI), instrucciones en inglés).
+**Versión.** La última publicada es la **1.0.3** (Microsoft Store, 2026-10-22). El código está en **1.0.4**, en
+desarrollo y sin publicar todavía ([cambios desde 1.0.3](docs/versions/1.0.4_cambios.md)). Corre en **Windows 10/11 x64**
+y, desde la rama `linux`, en **Linux x86_64** ([cómo instalarla](#instalar-en-linux-desde-el-código)).
+
+**Reto [FEP-06-HUM](challenge/FEP-06-HUM/README.md)** (instrucciones en inglés, [vídeo](https://youtu.be/g6BiVi3rCKI)):
+¿puede quien prepara cálculos de energía libre o de dinámica molecular montar uno con sólo un paquete exportado por
+MolDesign? La ronda se anunció hasta el 2026-12-06 o hasta reunir 20 revisiones admitidas. Su resultado aún no está
+publicado en este repositorio.
 
 ## Dónde encaja
 
@@ -48,21 +53,31 @@ laboratorio, o una biotech pequeña y su proveedor de FEP. No compite por ofrece
 más motores: su valor es mostrar qué se decidió, qué sigue ambiguo y cuándo aún
 no está justificado pagar por el siguiente cálculo.
 
-## MVP funcional
+## Qué hace hoy
 
-El flujo principal es local y orientado a casos:
+Todo corre en local y se organiza por **casos**, cada uno en su carpeta y con su historial.
 
-1. Crear o abrir un caso de estudio.
-2. Seleccionar una proteína del catálogo o cargar una estructura propia.
-3. Declarar ligandos/hipótesis y ejecutar el preflight reproducible.
-4. Evaluar con AutoDock Vina y las capas científicas disponibles.
-5. Revisar afinidad, poses, aplicabilidad, advertencias, abstenciones y
-   procedencia sin interpretar scores como probabilidades.
-6. Conservar historial y evidencia en el directorio del caso.
+- **Preparación.** Audita el receptor y los ligandos antes de evaluar: huecos del esqueleto, metales y
+  cofactores medidos desde el ligando del cristal, otras especies junto al sitio, cadenas generadas por simetría,
+  residuos truncados y avisos del propio depósito. Cada sistema queda `READY`, `REVIEW` o `BLOCKED`, con el motivo.
+- **Evaluación.** Docking con AutoDock Vina 1.2.7: poses, mapa 2D de contactos, validación física con
+  PoseBusters, avisos y procedencia completa. Se exporta un dossier PDF (en castellano o inglés) y un paquete que un
+  tercero puede verificar con `scripts/verify_dossier_package.py`.
+- **Batch.** Cohortes de ligandos contra uno o varios receptores.
+- **Moldex.** Compara corridas, y sólo resta índices cuando las dos son comparables.
+- **Catálogo de receptores** en tres secciones. **Verificados**: 8T69 (VMAT2), el único con pose reproducida y
+  calibración medida. **Tus receptores**: PDB, mmCIF, estructuras ya preparadas o PDBQT. **Demostración**: los 381
+  del catálogo, sin calibrar.
+- **Molcy** (beta). Fotos y vídeo de una corrida con Blender y Molecular Nodes, que se descargan a petición. El
+  vídeo requiere GPU.
+- **MolChat.** Asistente local opcional (llama.cpp). Es un programa GPL aparte y su modelo se descarga desde
+  Opciones ▸ Modelos.
+- **Péptidos.** ESMFold pliega el péptido y Vina lo acopla. Los pesos (8,4 GB) se descargan a petición.
+- **Interfaz** en castellano e inglés.
 
-El runtime desktop incluye Python científico, FastAPI, Vina, xTB, rescoring,
-selector de pose y estructuras curadas. Los pesos de intérprete LLM y servicios
-remotos son opcionales y no participan del camino crítico.
+El instalador lleva Python científico, FastAPI, Vina, xTB, Open Babel (como programa GPL independiente),
+rescoring, el selector de pose, las estructuras curadas, el motor de Molcy y el servidor de MolChat. Los pesos
+grandes y Blender sólo se descargan cuando se piden. Una vez descargados, la aplicación funciona sin red.
 
 ## Estado publicable de cada pipeline
 
@@ -115,11 +130,36 @@ Para construir un instalador propio, sigue [BUILD_GUIDE.md](BUILD_GUIDE.md) y [C
 
 [El documento 55](docs/55_MVP_DESKTOP_RELEASE.md) conserva evidencia histórica de 1.0.0; su tamaño y checksum no describen la instalación actual.
 
+## Instalar en Linux (desde el código)
+
+La rama `linux` es `main` más el port a Linux. Se construye con las mismas dieciséis puertas que el instalador de
+Windows y queda instalada como cualquier otra aplicación, con su entrada en el menú. Se ha probado en Ubuntu 24.04
+x86_64 (KDE/X11). El script usa `apt`, así que sólo sirve en distribuciones basadas en Debian, y fuera de Ubuntu
+24.04 no se ha comprobado.
+
+    git clone -b linux https://github.com/srcacahuate619/moldesign-app.git
+    cd moldesign-app
+    bash scripts/install_linux.sh
+
+El script instala lo que falte y pide la contraseña sólo para los paquetes del sistema: Rust, Node 24 y `uv`,
+el runtime de Python (~3 GB), Vina, llama.cpp y xTB, estos tres verificados por SHA-256. Después construye el
+paquete `.deb`, lo sella e instala.
+Con la máquina libre, el build tarda unos 10 minutos; la primera vez, la descarga del runtime añade más. Hacen falta
+unos 25 GB libres para construir; instalada, la aplicación ocupa 3 GB.
+
+Para actualizar a los cambios nuevos de `main`:
+
+    bash scripts/install_linux.sh --upgrade
+
+Cada opción tiene nombre en inglés y en castellano (`--help`/`--ayuda`). Lo que no es igual que en Windows (el golden
+propio, la ausencia de la traza de búsqueda de Vina y lo que está sin probar) está en
+[docs/103_PORT_LINUX.md](docs/103_PORT_LINUX.md).
+
 ## Desarrollo
 
 > **Auditar o reproducir desde un fork:** [CONTRIBUTING.md](CONTRIBUTING.md) §2-§4 reúne los
 > comandos exactos de la CI, el aprovisionamiento del runtime, el build y la
-> verificación de los experimentos sellados (187 en el repositorio público al 2026-11-01, con
+> verificación de los experimentos sellados (193 en el repositorio público al 2026-12-22, con
 > FEP-06-PRE y FEP-06-PRE-2 retenidos hasta cerrar la ronda FEP-06-HUM; `python scripts/validar_sellos.py --check`
 > da la cifra vigente).
 
@@ -128,7 +168,8 @@ Para construir un instalador propio, sigue [BUILD_GUIDE.md](BUILD_GUIDE.md) y [C
 `git clone` trae el código, los manifiestos, los hashes y las estructuras
 curadas y los pesos propios versionados en `rescoring/artifacts/`. **No trae** el intérprete embebido ni los motores nativos: son 2,2 GB que se distribuyen aparte. Sin ellos no arranca ni
 `tauri dev`, porque el contenedor Rust exige `python-embed/python.exe` también
-en desarrollo.
+en desarrollo (en Linux, `python-embed/python`; allí lo aprovisiona entero
+`scripts/install_linux.sh --prepare-only`, en la rama `linux`).
 
 Lo primero, siempre, es preguntar qué falta:
 
@@ -208,12 +249,16 @@ científicas declaradas en `requirements.txt` estén realmente en el Python
 empaquetado. También bloquea secretos y estado local, verifica hashes, importa
 el stack científico, ejecuta Vina, arranca FastAPI y valida `/health`.
 
-Antes de stagear, cierra `llama-server.exe` y cualquier backend en marcha: un
+En Windows, antes de stagear, cierra `llama-server.exe` y cualquier backend en marcha: un
 `.dll` cargado no se puede reemplazar en Windows. `stage:desktop` lo detecta y
 aborta **sin** borrar el staging anterior.
 
 ## Documentación clave
 
+- [AGENTS.md](AGENTS.md): lo que el producto es hoy, medido, y las restricciones para quien toca el código.
+- [Índice de la documentación](docs/INDEX.md): qué documentos están vigentes y cuáles son históricos.
+- [Cambios de 1.0.4](docs/versions/1.0.4_cambios.md), la versión en desarrollo.
+- [Port a Linux](docs/103_PORT_LINUX.md): receta, actualización desde `main` y lo que no es equivalente.
 - [Mapa de alineación del producto](docs/53_MAPA_ALINEACION_PRODUCTO.md).
 - [Roadmap científico/producto](docs/50_ROADMAP.md).
 - [Limitaciones científicas](docs/19_LIMITATIONS.md): postmortem de julio de 2026; su nota de vigencia dice qué ya no describe el código.

@@ -56,6 +56,7 @@ Para construir y verificar desde un clon, empieza por [CONTRIBUTING.md](../CONTR
 | [95_ADR_MOTOR_MOLCY_EN_EL_INSTALADOR.md](95_ADR_MOTOR_MOLCY_EN_EL_INSTALADOR.md) | Motor Molcy independiente |
 | [100_ADR_MOLCHAT_EXTERNO.md](100_ADR_MOLCHAT_EXTERNO.md) | MolChat independiente y host |
 | [101_PROTOCOLO_MOLCHAT.md](101_PROTOCOLO_MOLCHAT.md) | Contrato con MolChat |
+| [103_PORT_LINUX.md](103_PORT_LINUX.md) | Port a Linux (rama `linux`): receta, actualización desde `main` y diferencias medidas |
 | [LICENSING.md](LICENSING.md) | Explicación de licencias; mandan los textos de raíz |
 
 ## Evidencia e históricos
@@ -85,6 +86,7 @@ Este listado localiza todos los ficheros públicos de `docs/`. La inclusión no 
 - [101_CORRIGENDA_SELLOS_AUDITORIA_20261020.md](101_CORRIGENDA_SELLOS_AUDITORIA_20261020.md)
 - [101_PROTOCOLO_MOLCHAT.md](101_PROTOCOLO_MOLCHAT.md)
 - [102_FASE_1B_CORRECCIONES.md](102_FASE_1B_CORRECCIONES.md)
+- [103_PORT_LINUX.md](103_PORT_LINUX.md)
 - [10_VINA_GPU_HYBRID.md](10_VINA_GPU_HYBRID.md)
 - [11_GPU_BENCHMARK_RESULTS.md](11_GPU_BENCHMARK_RESULTS.md)
 - [12_STRESS_TEST_1000.md](12_STRESS_TEST_1000.md)

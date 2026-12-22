@@ -13,7 +13,8 @@ vas a leer o modificar código.
 
 ## Qué es MolDesign hoy
 
-Una **aplicación de escritorio** (Windows, Tauri v2 + Next.js + FastAPI + Python
+Una **aplicación de escritorio** (Windows; Linux x86_64 en la rama `linux`, ver
+[«Plataformas»](#plataformas-windows-main-y-linux-rama-linux); Tauri v2 + Next.js + FastAPI + Python
 embebido) para producir, organizar y comunicar **evidencia computacional
 estructural** en etapas tempranas de investigación farmacológica.
 
@@ -637,6 +638,88 @@ entorno exacto de `src-tauri/src/backend.rs`, sirve el export real con la CSP de
 producción e inyecta un `window.__TAURI__`. **Ejecútalo antes de dar por buena
 cualquier corrección que toque empaquetado, CSP o estilos.**
 
+En Linux, la misma cadena se construye e instala desde la rama `linux` con
+`bash scripts/install_linux.sh` (ver la sección siguiente).
+
+---
+
+## Plataformas: Windows (`main`) y Linux (rama `linux`)
+
+MolDesign se desarrolla y se publica en Windows. Desde el 2026-12-22 hay además un
+port a **Linux x86_64 en la rama `linux`** del repositorio público: el árbol de
+`main` más un commit de port (`99d17c6c`) y la documentación de este apartado. Se
+construye con las mismas dieciséis puertas, sin quitar ni relajar ninguna, y se
+instala como paquete `.deb` (`mol-design`, en `/usr/lib/MolDesign`). Medido en
+Ubuntu 24.04 (KDE/X11, 4 núcleos, 13 GB, GPU AMD sin CUDA). Receta, cambios y lo que
+no es equivalente: [`docs/103_PORT_LINUX.md`](docs/103_PORT_LINUX.md).
+
+**Cómo fluyen los cambios.** El desarrollo ocurre en Windows y llega a `origin/main`
+por la rama `publico` (restricción 8). La rama `linux` no se desarrolla aparte: se
+pone al día fusionando `origin/main`, en un Linux y desde la rama `linux`:
+
+    bash scripts/install_linux.sh --upgrade      # alias: scripts/instalar_linux.sh --actualizar
+
+El script fusiona, rehace sólo lo que cambió (el runtime si cambió el lockfile,
+`npm ci` si cambió `package-lock.json`, los binarios de terceros si no coinciden con
+su SHA-256), pasa la cadena de puertas entera e instala. Si la fusión choca, se
+detiene sin tocar la rama y lista los archivos. Cada opción tiene nombre en inglés y
+en castellano (`--upgrade`/`--actualizar`, `--help`/`--ayuda`…), y los mensajes
+siguen el idioma del sistema.
+
+**Lo que pide trabajar en `main`.** Todo cambio de Windows acaba fusionándose en
+`linux`, y dos cosas lo rompen: un nombre o una ruta que sólo existe en Windows, y
+mover o reindentar código en los archivos que el port toca.
+
+1. **Nombres de binario por plataforma, en un solo sitio.** `python.exe`,
+   `vina.exe`, `obabel.exe`, `Scripts\` o `Lib\site-packages` no se escriben a mano.
+   En Rust ya existen `PYTHON_BIN`, `VINA_BIN` y `OBABEL_BIN` con `#[cfg]` en
+   `backend.rs`: úsalos también fuera de ese archivo (`backend::PYTHON_BIN`). En
+   `linux`, Python y los scripts npm los toman de `scripts/rutas_plataforma.py` y
+   `frontend/scripts/py-embebido.mjs`. Hoy esos dos archivos sólo existen en `linux`;
+   en Windows devuelven los nombres de siempre, así que llevarlos a `main` no cambia
+   nada allí y permite escribir código nuevo que sirva en las dos.
+2. **Rutas con `Path`/`join`, nunca con una `\` literal.** En Linux no separa
+   carpetas: `perfil_de_prueba.rs` creaba una carpeta llamada `MolDesign\data`.
+3. **Lo que sólo existe en Windows va detrás de una guarda.** En Rust,
+   `#[cfg(windows)]` con su rama `#[cfg(unix)]` o un error explícito (la papelera usa
+   `gio trash` en Linux; el backend vive en su propio grupo de procesos y se cierra con
+   SIGTERM al grupo). En Python, `sys.platform == "win32"` para `creationflags`,
+   `winreg`, `os.startfile` o la identidad MSIX. PowerShell, sólo en código que ya se
+   declara de Windows (hoy, el lanzador del motor de Molcy).
+4. **Los finales de línea cambian los hashes.** El receptor preparado sale con CRLF
+   en Windows y LF en Linux: el mismo texto con otro SHA-256. Por eso hay un golden
+   e2e por plataforma (`backend/tests/goldens/e2e_vina_3f75.linux.json`) y los sellos
+   «Verificado» medidos en Windows no valen en Linux. Un golden o un sello se mide en
+   la plataforma que describe; no se traslada.
+5. **Una puerta nueva tiene que poder correr en Linux** (nada de PowerShell ni de un
+   `.exe` fijo en `beforeBuildCommand`), o decir con un mensaje que sólo aplica a
+   Windows, como `verify_desktop_bundle.py` con el runtime de Visual C++ (en Linux
+   comprueba cada ELF con `ldd`).
+6. **No muevas ni reindentes bloques sin cambiarlos** en los archivos que `linux`
+   modifica. Editarlos es normal; un reformateo, una función movida o un bloque
+   metido en un `if` hacen chocar la fusión. La lista vigente:
+   `git diff --stat origin/main...origin/linux`; entre los que más cambia están
+   `bundle_helper.py`, `accept_evaluation_runtime.py`, `verify_desktop_bundle.py`,
+   `backend.rs`, `lib.rs` y los scripts de `frontend/package.json` que llaman a
+   Python.
+7. **Dependencias de npm.** `linux` lleva Next 16.5.3 (en 16.4.3, `next build` se
+   detiene por siete avisos de seguridad). Al subir Next en `main`, usa la misma
+   versión: si los dos `package-lock.json` difieren, la fusión choca (cómo
+   resolverlo, en el doc 103).
+8. **Comprobar en Linux** es `git checkout linux && bash scripts/install_linux.sh
+   --upgrade`. Sin un Linux a mano, al menos busca `.exe"` y `\\` en lo que añades.
+
+**Decisión abierta del propietario.** Llevar a `main` la capa de plataforma del
+commit de port (ramas `if`/`#[cfg]` que en Windows no cambian nada, más los
+archivos nuevos) dejaría a `linux` con sólo archivos propios, y las fusiones ya no
+podrían chocar. Antes hay que comprobarlo con un build de Windows.
+
+**Lo que no es igual en Linux** (detalle en el doc 103): el golden e2e propio
+(−5,679 frente a −5,634 kcal/mol, por los finales de línea, el confórmero de RDKit y
+otro binario de Vina); no hay traza de búsqueda de Vina (`vina_trace` es de Windows)
+y por tanto tampoco vídeo de la búsqueda en Molcy; el render de Molcy con Blender y
+la ruta CUDA de MolChat están sin probar; y no está en la CI.
+
 ---
 
 ## Restricciones que no debes romper
@@ -725,6 +808,13 @@ Cada una viene de un fallo real que costó al menos un instalador.
    `scripts/check_push_publico.py` es un hook `pre-push` que rechaza cualquier
    ref cuyo historial las toque o que añada una credencial. Si el hook no
    está, instálalo con `--instalar` antes de empujar nada.
+
+9. **Ningún nombre de Windows escrito a mano.** El 2026-12-22 el primer `.deb`
+   abría la ventana pero no arrancaba el motor: `lib.rs` buscaba
+   `python/python.exe` en vez de `backend::PYTHON_BIN`. Las pruebas de Open Babel,
+   con `obabel.exe` literal, se saltaban en Linux sin decir nada. Cada cambio de
+   `main` acaba en la rama `linux`; las reglas están en
+   [«Plataformas»](#plataformas-windows-main-y-linux-rama-linux).
 
 ---
 
@@ -1016,7 +1106,13 @@ párrafo contra el SBOM. Ver `docs/69_GATE_DE_RELEASE.md`.
   limpio: backend 5338 pasan y 0 fallos, `scripts/tests` 260, rescoring 318, sellos, humo de escritorio, Playwright y
   `build:desktop`. Saltó un defecto que Windows ocultaba: dos documentos enlazaban `<copia de seguridad>`, que `check_docs_links` daba por
   bueno en esta máquina y habría tumbado la CI. **Una prueba que dé por hecha la barra de Windows, un disco o `msedge` se ve en
-  Linux, no aquí.** No está en la CI y no hay instalador para Linux.
+  Linux, no aquí.** No está en la CI.
+- **Linux, aplicación instalada (2026-12-22, rama `linux`, Ubuntu 24.04 KDE/X11).** Las dieciséis puertas pasan
+  y el `.deb` se instala con `apt`. La aplicación abre desde el menú, y `/health` responde sano 8,9 s después de lanzarla:
+  Vina, Open Babel, RDKit, SQLite y el manifiesto de modelos. Al cerrarla, el motor muere con ella. La puerta de evaluación tarda
+  31–45 s por contrato (presupuesto 120 s). Pruebas: Rust 106/106 y Vitest 2933. La prueba entera de backend
+  no se ha repetido en Linux desde el 2026-10-31. No hay paquete publicado, la rama no está en la CI y no se ha
+  probado en otra distribución.
 - **Inventario de supuestos `SUPUESTOS-01` (2026-10-25).** Lo que el producto da por hecho sin medida, en dos barridos
   independientes: 50 entradas de Claude y 303 de Sol 6.1 (validadas cita por cita contra el commit; 14 de 15 correctas en una
   muestra a mano). La entrega está en `<entrega SUPUESTOS-01>`. Se miden por coste, con registro previo:
