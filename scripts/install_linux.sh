@@ -86,6 +86,16 @@ paso() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 nota() { printf '    %s\n' "$*"; }
 falla() { printf '\n\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# `next build` reescribe frontend/next-env.d.ts (un archivo generado que Next vuelve a escribir
+# antes de usarlo) en mitad del build. Sin esto, el sello del .deb diría «árbol con cambios sin
+# commitear» y la siguiente --upgrade se negaría a fusionar. Mientras dura el build, git lo ignora
+# (skip-worktree); al salir, por la vía que sea, se devuelve a su estado y a su contenido versionado.
+GENERADO="frontend/next-env.d.ts"
+restaurar_generado() {
+  git -C "$RAIZ" update-index --no-skip-worktree "$GENERADO" 2>/dev/null || true
+  git -C "$RAIZ" checkout -- "$GENERADO" 2>/dev/null || true
+}
+
 # Root sólo para apt: pkexec (ventana gráfica de contraseña) si hay sesión gráfica, si no sudo.
 como_root() {
   if [ "$(id -u)" = 0 ]; then "$@"
@@ -119,8 +129,7 @@ if [ "$ACTUALIZAR" = 1 ]; then
   paso "$(m "Actualizando desde $ORIGEN" "Upgrading from $ORIGEN")"
   rama="$(git branch --show-current)"
   [ "$rama" = linux ] || falla "$(m "estás en la rama '$rama'; la actualización se fusiona en 'linux'" "you are on branch '$rama'; upgrades are merged into 'linux'")"
-  # next build reescribe este archivo generado en cada build; no es un cambio del usuario.
-  git checkout -- frontend/next-env.d.ts 2>/dev/null || true
+  restaurar_generado
   git diff --quiet && git diff --cached --quiet \
     || falla "$(m "hay cambios sin commit en 'linux'; haz commit (o git stash) antes de actualizar" \
                   "there are uncommitted changes on 'linux'; commit (or git stash) them before upgrading")"
@@ -274,11 +283,13 @@ fi
 LOG="$LOG_DIR/install-linux-$(date +%Y%m%d-%H%M%S).log"
 paso "$(m "Construyendo (puertas completas, ~10 min con la máquina libre). Registro: ${LOG#"$RAIZ"/}" \
           "Building (full gate chain, ~10 min on an idle machine). Log: ${LOG#"$RAIZ"/}")"
+trap restaurar_generado EXIT
+git update-index --skip-worktree "$GENERADO"
 set +e
 ( cd frontend && npm run tauri:build ) 2>&1 | tee "$LOG"
 estado="${PIPESTATUS[0]}"
 set -e
-git checkout -- frontend/next-env.d.ts 2>/dev/null || true  # generado por next build
+restaurar_generado
 [ "$estado" = 0 ] || falla "$(m "el build no pasó; mira el registro: $LOG" "the build failed; see the log: $LOG")"
 
 VERSION="$(node -p "require('./frontend/src-tauri/tauri.conf.json').version")"
