@@ -287,6 +287,8 @@ DEB="$RAIZ/frontend/src-tauri/target/release/bundle/deb/MolDesign_${VERSION}_amd
 [ "$(sha_de "$DEB")" = "$(cut -d' ' -f1 "$DEB.sha256")" ] \
   || falla "$(m "el .deb no coincide con su sello $DEB.sha256" "the .deb does not match its seal $DEB.sha256")"
 nota "$(m "paquete" "package"): ${DEB#"$RAIZ"/} ($(du -h "$DEB" | cut -f1), $(m "sellado" "sealed"))"
+# El árbol desempaquetado que Tauri deja junto al .deb (~3 GB) ya no sirve: el sello cubre el .deb.
+rm -rf "${DEB%.deb}"
 
 # ── 8. Instalar ──────────────────────────────────────────────────────────────
 if [ "$INSTALAR" = 1 ]; then
