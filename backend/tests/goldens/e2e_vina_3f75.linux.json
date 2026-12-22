@@ -1,0 +1,1404 @@
+{
+  "condiciones": "Linux x86-64; CPython 3.11.9 de python-build-standalone 20240814; Vina 1.2.7 oficial (vina_1.2.7_linux_x86_64, sin instrumentar, sin traza de búsqueda), binario f31f774f723bba7bbe6e9d1c47577020eea9a8da16424284c043d22593570644; Meeko 0.7.1; RDKit 2025.9.6 (manylinux); dimorphite_dl 2.0.2; 3F75; semilla 42 en PRO; receta del receptor v7. Archivos de texto con LF. No es comparable byte a byte con el golden de Windows (ver GOLDEN_E2E en este script).",
+  "golden_version": 1,
+  "normal": {
+    "affinity_kcal": -4.89,
+    "execution": {
+      "box_center": [
+        43.21,
+        2.19,
+        46.19
+      ],
+      "box_size": [
+        25.4,
+        25.4,
+        25.4
+      ],
+      "cpu": 0,
+      "ligand_input_sha256": "77504aedf2f1b605fab9b9d2269e7cc46ec5c5ae689415b857e689af6776ce5f",
+      "ligand_pdbqt_sha256": "f2898bfa8f7aaf2329694a712ac02428d480ce9c8379c06a5fcb23a281befabb",
+      "poses_sha256": "f18483abbec32e5d32262ece1bb9f59b88d723c3bcdd7005ddad777e9ee301d1",
+      "receptor_prep": {
+        "backbone_gaps": [],
+        "chain": "A",
+        "cofactor_templates_sha256": "11e19414717c112df6a7c598973d0199a7be1f590d8773fc75ce70dd94681fbd",
+        "cofactors_outside_site": [],
+        "cofactors_whitelist": [],
+        "meeko_parameterized_json_sha256": "3f0c71cd96e6768e492280778cf8fefeb9fc16478622847b8e12fdb6db118441",
+        "prepared_chains": [
+          "A",
+          "P"
+        ],
+        "protonation_method": "Meeko 0.7.1; asignación por plantilla, sin pH experimental declarado",
+        "recipe_hash": "86e30876a085d1c05f5f0e0a5567601c0bd419b5a955850bba38a4a51863d590",
+        "removed_residues": [],
+        "site_chains": [
+          "A",
+          "P"
+        ],
+        "source": "meeko_report",
+        "species_diff": {
+          "near_site": {
+            "margin_A": 6.0,
+            "preserved": [],
+            "protein_residues_removed": {
+              "P": 1
+            },
+            "removed": [
+              {
+                "category": "other_heteroatom",
+                "chain": "A",
+                "distance_to_box_A": 3.349,
+                "insertion_code": "",
+                "name": "CL",
+                "residue_number": "301"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.778,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "401"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.128,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "402"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "405"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.056,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "408"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "409"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.345,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "411"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.474,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "414"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "415"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.937,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "417"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.771,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "418"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.243,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "419"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.606,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "420"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "421"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.886,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "422"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.61,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "423"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.956,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "424"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.487,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "429"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.336,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "430"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.435,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "432"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "440"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.877,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "443"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.861,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "444"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 1.369,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "445"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "447"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "450"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.312,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "452"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 1.862,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "454"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "455"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.951,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "456"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.84,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "458"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "459"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "463"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.719,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "464"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "465"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.624,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "466"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.214,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "469"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "470"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "471"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "474"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.556,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "477"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "478"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.51,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "479"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "480"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.399,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "482"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.19,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "484"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.138,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "489"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "491"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 1.237,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "502"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "516"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.425,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "517"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 2.543,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "301"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 2.947,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "302"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 1.144,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "303"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "305"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "306"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 2.203,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "313"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "314"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "318"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "320"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 5.077,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "321"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 4.847,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "323"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "324"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 5.104,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "326"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 5.936,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "328"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "335"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "336"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "337"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "343"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.741,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "344"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 1.213,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "345"
+              }
+            ]
+          },
+          "preserved": {
+            "atom_records": 1391,
+            "metals": 0,
+            "organic_cofactors": 0,
+            "waters": 0
+          },
+          "reason": "La fuente incluye 2 cadena(s); el receptor de la corrida sólo conserva 'A+P'.",
+          "removed": {
+            "metals": 0,
+            "organic_cofactors": 0,
+            "other_hetatm": 7,
+            "waters": 167
+          },
+          "removed_species": [
+            {
+              "atom_count": 1,
+              "category": "other_heteroatom",
+              "residue_code": "BR"
+            },
+            {
+              "atom_count": 2,
+              "category": "other_heteroatom",
+              "residue_code": "CL"
+            },
+            {
+              "atom_count": 4,
+              "category": "other_heteroatom",
+              "residue_code": "EDO"
+            },
+            {
+              "atom_count": 167,
+              "category": "water",
+              "residue_code": "HOH"
+            }
+          ],
+          "route_input": {
+            "atom_records": 1391,
+            "chains": [
+              "A",
+              "P"
+            ],
+            "hetatm_records": 0,
+            "metals": 0,
+            "organic_cofactors": 0,
+            "other_hetatm": 0,
+            "waters": 0
+          },
+          "site_ligand": null,
+          "source": {
+            "atom_records": 2370,
+            "chains": [
+              "A",
+              "P"
+            ],
+            "hetatm_records": 174,
+            "metals": 0,
+            "organic_cofactors": 0,
+            "other_hetatm": 7,
+            "waters": 167
+          },
+          "state": "evaluado"
+        },
+        "truncated_sidechains": []
+      },
+      "receptor_sha256": "18cdff062120c096b9a5b80b565e2b4b13c76848e42bc89a4e7b951473f9cd05",
+      "toolchain": {
+        "dimorphite_dl": "2.0.2",
+        "meeko": "0.7.1",
+        "rdkit": "2025.9.6",
+        "vina": "1.2.7"
+      }
+    },
+    "ligand_smiles_acoplado": "CC(=O)Nc1ccc(O)cc1",
+    "model_used": "universal",
+    "pose_selection_contract": "pose_selection/v1",
+    "protocol": {
+      "contract": "docking_protocol/v2",
+      "engine": "vina",
+      "exhaustiveness": 8,
+      "num_poses": 9,
+      "seed": 42
+    },
+    "receptor_sha256": "18cdff062120c096b9a5b80b565e2b4b13c76848e42bc89a4e7b951473f9cd05",
+    "vina_version": "1.2.7"
+  },
+  "plataforma": "linux-x86_64",
+  "pro": {
+    "affinity_kcal": -5.679,
+    "execution": {
+      "box_center": [
+        43.21,
+        2.19,
+        46.19
+      ],
+      "box_size": [
+        25.4,
+        25.4,
+        25.4
+      ],
+      "cpu": 0,
+      "ligand_input_sha256": "d6dec07fa175bd512225220cfee05b1a97bf598e82184b9135e1ba1916acae1b",
+      "ligand_pdbqt_sha256": "8057866bad6f9d48ad3284f7378dfea54c1a65ba44ddda245de401e66de87151",
+      "poses_sha256": "02098c191fe59cc4830b54a9acdc30d100eef9c93250404eb272c5ae60b9610f",
+      "receptor_prep": {
+        "backbone_gaps": [],
+        "chain": "A",
+        "cofactor_templates_sha256": "11e19414717c112df6a7c598973d0199a7be1f590d8773fc75ce70dd94681fbd",
+        "cofactors_outside_site": [],
+        "cofactors_whitelist": [],
+        "meeko_parameterized_json_sha256": "3f0c71cd96e6768e492280778cf8fefeb9fc16478622847b8e12fdb6db118441",
+        "prepared_chains": [
+          "A",
+          "P"
+        ],
+        "protonation_method": "Meeko 0.7.1; asignación por plantilla, sin pH experimental declarado",
+        "recipe_hash": "86e30876a085d1c05f5f0e0a5567601c0bd419b5a955850bba38a4a51863d590",
+        "removed_residues": [],
+        "site_chains": [
+          "A",
+          "P"
+        ],
+        "source": "meeko_report",
+        "species_diff": {
+          "near_site": {
+            "margin_A": 6.0,
+            "preserved": [],
+            "protein_residues_removed": {
+              "P": 1
+            },
+            "removed": [
+              {
+                "category": "other_heteroatom",
+                "chain": "A",
+                "distance_to_box_A": 3.349,
+                "insertion_code": "",
+                "name": "CL",
+                "residue_number": "301"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.778,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "401"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.128,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "402"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "405"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.056,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "408"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "409"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.345,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "411"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.474,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "414"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "415"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.937,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "417"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.771,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "418"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.243,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "419"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.606,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "420"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "421"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.886,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "422"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.61,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "423"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.956,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "424"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.487,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "429"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.336,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "430"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.435,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "432"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "440"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.877,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "443"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.861,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "444"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 1.369,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "445"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "447"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "450"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.312,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "452"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 1.862,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "454"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "455"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.951,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "456"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.84,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "458"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "459"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "463"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.719,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "464"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "465"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.624,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "466"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.214,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "469"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "470"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "471"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "474"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.556,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "477"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "478"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 2.51,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "479"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "480"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 5.399,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "482"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 4.19,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "484"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 3.138,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "489"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "491"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 1.237,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "502"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "516"
+              },
+              {
+                "category": "water",
+                "chain": "A",
+                "distance_to_box_A": 0.425,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "517"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 2.543,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "301"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 2.947,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "302"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 1.144,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "303"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "305"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "306"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 2.203,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "313"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "314"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "318"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "320"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 5.077,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "321"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 4.847,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "323"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "324"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 5.104,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "326"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 5.936,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "328"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "335"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "336"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "337"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.0,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "343"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 0.741,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "344"
+              },
+              {
+                "category": "water",
+                "chain": "P",
+                "distance_to_box_A": 1.213,
+                "insertion_code": "",
+                "name": "HOH",
+                "residue_number": "345"
+              }
+            ]
+          },
+          "preserved": {
+            "atom_records": 1391,
+            "metals": 0,
+            "organic_cofactors": 0,
+            "waters": 0
+          },
+          "reason": "La fuente incluye 2 cadena(s); el receptor de la corrida sólo conserva 'A+P'.",
+          "removed": {
+            "metals": 0,
+            "organic_cofactors": 0,
+            "other_hetatm": 7,
+            "waters": 167
+          },
+          "removed_species": [
+            {
+              "atom_count": 1,
+              "category": "other_heteroatom",
+              "residue_code": "BR"
+            },
+            {
+              "atom_count": 2,
+              "category": "other_heteroatom",
+              "residue_code": "CL"
+            },
+            {
+              "atom_count": 4,
+              "category": "other_heteroatom",
+              "residue_code": "EDO"
+            },
+            {
+              "atom_count": 167,
+              "category": "water",
+              "residue_code": "HOH"
+            }
+          ],
+          "route_input": {
+            "atom_records": 1391,
+            "chains": [
+              "A",
+              "P"
+            ],
+            "hetatm_records": 0,
+            "metals": 0,
+            "organic_cofactors": 0,
+            "other_hetatm": 0,
+            "waters": 0
+          },
+          "site_ligand": null,
+          "source": {
+            "atom_records": 2370,
+            "chains": [
+              "A",
+              "P"
+            ],
+            "hetatm_records": 174,
+            "metals": 0,
+            "organic_cofactors": 0,
+            "other_hetatm": 7,
+            "waters": 167
+          },
+          "state": "evaluado"
+        },
+        "truncated_sidechains": []
+      },
+      "receptor_sha256": "18cdff062120c096b9a5b80b565e2b4b13c76848e42bc89a4e7b951473f9cd05",
+      "toolchain": {
+        "dimorphite_dl": "2.0.2",
+        "meeko": "0.7.1",
+        "rdkit": "2025.9.6",
+        "vina": "1.2.7"
+      }
+    },
+    "ligand_smiles_acoplado": "CC(=O)Oc1ccccc1C(=O)[O-]",
+    "model_used": "universal",
+    "pose_selection_contract": "pose_selection/v1",
+    "protocol": {
+      "contract": "docking_protocol/v2",
+      "engine": "vina",
+      "exhaustiveness": 8,
+      "num_poses": 9,
+      "seed": 42
+    },
+    "receptor_sha256": "18cdff062120c096b9a5b80b565e2b4b13c76848e42bc89a4e7b951473f9cd05",
+    "vina_version": "1.2.7"
+  },
+  "protocolo": "evaluation_e2e_vina/1"
+}

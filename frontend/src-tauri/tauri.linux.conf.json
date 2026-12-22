@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": [
+      "deb"
+    ],
+    "category": "Education",
+    "shortDescription": "Evidencia estructural reproducible para investigación",
+    "linux": {
+      "deb": {
+        "section": "science"
+      }
+    }
+  }
+}

@@ -148,6 +148,11 @@ tools/openbabel/*.tar.gz
 !tools/openbabel/openbabel-manifest.json
 !tools/openbabel/LICENSE-GPL-2.0.txt
 !tools/openbabel/README-PROCEDENCIA.md
+# Linux (scripts/stage_openbabel_tool_linux.py): las bibliotecas, los plugins y
+# los datos tampoco viajan en git; el manifiesto de Linux sí.
+tools/openbabel/lib/
+tools/openbabel/share/
+!tools/openbabel/openbabel-manifest.linux.json
 
 # ── Data pesada regenerable (PDBs de targets, seed SQLite) ─────────────
 # Los PDBs se descargan vía download_missing_pdbs.py. molgraph_seed.db es un

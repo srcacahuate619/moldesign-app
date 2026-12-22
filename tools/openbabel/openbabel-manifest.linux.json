@@ -1,0 +1,1013 @@
+{
+  "archivos": {
+    "bin/obabel": {
+      "bytes": 397,
+      "origen": "lanzador de MolDesign (fija BABEL_LIBDIR/BABEL_DATADIR)",
+      "sha256": "dc63a8721a46f8f06121f7ea533f96454420f21769c9786a08b59879cf1b45a8"
+    },
+    "bin/obabel.bin": {
+      "bytes": 37512,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3f80d4c562e9a888371d136b61582c5b3c048d76b5c648518a558927b5db417a"
+    },
+    "lib/libinchi.so.0": {
+      "bytes": 1295809,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "42497b326efd4714bc3d604478963d812ea5f75e4cfc88b5ead0721397ce4e7d"
+    },
+    "lib/libopenbabel.so.7": {
+      "bytes": 3185408,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f0428f14dadfb44a2ffbe814af946cb87755ebfad82ce4e737b92249ec1dc6ef"
+    },
+    "lib/openbabel/3.1.0/APIInterface.so": {
+      "bytes": 36529,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "0d9925ff81eaeee9e036f09912a48dd71ee564dd9a7546aacccca3e9f34f04d2"
+    },
+    "lib/openbabel/3.1.0/CSRformat.so": {
+      "bytes": 45185,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "aacdf37bc9be4d567eec5a4106503421b9f446c108d27158b0f5a0d43552fcdb"
+    },
+    "lib/openbabel/3.1.0/MCDLformat.so": {
+      "bytes": 129353,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c157bf4b280d8fddb05fd5c6e9eaf6f695dd8b8b9db9913a79c94d9ff4f9e5eb"
+    },
+    "lib/openbabel/3.1.0/MNAformat.so": {
+      "bytes": 75977,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "a6519edfb88c5853f1744cbb4be7c72bdafe957b3c04b34db008d769d21a4591"
+    },
+    "lib/openbabel/3.1.0/PQSformat.so": {
+      "bytes": 71297,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1f2fbee31c1a78978c426d484e7767b9067a700c785a43f610c7407f7a715986"
+    },
+    "lib/openbabel/3.1.0/abinitformat.so": {
+      "bytes": 58129,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "cfbf62583a1b2a421602838afdb40f0ef749b9048db68f9ff47ac87add804252"
+    },
+    "lib/openbabel/3.1.0/acesformat.so": {
+      "bytes": 76033,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3914e1e900c9bfee6b77ebe34d497dfd99b0dc6afee917f6d8f1cc49eae1a4f7"
+    },
+    "lib/openbabel/3.1.0/acrformat.so": {
+      "bytes": 49425,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f4dfde5e7ce4b7de05dfeb47ddbf55c998c979679086f0e610bea1a29f46e22d"
+    },
+    "lib/openbabel/3.1.0/adfformat.so": {
+      "bytes": 133065,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "2a0da73e3f90260cc009e35820d0a36e2873a8b9b57dff0d936269cd775ebf85"
+    },
+    "lib/openbabel/3.1.0/alchemyformat.so": {
+      "bytes": 53929,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ec4742ddda8c61e5f393098bfe4c90e99f7149d13d9a0e633a59aca646629c21"
+    },
+    "lib/openbabel/3.1.0/amberformat.so": {
+      "bytes": 53609,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ac6abb6ddaf69cb71368d765e00287b8399b3b8b879ca8eb8463e594fda98aad"
+    },
+    "lib/openbabel/3.1.0/aoforceformat.so": {
+      "bytes": 75313,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "536ae79ae25d05ed74978df780ccd9026fa566cf6e1e33d43d22f9f84a92feb7"
+    },
+    "lib/openbabel/3.1.0/asciiformat.so": {
+      "bytes": 75937,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "25458d1571406ea3619352dcc0d087d237f0646f6947d2e7c391871428ce892a"
+    },
+    "lib/openbabel/3.1.0/balstformat.so": {
+      "bytes": 54025,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "741ccb6266b96f5377a44b2c4945ec300e028266f3946cfc61f555beb613a236"
+    },
+    "lib/openbabel/3.1.0/bgfformat.so": {
+      "bytes": 67169,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "8085b25acaafb62baeb935478930399c3cb98888b35b59f84c47fec22d8806ed"
+    },
+    "lib/openbabel/3.1.0/boxformat.so": {
+      "bytes": 53569,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "da470523232bf8d7119dfb3297a175e5c50a80120f67b5f83f1f3de2e7122da2"
+    },
+    "lib/openbabel/3.1.0/cacaoformat.so": {
+      "bytes": 71681,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e6edd47e20d9a9c4be581b809460d92167333c351cd46cacd3ced55dfe16188f"
+    },
+    "lib/openbabel/3.1.0/cacheformat.so": {
+      "bytes": 53417,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7433abd84206d43759c3b8aa4580e65fe11c6f76795d92aad3805988e485d28c"
+    },
+    "lib/openbabel/3.1.0/carformat.so": {
+      "bytes": 53793,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "06b2130996aa888d375cfb38a8f1ef6da6d6b9034ce87ff4e3e3c28492cbd2e5"
+    },
+    "lib/openbabel/3.1.0/castepformat.so": {
+      "bytes": 58105,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "49a09dd2d56c8f47398c36502f190e1d9dd396a2ac70ca71b56ae0efafa206e7"
+    },
+    "lib/openbabel/3.1.0/cccformat.so": {
+      "bytes": 49281,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "dc65827757a41dc8e02a1f051aee8757e48a24e26ec723d4aff2e8d3d63016cc"
+    },
+    "lib/openbabel/3.1.0/cdxmlformat.so": {
+      "bytes": 102921,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "2d6cde6a38d6c6754b83fa958a35d8dac4dd7ddcb29bf4c7e41598572c5a1333"
+    },
+    "lib/openbabel/3.1.0/chem3dformat.so": {
+      "bytes": 67417,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "440fbf03c9197b2a470e46bac344270f06421b6afb633fe8ceef1ea05c5f6c88"
+    },
+    "lib/openbabel/3.1.0/chemdoodlejsonformat.so": {
+      "bytes": 158577,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "873046109886056cd805a0226b1841991773a953d8b97df46dc61095ac91674e"
+    },
+    "lib/openbabel/3.1.0/chemdrawcdx.so": {
+      "bytes": 129417,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "2ee1db69c98c41e566f22a0cb2ea0578f50114e351e2e6f3193b464408246ab7"
+    },
+    "lib/openbabel/3.1.0/chemdrawct.so": {
+      "bytes": 53881,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "289e5f1c9adc648db6c0a0e5519111fe2a42aaeec84d8efd4c37070eb665237d"
+    },
+    "lib/openbabel/3.1.0/chemkinformat.so": {
+      "bytes": 158745,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3660c0f0ab1b6c5521c939addf7a6c7a05b105809acf82fcbde371b3bfc85220"
+    },
+    "lib/openbabel/3.1.0/chemtoolformat.so": {
+      "bytes": 49297,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "0ce8caa1df6d05bd08fda5d81bd64e0296a7041fbe0644423b53f07f8d12357c"
+    },
+    "lib/openbabel/3.1.0/cifformat.so": {
+      "bytes": 260217,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1b0263a73e73768e7ae84b86b411d5c0a7469a32c5c95395746ae749e8b5f532"
+    },
+    "lib/openbabel/3.1.0/cmlformat.so": {
+      "bytes": 301041,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ffdb82664574e4c7f0d10835c534b0f0742d213d517ce8edf0bacc394ab6c7ca"
+    },
+    "lib/openbabel/3.1.0/cmlreactformat.so": {
+      "bytes": 168297,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "8597c80c96ec666c0202f309b74cef56259958737c27c206d2ace39a0469e9ca"
+    },
+    "lib/openbabel/3.1.0/cofformat.so": {
+      "bytes": 84569,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3aeea7339e3ae14373e53ebf6c8ba69679eb693b69de5d0d9bddddbadcdc1384"
+    },
+    "lib/openbabel/3.1.0/confabreport.so": {
+      "bytes": 71217,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "cbe05bf08bde1e6afcbd4e61f94abacee7111d06101f5d30ed58da26d273ea1f"
+    },
+    "lib/openbabel/3.1.0/copyformat.so": {
+      "bytes": 36041,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ff59fdf44a98773a578f91c88d1df9de38267bd96853199ee552625472e1349a"
+    },
+    "lib/openbabel/3.1.0/crkformat.so": {
+      "bytes": 75425,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5047048daee7dd64eb57e574312478ec4a0ca0cf9cf4fb378c969a8d721054f6"
+    },
+    "lib/openbabel/3.1.0/crystal09format.so": {
+      "bytes": 83937,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3fc5379e310791c4c737b726cb44e4e12b74e28b59e15cf5defb663d1289c4e9"
+    },
+    "lib/openbabel/3.1.0/cssrformat.so": {
+      "bytes": 53689,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "94a1d62e5b0873555869bdcc592b85870fe94d7481ae7e0db531293616d7290e"
+    },
+    "lib/openbabel/3.1.0/daltonformat.so": {
+      "bytes": 71065,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "d24c6cfc7e33e8dd5b3d49be1f5849175727081fc933e08fa1f9119429a1969b"
+    },
+    "lib/openbabel/3.1.0/dlpolyformat.so": {
+      "bytes": 118225,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5065fd8160e200b20fdfa4c4f12c27acee972699b5d97b15b35f564af288ad4d"
+    },
+    "lib/openbabel/3.1.0/dmolformat.so": {
+      "bytes": 53873,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b8ca437560648c0a02341e3a5fff0cb5b0ff85e35abbf1a8d3755dc5fd00dade"
+    },
+    "lib/openbabel/3.1.0/exyzformat.so": {
+      "bytes": 83969,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e86c6753ed1975367e690bf4acd8397324c2bb3c1d2c3d7d3a4e71a01fdc81fa"
+    },
+    "lib/openbabel/3.1.0/fastaformat.so": {
+      "bytes": 321537,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "d07fbf254f9490bc528b913870fd0f1682f3a93f26e0cb26afcadd9bb83bce05"
+    },
+    "lib/openbabel/3.1.0/fastsearchformat.so": {
+      "bytes": 110929,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c3d6c2dc4e87fe6fdfbba2f790f944cbd6a07366155df036ed76da3f2ba0e661"
+    },
+    "lib/openbabel/3.1.0/fchkformat.so": {
+      "bytes": 114401,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7528b12f953f087df881dfdd35f98d346c66f571a846717be7ccc48532661491"
+    },
+    "lib/openbabel/3.1.0/featformat.so": {
+      "bytes": 53809,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e20ccb17ef7cce7a4516b4c25f262a323de0e28d96c1e34e782cbce2a58f9825"
+    },
+    "lib/openbabel/3.1.0/fhformat.so": {
+      "bytes": 49441,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1d99c31636ddb18116f44c7782cbb698181a9fc2e58f4b37646c680a75c0edf3"
+    },
+    "lib/openbabel/3.1.0/fhiaimsformat.so": {
+      "bytes": 54121,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "bec2d48f59f7881cefda93d54f1887397648533877c3d9753a79e4797f9b0b9b"
+    },
+    "lib/openbabel/3.1.0/fingerprintformat.so": {
+      "bytes": 62649,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "79be755f8924eb454e5a76121d8cfd70f07eff5598845ecb12b77f4a4e996449"
+    },
+    "lib/openbabel/3.1.0/fpsformat.so": {
+      "bytes": 62553,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c86889f25b08765c04d03795a5c13461d793923ef06dff37df5a3d30fbdddd54"
+    },
+    "lib/openbabel/3.1.0/freefracformat.so": {
+      "bytes": 58649,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c5fa0b3950df1ad9c30d1868ce5e29a2103eb482abe8aad55f166e6fc5595408"
+    },
+    "lib/openbabel/3.1.0/gamessformat.so": {
+      "bytes": 140793,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b62d828b86a97c22b0e3772a3f13c169b458620489c55e4ded457fd6dfff4e2b"
+    },
+    "lib/openbabel/3.1.0/gamessukformat.so": {
+      "bytes": 149225,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "08d69ff06210af4afae2f0e48b62b74599f2d323b786d9904f3496f590f8a3bf"
+    },
+    "lib/openbabel/3.1.0/gausscubeformat.so": {
+      "bytes": 96833,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "a803ea576cec3ac6bdddc1b3778e69d7d1cf98ac36d12723ff994fae35a736d1"
+    },
+    "lib/openbabel/3.1.0/gaussformat.so": {
+      "bytes": 185161,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "411a7831e4edf8e3274b21c08d2179b8df10ffab85ed21d3050dc646cbf98b81"
+    },
+    "lib/openbabel/3.1.0/gausszmatformat.so": {
+      "bytes": 80529,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "93726610c98857d14b0e3e99eae5774fc8da7e965213ac61a5509b31a18d4648"
+    },
+    "lib/openbabel/3.1.0/ghemicalformat.so": {
+      "bytes": 53889,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "06a13c355a8155903d6bf017648238627d52cba2316d1ac1be57774b109fe965"
+    },
+    "lib/openbabel/3.1.0/groformat.so": {
+      "bytes": 89297,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "657893b34b46834d8b018b9584ae283f615617789fc556930eb6f3136fdda8f7"
+    },
+    "lib/openbabel/3.1.0/gromos96format.so": {
+      "bytes": 45329,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "a1a6b18211a484b53bedadcf901528ae1fd4e20b6a0592be41743d80b6bbcecd"
+    },
+    "lib/openbabel/3.1.0/gulpformat.so": {
+      "bytes": 62121,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "25c12605d65dbfaee0f53717ec48bdf643a00dd98943eb6b8a2cbf62134afd06"
+    },
+    "lib/openbabel/3.1.0/hinformat.so": {
+      "bytes": 53745,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1ae0b1aff692bf92d260965d18877018943cb13b094b057ac0cc000c1545d00a"
+    },
+    "lib/openbabel/3.1.0/inchiformat.so": {
+      "bytes": 151193,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5c6f43cf002b527c0d9f063c6a0e8cd602f118fe97b524e8dee784be996f5d28"
+    },
+    "lib/openbabel/3.1.0/jaguarformat.so": {
+      "bytes": 71449,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1081214354bfa0f00800f1a178ca6363eb2f0a525979e51f6060b22922df72b6"
+    },
+    "lib/openbabel/3.1.0/lmpdatformat.so": {
+      "bytes": 87689,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e585636f1910cda3949aeb913b0e8e361b8f813e04a42973e79eb0ac69967144"
+    },
+    "lib/openbabel/3.1.0/lpmdformat.so": {
+      "bytes": 163257,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5e7fa91c7ebcf465a6d6ec4ad105fff9530f25314e7149c474e5101a00db170a"
+    },
+    "lib/openbabel/3.1.0/mdffformat.so": {
+      "bytes": 106185,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "594ff26adabcd2b78906f3bff3051a5e829c6680acd4abc0bb3d074cae13ae74"
+    },
+    "lib/openbabel/3.1.0/mdlformat.so": {
+      "bytes": 261801,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c13577a58999c806abd32bdb882a58b3c652db95fe1e4ac4b16de73c76c8ccb4"
+    },
+    "lib/openbabel/3.1.0/mmcifformat.so": {
+      "bytes": 141601,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "af0392f48ddd080a6dbe7b375584d55e1751d82b1d8e9e295639b067e824d40d"
+    },
+    "lib/openbabel/3.1.0/mmodformat.so": {
+      "bytes": 67193,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "6d0aab704676eaeff580b4088fd2598f2f95d855543d8aabecabea72259194a6"
+    },
+    "lib/openbabel/3.1.0/mol2format.so": {
+      "bytes": 98265,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ecd425fb718097669ac70cbcad983169c3901f4dccec6236276d2624833194bb"
+    },
+    "lib/openbabel/3.1.0/moldenformat.so": {
+      "bytes": 101985,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "75860a9bad363b2e4b574cb81cc1d32de84f1d35d723be2911a6af6589c1583e"
+    },
+    "lib/openbabel/3.1.0/molproformat.so": {
+      "bytes": 80617,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "a8bc15b98af5cf89ee5b78576c9d4f30caa0842d3cfcdaadaba97014634aeeef"
+    },
+    "lib/openbabel/3.1.0/molreport.so": {
+      "bytes": 49385,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e84dea87bd18885974e70509b375aa969bc4d3071adc86ecd19df6a71ce351ca"
+    },
+    "lib/openbabel/3.1.0/mopacformat.so": {
+      "bytes": 123937,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3cb0da6288b4fe0a14e70204b39f80c937bfdfad184c3deee0a0e81eaaf55128"
+    },
+    "lib/openbabel/3.1.0/mpdformat.so": {
+      "bytes": 58001,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b864b4a943f505df4627fbe0d3d52d621d8d22323be864a39c6757c4d2106c71"
+    },
+    "lib/openbabel/3.1.0/mpqcformat.so": {
+      "bytes": 53929,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "996c62335889e2a2af81c9c7a3292f53323e9605a509f762ac1ed708e0c14357"
+    },
+    "lib/openbabel/3.1.0/msiformat.so": {
+      "bytes": 58249,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e61715b0a606eead543cc50975ee4a76c92c1ad338e3a0fa9d5fa7c96e22914a"
+    },
+    "lib/openbabel/3.1.0/msmsformat.so": {
+      "bytes": 45137,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c646552224e542cf46deea63527811def007eb247f5d9ffd19e5dc1680a992e0"
+    },
+    "lib/openbabel/3.1.0/nulformat.so": {
+      "bytes": 32065,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "30168a0a80e72ae949a339129ea7991b39cac6d050d97b50a19ebd869039641a"
+    },
+    "lib/openbabel/3.1.0/nwchemformat.so": {
+      "bytes": 132593,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "0267e216c6b3f4e1a43131e8c5fe776da0c5d2d18bdde69b86112c95932ecb61"
+    },
+    "lib/openbabel/3.1.0/opendxformat.so": {
+      "bytes": 75665,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "fb21d55a541a911407b2fb90c906f58b08e7d27a0fe1c234daa92b51df415bc7"
+    },
+    "lib/openbabel/3.1.0/orcaformat.so": {
+      "bytes": 128393,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "50ebf964f76b61508646004f66153babd77015c9895a25f5a32a4e9f6239f872"
+    },
+    "lib/openbabel/3.1.0/outformat.so": {
+      "bytes": 53449,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "0373e9e47a500665acafccdb890176fbc7c2ffd702eb57baa2b738b120f572dd"
+    },
+    "lib/openbabel/3.1.0/painterformat.so": {
+      "bytes": 67025,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ef5b14c20a83ed09810d3ab7c8a2e4d67ac208871b789e41bbe5136968ebeaf8"
+    },
+    "lib/openbabel/3.1.0/pcmodelformat.so": {
+      "bytes": 54113,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7253bd9be25db11b606a8b10646fb375611c9248875564aef387240052498a52"
+    },
+    "lib/openbabel/3.1.0/pdbformat.so": {
+      "bytes": 136569,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "99888d6fdd2eb3e75af1c280797e86af9857a40e2d2d761293f92e4f29975c13"
+    },
+    "lib/openbabel/3.1.0/pdbqtformat.so": {
+      "bytes": 149337,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7436b8685e255e867a33e2bd03787c0d8d3b2e704f66e3c7d9ac5a54a314f8ba"
+    },
+    "lib/openbabel/3.1.0/plugin_charges.so": {
+      "bytes": 377560,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "31fc997b49f34f6784b35a70f5958e46c1e355e8d16832bdacd4b3843899d92f"
+    },
+    "lib/openbabel/3.1.0/plugin_descriptors.so": {
+      "bytes": 92504,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "698dc6da6d4ec2101ad519a81bb930ee89ddaa9d0bebdf7fb0b6b74ae511bc6b"
+    },
+    "lib/openbabel/3.1.0/plugin_fingerprints.so": {
+      "bytes": 103960,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5d57d50443b0d482435badee5f1407545f65954dca09129e7be38c631d28c2d0"
+    },
+    "lib/openbabel/3.1.0/plugin_forcefields.so": {
+      "bytes": 531240,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3a012930d3e85b3b6aebefdb738ba814845b9dd8560d82776c37459771bbdeb5"
+    },
+    "lib/openbabel/3.1.0/plugin_ops.so": {
+      "bytes": 372320,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "338c2c63e3a0946026d7b4c85164d174b3530aeda5e0264f6abc509f78c6d418"
+    },
+    "lib/openbabel/3.1.0/png2format.so": {
+      "bytes": 89689,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "8023fa615e440feaa7a37d2f7da1c6c63641f8d765456b9112b71dbcffbc4eda"
+    },
+    "lib/openbabel/3.1.0/pngformat.so": {
+      "bytes": 57833,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "8bd582e6d96663f2312a605449d53459841c1dba7c8eb5e695e36d1f94602e3c"
+    },
+    "lib/openbabel/3.1.0/pointcloudformat.so": {
+      "bytes": 58041,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "8075755f5d9ab9bf5ca96587c8885486a8421617521460c013e4a8357f4e693f"
+    },
+    "lib/openbabel/3.1.0/posformat.so": {
+      "bytes": 58521,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c33bed4e99bd991ded5991f6b991e1bd71faae50a0278a4c6b9a47d24f8c29ec"
+    },
+    "lib/openbabel/3.1.0/povrayformat.so": {
+      "bytes": 95857,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e629188213482608393e71417c7edc83174babc638c76ae1e1c79e2f9d86ab24"
+    },
+    "lib/openbabel/3.1.0/pqrformat.so": {
+      "bytes": 89217,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "0a91716eb1c9248d452d50c7cba4d173f2dffebe6db691ca0922bb8944ad9038"
+    },
+    "lib/openbabel/3.1.0/pubchem.so": {
+      "bytes": 85393,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "e617ff7a83020b5c8b7b7d6a51f72495cf2611861d7369d65dc725d173b6a29d"
+    },
+    "lib/openbabel/3.1.0/pubchemjsonformat.so": {
+      "bytes": 247401,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b125bbf8f185b76f1a211efdf78d2e23f67b787dceb7eb2b24b6f6d087608cc5"
+    },
+    "lib/openbabel/3.1.0/pwscfformat.so": {
+      "bytes": 58049,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "536b0cdd521e345bfad321103178c5f6549c35a8fd83dbdc850b8c87bd5a8394"
+    },
+    "lib/openbabel/3.1.0/qchemformat.so": {
+      "bytes": 89329,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "d10966f6384c48a836d410818ba25862c83d1bee4b193ebb64ee29361a3bb2e5"
+    },
+    "lib/openbabel/3.1.0/reportformat.so": {
+      "bytes": 58737,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f9c65590e2129ffc1c1ba715c2d0ee4a07c9adad55342b92b7d8d84b213a9497"
+    },
+    "lib/openbabel/3.1.0/rinchiformat.so": {
+      "bytes": 75281,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b82b04f337adb107c35dfa4b7a3b6638ef5c23e284dfc0659d35aa39c3946fd7"
+    },
+    "lib/openbabel/3.1.0/rsmiformat.so": {
+      "bytes": 75849,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "52891bbe0885869ab2a4aa7c5d43395e2984e2b8adaed871434a08c1b2c3cfb0"
+    },
+    "lib/openbabel/3.1.0/rxnformat.so": {
+      "bytes": 58529,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "845948cafef311b14ae67c7f05cc387e6f10420c4d87797f247b04cf6728b805"
+    },
+    "lib/openbabel/3.1.0/shelxformat.so": {
+      "bytes": 53673,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "856361656821e84a3a6493290fe69eda6b369142571fed5422e098a26bebee6c"
+    },
+    "lib/openbabel/3.1.0/siestaformat.so": {
+      "bytes": 89177,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f6f4850ce8e99250a41b7b807ba87e91e5419e0f73339291e2fc09cf5e9db1df"
+    },
+    "lib/openbabel/3.1.0/smilesformat.so": {
+      "bytes": 308945,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "04efa3affcb2fefe0eaacd7224deb7f8ca245add1610a16dc86ed96c151b4451"
+    },
+    "lib/openbabel/3.1.0/smileyformat.so": {
+      "bytes": 114161,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "42838dd7b3f8f14a9c8e0e421fe0efbdc1fb8632ffa85c44b2460e78eb3a4b75"
+    },
+    "lib/openbabel/3.1.0/stlformat.so": {
+      "bytes": 53585,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "86783c0836905d0ce48a008d4502b591e6b79a62e810882b936eb7bac6f1bb86"
+    },
+    "lib/openbabel/3.1.0/svgformat.so": {
+      "bytes": 80585,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c9d3fc2764ea0c46ea2ddef676fd96db3fbc1f7ce943cb4b5c161162944a09fb"
+    },
+    "lib/openbabel/3.1.0/textformat.so": {
+      "bytes": 45097,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "33c7dbc2ea0910bff24c9db83cfcd52b6b72c5f30f83abcba0d411994bc5e203"
+    },
+    "lib/openbabel/3.1.0/thermoformat.so": {
+      "bytes": 71129,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "323459a9527a1ee83ef52662712b022ad2d2cd80e2a725a749c562edc659d64e"
+    },
+    "lib/openbabel/3.1.0/tinkerformat.so": {
+      "bytes": 71705,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "efb1c54750b5091b89dd453255c674396f0b2b3bc7bd642898d16fc675b540d8"
+    },
+    "lib/openbabel/3.1.0/titleformat.so": {
+      "bytes": 45049,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "952adb7f7f575d1be42008b3308a93317773e6fabae112161435f2da6fc3c439"
+    },
+    "lib/openbabel/3.1.0/turbomoleformat.so": {
+      "bytes": 53865,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "9d22e3c3d5dac67be92411b5ad98532e6919051ac7e30997a7a74736db1c2548"
+    },
+    "lib/openbabel/3.1.0/unichemformat.so": {
+      "bytes": 53625,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1c7b13ed7a9ba880e5a618b869379976d45b7b6120f923d9691c1e2bb5ba0752"
+    },
+    "lib/openbabel/3.1.0/vaspformat.so": {
+      "bytes": 137185,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c8b9b147951574c5cadef83815e34a8f41a14cd1697a27c3e4132792d6409deb"
+    },
+    "lib/openbabel/3.1.0/viewmolformat.so": {
+      "bytes": 53585,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "6dc47ea92ada75efec60de49107d9845da81dc2106175346e4d6d477f2fd2ca4"
+    },
+    "lib/openbabel/3.1.0/wlnformat.so": {
+      "bytes": 107689,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "516cb99a413c07c23d22243d364afc42d42f8b8f0f249e044bd9ee6a3c2a183f"
+    },
+    "lib/openbabel/3.1.0/xedformat.so": {
+      "bytes": 49073,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "6f74ac12a321a2bc698f39a713b178724f486f8e138b8f9d4491f3176e4c96e0"
+    },
+    "lib/openbabel/3.1.0/xmlformat.so": {
+      "bytes": 71945,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "209823f0813b4fc0d9beb3abb429d9b34cdcb1df3a63ca59207122aa1fe0bff7"
+    },
+    "lib/openbabel/3.1.0/xsfformat.so": {
+      "bytes": 53825,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1c36580c1c4684e2119b858da2f1910d40bf42cf0a2e214e59f7a804d9d95c68"
+    },
+    "lib/openbabel/3.1.0/xtcformat.so": {
+      "bytes": 79129,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "872b169b57878b3d71e0d05e5de667eb60344d658e95ec508bd2e60fae151de7"
+    },
+    "lib/openbabel/3.1.0/xyzformat.so": {
+      "bytes": 74961,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f589df512fdbd03d47fd62e7a91c38a1233984485970e854c190571b03b6b823"
+    },
+    "lib/openbabel/3.1.0/yasaraformat.so": {
+      "bytes": 71409,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "537c33b7172ce98a937c822bbacce8fe38c65cf24fab7fa281b876f1f4540926"
+    },
+    "lib/openbabel/3.1.0/zindoformat.so": {
+      "bytes": 49289,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "d0d53b813c7465f85972fc5fbe34e52a641c8ade57db7e3dd363b1e3424a881b"
+    },
+    "lib/vendor/libXau-00ec42fe.so.6.0.0": {
+      "bytes": 17049,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "263cac12d8d8b5ead7dc2391c355fe9fc939940e1ea22ed98ee56a8cb61ce684"
+    },
+    "lib/vendor/libbz2-a273e504.so.1.0.6": {
+      "bytes": 70993,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "2acee2df9bb0831e1a3d96a5512401c327f1797190f4119d3489f055fd34c9bf"
+    },
+    "lib/vendor/libcairo-83b71c49.so.2.11514.0": {
+      "bytes": 7890305,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "eb675e2c9de993170da343be3fa5e1d9f216640a230de1d695ec46045f55d53d"
+    },
+    "lib/vendor/libfreetype-c0e61f0c.so.6.14.0": {
+      "bytes": 833361,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "e3aaf8b23d67503d40ce70194b9523a9f65c3a057d2728428756ecc10ea3453f"
+    },
+    "lib/vendor/liblzma-004595ca.so.5.2.2": {
+      "bytes": 163473,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "f105629aa48d03620791da98c781e77ac5843723f681fdae5e870e85feed7ad7"
+    },
+    "lib/vendor/libpixman-1-f094a0b6.so.0.34.0": {
+      "bytes": 706153,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "917e1ab6d190d39b119cd507625077b08cc65247aed141631da7fab460e7299a"
+    },
+    "lib/vendor/libpng15-ce838cd1.so.15.13.0": {
+      "bytes": 187361,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "215a3bda67b419dc9dbe61bb1332ed3ae2848cc86f68adf1148ac75c82bbe7bd"
+    },
+    "lib/vendor/libxcb-65da195c.so.1.1.0": {
+      "bytes": 210465,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "cdc3d3b87f0eb76993bc47557fd332ffd275d908f79d5e57c138298975427bbe"
+    },
+    "lib/vendor/libxcb-render-637b984a.so.0.0.0": {
+      "bytes": 78129,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "ed09d0a8aebe929ac121fdd615e89012ec0faee8abdd8cb672ffbae332d70390"
+    },
+    "lib/vendor/libxcb-shm-7a199f70.so.0.0.0": {
+      "bytes": 21401,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "366388c58562e82f3440f469c7b2afb37281dac08f26721fa702f49915e3ae2e"
+    },
+    "lib/vendor/libxml2-3998bec4.so.2.9.1": {
+      "bytes": 1601969,
+      "origen": "openbabel-wheel (biblioteca vendorizada por auditwheel)",
+      "sha256": "9046395416e81f029ac3d2260facc00b4c87198767750751b51a22555f740d67"
+    },
+    "share/openbabel/3.1.0/MACCS.txt": {
+      "bytes": 8890,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "d22edb5b565a3f69383153061d8d7baa9bc5e8a61ffee557c1d47a58ef32be47"
+    },
+    "share/openbabel/3.1.0/SMARTS_InteLigand.txt": {
+      "bytes": 39230,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "21ea618cc4559a0def4294a5c467f37d81cff6b847d0fb307fdac12474faf6be"
+    },
+    "share/openbabel/3.1.0/UFF.prm": {
+      "bytes": 12573,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "934cb0e2ee1ef2102b2ae8dba74b1e9853b299bd7e26f695fb1fe6e55727bdc5"
+    },
+    "share/openbabel/3.1.0/atomization-energies.txt": {
+      "bytes": 690432,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "02eec2180ca2d4fbb0cb25c5b6eee469d51d5d4874f6f7af62f24f58bfaf8da6"
+    },
+    "share/openbabel/3.1.0/atomtyp.txt": {
+      "bytes": 10155,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "78e52637266ca914232a64f4979b03e0bc8be0a91b7036ec38039f2876be080a"
+    },
+    "share/openbabel/3.1.0/babel_povray3.inc": {
+      "bytes": 31822,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "585957ee8a4f30256e5fe2b4aea705810dc855d443c85237898c2bc6809a78bb"
+    },
+    "share/openbabel/3.1.0/bondtyp.txt": {
+      "bytes": 5881,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f1d76f8940c110fda173f2443b16bcd761fc63c60a51ff0951fb6bd1eb0c347a"
+    },
+    "share/openbabel/3.1.0/eem.txt": {
+      "bytes": 444,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "77ca01de68bd9f7f3fe670fce72734ed141b4ddd6e93b4f487b92c81f6bfc969"
+    },
+    "share/openbabel/3.1.0/eem2015ba.txt": {
+      "bytes": 460,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "a9c45387ba0748b2c2e1f15024ec5e11ae7e321f0c21e9aaa1648729b15a6e6d"
+    },
+    "share/openbabel/3.1.0/eem2015bm.txt": {
+      "bytes": 460,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5cd23a80a45be1e927b066d46fa64dd4b6a2c49655da8907818626f350cb2a39"
+    },
+    "share/openbabel/3.1.0/eem2015bn.txt": {
+      "bytes": 460,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "552f9d48b5d5b90c5a70add7e9ee32cf632fce2006265bfcb5056d256f90544e"
+    },
+    "share/openbabel/3.1.0/eem2015ha.txt": {
+      "bytes": 460,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f2ba63c3bf502a42602100da961797cbf9beca2ca640efd7057469a75364abcf"
+    },
+    "share/openbabel/3.1.0/eem2015hm.txt": {
+      "bytes": 460,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "2a7b5e741641e5cc565c222df62078dc49623febfca34ea98e0fcf311845c76c"
+    },
+    "share/openbabel/3.1.0/eem2015hn.txt": {
+      "bytes": 460,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "82f89746a16059382d7b2b81c771480aa79f6f35e25b415e9c789ac5c50ec249"
+    },
+    "share/openbabel/3.1.0/eqeqIonizations.txt": {
+      "bytes": 4874,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "4da54f80d7711f002037f877d39297f0b3e9f3f652a49be9c542a870a41449cd"
+    },
+    "share/openbabel/3.1.0/gaff.dat": {
+      "bytes": 338592,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "96f034d4e61164bc17e78514fba3822707e9ff74d9992daa1ea906ff3f7e2e4b"
+    },
+    "share/openbabel/3.1.0/gaff.prm": {
+      "bytes": 24540,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1899ca340376fe22fca0ba61572fcc408fb32e000783fb5819eff5a6dda443c1"
+    },
+    "share/openbabel/3.1.0/ghemical.prm": {
+      "bytes": 16754,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "bd353c9a56b74cdaac6c96ecb8c3c5111f267141c90093e2484f0558866df197"
+    },
+    "share/openbabel/3.1.0/logp.txt": {
+      "bytes": 4357,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "340dc83b23d813854e66096f9819e57bbac3c9af3044f9246dd07aacf66e64bf"
+    },
+    "share/openbabel/3.1.0/mmff94.ff": {
+      "bytes": 565,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "9d15146b0fee2ca59def0524c39c0595a8374ac173fa0a2fd4c4b3e524a83c8e"
+    },
+    "share/openbabel/3.1.0/mmff94s.ff": {
+      "bytes": 569,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5175113fb3ce7eee6ef86655eb1444f64d8efa846953e40820244a0f81257fe2"
+    },
+    "share/openbabel/3.1.0/mmffang.par": {
+      "bytes": 100427,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f92d3da67485547b911b00f2dbdec2006266abe6141651dc735927618903e000"
+    },
+    "share/openbabel/3.1.0/mmffbndk.par": {
+      "bytes": 2314,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "8a12815fb74f9b51acf0c35670d5994d77b8f86a2e2258c9bd31b2fd76dc4972"
+    },
+    "share/openbabel/3.1.0/mmffbond.par": {
+      "bytes": 18856,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "d5c35449f9f0e8f837085bcb151d218a29135ff4752cd978f07b945b28b31ea0"
+    },
+    "share/openbabel/3.1.0/mmffchg.par": {
+      "bytes": 14158,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5981e35adb32044b59981571a1ad35311b6b7d52ea22726e3c94c1846cd8c9cc"
+    },
+    "share/openbabel/3.1.0/mmffdef.par": {
+      "bytes": 11165,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "6c84f481e7739bc3a32e42f1fd166b6f33b337ca8dee4d3f61f889c6affd5e99"
+    },
+    "share/openbabel/3.1.0/mmffdfsb.par": {
+      "bytes": 1308,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7be7c5cffc48887510f64ce60a86828cc29199ae2d1c63d1ea48a90b4b6457d6"
+    },
+    "share/openbabel/3.1.0/mmffoop.par": {
+      "bytes": 5047,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "04e1214e822c2963167b0b480c4defb4ea45db4f39908be12ec183094fbacf33"
+    },
+    "share/openbabel/3.1.0/mmffpbci.par": {
+      "bytes": 4322,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "2b5e7300b076687c0cb68eeaa5dda8d9bf525fc4e45e3033c2a386e3ed8b3edc"
+    },
+    "share/openbabel/3.1.0/mmffprop.par": {
+      "bytes": 4567,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "858af09bf8abe7d962f159ee6c359fb8d45534143e978c90df4d0c76a096e501"
+    },
+    "share/openbabel/3.1.0/mmffs_oop.par": {
+      "bytes": 5074,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7285a78b193b6a70c614a83f22c551cb46dbb91062ec235443c3d8967aa4dc58"
+    },
+    "share/openbabel/3.1.0/mmffs_tor.par": {
+      "bytes": 55852,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "90b279dac10f571c653acec129465b3bfcfc5a33ea5b1b9203bf619bf29f52b7"
+    },
+    "share/openbabel/3.1.0/mmffstbn.par": {
+      "bytes": 12192,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "20210a8d42f03a31d8014766417a547de28eba876767be174e1ada4a06597bbe"
+    },
+    "share/openbabel/3.1.0/mmfftor.par": {
+      "bytes": 55768,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "7a177831ef85766cbf9353706e76f72d572b7b8ec7d255a029653b56fe84ef70"
+    },
+    "share/openbabel/3.1.0/mmffvdw.par": {
+      "bytes": 5942,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "49533f22d26a4b1e309de17eaf771c2fde708b377f29b9dab8867c5e714d9657"
+    },
+    "share/openbabel/3.1.0/mpC.txt": {
+      "bytes": 3386,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3fb20d9a0ce5a1e840e4e85e2a61388fd47f1040953c4470cd4be51111e39be4"
+    },
+    "share/openbabel/3.1.0/mr.txt": {
+      "bytes": 4127,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "71cac51e068a3613465c903afa4a06fd71455e5b94b67fc8cd55e00b3551d7ab"
+    },
+    "share/openbabel/3.1.0/patterns.txt": {
+      "bytes": 3756,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "1b7807112a55ea3dfd6737b64804cc30e99595b052f26496d86e32808638c12b"
+    },
+    "share/openbabel/3.1.0/phmodel.txt": {
+      "bytes": 7130,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "fb291c7f8042c9fd3a8efda5f7ec5d4cec21886188785f6c8584af86b21f0ab5"
+    },
+    "share/openbabel/3.1.0/plugindefines.txt": {
+      "bytes": 2400,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "5e829d7d047d25b1cc764a2738004f866832408565ac1be6e95f7ce750b98fb5"
+    },
+    "share/openbabel/3.1.0/psa.txt": {
+      "bytes": 2418,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "2ce26ce9a9765557c6616360d03492b4af8de0d436ec38327044972ca944d8a8"
+    },
+    "share/openbabel/3.1.0/qeq.txt": {
+      "bytes": 3096,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c818e1cb262232016e14c21b42a43b3baa47742558ddb298d32e258c22ac1e83"
+    },
+    "share/openbabel/3.1.0/resdata.txt": {
+      "bytes": 14696,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "c1e604b1733a7fa9677634e181a95e5c3b29fa6ad2b008bc67724adf6dde3ff5"
+    },
+    "share/openbabel/3.1.0/rigid-fragments-index.txt": {
+      "bytes": 157957,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "9bbf52de0818b6114fc926947602e9ea09baac0a738e08364197b8b82414ad12"
+    },
+    "share/openbabel/3.1.0/rigid-fragments.txt": {
+      "bytes": 1936876,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "fdf554f5d0fd81c3c22f2870376ba5b29785195a6414135bb5ce2a4301bdf0f8"
+    },
+    "share/openbabel/3.1.0/ring-fragments.txt": {
+      "bytes": 758529,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b5bb4eae05393f236a021a861dd0950a81eef6575a2a157cdc3a02319ed954f8"
+    },
+    "share/openbabel/3.1.0/ringtyp.txt": {
+      "bytes": 3003,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "3a8ebab29679c243a2791720267f600428afc0be6dec151875ea00dc617837e8"
+    },
+    "share/openbabel/3.1.0/space-groups.txt": {
+      "bytes": 105886,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "365650c92fb6aba77fc1c9771376fb920b06934ef344a0851ad27d22226d0e8b"
+    },
+    "share/openbabel/3.1.0/splash.png": {
+      "bytes": 53685,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "ff5b3e16271806e5c86a377bd8551b7aa7a22a1cad93ac9647c96b68ffe8998a"
+    },
+    "share/openbabel/3.1.0/superatom.txt": {
+      "bytes": 6704,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "9155e6e4d2d735c8dab737973b7046022f08660405418bed2618e1583de6b792"
+    },
+    "share/openbabel/3.1.0/svgformat.script": {
+      "bytes": 1916,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "9120ba817decb8d721e048e2742be53096e62434ca4c245f64141f502a7dd1b6"
+    },
+    "share/openbabel/3.1.0/templates.sdf": {
+      "bytes": 1849,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "274e64a378d1720b8b695395ea067683fc2e0ad4a91426d80ab07c9996ee6999"
+    },
+    "share/openbabel/3.1.0/torlib.txt": {
+      "bytes": 9963,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "f3b2df788ef0a7dca48cf7ed336bd4c3d72055b7ef95294a124a8e37f9791435"
+    },
+    "share/openbabel/3.1.0/torsion.txt": {
+      "bytes": 29869,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "b7eff1925172c7732de433c70002f846ccc85c1c5104fcd441185b695d11a077"
+    },
+    "share/openbabel/3.1.0/types.txt": {
+      "bytes": 10975,
+      "origen": "openbabel-wheel 3.1.1.23 (payload del wheel, manylinux2014)",
+      "sha256": "164d02da573ed800441412380e163889bc7e0063657ea0f7cdc14e00c13965ac"
+    }
+  },
+  "ejecutable": "bin/obabel",
+  "licencia_spdx": "GPL-2.0-only",
+  "licencia_texto": "LICENSE-GPL-2.0.txt",
+  "papel": "Programa independiente invocado por MolDesign como herramienta de línea de órdenes mediante subproceso. NO se enlaza ni se importa.",
+  "plataforma": "linux-x86_64",
+  "procedencia": {
+    "empaquetador_commit": "c6b2731dbd0a559ee56b8084b6d9997df1beb16f",
+    "empaquetador_repo": "https://github.com/njzjz/openbabel-wheel",
+    "fuentes_incorporadas_commit": "77993b9a3b96fb9bd86249098beb97ab0fcbafc6",
+    "fuentes_incorporadas_repo": "https://github.com/njzjz/openbabel",
+    "licencia_spdx": "GPL-2.0-only",
+    "paquete": "openbabel-wheel",
+    "plataforma": "CPython 3.11, Linux x86-64 (manylinux2014)",
+    "upstream": "https://github.com/openbabel/openbabel",
+    "upstream_version": "3.1.1",
+    "version_paquete": "3.1.1.23",
+    "wheel": "openbabel_wheel-3.1.1.23-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+    "wheel_sha256": "733ebba8a93786674d173e0651be894b2debd3cc68a2c4be62739207d51ba257"
+  },
+  "programa": "Open Babel",
+  "schema_version": 1,
+  "sin_garantia": "Open Babel se distribuye SIN NINGUNA GARANTÍA; véanse las secciones 11 y 12 de la GPLv2.",
+  "version_paquete": "3.1.1.23",
+  "version_reportada_por_el_binario": "3.1.0"
+}

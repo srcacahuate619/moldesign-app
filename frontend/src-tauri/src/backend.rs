@@ -46,6 +46,8 @@ use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as UnixCommandExt;
 #[cfg(target_os = "windows")]
 use std::os::windows::io::AsRawHandle;
 #[cfg(target_os = "windows")]
@@ -176,8 +178,33 @@ impl OwnedBackend {
         self.child.id()
     }
 
+    #[cfg(not(unix))]
     fn kill(&mut self) -> std::io::Result<()> {
         self.child.kill()
+    }
+
+    /// En Unix el backend es líder de su propio grupo de procesos, así que se
+    /// termina el GRUPO: Python y lo que haya lanzado (Vina, MolChat, el
+    /// servidor LLM). Primero SIGTERM, para que uvicorn cierre SQLite con
+    /// orden; si en tres segundos no se ha ido, SIGKILL al grupo.
+    #[cfg(unix)]
+    fn kill(&mut self) -> std::io::Result<()> {
+        let pgid = self.child.id() as libc::pid_t;
+        unix_signal::forget_group(pgid);
+        // SAFETY: kill(2) con un pid negativo sólo envía una señal al grupo
+        // que creó `process_group(0)` para este hijo; no toca memoria.
+        unsafe { libc::kill(-pgid, libc::SIGTERM) };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            if let Ok(Some(_)) = self.child.try_wait() {
+                // El líder salió; se barre a los rezagados del grupo.
+                unsafe { libc::kill(-pgid, libc::SIGKILL) };
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        unsafe { libc::kill(-pgid, libc::SIGKILL) };
+        self.child.kill().or(Ok(()))
     }
 
     fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
@@ -282,9 +309,9 @@ pub struct RuntimeLayout {
 }
 
 #[cfg(target_os = "windows")]
-const PYTHON_BIN: &str = "python.exe";
+pub(crate) const PYTHON_BIN: &str = "python.exe";
 #[cfg(not(target_os = "windows"))]
-const PYTHON_BIN: &str = "python";
+pub(crate) const PYTHON_BIN: &str = "python";
 
 #[cfg(target_os = "windows")]
 const VINA_BIN: &str = "vina.exe";
@@ -768,6 +795,13 @@ fn spawn_backend(layout: &RuntimeLayout, port: u16) -> Result<OwnedBackend, Stri
         cmd.creation_flags(0x08000000);
     }
 
+    // Grupo de procesos propio: es lo que permite terminar al backend Y a sus
+    // descendientes de una vez (ver `OwnedBackend::kill`).
+    #[cfg(unix)]
+    {
+        cmd.process_group(0);
+    }
+
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
     let mut child = cmd
         .spawn()
@@ -792,10 +826,62 @@ fn spawn_backend(layout: &RuntimeLayout, port: u16) -> Result<OwnedBackend, Stri
 
     #[cfg(not(target_os = "windows"))]
     {
+        #[cfg(unix)]
+        unix_signal::remember_group(child.id() as libc::pid_t);
         Ok(OwnedBackend {
             child,
             launch_token,
         })
+    }
+}
+
+/// El hueco que en Windows cubre `KILL_ON_JOB_CLOSE`: que Ctrl+C, un `kill` o
+/// cerrar la terminal maten a MolDesign sin pasar por `WindowEvent::Destroyed`.
+///
+/// El backend vive en su propio grupo de procesos, así que la señal de la
+/// terminal ya no le llega. Este manejador la reenvía al grupo y después deja
+/// que la señal haga lo que habría hecho. No se usa `PR_SET_PDEATHSIG`: se
+/// dispara cuando muere el HILO que lanzó al hijo, y el arranque corre en un
+/// hilo de `spawn_blocking` que tokio retira a los pocos segundos de quedar
+/// ocioso; mataría a un backend sano.
+#[cfg(unix)]
+mod unix_signal {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::sync::Once;
+
+    static BACKEND_PGID: AtomicI32 = AtomicI32::new(0);
+    static INSTALL: Once = Once::new();
+
+    extern "C" fn forward(signal: libc::c_int) {
+        let pgid = BACKEND_PGID.swap(0, Ordering::SeqCst);
+        // SAFETY: kill, signal y raise son async-signal-safe (POSIX).
+        unsafe {
+            if pgid > 0 {
+                libc::kill(-pgid, libc::SIGTERM);
+            }
+            libc::signal(signal, libc::SIG_DFL);
+            libc::raise(signal);
+        }
+    }
+
+    pub(super) fn remember_group(pgid: libc::pid_t) {
+        BACKEND_PGID.store(pgid, Ordering::SeqCst);
+        INSTALL.call_once(|| {
+            for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+                // SAFETY: se registra un manejador `extern "C"` que sólo hace
+                // llamadas async-signal-safe.
+                unsafe {
+                    libc::signal(
+                        signal,
+                        forward as extern "C" fn(libc::c_int) as libc::sighandler_t,
+                    );
+                }
+            }
+        });
+    }
+
+    pub(super) fn forget_group(pgid: libc::pid_t) {
+        let _ = BACKEND_PGID.compare_exchange(pgid, 0, Ordering::SeqCst, Ordering::SeqCst);
     }
 }
 

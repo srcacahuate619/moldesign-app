@@ -1,6 +1,7 @@
 """Configuración del runtime MolDesign Desktop."""
 from functools import lru_cache
 import os
+import sys
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -169,7 +170,9 @@ class Settings(BaseSettings):
     # HTTP en el puerto reservado 8400. Protocolo OpenAI-compatible.
     # Documentación: docs/33_MIGRATION_LLAMA_SERVER.md
     llama_server_executable_path: str = Field(
-        default="tools/llama/llama-server.exe",
+        # Linux: el build oficial `llama-b10199-bin-ubuntu-x64` de la misma
+        # versión, que trae el servidor sin extensión y sus .so al lado.
+        default="tools/llama/llama-server.exe" if sys.platform == "win32" else "tools/llama/llama-server",
         description="Ruta al binario CPU portable de llama.cpp empaquetado en tools/llama/. Un build CUDA puede configurarse opcionalmente, pero no forma parte del runtime mínimo.",
     )
     llama_server_port: int = Field(

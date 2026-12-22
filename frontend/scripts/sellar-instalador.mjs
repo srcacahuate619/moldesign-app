@@ -38,7 +38,13 @@ import { fileURLToPath } from "node:url";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND = path.resolve(AQUI, "..");
-const NSIS = path.join(FRONTEND, "src-tauri", "target", "release", "bundle", "nsis");
+// En Linux el artefacto es el paquete .deb (tauri.linux.conf.json) y no hay
+// Authenticode que declarar; lo demás —hash, manifiesto, commit— es igual.
+const ES_LINUX = process.platform === "linux";
+const NSIS = path.join(
+  FRONTEND, "src-tauri", "target", "release", "bundle", ES_LINUX ? "deb" : "nsis",
+);
+const SUFIJO = ES_LINUX ? "_amd64.deb" : "-setup.exe";
 
 function fallar(msg) {
   console.error(`[sellar-instalador] ERROR: ${msg}`);
@@ -89,8 +95,8 @@ try {
   fallar(`no existe ${NSIS}. Este paso corre DESPUES de \`tauri build\`.`);
 }
 
-const instaladores = entradas.filter((n) => n.toLowerCase().endsWith("-setup.exe"));
-if (instaladores.length === 0) fallar(`no se encontro ningun *-setup.exe en ${NSIS}.`);
+const instaladores = entradas.filter((n) => n.toLowerCase().endsWith(SUFIJO));
+if (instaladores.length === 0) fallar(`no se encontro ningun *${SUFIJO} en ${NSIS}.`);
 if (instaladores.length > 1) {
   fallar(
     `hay ${instaladores.length} instaladores en ${NSIS} (${instaladores.join(", ")}). ` +
@@ -125,11 +131,21 @@ const manifiesto = {
   construido_en: new Date().toISOString(),
   commit,
   arbol_limpio,
-  firmado_authenticode: false,
-  nota_verificacion:
-    "Este instalador NO lleva firma Authenticode. El SHA-256 de este manifiesto " +
-    "es la unica prueba de integridad: comprobalo antes de ejecutar con " +
-    `Get-FileHash ".\\${nombre}" -Algorithm SHA256`,
+  ...(ES_LINUX
+    ? {
+        plataforma: "linux-x86_64",
+        firmado: false,
+        nota_verificacion:
+          "Este paquete NO lleva firma. El SHA-256 de este manifiesto es la unica " +
+          `prueba de integridad: comprobalo antes de instalar con \`sha256sum -c ${nombre}.sha256\``,
+      }
+    : {
+        firmado_authenticode: false,
+        nota_verificacion:
+          "Este instalador NO lleva firma Authenticode. El SHA-256 de este manifiesto " +
+          "es la unica prueba de integridad: comprobalo antes de ejecutar con " +
+          `Get-FileHash ".\\${nombre}" -Algorithm SHA256`,
+      }),
 };
 await writeFile(
   path.join(NSIS, "release-manifest.json"),

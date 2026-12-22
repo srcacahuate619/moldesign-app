@@ -624,9 +624,12 @@ def verificar_open_babel(raiz: Path) -> tuple[bool, str]:
     manipulado traería su propio hash y coincidiría consigo mismo. La referencia
     tiene que venir de fuera del archivo que se está comprobando.
     """
-    manifiesto = raiz / "tools" / "openbabel" / "openbabel-manifest.json"
+    # Cada plataforma tiene su manifiesto (ver stage_openbabel_tool_linux.py).
+    nombre = ("openbabel-manifest.linux.json" if sys.platform.startswith("linux")
+              else "openbabel-manifest.json")
+    manifiesto = raiz / "tools" / "openbabel" / nombre
     if not manifiesto.is_file():
-        return False, "falta `tools/openbabel/openbabel-manifest.json` en el clon"
+        return False, f"falta `tools/openbabel/{nombre}` en el clon"
     datos = json.loads(manifiesto.read_text(encoding="utf-8"))
     relativa = datos.get("ejecutable")
     esperado = (datos.get("archivos", {}).get(relativa) or {}).get("sha256")
@@ -686,6 +689,16 @@ def imprimir(estado: Estado, raiz: Path) -> int:
     if estado.faltan_obligatorios:
         print("\nBLOQUEA la construcción del instalador: faltan " +
               ", ".join(estado.faltan_obligatorios))
+    # DESDE_FUENTE es una procedencia válida (tabla del encabezado: «nada; es
+    # una vía válida»), pero este informe devolvía 1 igual que AJENO, así que
+    # un árbol aprovisionado con `provision_python_embed*.py` nunca pasaba la
+    # primera puerta del build. Pasa si no falta nada obligatorio y Open Babel
+    # coincide con su manifiesto.
+    if estado.codigo == DESDE_FUENTE and not estado.faltan_obligatorios and ok_ob:
+        print("\nEl árbol está completo; su procedencia es la reconstrucción "
+              "desde los orígenes oficiales (recibo `python-embed/"
+              f"{NOMBRE_RECIBO_FUENTE}`).")
+        return 0
     if estado.codigo != COMPLETO:
         if RUNTIME_BASE.publicado:
             print("\nPara aprovisionar:  python scripts/bootstrap_dev_tree.py --fetch")

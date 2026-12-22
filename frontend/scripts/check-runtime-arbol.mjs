@@ -34,6 +34,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { interpreteEmbebido } from "./py-embebido.mjs";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(AQUI, "..", "..");
@@ -42,7 +43,9 @@ const BOOTSTRAP = path.join(RAIZ, "scripts", "bootstrap_dev_tree.py");
 // El intérprete embebido, por la MISMA ruta que usan los otros scripts npm. Si
 // esto cambia, cambia ahí también: es una sola decisión escrita en dos sitios y
 // esta guarda existe justamente para que no diverjan en silencio.
-const EMBEBIDO = path.join(RAIZ, "python-embed", "python.exe");
+// En Linux el intérprete es `python-embed/python` (ver scripts/py-embebido.mjs,
+// que es la MISMA decisión y la que usan los scripts npm).
+const EMBEBIDO = interpreteEmbebido(RAIZ);
 
 function pythonDelSistema() {
   // `py -3` es el lanzador oficial en Windows y sobrevive a que `python` sea el

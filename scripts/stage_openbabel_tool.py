@@ -452,6 +452,10 @@ def _conversion_real(destino: Path) -> str:
 
 
 def main() -> int:
+    if sys.platform.startswith("linux"):
+        # Otro conjunto de bytes y otro manifiesto: ver stage_openbabel_tool_linux.py.
+        import stage_openbabel_tool_linux
+        return stage_openbabel_tool_linux.main()
     parser = argparse.ArgumentParser(description=__doc__)
     grupo = parser.add_mutually_exclusive_group()
     grupo.add_argument("--check", action="store_true", help="no escribe; falla si difiere")

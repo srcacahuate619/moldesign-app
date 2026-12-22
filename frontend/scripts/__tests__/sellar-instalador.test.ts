@@ -15,14 +15,19 @@ describe("procedencia del sello NSIS", () => {
     temporal = mkdtempSync(path.join(os.tmpdir(), "moldesign-sello-test-"));
     frontend = path.join(temporal, "frontend");
     const scripts = path.join(frontend, "scripts");
-    const nsis = path.join(frontend, "src-tauri", "target", "release", "bundle", "nsis");
+    // Linux sella el .deb (tauri.linux.conf.json); Windows, el instalador NSIS.
+    const linux = process.platform === "linux";
+    const nsis = path.join(frontend, "src-tauri", "target", "release", "bundle", linux ? "deb" : "nsis");
     const bin = path.join(temporal, "bin");
     mkdirSync(scripts, { recursive: true });
     mkdirSync(nsis, { recursive: true });
     mkdirSync(bin);
     copyFileSync(path.resolve("scripts/sellar-instalador.mjs"), path.join(scripts, "sellar-instalador.mjs"));
     writeFileSync(path.join(frontend, "src-tauri", "tauri.conf.json"), JSON.stringify({ version: "1.0.4" }));
-    writeFileSync(path.join(nsis, "MolDesign_1.0.4_x64-setup.exe"), "instalador de prueba");
+    writeFileSync(
+      path.join(nsis, linux ? "MolDesign_1.0.4_amd64.deb" : "MolDesign_1.0.4_x64-setup.exe"),
+      "instalador de prueba",
+    );
     manifiesto = path.join(nsis, "release-manifest.json");
 
     // Un ejecutable real en PATH que se comporta como Git: Node ejecuta el

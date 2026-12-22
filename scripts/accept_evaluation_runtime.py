@@ -20,6 +20,8 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rutas_plataforma import PYTHON_BIN, VINA_BIN  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,12 +49,12 @@ ARBOL = _STAGED if SOBRE_BUNDLE else ROOT
 BACKEND = ARBOL / "backend"
 PYTHON = Path(os.environ.get(
     "MOLDESIGN_GATE_PYTHON",
-    str((ARBOL / "python" / "python.exe") if SOBRE_BUNDLE
-        else (ROOT / "python-embed" / "python.exe")),
+    str((ARBOL / "python" / PYTHON_BIN) if SOBRE_BUNDLE
+        else (ROOT / "python-embed" / PYTHON_BIN)),
 ))
 VINA_EXE = Path(os.environ.get(
     "MOLDESIGN_GATE_VINA",
-    str(ARBOL / "tools" / "vina" / "vina.exe"),
+    str(ARBOL / "tools" / "vina" / VINA_BIN),
 ))
 # Aspirina: ligando pequeño pero farmacológicamente plausible que supera el
 # umbral mínimo del validador (a diferencia del etanol usado originalmente).
@@ -151,15 +153,22 @@ def entorno_runtime(data_dir: Path, vina_tmp: Path) -> dict[str, str]:
         "LOCAL_DATA_DIR": str(data_dir),
         "VINA_TEMP_DIR": str(vina_tmp),
         "VINA_EXECUTABLE_PATH": str(VINA_EXE),
-        "MEEKO_PREPARE_RECEPTOR_PATH": str(PYTHON.parent / "Scripts" / "mk_prepare_receptor.exe"),
-        "MEEKO_PREPARE_LIGAND_PATH": str(PYTHON.parent / "Scripts" / "mk_prepare_ligand.exe"),
-        "MEEKO_EXPORT_PATH": str(PYTHON.parent / "Scripts" / "mk_export.exe"),
         "SECRET_KEY": "runtime-gate-secret-key-2026-at-least-32-characters",
         "LOG_LEVEL": "INFO",
         "PYTHONPATH": str(BACKEND),
         "PYTHONUTF8": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     })
+    if PYTHON_BIN == "python.exe":
+        env.update({
+            "MEEKO_PREPARE_RECEPTOR_PATH": str(PYTHON.parent / "Scripts" / "mk_prepare_receptor.exe"),
+            "MEEKO_PREPARE_LIGAND_PATH": str(PYTHON.parent / "Scripts" / "mk_prepare_ligand.exe"),
+            "MEEKO_EXPORT_PATH": str(PYTHON.parent / "Scripts" / "mk_export.exe"),
+        })
+    # En Linux no se fijan: la app tampoco lo hace (backend.rs no pasa MEEKO_*),
+    # y el backend invoca Meeko como `python -m meeko.cli...`. Los lanzadores de
+    # `python/bin/` llevan en el shebang la ruta absoluta del árbol donde se
+    # aprovisionó y no sirven en una instalación.
     return env
 
 
@@ -301,28 +310,76 @@ def _golden_actual(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# ── Golden por plataforma ─────────────────────────────────────────────────
+#
+# El golden de Windows NO se puede reproducir en Linux, y no por un defecto:
+# medido el 2026-12-22 sobre 3F75 con la semilla 42, el receptor preparado es el
+# mismo texto con otros finales de línea (CRLF en Windows, LF en Linux: al pasar
+# el de Linux a CRLF da exactamente el SHA-256 del golden de Windows), pero el
+# PDBQT del ligando difiere en contenido (el confórmero de RDKit no sale igual
+# con las ruedas manylinux) y Vina es otro binario (oficial frente al
+# instrumentado de MSYS2). Resultado: −5,679 kcal/mol en Linux frente a
+# −5,634 en Windows. Cada plataforma tiene su golden, y el de Linux se escribe
+# desde una corrida real con `--escribir-golden-linux`.
+GOLDEN_E2E = ROOT / "backend" / "tests" / "goldens" / (
+    "e2e_vina_3f75.json" if PYTHON_BIN == "python.exe" else "e2e_vina_3f75.linux.json"
+)
+ESCRIBIR_GOLDEN_LINUX = "--escribir-golden-linux" in sys.argv
+
+
+def _escribir_golden_linux(pro: dict[str, Any], normal: dict[str, Any]) -> None:
+    if PYTHON_BIN == "python.exe":
+        raise SystemExit("--escribir-golden-linux sólo tiene sentido en Linux.")
+    vina = Path(VINA_EXE)
+    cuerpo = {
+        "condiciones": (
+            "Linux x86-64; CPython 3.11.9 de python-build-standalone 20240814; "
+            "Vina 1.2.7 oficial (vina_1.2.7_linux_x86_64, sin instrumentar, sin traza de búsqueda), "
+            f"binario {hashlib.sha256(vina.read_bytes()).hexdigest()}; Meeko 0.7.1; RDKit 2025.9.6 (manylinux); "
+            "dimorphite_dl 2.0.2; 3F75; semilla 42 en PRO; receta del receptor v7. Archivos de texto con LF. "
+            "No es comparable byte a byte con el golden de Windows (ver GOLDEN_E2E en este script)."
+        ),
+        "golden_version": 1,
+        "plataforma": "linux-x86_64",
+        "protocolo": "evaluation_e2e_vina/1",
+        "pro": _golden_actual(pro),
+        "normal": _golden_actual(normal),
+    }
+    GOLDEN_E2E.write_text(json.dumps(cuerpo, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+                          encoding="utf-8")
+    print(f"  golden de Linux escrito: {GOLDEN_E2E.relative_to(ROOT)}")
+
+
 def check_e2e_golden(pro: dict[str, Any], normal: dict[str, Any], data_dir: Path) -> None:
     """Compara snapshots de Vina real y los bytes de poses que quedaron en disco."""
-    golden_path = ROOT / "backend" / "tests" / "goldens" / "e2e_vina_3f75.json"
+    golden_path = GOLDEN_E2E
+    if ESCRIBIR_GOLDEN_LINUX:
+        _escribir_golden_linux(pro, normal)
     golden = json.loads(golden_path.read_text(encoding="utf-8"))
     for label, result in (("pro", pro), ("normal", normal)):
         execution = (result.get("docking_protocol") or {}).get("execution_provenance") or {}
         trace = execution.get("search_trace") or {}
-        archive_path = (data_dir / str(trace.get("archive_path", ""))).resolve()
-        if not trace or not archive_path.is_relative_to(data_dir.resolve()) or not archive_path.is_file():
-            raise GateFailure(f"Search trace {label}: archive missing after restart")
-        data = archive_path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != trace.get("archive_sha256"):
-            raise GateFailure(f"Search trace {label}: archive hash mismatch")
-        with zipfile.ZipFile(archive_path) as archive:
-            metadata = json.loads(archive.read("manifest.json"))
-            if metadata["receptor_sha256"] != result["receptor_sha256"] or metadata["poses_sdf_sha256"] != execution["poses_sha256"]:
-                raise GateFailure(f"Search trace {label}: inputs/outputs mismatch")
-            if metadata["seed"] != result["docking_protocol"]["seed"]:
-                raise GateFailure(f"Search trace {label}: seed mismatch")
-            for name, expected_sha in metadata["files"].items():
-                if hashlib.sha256(archive.read(name)).hexdigest() != expected_sha:
-                    raise GateFailure(f"Search trace {label}: file hash mismatch: {name}")
+        if not trace and PYTHON_BIN != "python.exe":
+            # La traza la produce `vina_trace.exe`, que sólo existe para Windows
+            # (build_vina_trace.py, MSYS2). En Linux `search_trace.instrumented`
+            # declara que no hay traza y la corrida no la lleva: se dice, no se salta en silencio.
+            print(f"  [{label}] sin traza de búsqueda: Linux no lleva vina_trace (esperado)")
+        else:
+            archive_path = (data_dir / str(trace.get("archive_path", ""))).resolve()
+            if not trace or not archive_path.is_relative_to(data_dir.resolve()) or not archive_path.is_file():
+                raise GateFailure(f"Search trace {label}: archive missing after restart")
+            data = archive_path.read_bytes()
+            if hashlib.sha256(data).hexdigest() != trace.get("archive_sha256"):
+                raise GateFailure(f"Search trace {label}: archive hash mismatch")
+            with zipfile.ZipFile(archive_path) as archive:
+                metadata = json.loads(archive.read("manifest.json"))
+                if metadata["receptor_sha256"] != result["receptor_sha256"] or metadata["poses_sdf_sha256"] != execution["poses_sha256"]:
+                    raise GateFailure(f"Search trace {label}: inputs/outputs mismatch")
+                if metadata["seed"] != result["docking_protocol"]["seed"]:
+                    raise GateFailure(f"Search trace {label}: seed mismatch")
+                for name, expected_sha in metadata["files"].items():
+                    if hashlib.sha256(archive.read(name)).hexdigest() != expected_sha:
+                        raise GateFailure(f"Search trace {label}: file hash mismatch: {name}")
         actual = _golden_actual(result)
         expected = golden[label]
         if actual != expected:

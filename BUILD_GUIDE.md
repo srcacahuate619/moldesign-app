@@ -7,7 +7,9 @@ del build de escritorio.
 
 ## Requisitos
 
-- Windows x64, Node.js 24.20.x y npm 11.19.x.
+- Windows x64 o Linux x86_64 (Ubuntu 24.04 medido), Node.js 24.20.x y npm 11.19.x.
+  Linux tiene receta y diferencias propias: docs/103_PORT_LINUX.md; instalar o
+  actualizar con un comando: `bash scripts/install_linux.sh [--upgrade]`.
 - Python 3.11 con el runtime embebido aprovisionado en python-embed/.
 - Rust estable con rustfmt y clippy.
 - Espacio suficiente para el runtime, los recursos curados y el staging.
@@ -54,6 +56,9 @@ La configuración de tauri.conf.json encadena las puertas de CSP, manifiestos,
 goldens, staging del runtime, frontera Open Babel, runtime embebido, dossier,
 export estático y ausencia de URLs remotas. No edites temporalmente esa cadena
 para obtener un instalador.
+
+En Linux tauri.linux.conf.json cambia el destino a un paquete .deb con la
+misma cadena de puertas.
 
 La salida se sella con SHA-256 y release-manifest.json. El instalador actual
 no tiene firma Authenticode; el hash y el manifiesto son la única prueba de

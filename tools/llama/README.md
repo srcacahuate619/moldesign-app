@@ -40,3 +40,13 @@ _Backend:_ CPU (x64) — máxima compatibilidad, 20 archivos, ~37 MB descomprimi
 > (`cudart-llama-bin-win-cuda-12.4-x64.zip`, 373 MB). Reemplazá los binarios
 > CPU por los CUDA. El wrapper `local_llm.py` auto-detecta la GPU
 > y ajusta `-ngl` en consecuencia — no requiere cambios de código.
+
+## Linux
+
+Mismo tag b10199, asset `llama-b10199-bin-ubuntu-x64.tar.gz`
+(SHA-256 `16d63bfb5c7e1c1656d940de398456ed2972af16ab5a0961f88c5929bc4fe58a`).
+Se copian `llama-server`, `libllama-server-impl.so`, `libllama*.so*`,
+`libggml*.so*` (incluidas las variantes `libggml-cpu-*.so`, que ggml elige en
+tiempo de ejecución según la CPU), `libmtmd.so*` y `LICENSE`. El servidor lleva
+`RUNPATH=$ORIGIN`, así que no necesita `LD_LIBRARY_PATH`. El backend elige
+`tools/llama/llama-server` en Linux (`backend/core/config.py`).

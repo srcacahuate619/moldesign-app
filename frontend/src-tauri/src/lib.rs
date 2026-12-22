@@ -141,18 +141,18 @@ fn product_audit_attention_probe(app: tauri::AppHandle) {
 /// copia caducada de `target/debug`.
 fn resolve_resource_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     if let Ok(dir) = app.path().resource_dir() {
-        if dir.join("python").join("python.exe").exists() {
+        if dir.join("python").join(backend::PYTHON_BIN).exists() {
             log::info!("Carpeta de recursos: {}", dir.display());
             return Some(dir);
         }
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
-            if parent.join("python").join("python.exe").exists() {
+            if parent.join("python").join(backend::PYTHON_BIN).exists() {
                 return Some(parent.to_path_buf());
             }
             let candidate = parent.join("resources");
-            if candidate.join("python").join("python.exe").exists() {
+            if candidate.join("python").join(backend::PYTHON_BIN).exists() {
                 return Some(candidate);
             }
         }

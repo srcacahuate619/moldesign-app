@@ -88,6 +88,8 @@ import uuid
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rutas_plataforma import PYTHON_BIN, VINA_BIN  # noqa: E402
 
 # El informe lleva fórmulas y texto científico con acentos, «ρ» y «→». La
 # consola de Windows abre en cp1252 y `print` moriría con UnicodeEncodeError
@@ -369,6 +371,16 @@ def entorno_de_tauri(backend: Path, vina: Path, hogar: Path) -> dict[str, str]:
         "VINA_EXECUTABLE_PATH": str(vina),
         "TABPFN_NO_BROWSER": "true",
     })
+    if os.name != "nt":
+        # En Linux `Path.home()` sale de HOME, no de USERPROFILE: sin esto la
+        # siembra escribía en el ~/MolDesign real de quien construye (medido el
+        # 2026-12-22: chocó con un 3PP0 que ya estaba en su base). El PATH
+        # mínimo de Linux es el del sistema, no System32.
+        entorno.update({
+            "HOME": str(hogar),
+            "TMPDIR": str(hogar / "tmp"),
+            "PATH": "/usr/bin:/bin",
+        })
     (hogar / "tmp").mkdir(parents=True, exist_ok=True)
     return entorno
 
@@ -1068,13 +1080,13 @@ def main(raiz: Path) -> int:
     raiz = raiz.resolve()
     validar_los_casos(raiz)
     recursos = raiz / "frontend" / "src-tauri" / "resources"
-    python_embebido = recursos / "python" / "python.exe"
+    python_embebido = recursos / "python" / PYTHON_BIN
     backend_embebido = recursos / "backend"
-    vina_embebido = recursos / "tools" / "vina" / "vina.exe"
+    vina_embebido = recursos / "tools" / "vina" / VINA_BIN
 
-    python_desarrollo = raiz / "python-embed" / "python.exe"
+    python_desarrollo = raiz / "python-embed" / PYTHON_BIN
     backend_desarrollo = raiz / "backend"
-    vina_desarrollo = raiz / "tools" / "vina" / "vina.exe"
+    vina_desarrollo = raiz / "tools" / "vina" / VINA_BIN
 
     for ruta in (python_embebido, backend_embebido, python_desarrollo, backend_desarrollo):
         if not ruta.exists():

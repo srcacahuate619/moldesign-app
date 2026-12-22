@@ -63,3 +63,9 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
+
+# En Linux no hay Job Object: el backend arranca en su propio grupo de procesos
+# (setpgid) y al cerrar se termina el grupo entero, igual que KILL_ON_JOB_CLOSE
+# termina a Python y a sus descendientes en Windows. Ver `src/backend.rs`.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

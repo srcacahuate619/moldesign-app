@@ -16,6 +16,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rutas_plataforma import ES_WINDOWS, OBABEL_BIN, PYTHON_BIN, VINA_BIN, site_packages_de  # noqa: E402
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -300,9 +303,9 @@ def validate_native_dependencies(resources: Path) -> None:
 
 
 def validate_runtime(resources: Path) -> None:
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     if not python.is_file() or not backend.is_dir() or not vina.is_file():
         raise FileNotFoundError("Falta Python, backend o Vina en el runtime staged.")
 
@@ -368,10 +371,10 @@ def validate_lightweight_models(resources: Path) -> None:
     compatible con la arquitectura o las DLL del runtime. Esta sonda carga
     XGBoost y CL-GNN estrictamente desde el bundle staged.
     """
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
     rescoring = resources / "rescoring"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     model_manifest_path = rescoring / "artifacts" / "model-manifest.json"
     manifest = json.loads(model_manifest_path.read_text(encoding="utf-8"))
     clgnn = manifest["models"]["gnn_v2_cl"]
@@ -428,11 +431,11 @@ def validate_open_babel(resources: Path) -> None:
     comprueba la resolución por defecto —la que usará el backend si el
     contenedor Tauri no pasara la variable— y no una que le damos hecha.
     """
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     herramienta = resources / "tools" / "openbabel"
-    if not (herramienta / "bin" / "obabel.exe").is_file():
+    if not (herramienta / "bin" / OBABEL_BIN).is_file():
         raise FileNotFoundError(
             f"Open Babel no está en el runtime staged: {herramienta}. "
             "Viaja en el instalador; su ausencia es un empaquetado incompleto."
@@ -445,7 +448,7 @@ def validate_open_babel(resources: Path) -> None:
         "e=ob.estado_actual(verificar_version=True);"
         "assert e.estado is ob.EstadoOpenBabel.AVAILABLE, e.detalle;"
         "assert e.licencia_spdx=='GPL-2.0-only', e.licencia_spdx;"
-        "assert e.ruta_relativa=='tools/openbabel/bin/obabel.exe', e.ruta_relativa;"
+        f"assert e.ruta_relativa=='tools/openbabel/bin/{OBABEL_BIN}', e.ruta_relativa;"
         "p='\\n'.join(['ROOT',"
         "'ATOM      1  C   UNL     1       0.000   0.000   0.000  1.00  0.00     0.000 C ',"
         "'ATOM      2  C   UNL     1       1.520   0.000   0.000  1.00  0.00     0.000 C ',"
@@ -471,9 +474,9 @@ def validate_molcy_motor(resources: Path) -> None:
     copia que viaja en el runtime staged sigue siendo íntegra (nadie la tocó al empaquetar, ningún filtro de `bundle_helper` se comió
     un fichero) y que el código instalado la encuentra con la resolución por defecto, sin la variable que pasa Rust.
     """
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     herramienta = resources / "tools" / "molcy"
     if not (herramienta / "molcy-manifest.json").is_file():
         raise FileNotFoundError(
@@ -508,9 +511,9 @@ def validate_molchat_sidecar(resources: Path) -> None:
     está, debe ser íntegro y la fijada (`molchat_fijacion.json`), y el código
     instalado debe encontrarlo por la resolución por defecto, sin variables.
     """
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     herramienta = resources / "tools" / "molchat"
     if not (herramienta / "molchat-manifest.json").is_file():
         print("  molchat ausente en el staged (opcional en runtime): se declara, no se exige.")
@@ -534,6 +537,68 @@ def validate_molchat_sidecar(resources: Path) -> None:
         run_checked([str(python), "-B", "-c", sonda], cwd=backend, env=env, timeout=120)
 
 
+#: ELF que piden algo ausente y cuya ausencia no rompe nada, cada uno con su
+#: motivo. Medido el 2026-12-22 sobre el bundle de Linux.
+_AUSENCIAS_ACEPTADAS_LINUX = {
+    # Ejecutable de pruebas de torch; nada lo invoca. Pide libtorch sin RPATH.
+    "torch/bin/test_shim": "binario de pruebas de torch",
+    # Capa de hilos TBB de numba: es opcional y numba cae a OpenMP o
+    # `workqueue` cuando no carga (igual que en Windows sin tbb).
+    "numba/np/ufunc/tbbpool.cpython-311-x86_64-linux-gnu.so": "capa TBB opcional de numba",
+}
+
+
+def validate_native_dependencies_linux(resources: Path) -> None:
+    """Linux: ningún ELF del bundle pide una biblioteca que no se resuelva.
+
+    Es el equivalente de la lectura de tablas de importación PE de Windows. Las
+    ruedas manylinux vendorizan sus bibliotecas y las enlazan por RPATH
+    (`$ORIGIN`), y Open Babel lleva las suyas en `tools/openbabel/lib/`; `ldd`
+    resuelve las dos cosas igual que el cargador. Lo que quede «not found» es
+    una biblioteca que esta máquina tampoco tiene, o que sólo se encuentra con
+    un LD_LIBRARY_PATH que la aplicación no pone.
+
+    Los plugins de Open Babel se cargan con dlopen desde `obabel.bin`, con
+    `tools/openbabel/lib` y `lib/vendor` en LD_LIBRARY_PATH (lo fija su
+    lanzador): se comprueban con ese mismo entorno.
+    """
+    import shutil as _shutil
+    if _shutil.which("ldd") is None:
+        raise RuntimeError("Falta `ldd`: no se pueden comprobar las dependencias nativas del bundle.")
+    ob = resources / "tools" / "openbabel"
+    candidatos: list[Path] = []
+    for f in resources.rglob("*"):
+        if f.is_symlink() or not f.is_file():
+            continue
+        if f.suffix == ".so" or ".so." in f.name or (f.stat().st_mode & 0o111 and f.suffix == ""):
+            with f.open("rb") as h:
+                if h.read(4) == b"\x7fELF":
+                    candidatos.append(f)
+    faltan: dict[str, list[str]] = {}
+    for f in candidatos:
+        # Su propia carpeta: las bibliotecas vendorizadas de una rueda
+        # (`rdkit.libs/`, `scipy.libs/`) no llevan RPATH entre sí; en ejecución
+        # se encuentran porque quien las carga ya cargó a sus hermanas por
+        # SONAME. `ldd` sobre una sola no lo sabe.
+        # Y la de arriba: los plugins de OpenMM (`OpenMM.libs/lib/plugins/`)
+        # piden `libOpenMM.so`, que `openmm` ya cargó antes de abrirlos.
+        env = {"PATH": "/usr/bin:/bin", "LD_LIBRARY_PATH": f"{f.parent}:{f.parent.parent}"}
+        if f.is_relative_to(ob):
+            env["LD_LIBRARY_PATH"] = f"{ob / 'lib'}:{ob / 'lib' / 'vendor'}"
+        r = subprocess.run(["ldd", str(f)], capture_output=True, text=True, env=env, timeout=60)
+        for linea in r.stdout.splitlines():
+            if "not found" in linea:
+                rel = f.relative_to(resources).as_posix()
+                if any(rel.endswith(sufijo) for sufijo in _AUSENCIAS_ACEPTADAS_LINUX):
+                    continue
+                faltan.setdefault(linea.split("=>")[0].strip(), []).append(rel)
+    if faltan:
+        detalle = "\n".join(f"  {lib}  ({len(v)}: {', '.join(v[:3])}{' ...' if len(v) > 3 else ''})"
+                           for lib, v in sorted(faltan.items()))
+        raise RuntimeError("hay bibliotecas nativas sin resolver en el bundle de Linux:\n" + detalle)
+    print(f"dependencias nativas (Linux): {len(candidatos)} ELF, 0 sin resolver")
+
+
 def validate_vc_runtime(resources: Path) -> None:
     r"""El runtime de Visual C++ para el Python de Blender, comprobado como se usa: lo localiza y lo verifica el BACKEND EMPAQUETADO.
 
@@ -542,9 +607,9 @@ def validate_vc_runtime(resources: Path) -> None:
     manifiesto; esto comprueba que la copia staged está, es íntegra y que el código instalado la encuentra por la resolución
     por defecto (sin variables).
     """
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     esperado = (resources / "tools" / "vc-runtime" / "x64").resolve()
     sonda = (
         "import os,sys;"
@@ -593,9 +658,9 @@ def reserve_port() -> int:
 
 
 def validate_backend_health(resources: Path) -> None:
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / "tools" / "vina" / VINA_BIN
     port = reserve_port()
 
     with tempfile.TemporaryDirectory(prefix="moldesign-health-verify-") as temp_dir:
@@ -739,7 +804,7 @@ def validate_declared_dependencies(root: Path, resources: Path) -> list[str]:
     declarado `not_evaluated` en cada corrida sin que nada fallara.
     """
     requisitos = root.resolve() / "backend" / "requirements.txt"
-    site = resources / "python" / "Lib" / "site-packages"
+    site = site_packages_de(resources / "python")
     if not requisitos.is_file() or not site.is_dir():
         return []
 
@@ -822,7 +887,7 @@ def validate_peptide_abstention(resources: Path) -> None:
     para cualquier resultado real de Vina. Esta comprobación existe para que no
     vuelva por la puerta del instalador.
     """
-    python = resources / "python" / "python.exe"
+    python = resources / "python" / PYTHON_BIN
     backend = resources / "backend"
 
     probe = (
@@ -846,7 +911,7 @@ def validate_peptide_abstention(resources: Path) -> None:
     )
 
     with tempfile.TemporaryDirectory(prefix="moldesign-abstencion-") as temp_dir:
-        env = runtime_environment(backend, resources / "tools" / "vina" / "vina.exe", Path(temp_dir))
+        env = runtime_environment(backend, resources / "tools" / "vina" / VINA_BIN, Path(temp_dir))
         result = subprocess.run(
             [str(python), "-c", probe],
             capture_output=True, text=True, timeout=300, env=env,
@@ -909,13 +974,17 @@ def main(root: Path) -> None:
         raise RuntimeError("\n".join(errors))
 
     before = tree_state(resources)
-    validate_native_dependencies(resources)
+    if ES_WINDOWS:
+        validate_native_dependencies(resources)
+    else:
+        validate_native_dependencies_linux(resources)
     validate_runtime(resources)
     validate_lightweight_models(resources)
     validate_open_babel(resources)
     validate_molcy_motor(resources)
     validate_molchat_sidecar(resources)
-    validate_vc_runtime(resources)
+    if ES_WINDOWS:
+        validate_vc_runtime(resources)  # DLL de Visual C++ para Blender: sólo Windows
     validate_backend_health(resources)
     validate_peptide_abstention(resources)
     after = tree_state(resources)

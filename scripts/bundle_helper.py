@@ -37,6 +37,25 @@ from typing import Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from vc_runtime_source import validated_vc_runtime_dir
 
+# ── Plataforma ────────────────────────────────────────────────────────────
+#
+# El bundle de Linux tiene la MISMA disposición que el de Windows
+# (`resources/python`, `resources/backend`, `resources/tools/...`), que es la
+# que resuelve `frontend/src-tauri/src/backend.rs`; cambian los nombres de los
+# binarios y desaparece lo que sólo existe en Windows: el runtime de Visual C++
+# (vc-runtime), el cierre de DLLs por tablas de importación PE y la traza
+# instrumentada de Vina (`vina_trace.exe`, compilado con MSYS2; en Linux la
+# búsqueda corre con el Vina oficial y `search_trace.instrumented` declara que
+# no hay traza).
+ES_LINUX = sys.platform.startswith("linux")
+PYTHON_REL = Path("python/python") if ES_LINUX else Path("python/python.exe")
+VINA_REL = Path("tools/vina/vina") if ES_LINUX else Path("tools/vina/vina.exe")
+OBABEL_REL = Path("tools/openbabel/bin/obabel") if ES_LINUX else Path("tools/openbabel/bin/obabel.exe")
+OBABEL_MANIFIESTO = "openbabel-manifest.linux.json" if ES_LINUX else "openbabel-manifest.json"
+SITE_PACKAGES_REL = (
+    Path("python/lib/python3.11/site-packages") if ES_LINUX else Path("python/Lib/site-packages")
+)
+
 
 IgnoreFunction = Callable[[str, list[str]], set[str]]
 
@@ -74,6 +93,7 @@ OPENBABEL_BINDINGS_FILES = (
     "_openbabel*.pyd",
     "pybel.py",
     "obabel.exe",                      # el lanzador de pip en python/Scripts
+    "obabel",                          # ídem en Linux (python/bin/obabel)
     "obabel-script.py",
 )
 
@@ -190,7 +210,10 @@ def archivos_bloqueados(raiz: Path, *, limite: int = 4000) -> list[str]:
 def copy_tree(source: Path, destination: Path, *, ignore: IgnoreFunction) -> None:
     if not source.is_dir():
         raise FileNotFoundError(f"Directorio requerido ausente: {source}")
-    shutil.copytree(source, destination, ignore=ignore)
+    # `symlinks=True` conserva los enlaces del CPython de Linux (bin/python3 ->
+    # python3.11, python -> bin/python3.11) en vez de duplicar sus bytes. En
+    # Windows el árbol no tiene enlaces y el resultado es el mismo.
+    shutil.copytree(source, destination, ignore=ignore, symlinks=ES_LINUX)
 
 
 def copy_file(source: Path, destination: Path) -> None:
@@ -306,7 +329,7 @@ def _programas_externos(root: Path, resources: Path) -> list[dict]:
     es una segunda copia que se puede quedar vieja.
     """
     entradas: list[dict] = []
-    manifiesto_ob = resources / "tools" / "openbabel" / "openbabel-manifest.json"
+    manifiesto_ob = resources / "tools" / "openbabel" / OBABEL_MANIFIESTO
     if manifiesto_ob.is_file():
         datos = json.loads(manifiesto_ob.read_text(encoding="utf-8"))
         entradas.append(
@@ -326,7 +349,7 @@ def _programas_externos(root: Path, resources: Path) -> list[dict]:
                 ),
             }
         )
-    vina = resources / "tools" / "vina" / "vina.exe"
+    vina = resources / VINA_REL
     if vina.is_file():
         entradas.append(
             {
@@ -334,12 +357,12 @@ def _programas_externos(root: Path, resources: Path) -> list[dict]:
                 "version": "1.2.7",
                 "licencia_spdx": "Apache-2.0",
                 "invocacion": "subproceso CLI",
-                "ejecutable": "tools/vina/vina.exe",
+                "ejecutable": VINA_REL.as_posix(),
                 "sha256": sha256(vina),
             }
         )
         trace_file = vina.parent / "vina-trace-manifest.json"
-        if trace_file.is_file():
+        if trace_file.is_file() and not ES_LINUX:
             trace = json.loads(trace_file.read_text(encoding="utf-8"))
             entradas[-1]["instrumentacion"] = {"ejecutable": "tools/vina/vina_trace.exe",
                 "sha256": sha256(vina.parent / "vina_trace.exe"),
@@ -382,11 +405,11 @@ def build_bundle(root: Path) -> Path:
     ensure_managed_destination(root, resources)
 
     required = [
-        root / "python-embed" / "python.exe",
+        root / "python-embed" / PYTHON_REL.name,
         root / "backend" / "api" / "main.py",
         root / "rescoring" / "artifacts" / "model-manifest.json",
         root / "rescoring" / "artifacts" / "applicability_domain.json",
-        root / "tools" / "vina" / "vina.exe",
+        root / VINA_REL,
         root / "curated_targets.json",
         root / "curated_targets.csv",
     ]
@@ -484,7 +507,7 @@ def build_bundle(root: Path) -> Path:
     spec = importlib.util.spec_from_file_location("vina_trace_build", root / "scripts/build_vina_trace.py")
     verifier = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(verifier)
-    problems = verifier.check(root)
+    problems = [] if ES_LINUX else verifier.check(root)
     if problems:
         raise RuntimeError("Vina trace cannot be packaged: " + "; ".join(problems))
     # `openbabel` es CRÍTICO, no opcional: viaja en el instalador y el respaldo
@@ -509,14 +532,20 @@ def build_bundle(root: Path) -> Path:
     # (paso 6a2): el Python que lanza Blender —descargado después, fuera de este árbol— lo necesita, y el backend se lo da
     # sólo si cada byte coincide con el manifiesto (VM-MOLCY-01, `services/molcy/runtime_vc.py`). Sale de la misma fuente
     # verificada; no es una herramienta del SBOM, sino las bibliotecas de Microsoft ya declaradas en los avisos legales.
-    origen_vc = validated_vc_runtime_dir(root).parent
-    destino_vc = resources / "tools" / "vc-runtime"
-    for nombre in ("vc-runtime-manifest.json", "README-PROCEDENCIA.md"):
-        copy_file(origen_vc / nombre, destino_vc / nombre)
-    for dll in sorted((origen_vc / "x64").glob("*.dll")):
-        copy_file(dll, destino_vc / "x64" / dll.name)
-    print(f"  vc-runtime: {len(list((destino_vc / 'x64').glob('*.dll')))} DLL con su manifiesto")
-    problems = verifier.check(resources, sources=False)
+    if ES_LINUX:
+        # Ni DLL de Visual C++ ni Vina instrumentado: son piezas de Windows.
+        shutil.rmtree(resources / "tools" / "vc-runtime", ignore_errors=True)
+        print("  Linux: sin vc-runtime ni vina_trace (sólo Windows)")
+        problems = []
+    else:
+        origen_vc = validated_vc_runtime_dir(root).parent
+        destino_vc = resources / "tools" / "vc-runtime"
+        for nombre in ("vc-runtime-manifest.json", "README-PROCEDENCIA.md"):
+            copy_file(origen_vc / nombre, destino_vc / nombre)
+        for dll in sorted((origen_vc / "x64").glob("*.dll")):
+            copy_file(dll, destino_vc / "x64" / dll.name)
+        print(f"  vc-runtime: {len(list((destino_vc / 'x64').glob('*.dll')))} DLL con su manifiesto")
+        problems = verifier.check(resources, sources=False)
     if problems:
         raise RuntimeError("Staged Vina trace verification failed: " + "; ".join(problems))
 
@@ -563,6 +592,11 @@ def build_bundle(root: Path) -> Path:
     # de una lista escrita a mano que se queda vieja.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from pe_imports import imports_de
+    if ES_LINUX:
+        # Linux: no hay tablas de importación PE que resolver (las ruedas manylinux vendorizan sus
+        # bibliotecas y Open Babel lleva lib/). Los únicos .exe del árbol son lanzadores de
+        # setuptools/pip que no se ejecutan; así los pasos 6a y 6a2 no copian nada.
+        imports_de = lambda _binario: ()  # noqa: E731
 
     # DLLs que YA viajan en el arbol de una herramienta pero no
     # junto al binario que las pide.
@@ -655,7 +689,8 @@ def build_bundle(root: Path) -> Path:
     override = os.getenv("MOLDESIGN_VC_REDIST")
     if override:
         origenes.append(Path(override))
-    origenes.append(validated_vc_runtime_dir(root))
+    if not ES_LINUX:  # sin runtime de Visual C++ en Linux
+        origenes.append(validated_vc_runtime_dir(root))
 
     candidatas: list[Path] = []
     for base in (os.getenv("ProgramFiles(x86)"), os.getenv("ProgramFiles")):
@@ -728,7 +763,7 @@ def build_bundle(root: Path) -> Path:
     # magico del bytecode depende de la version del interprete, y un .pyc de
     # otra version se ignora en silencio. Compilar con el equivocado no daria
     # error; simplemente no serviria de nada, que es la peor forma de fallar.
-    python_empaquetado = resources / "python" / "python.exe"
+    python_empaquetado = resources / PYTHON_REL
     if not python_empaquetado.is_file():
         python_empaquetado = resources / "python" / "bin" / "python"
     # SOLO lo que el arranque importa de verdad, y no site-packages entero.
@@ -762,7 +797,7 @@ def build_bundle(root: Path) -> Path:
         "multipart", "ujson", "orjson", "brotli", "zstandard", "pyphen",
         "uvicorn", "websockets", "watchfiles", "yaml", "aiosqlite", "passlib",
     )
-    site_packages = resources / "python" / "Lib" / "site-packages"
+    site_packages = resources / SITE_PACKAGES_REL
     objetivos = [resources / "backend"]
     for nombre in PAQUETES_DEL_ARRANQUE:
         carpeta = site_packages / nombre
@@ -795,7 +830,7 @@ def build_bundle(root: Path) -> Path:
 
     print("[7/7] Manifiesto del runtime")
     critical_relative = [
-        Path("python/python.exe"),
+        PYTHON_REL,
         Path("backend/api/main.py"),
         Path("rescoring/artifacts/model-manifest.json"),
         Path("rescoring/artifacts/applicability_domain.json"),
@@ -803,16 +838,18 @@ def build_bundle(root: Path) -> Path:
         Path("rescoring/artifacts/pose_selector_v06.xgb"),
         Path("rescoring/artifacts/gnn_v2_cl_best.pt"),
         Path("rescoring/artifacts/contrastive_v31_pretrained.pt"),
-        Path("tools/vina/vina.exe"),
+        VINA_REL,
         # Open Babel viaja en el instalador: su ausencia o su alteración es una
         # instalación dañada, y el manifiesto es lo que permite decirlo.
-        Path("tools/openbabel/bin/obabel.exe"),
-        Path("tools/openbabel/openbabel-manifest.json"),
+        OBABEL_REL,
+        Path("tools/openbabel") / OBABEL_MANIFIESTO,
         # Sin ellos, el Python de Blender no arranca en un Windows sin Visual C++ y Molecular Nodes no se instala (VM-MOLCY-01).
-        Path("tools/vc-runtime/vc-runtime-manifest.json"),
-        Path("tools/vc-runtime/x64/vcruntime140.dll"),
-        Path("tools/vc-runtime/x64/vcruntime140_1.dll"),
-        Path("tools/vc-runtime/x64/msvcp140.dll"),
+        *(() if ES_LINUX else (
+            Path("tools/vc-runtime/vc-runtime-manifest.json"),
+            Path("tools/vc-runtime/x64/vcruntime140.dll"),
+            Path("tools/vc-runtime/x64/vcruntime140_1.dll"),
+            Path("tools/vc-runtime/x64/msvcp140.dll"),
+        )),
         Path("curated_targets.json"),
         # Sin él, las dianas que hoy no se pueden preparar se ofrecerían como
         # disponibles y fallarían al evaluar (DOCK-003).

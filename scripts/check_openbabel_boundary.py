@@ -649,6 +649,9 @@ def g2_bindings_en_el_bundle(resultado: Resultado) -> None:
     if not site.is_dir():
         site = RESOURCES / "python" / "lib" / "site-packages"
     if not site.is_dir():
+        # CPython de Linux (python-build-standalone): lib/python3.11/site-packages.
+        site = RESOURCES / "python" / "lib" / "python3.11" / "site-packages"
+    if not site.is_dir():
         resultado.salta("G2 no hay bundle staged: `site-packages` sin comprobar")
         return
     encontrados = [
@@ -711,10 +714,14 @@ def g4_g7_herramienta(
 ) -> None:
     """G4 presente · G5 hash · G6 versión · G7 conversión real."""
     herramienta = base / "tools" / "openbabel"
-    manifiesto_path = herramienta / "openbabel-manifest.json"
+    # Cada plataforma tiene su manifiesto (stage_openbabel_tool_linux.py).
+    nombre_manifiesto = (
+        "openbabel-manifest.linux.json" if sys.platform.startswith("linux") else "openbabel-manifest.json"
+    )
+    manifiesto_path = herramienta / nombre_manifiesto
     if not manifiesto_path.is_file():
         mensaje = (
-            f"G4 [{etiqueta}] falta `tools/openbabel/openbabel-manifest.json`. "
+            f"G4 [{etiqueta}] falta `tools/openbabel/{nombre_manifiesto}`. "
             "Open Babel viaja en el instalador: su ausencia es una instalación "
             "incompleta. Ejecuta `python scripts/stage_openbabel_tool.py`."
         )

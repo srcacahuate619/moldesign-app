@@ -52,6 +52,7 @@ import asyncio
 import enum
 import hashlib
 import json
+import sys
 import os
 import subprocess
 import tempfile
@@ -80,7 +81,12 @@ _RAIZ = Path(__file__).resolve().parents[3]
 #: respaldo: si apunta a algo que no existe, el estado es `MISSING`.
 VARIABLE_DE_ENTORNO = "MOLDESIGN_OPENBABEL_DIR"
 
-NOMBRE_MANIFIESTO = "openbabel-manifest.json"
+#: Cada plataforma tiene su manifiesto: en Linux el programa es otro conjunto de
+#: bytes (ELF, plugins `.so` y un lanzador que fija sus rutas; ver
+#: `scripts/stage_openbabel_tool_linux.py`). Los dos conviven en tools/openbabel/.
+NOMBRE_MANIFIESTO = (
+    "openbabel-manifest.linux.json" if sys.platform.startswith("linux") else "openbabel-manifest.json"
+)
 
 #: Segundos. Una conversión de una pose tarda decenas de milisegundos; treinta
 #: segundos sólo se agotan si el proceso se quedó colgado.

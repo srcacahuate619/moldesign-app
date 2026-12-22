@@ -46,8 +46,12 @@ def _cargar_guarda():
 
 guarda = _cargar_guarda()
 
-hay_herramienta = (HERRAMIENTA / "openbabel-manifest.json").is_file() and (
-    HERRAMIENTA / "bin" / "obabel.exe"
+#: El programa y su manifiesto según la plataforma (ver stage_openbabel_tool_linux.py).
+OBABEL = "obabel.exe" if sys.platform == "win32" else "obabel"
+MANIFIESTO = "openbabel-manifest.json" if sys.platform == "win32" else "openbabel-manifest.linux.json"
+
+hay_herramienta = (HERRAMIENTA / MANIFIESTO).is_file() and (
+    HERRAMIENTA / "bin" / OBABEL
 ).is_file()
 necesita_binario = pytest.mark.skipif(
     not hay_herramienta,
@@ -108,7 +112,7 @@ def test_g4_marca_la_falta_del_ejecutable(copia):
     guarda.g4_g7_herramienta(copia, "muestra", sano, exigir=True)
     assert sano.ok, sano.fallos
 
-    (copia / "tools" / "openbabel" / "bin" / "obabel.exe").unlink()
+    (copia / "tools" / "openbabel" / "bin" / OBABEL).unlink()
     roto = _resultado()
     guarda.g4_g7_herramienta(copia, "muestra", roto, exigir=True)
     assert not roto.ok
@@ -138,7 +142,7 @@ def test_g4_sin_manifiesto_falla_cuando_se_exige_y_salta_cuando_no(tmp_path):
 
 @necesita_binario
 def test_g5_marca_un_ejecutable_alterado(copia):
-    exe = copia / "tools" / "openbabel" / "bin" / "obabel.exe"
+    exe = copia / "tools" / "openbabel" / "bin" / OBABEL
     exe.write_bytes(exe.read_bytes() + b"\x00alterado")
     roto = _resultado()
     guarda.g4_g7_herramienta(copia, "muestra", roto, exigir=True)
@@ -153,17 +157,22 @@ def test_g5_marca_un_plugin_alterado_aunque_el_exe_este_intacto(copia):
     Comprobar sólo el ejecutable dejaría fuera 12 MB de plugins y tablas: es
     justo donde vive el comportamiento de conversión.
     """
-    plugin = copia / "tools" / "openbabel" / "bin" / "formats_common.obf"
+    # El mismo plugin de formatos en cada plataforma: `.obf` junto al programa
+    # en Windows, `.so` en lib/openbabel/<versión>/ en Linux.
+    relativa = ("bin/formats_common.obf" if sys.platform == "win32"
+                else "lib/openbabel/3.1.0/pdbqtformat.so")
+    plugin = copia / "tools" / "openbabel" / relativa
     plugin.write_bytes(plugin.read_bytes() + b"\x00")
     roto = _resultado()
     guarda.g4_g7_herramienta(copia, "muestra", roto, exigir=True)
     assert not roto.ok
-    assert any("formats_common.obf" in f for f in roto.fallos)
+    assert any(Path(relativa).name in f for f in roto.fallos)
 
 
 @necesita_binario
 def test_g5_marca_un_archivo_de_datos_ausente(copia):
-    (copia / "tools" / "openbabel" / "bin" / "data" / "UFF.prm").unlink()
+    datos = ("bin/data" if sys.platform == "win32" else "share/openbabel/3.1.0")
+    (copia / "tools" / "openbabel" / datos / "UFF.prm").unlink()
     roto = _resultado()
     guarda.g4_g7_herramienta(copia, "muestra", roto, exigir=True)
     assert not roto.ok
@@ -175,7 +184,7 @@ def test_g5_marca_un_archivo_de_datos_ausente(copia):
 
 @necesita_binario
 def test_g6_marca_una_version_que_no_es_la_declarada(copia):
-    ruta = copia / "tools" / "openbabel" / "openbabel-manifest.json"
+    ruta = copia / "tools" / "openbabel" / MANIFIESTO
     manifiesto = json.loads(ruta.read_text(encoding="utf-8"))
     manifiesto["version_reportada_por_el_binario"] = "4.0.0"
     ruta.write_text(json.dumps(manifiesto, ensure_ascii=False), encoding="utf-8")

@@ -2100,7 +2100,34 @@ pub fn case_forget(
 #[cfg(windows)]
 mod recycle;
 
-#[cfg(windows)]
+/// Linux: la Papelera del escritorio (especificación freedesktop.org, la que
+/// usan Dolphin, Nautilus y compañía) vía `gio trash`. Como en Windows, es la
+/// operación de RECICLAR —recuperable desde la Papelera—, nunca un borrado.
+#[cfg(target_os = "linux")]
+mod recycle {
+    use std::path::Path;
+
+    pub(super) fn send(folder: &Path) -> Result<(), String> {
+        let salida = std::process::Command::new("gio")
+            .arg("trash")
+            .arg("--")
+            .arg(folder)
+            .output()
+            .map_err(|e| {
+                format!("IO_ERROR: no se pudo ejecutar `gio trash` para enviar la carpeta a la Papelera ({e}).")
+            })?;
+        if salida.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "IO_ERROR: el escritorio no pudo enviar la carpeta a la Papelera ({}).",
+                String::from_utf8_lossy(&salida.stderr).trim()
+            ))
+        }
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 fn folder_for_recycling(
     registry: &CaseRegistry,
     case_id: &str,
@@ -2132,7 +2159,7 @@ pub async fn case_delete(
     case_id: String,
     owner_user_id: String,
 ) -> Result<(), String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     return tauri::async_runtime::spawn_blocking(move || {
         let registry = app.state::<CaseRegistry>();
         let folder = folder_for_recycling(&registry, &case_id, &owner_user_id)?;
@@ -2146,10 +2173,10 @@ pub async fn case_delete(
     })
     .await
     .map_err(|e| format!("IO_ERROR: {e}"))?;
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = (app, case_id, owner_user_id);
-        Err("UNSUPPORTED_OPERATION: la Papelera del escritorio requiere Windows.".into())
+        Err("UNSUPPORTED_OPERATION: la Papelera del escritorio requiere Windows o Linux.".into())
     }
 }
 

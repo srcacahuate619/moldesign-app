@@ -90,8 +90,12 @@ pub fn entorno_del_backend() -> Vec<(&'static str, PathBuf)> {
     let Some(home) = home() else {
         return Vec::new();
     };
+    // Partes separadas y unidas con `join`: en Linux una `\` no separa
+    // carpetas, crearía una sola llamada `MolDesign\data`.
     let sub = |nombre: &str| {
-        let dir = home.join(nombre);
+        let dir = nombre
+            .split('\\')
+            .fold(home.clone(), |d, parte| d.join(parte));
         let _ = std::fs::create_dir_all(&dir);
         dir
     };
@@ -102,6 +106,7 @@ pub fn entorno_del_backend() -> Vec<(&'static str, PathBuf)> {
         ("LOCALAPPDATA", sub("AppData\\Local")),
         ("TEMP", sub("Temp")),
         ("TMP", sub("Temp")),
+        ("TMPDIR", sub("Temp")),
         ("LOCAL_DATA_DIR", sub("MolDesign\\data")),
     ]
 }

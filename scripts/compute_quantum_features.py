@@ -86,6 +86,8 @@ def _find_xtb() -> str | None:
         return _XTB_BINARY  # type: ignore[return-value]
     candidates = [
         PROJECT_ROOT / "tools" / "xtb" / "xtb-6.7.1" / "bin" / "xtb.exe",
+        # Linux: release oficial xtb-6.7.1-linux-x86_64 con la misma disposición.
+        PROJECT_ROOT / "tools" / "xtb" / "xtb-6.7.1" / "bin" / "xtb",
     ]
     for p in candidates:
         if p.exists():

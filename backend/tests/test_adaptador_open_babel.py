@@ -38,9 +38,12 @@ from services.external_tools.open_babel import (
 
 RAIZ = Path(__file__).resolve().parents[2]
 HERRAMIENTA = RAIZ / "tools" / "openbabel"
+#: El programa y su manifiesto según la plataforma (ver stage_openbabel_tool_linux.py).
+OBABEL = "obabel.exe" if os.name == "nt" else "obabel"
+MANIFIESTO = open_babel.NOMBRE_MANIFIESTO
 
-hay_herramienta = (HERRAMIENTA / "openbabel-manifest.json").is_file() and (
-    HERRAMIENTA / "bin" / "obabel.exe"
+hay_herramienta = (HERRAMIENTA / MANIFIESTO).is_file() and (
+    HERRAMIENTA / "bin" / OBABEL
 ).is_file()
 
 necesita_binario = pytest.mark.skipif(
@@ -97,7 +100,7 @@ def test_estado_available_con_verificacion_de_version():
 @necesita_binario
 def test_la_ruta_publicada_es_relativa_y_no_delata_el_disco():
     estado = open_babel.estado_actual()
-    assert estado.ruta_relativa == "tools/openbabel/bin/obabel.exe"
+    assert estado.ruta_relativa == f"tools/openbabel/bin/{OBABEL}"
     assert ":" not in (estado.ruta_relativa or "")
 
 
@@ -112,10 +115,10 @@ def test_conversion_real_pdbqt_a_sdf():
     # tener que volver a preguntarle al disco quién produjo la evidencia.
     assert conversion.licencia_spdx == "GPL-2.0-only"
     assert conversion.version_declarada == "3.1.1.23"
-    assert conversion.ruta_relativa == "tools/openbabel/bin/obabel.exe"
+    assert conversion.ruta_relativa == f"tools/openbabel/bin/{OBABEL}"
     assert len(conversion.sha256) == 64
     # Y los argumentos quedan registrados sin la ruta absoluta del ejecutable.
-    assert conversion.argumentos[0] == "obabel.exe"
+    assert conversion.argumentos[0] == OBABEL
     assert "-ipdbqt" in conversion.argumentos and "-osdf" in conversion.argumentos
 
 
@@ -144,7 +147,7 @@ def test_estado_missing_cuando_no_hay_manifiesto(tmp_path, monkeypatch):
 
 
 def test_estado_missing_cuando_falta_el_ejecutable(copia_de_la_herramienta):
-    (copia_de_la_herramienta / "bin" / "obabel.exe").unlink()
+    (copia_de_la_herramienta / "bin" / OBABEL).unlink()
     estado = open_babel.estado_actual(verificar_version=True)
     assert estado.estado is EstadoOpenBabel.MISSING
     assert "PATH" in estado.detalle
@@ -162,11 +165,14 @@ def test_missing_no_se_rescata_con_un_obabel_del_PATH(
     resultado a la versión y al hash del manifiesto mientras lo produjo otro
     programa. Se simula poniendo un `obabel.exe` en un directorio del `PATH`.
     """
-    (copia_de_la_herramienta / "bin" / "obabel.exe").unlink()
+    (copia_de_la_herramienta / "bin" / OBABEL).unlink()
     ajeno = tmp_path / "ajeno"
     ajeno.mkdir()
-    impostor = ajeno / ("obabel.exe" if os.name == "nt" else "obabel")
+    impostor = ajeno / OBABEL
     impostor.write_bytes(b"MZ no soy open babel")
+    # En POSIX sólo cuenta como programa del PATH si es ejecutable; sin esto el
+    # impostor no estaría en el PATH y la prueba no probaría nada.
+    impostor.chmod(0o755)
     monkeypatch.setenv("PATH", str(ajeno) + os.pathsep + os.environ.get("PATH", ""))
 
     assert shutil.which("obabel") is not None, "el impostor debe estar en el PATH"
@@ -181,7 +187,7 @@ def test_missing_no_se_rescata_con_un_obabel_del_PATH(
 
 
 def test_estado_hash_mismatch_con_el_ejecutable_alterado(copia_de_la_herramienta):
-    exe = copia_de_la_herramienta / "bin" / "obabel.exe"
+    exe = copia_de_la_herramienta / "bin" / OBABEL
     exe.write_bytes(exe.read_bytes() + b"\x00alterado")
     estado = open_babel.estado_actual(verificar_version=True)
     assert estado.estado is EstadoOpenBabel.HASH_MISMATCH
@@ -195,7 +201,7 @@ def test_hash_mismatch_impide_la_conversion(copia_de_la_herramienta):
     utilizable: sólo se le han añadido bytes al final, que Windows ignora. Aun
     así no se ejecuta, porque el programa que correría no es el declarado.
     """
-    exe = copia_de_la_herramienta / "bin" / "obabel.exe"
+    exe = copia_de_la_herramienta / "bin" / OBABEL
     exe.write_bytes(exe.read_bytes() + b"\x00" * 16)
     with pytest.raises(OpenBabelNoDisponible) as excinfo:
         asyncio.run(open_babel.convertir_pdbqt_a_sdf(PDBQT_MINIMO))
@@ -209,7 +215,7 @@ def test_estado_execution_failed_si_la_version_no_es_la_declarada(
     copia_de_la_herramienta,
 ):
     """El manifiesto describe un programa distinto del que hay en disco."""
-    manifiesto_path = copia_de_la_herramienta / "openbabel-manifest.json"
+    manifiesto_path = copia_de_la_herramienta / MANIFIESTO
     manifiesto = json.loads(manifiesto_path.read_text(encoding="utf-8"))
     manifiesto["version_reportada_por_el_binario"] = "9.9.9"
     manifiesto_path.write_text(
@@ -222,13 +228,13 @@ def test_estado_execution_failed_si_la_version_no_es_la_declarada(
 
 def test_estado_execution_failed_si_el_ejecutable_no_arranca(copia_de_la_herramienta):
     """Un archivo con el hash correcto pero que no es un programa."""
-    exe = copia_de_la_herramienta / "bin" / "obabel.exe"
+    exe = copia_de_la_herramienta / "bin" / OBABEL
     exe.write_bytes(b"no soy un ejecutable")
-    manifiesto_path = copia_de_la_herramienta / "openbabel-manifest.json"
+    manifiesto_path = copia_de_la_herramienta / MANIFIESTO
     manifiesto = json.loads(manifiesto_path.read_text(encoding="utf-8"))
     import hashlib
 
-    manifiesto["archivos"]["bin/obabel.exe"]["sha256"] = hashlib.sha256(
+    manifiesto["archivos"][f"bin/{OBABEL}"]["sha256"] = hashlib.sha256(
         exe.read_bytes()
     ).hexdigest()
     manifiesto_path.write_text(
@@ -286,15 +292,18 @@ def test_validador_de_sdf_no_marca_de_mas(muestra, motivo):
 @necesita_binario
 def test_el_manifiesto_declara_gpl_2_0_only_y_su_procedencia():
     manifiesto = json.loads(
-        (HERRAMIENTA / "openbabel-manifest.json").read_text(encoding="utf-8")
+        (HERRAMIENTA / MANIFIESTO).read_text(encoding="utf-8")
     )
     assert manifiesto["licencia_spdx"] == "GPL-2.0-only", (
         "Open Babel declara GPL versión 2 sin «o posterior». Declararlo como "
         "GPL-2.0-or-later afirmaría un permiso que sus autores no dieron."
     )
     procedencia = manifiesto["procedencia"]
+    # Cada plataforma sale de su propio wheel (win_amd64 / manylinux2014).
     assert procedencia["wheel_sha256"] == (
         "f0568906e6959fc541518c8e4cea26973e58707bd2434fb7cddfc5f745c32df7"
+        if os.name == "nt"
+        else "733ebba8a93786674d173e0651be894b2debd3cc68a2c4be62739207d51ba257"
     )
     assert procedencia["empaquetador_commit"] == (
         "c6b2731dbd0a559ee56b8084b6d9997df1beb16f"
@@ -376,7 +385,7 @@ def test_el_preflight_detecta_un_ejecutable_alterado(copia_de_la_herramienta):
     """
     from services.docking.preflight import _toolchain_controls
 
-    exe = copia_de_la_herramienta / "bin" / "obabel.exe"
+    exe = copia_de_la_herramienta / "bin" / OBABEL
     exe.write_bytes(exe.read_bytes() + b"\x00alterado")
     control = _control(_toolchain_controls("vina"), "CONVERSOR_ESTRUCTURAL_DISPONIBLE")
     assert control.state == "advertencia"
@@ -410,7 +419,7 @@ def test_health_publica_el_estado_del_conversor_con_su_licencia():
     assert salud["version"] == "3.1.1.23"
     assert salud["invocacion"] == "subproceso CLI"
     assert salud["programa_independiente"] is True
-    assert salud["path"] == "tools/openbabel/bin/obabel.exe"
+    assert salud["path"] == f"tools/openbabel/bin/{OBABEL}"
 
 
 def test_health_lo_reporta_degradado_y_no_tumba_la_aplicacion(tmp_path, monkeypatch):

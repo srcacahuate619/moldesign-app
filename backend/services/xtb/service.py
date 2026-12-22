@@ -77,6 +77,7 @@ class XTBService:
         candidates = [
             Path(__file__).resolve().parent.parent.parent.parent / "tools" / "xtb" / "xtb-6.7.1" / "bin" / "xtb.exe",
             Path(__file__).resolve().parent.parent.parent.parent / "tools" / "xtb" / "xtb.exe",
+            Path(__file__).resolve().parent.parent.parent.parent / "tools" / "xtb" / "xtb-6.7.1" / "bin" / "xtb",
             # Aqui habia dos rutas absolutas a un directorio de una version
             # anterior del repositorio, que ya no existe. En otra maquina
             # apuntan a la nada -o peor, a lo que haya en ese disco-. Las
