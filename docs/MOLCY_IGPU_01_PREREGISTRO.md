@@ -129,3 +129,34 @@ máquina) con la cuota de CPU de systemd (`systemd-run --user --scope -p CPUQuot
 `validar_hilos`, que en esta máquina sólo los admite con la CPU al 0 %; es lo más favorable a la CPU
 y, por tanto, conservador para el criterio 3. Sin otros cambios: 24 líneas de diferencia.
 `medir.py` pasa a SHA-256 `6efb9ec8a9195aaf2cfd8e3c6bd9553aeb51af756bd4e7c643ebb124d4f315ec`.
+
+### Enmienda 2 (2026-12-22 05:44, decisión del propietario DESPUÉS de ver A1)
+
+**Esto no es una enmienda de arnés: cambia brazos y criterios, y se hace con un dato ya visto.** Se
+deja escrita como desviación del pre-registro, no como parte de él.
+
+Visto A1 (render principal 4,14 s/fotograma de mediana a 720×720; cierre de marca 5,73 s/fotograma,
+detenido a 79 de 108), el propietario decide: **no renderizar el cierre de marca** y **un presupuesto
+total de 60 min** para lo que queda. Los formatos completos no caben (proyección: varias horas), así
+que los brazos pasan a ser **muestras de tiempo fijo del render principal**:
+
+| Brazo | Tope | Fotogramas únicos del formato completo (`-SoloConstruir`) | Umbral equivalente a 1800 s |
+|---|---|---|---|
+| A2 horizontal | 600 s | 462 (620 con pausas) | ≤ 3,90 s/fotograma |
+| C horizontal reducida | 720 s | 462 | ≤ 3,90 s/fotograma |
+| A3 vertical | 480 s | 293 (444 con pausas) | ≤ 6,14 s/fotograma |
+| B previsualización CPU | 480 s | 90 | cociente con A1 (criterio 3) |
+
+- **Criterio 2 por proyección:** mediana de segundos por fotograma (hora de escritura de cada PNG, sin
+  el primero) × fotogramas únicos ≤ 1800 s. Se ignoran construcción, codificación y cierre: la
+  proyección **favorece** el GO.
+- **Criterio 3:** mediana s/fotograma de B ≥ 3 × la de A1 (4,14 s).
+- **Criterios 4 y 5:** sobre los fotogramas y la ventana medidos.
+- **Criterio 1 no se puede evaluar** en ningún brazo (no hay MP4 sin cierre). Por eso, con estas
+  muestras, **un NO_GO por tiempo es concluyente, un GO no lo es**: haría falta un vídeo completo.
+- La muestra son los **primeros** planos de cada guion, no una muestra repartida por el vídeo; se
+  declara como sesgo posible (en ambos sentidos).
+
+Orden: A2, C, A3, B; si el presupuesto se agota, se para en el brazo en curso. `medir.py` añade
+`--tope` y el ritmo por fotograma (18 líneas): SHA-256
+`0376d30fd469db0635a154d3002080a1b45313f115d3e29f611d691d0c27d458`.
