@@ -360,6 +360,9 @@ def instalar() -> int:
         f'exec "{python}" "{script}" --hook "$@"\n',
         encoding="utf-8", newline="\n",
     )
+    # En Linux y macOS git IGNORA un hook sin bit de ejecución (sólo avisa con un «hint»), y el push
+    # saldría sin guarda. En Windows no hay bit y esto no cambia nada.
+    hook.chmod(hook.stat().st_mode | 0o111)
     print(f"✓ hook instalado en {hook}")
     return 0
 
