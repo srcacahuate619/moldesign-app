@@ -117,3 +117,15 @@ afectada desde cero. Los umbrales, los brazos y los criterios no se enmiendan.
   integradas.
 - Molcy sin la interfaz: el arnés llama al mismo código, pero no se mide la sesión de la aplicación
   ni su barra de progreso.
+
+### Enmienda 1 (2026-12-22, antes de la primera medida)
+
+`preparar_caso.py` calculó los hilos del motor con `renderer.entorno` mientras otra sesión ocupaba la
+CPU (98,7 %), y el producto, que los ajusta a la carga del momento, dio 1 hilo. En reposo daría 2.
+`medir.py` los recalcula **al lanzar, ya en reposo**, con el mismo código (`cpu.recursos` +
+`cpu.validar_hilos`), y emula el tope duro del `JobObject` de Windows (`cpu_rate`, fracción de la
+máquina) con la cuota de CPU de systemd (`systemd-run --user --scope -p CPUQuota=…`): 2 hilos →
+200 %. B usa 3 hilos fijos, como decía la tabla de brazos («N−1 = 3»), sin pasar por
+`validar_hilos`, que en esta máquina sólo los admite con la CPU al 0 %; es lo más favorable a la CPU
+y, por tanto, conservador para el criterio 3. Sin otros cambios: 24 líneas de diferencia.
+`medir.py` pasa a SHA-256 `6efb9ec8a9195aaf2cfd8e3c6bd9553aeb51af756bd4e7c643ebb124d4f315ec`.
