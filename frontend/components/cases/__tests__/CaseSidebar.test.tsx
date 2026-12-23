@@ -65,6 +65,14 @@ describe("CaseSidebar", () => {
     expect(formatEvaluationActivity(evaluated, now, translateEnglish, "en-US")).toBe("evaluated 2 hr ago");
     expect(formatEvaluationActivity(caseEntry("empty", "2026-08-01T10:00:00.000Z"), now, translateEnglish, "en-US"))
       .toBe("no evaluations");
+    const cancelled = caseEntry("cancelled-case", "2026-08-01T10:00:00.000Z", {
+      activeRun: { taskId: "run-c", executionState: "cancelled", startedAt: "2026-08-26T10:00:00.000Z" },
+    });
+    const failed = caseEntry("failed-case", "2026-08-01T10:00:00.000Z", {
+      activeRun: { taskId: "run-f", executionState: "failed", startedAt: "2026-08-26T10:00:00.000Z" },
+    });
+    expect(formatEvaluationActivity(cancelled, now, translateEnglish, "en-US")).toBe("canceled 2 hr ago");
+    expect(formatEvaluationActivity(failed, now, translateEnglish, "en-US")).toBe("failed 2 hr ago");
   });
 
   it("muestra tiempo desde la última evaluación, no desde la última apertura", () => {

@@ -413,7 +413,19 @@ export default function CaseRunHistoryModal({
                                   ? "ca_history_modo_ensemble"
                                   : "ca_history_modo_unico",
                                 { k: run.protocol.conformers },
-                              )}`
+                              )}${
+                                run.protocol.protonationPh != null
+                                  ? ` · pH ${run.protocol.protonationPh}`
+                                  : ""
+                              }${
+                                run.protocol.tautomerMode
+                                  ? ` · ${t(
+                                      run.protocol.tautomerMode === "canonico"
+                                        ? "ca_history_taut_canonico"
+                                        : "ca_history_taut_entrada",
+                                    )}`
+                                  : ""
+                              }`
                             : t("ca_history_protocol_unregistered")}
                           {" · "}
                           {run.taskId.slice(0, 12)}…

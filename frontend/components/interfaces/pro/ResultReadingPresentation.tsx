@@ -31,6 +31,7 @@ const NOTICE_KEYS: Record<string, string> = {
   RECEPTOR_PROTONACION_DECLARADA: "rr_notice_protonation",
   CAJA_BUSQUEDA_AMPLIA: "rr_notice_box",
   ESPECIE_ACOPLADA_DISTINTA: "rr_notice_species",
+  ESTEREOQUIMICA_NO_DECLARADA: "rr_notice_stereo",
 };
 const DIMENSION_KEYS: Record<string, string> = {
   sampling: "rr_reservation_sampling", reproducibility: "rr_reservation_trace",

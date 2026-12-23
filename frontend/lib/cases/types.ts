@@ -196,6 +196,8 @@ export interface CaseRunProtocol {
   readonly exhaustiveness: number;
   readonly numPoses: number;
   readonly conformers: number;
+  readonly protonationPh?: number;
+  readonly tautomerMode?: "entrada" | "canonico";
 }
 
 /**

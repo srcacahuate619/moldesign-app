@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from "react";
 import { useAuth } from "../lib/auth";
 import { getUserItem, setUserItem } from "../lib/userStorage";
 import { apiUrlSnapshot, subscribeApiUrl } from "../lib/config";
@@ -309,7 +309,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     se_phys_review_meaning: "“Requiere revisión” significa que la batería no corrió entera. No es una pose aprobada.",
     se_phys_not_evaluated_meaning: "“No evaluada” describe lo que le pasó al validador, nunca a la molécula.",
     se_phys_per_pose: "Veredicto por pose",
-    se_phys_open_in_structure: "Consulta los controles individuales desde Estructura y evidencia.",
+    se_phys_open_in_structure: "Consulta los controles individuales desde Poses y controles.",
     se_phys_reason: "Razón de la abstención",
     se_s4_title: "Decisión justificable",
     se_s4_lead: "Qué se puede sostener con esta evidencia, y qué queda abierto.",
@@ -644,7 +644,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     se_phys_review_meaning: "“Needs review” means the battery did not run in full. It is not an approved pose.",
     se_phys_not_evaluated_meaning: "“Not evaluated” describes what happened to the validator, never to the molecule.",
     se_phys_per_pose: "Verdict per pose",
-    se_phys_open_in_structure: "See individual checks in Structure and evidence.",
+    se_phys_open_in_structure: "See individual checks in Poses and checks.",
     se_phys_reason: "Abstention reason",
     se_s4_title: "Justifiable decision",
     se_s4_lead: "What this evidence supports, and what remains open.",
@@ -773,6 +773,14 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     return interpolar(dict[key] || TRANSLATIONS.es[key] || key, valores);
   }, [locale]);
 
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = TRANSLATIONS[locale].z_document_title;
+  }, [locale]);
+
   useEffect(() => {
     const originalFetch = window.fetch;
     // Incidente 2026-10-07: se informó de un fallo tras arrancar en inglés,
@@ -784,8 +792,6 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     // su IPC. Consultar config dentro del wrapper podría volver a entrar aquí.
     let backendUrl = apiUrlSnapshot();
     const unsubscribe = subscribeApiUrl((url) => { backendUrl = url; });
-    document.documentElement.lang = locale;
-    document.title = TRANSLATIONS[locale].z_document_title;
     const localizedFetch: typeof window.fetch = (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
       // El idioma pertenece a FastAPI. IPC, assets locales, WASM y servicios
@@ -795,7 +801,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       }
       const headers = new Headers(input instanceof Request ? input.headers : undefined);
       new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-      headers.set("Accept-Language", locale);
+      headers.set("Accept-Language", localeRef.current);
       return originalFetch.call(window, input, { ...init, headers });
     };
     window.fetch = localizedFetch;
@@ -803,7 +809,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       if (window.fetch === localizedFetch) window.fetch = originalFetch;
     };
-  }, [locale]);
+  }, []);
 
   const currentLanguage = LANGUAGES.find((lang) => lang.code === locale) || LANGUAGES[0];
 

@@ -600,4 +600,36 @@ describe("CaseDossierViewer", () => {
     expect(screen.queryByRole("button", { name: /registrar integridad/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/blockchain|cadena|certificad/i)).not.toBeInTheDocument();
   });
+
+  it("en pantalla completa muestra la hoja completa (view=FitV) con controles de zoom y restaura FitH al salir", async () => {
+    mockFetch.mockResolvedValueOnce(pdf());
+    render(
+      <CaseDossierViewer
+        caseRecord={caseRecord()}
+        reportable={REPORTABLE}
+        runRelation="corresponde"
+      />,
+    );
+    await waitFor(() => expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=0&view=FitH`));
+
+    fireEvent.click(screen.getByRole("button", { name: /pantalla completa/i }));
+    await waitFor(() =>
+      expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=1&navpanes=0&view=FitV`),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /acercar/i }));
+    await waitFor(() =>
+      expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=1&navpanes=0&zoom=125`),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /ajustar al ancho/i }));
+    await waitFor(() =>
+      expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=1&navpanes=0&view=FitH`),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /salir de pantalla completa/i }));
+    await waitFor(() =>
+      expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=0&view=FitH`),
+    );
+  });
 });

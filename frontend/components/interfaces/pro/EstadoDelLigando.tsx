@@ -88,7 +88,7 @@ export function EstadoDelLigando({ result }: { readonly result: EvaluationResult
   if(reading.enabled) return <section className={styles.section} aria-labelledby={titleId} data-ligand-state="true">
     <div className={styles.sectionHeader}><h4 id={titleId}>{titulo}</h4><span className={styles.badge} data-state={cambio?"review":"not_evaluated"}>{carga.texto}</span></div>
     {cambio?<p className={styles.warning}><strong>{t("pn_no_es_la_que_escribiste")}</strong> {t("ux_species_brief")}</p>:<p className={styles.note}>{sinCambio}</p>}
-    <DeclaracionDelTautomero declaracion={taut?.declaracion}/>
+    <DeclaracionDelTautomero declaracion={taut?.declaracion} modo={taut?.modo}/>
     {seleccion?.quimica_resuelta===false&&<p className={styles.warning}>{t("pn_prot_quimica_no_resuelta")}</p>}
     {ph!==null&&typeof prot?.ph_solicitado==="number"&&Number.isFinite(prot.ph_solicitado)&&prot.ph_solicitado!==ph&&<p className={styles.note}>{t("pn_ph_solicitado_ejecutado",{solicitado:prot.ph_solicitado,ejecutado:ph})}</p>}
     {prot?.aviso_de_ph&&<p className={styles.warning}>{prot.aviso_de_ph}</p>}
@@ -209,7 +209,7 @@ export function EstadoDelLigando({ result }: { readonly result: EvaluationResult
         </p>
       )}
 
-      <DeclaracionDelTautomero declaracion={taut?.declaracion} />
+      <DeclaracionDelTautomero declaracion={taut?.declaracion} modo={taut?.modo} />
     </section>
   );
 }
@@ -225,8 +225,10 @@ export function EstadoDelLigando({ result }: { readonly result: EvaluationResult
  */
 function DeclaracionDelTautomero({
   declaracion,
+  modo,
 }: {
   declaracion?: { estado?: string; n_candidatos?: number | null; motivo?: string | null } | null;
+  modo?: string | null;
 }) {
   const { t } = useLanguage();
   const estado = declaracion?.estado;
@@ -240,6 +242,7 @@ function DeclaracionDelTautomero({
     );
   }
   const codigo = estado === "NO_RESUELTO" ? (declaracion?.motivo ?? "").split(":")[0].trim() : "";
+  const claveMultiestado = modo === "entrada" ? "pn_taut_multiestado_entrada" : "pn_taut_multiestado";
   return (
     <p
       role="status"
@@ -247,7 +250,7 @@ function DeclaracionDelTautomero({
     >
       <strong className="font-semibold">{t("pn_taut_titulo")}</strong>{" "}
       {estado === "MULTIESTADO_REQUERIDO"
-        ? t("pn_taut_multiestado", { n: declaracion?.n_candidatos ?? "?" })
+        ? t(claveMultiestado, { n: declaracion?.n_candidatos ?? "?" })
         : t("pn_taut_no_resuelto")}
       {codigo ? <span className="font-mono"> ({codigo})</span> : null}
     </p>

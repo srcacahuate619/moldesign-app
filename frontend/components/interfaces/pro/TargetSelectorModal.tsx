@@ -243,7 +243,7 @@ export default function TargetSelectorModal({
       <div ref={raizRef} tabIndex={-1} className="relative w-full max-w-5xl h-[85vh] bg-[var(--bg-card)] border border-purple-500/20 rounded-2xl flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="target-selector-title">
         
         {/* Header Quirúrgico Hallmark */}
-        <div ref={headerRef} className="flex-none px-6 py-5 border-b border-zinc-800/80 bg-[var(--bg-secondary)] flex flex-col gap-4">
+        <div ref={headerRef} className="flex-none px-6 py-5 border-b border-[var(--border)] bg-[var(--bg-secondary)] flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-[var(--accent-strong)]">
@@ -253,7 +253,7 @@ export default function TargetSelectorModal({
               <h2 id="target-selector-title" className="text-base font-bold font-mono text-[var(--text)] uppercase tracking-wider flex items-center gap-2">
                   {t("z_catalogo_receptores")}
                 </h2>
-                <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                <p className="text-xs text-[var(--text-secondary)] font-mono mt-0.5">
                   {t("pn_catalogo_sub")}
                 </p>
               </div>
@@ -263,7 +263,7 @@ export default function TargetSelectorModal({
               type="button"
               onClick={onClose}
               aria-label={t("pn_cerrar_catalogo")}
-              className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/30 transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/30 transition-colors cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -272,7 +272,7 @@ export default function TargetSelectorModal({
           {/* Search Bar & Subir Receptor Action */}
           <div className="flex flex-col sm:flex-row gap-3 w-full">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" size={15} />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" size={15} />
               <input
                 type="text"
                 placeholder={t("z_buscar_receptor")}
@@ -286,7 +286,7 @@ export default function TargetSelectorModal({
             <button 
               ref={uploadRef}
               onClick={handleOpenUpload}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-mono text-xs font-bold uppercase tracking-wider bg-zinc-900 hover:bg-zinc-800 text-[var(--accent-strong)] hover:text-[var(--text)] border border-purple-500/30 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl font-mono text-xs font-bold uppercase tracking-wider bg-[var(--surface-raised)] hover:bg-[var(--bg-card)] text-[var(--accent-strong)] hover:text-[var(--text)] border border-purple-500/30 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Upload size={14} />
               {t("pn_receptor_subir")}
@@ -298,7 +298,7 @@ export default function TargetSelectorModal({
           <div
             role="tablist"
             aria-label={t("cat_secciones_aria")}
-            className="grid grid-cols-3 sm:flex w-full sm:w-fit items-stretch sm:items-center gap-1 rounded-lg bg-[var(--bg-secondary)] border border-zinc-800/80 p-1"
+            className="grid grid-cols-3 sm:flex w-full sm:w-fit items-stretch sm:items-center gap-1 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)] p-1"
           >
             {ORDEN_DE_PESTANAS.map((seccion, indice) => {
               const activa = seccion === seccionActiva;
@@ -314,7 +314,7 @@ export default function TargetSelectorModal({
                   tabIndex={activa ? 0 : -1}
                   onClick={() => handleSeccionChange(seccion)}
                   onKeyDown={(event) => handlePestanaKeyDown(event, indice)}
-                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-2.5 text-center text-[10px] sm:text-xs leading-tight font-mono font-bold uppercase tracking-wide sm:tracking-wider border-b-2 rounded-md transition-colors cursor-pointer ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-1 sm:px-4 py-2 sm:py-2.5 text-center text-xs leading-tight font-mono font-bold uppercase tracking-wide sm:tracking-wider border-b-2 rounded-md transition-colors cursor-pointer ${
                     activa
                       ? "border-purple-400/80 text-[var(--accent-strong)] bg-purple-500/5"
                       : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text)]"
@@ -322,8 +322,8 @@ export default function TargetSelectorModal({
                 >
                   {t(CLAVE_DE_SECCION[seccion])}
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                      activa ? "bg-purple-500/15 text-[var(--accent-strong)]" : "bg-zinc-800 text-zinc-400"
+                    className={`rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                      activa ? "bg-purple-500/15 text-[var(--accent-strong)]" : "bg-[var(--surface-raised)] text-[var(--text-secondary)]"
                     }`}
                   >
                     {totalDe(seccion)}
@@ -434,9 +434,9 @@ export default function TargetSelectorModal({
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-400/60" />
                     {t(family)}
                   </h4>
-                  <div className="flex-1 h-px bg-zinc-800" />
-                  <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
-                    {t("pn_targets_count", { n: familyTargets.length })}
+                  <div className="flex-1 h-px bg-[var(--border)]" />
+                  <span className="text-xs font-mono text-[var(--text-secondary)] uppercase tracking-wider">
+                    {familyTargets.length === 1 ? t("pn_targets_count_one") : t("pn_targets_count", { n: familyTargets.length })}
                   </span>
                 </div>
 
@@ -473,10 +473,10 @@ export default function TargetSelectorModal({
                         }}
                         className={`target-card group relative flex flex-col p-4 rounded-xl border transition-[color,background-color,border-color,box-shadow] duration-200 ${
                           noDisponible
-                            ? "cursor-not-allowed bg-[var(--bg-secondary)] border-zinc-800/60"
+                            ? "cursor-not-allowed bg-[var(--bg-secondary)] border-[var(--border)] opacity-80"
                             : isSelected
-                            ? "cursor-pointer bg-zinc-900 border-purple-500/50 text-[var(--text)] shadow-[0_14px_36px_-18px_rgba(139,92,246,0.7)]"
-                            : "cursor-pointer bg-zinc-900/50 border-zinc-800/80 hover:border-purple-500/30 hover:bg-zinc-900 hover:shadow-[0_14px_36px_-18px_rgba(139,92,246,0.55)]"
+                            ? "cursor-pointer bg-[var(--surface-raised)] border-purple-500/60 text-[var(--text)] shadow-[0_14px_36px_-18px_rgba(139,92,246,0.45)]"
+                            : "cursor-pointer bg-[var(--bg-secondary)] border-[var(--border)] hover:border-purple-500/40 hover:bg-[var(--surface-raised)] hover:shadow-[0_14px_36px_-18px_rgba(139,92,246,0.35)]"
                         }`}
                       >
                         {/* El escenario de la tarjeta: el bucle de Molcy del receptor, centrado sin recortar sobre el
@@ -490,7 +490,7 @@ export default function TargetSelectorModal({
                           />
                         )}
                         {noDisponible && (
-                          <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-2 font-mono text-[9px] text-amber-800 dark:text-amber-200/90">
+                          <div className="mb-2 rounded-lg border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-2.5 py-2 font-mono text-[11px] text-[var(--status-warning-text)]">
                             <span className="font-bold uppercase">{t("pn_no_disponible")}</span>
                             {/* QA1-003: una excepción de Python no es un motivo. Va una frase
                                 al frente y el texto técnico, detrás de «Detalle técnico». */}
@@ -501,15 +501,15 @@ export default function TargetSelectorModal({
                                 : ""}
                             {esExcepcionCruda(targetObj.motivo_no_disponible) && (
                               <details className="mt-1" onClick={(event) => event.stopPropagation()}>
-                                <summary className="cursor-pointer text-amber-800 dark:text-amber-200/70">{t("pn_detalle_tecnico")}</summary>
-                                <span className="mt-1 block break-words text-amber-800 dark:text-amber-100/70">{targetObj.motivo_no_disponible}</span>
+                                <summary className="cursor-pointer text-[var(--status-warning-text)] opacity-85">{t("pn_detalle_tecnico")}</summary>
+                                <span className="mt-1 block break-words text-[var(--status-warning-text)] opacity-85">{targetObj.motivo_no_disponible}</span>
                               </details>
                             )}
                           </div>
                         )}
                         {truncadas.length > 0 && (
                           <div
-                            className="mb-2 rounded-lg border border-amber-500/30 bg-amber-950/20 px-2.5 py-2 font-mono text-[9px] text-amber-800 dark:text-amber-200/90"
+                            className="mb-2 rounded-lg border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-2.5 py-2 font-mono text-[11px] text-[var(--status-warning-text)]"
                             title={truncadas.join("\n")}
                           >
                             {t("pn_truncadas_en_sitio", { n: truncadas.length })}
@@ -517,7 +517,7 @@ export default function TargetSelectorModal({
                         )}
                         {isSelected && (
                           <div className="absolute top-3 right-3">
-                            <span className="bg-[var(--accent-fill)] border border-purple-500/30 text-[var(--text-on-accent)] text-[9px] font-mono font-bold uppercase px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
+                            <span className="bg-[var(--accent-fill)] border border-purple-500/30 text-[var(--text-on-accent)] text-[11px] font-mono font-bold uppercase px-2 py-0.5 rounded shadow-sm flex items-center gap-1">
                               <ShieldCheck size={10} aria-hidden="true" /> {t("pn_receptor_activo")}
                             </span>
                           </div>
@@ -530,10 +530,10 @@ export default function TargetSelectorModal({
                         </div>
                         
                         <div className="flex items-center gap-2 mb-2">
-                          <span className="text-[10px] font-mono text-[var(--accent-strong)] font-bold bg-zinc-950 border border-purple-500/20 px-2 py-0.5 rounded">
+                          <span className="text-xs font-mono text-[var(--accent-strong)] font-bold bg-[var(--bg)] border border-purple-500/25 px-2 py-0.5 rounded">
                             {targetObj.pdb_id}
                           </span>
-                          <span className="text-[10px] font-mono text-zinc-400 truncate">
+                          <span className="text-xs font-mono text-[var(--text-secondary)] truncate">
                             {targetObj.organism || t("pn_organismo_humano")}
                           </span>
                         </div>
@@ -563,7 +563,7 @@ export default function TargetSelectorModal({
                         </div>
 
                         {targetObj.preparation_parent_id && (
-                          <div className="mb-3 rounded-lg border border-cyan-500/20 bg-cyan-950/15 px-2.5 py-2 font-mono text-[9px] text-cyan-800 dark:text-cyan-200/80">
+                          <div className="mb-3 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-2 font-mono text-[11px] text-cyan-800 dark:text-cyan-200">
                             {t("pn_variante_reproducible")}
                             {targetObj.prepared_receptor_sha256
                               ? ` · sha256:${targetObj.prepared_receptor_sha256.slice(0, 10)}…`
@@ -581,35 +581,35 @@ export default function TargetSelectorModal({
                               receptores no disponibles llegan con `is_prepared` verdadero: la
                               tarjeta decía «Preparación · Listo» sobre un receptor que Meeko no
                               puede construir. Un receptor no disponible no está listo, y lo dice. */}
-                          <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[var(--bg)] border border-zinc-800"
+                          <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[var(--bg)] border border-[var(--border)]"
                                title={noDisponible ? t("pn_no_disponible") : t(
                                  CLAVE_DE_CALIBRACION.get(targetObj.calibration_status ?? "") ?? "cat_calibracion_sin_datos",
                                  { n: targetObj.hotspot_count ?? 0 },
                                )}>
                             <span className={`h-2 w-2 rounded-full shrink-0 ${
                               noDisponible ? "bg-amber-500/70" :
-                              (targetObj.calibration_status ?? "sin_datos") === "listo" ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" :
-                              (targetObj.calibration_status ?? "sin_datos") === "revisar" ? "bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]" :
-                              "bg-zinc-600"
+                              (targetObj.calibration_status ?? "sin_datos") === "listo" ? "bg-emerald-500 shadow-[0_0_6px_rgba(52,211,153,0.6)]" :
+                              (targetObj.calibration_status ?? "sin_datos") === "revisar" ? "bg-amber-500 shadow-[0_0_6px_rgba(251,191,36,0.6)]" :
+                              "bg-zinc-500"
                             }`} />
                             <div className="flex flex-col">
-                              <span className="text-[8px] font-mono text-zinc-500 uppercase font-bold">{t("pn_preparacion")}</span>
-                              <span className={`text-[10px] font-mono font-bold ${
-                                noDisponible ? "text-amber-700 dark:text-amber-400" :
-                                (targetObj.calibration_status ?? "sin_datos") === "listo" ? "text-emerald-700 dark:text-emerald-400" :
-                                (targetObj.calibration_status ?? "sin_datos") === "revisar" ? "text-amber-700 dark:text-amber-400" :
-                                "text-zinc-500"
+                              <span className="text-[11px] font-mono text-[var(--text-secondary)] uppercase font-bold">{t("pn_preparacion")}</span>
+                              <span className={`text-xs font-mono font-bold ${
+                                noDisponible ? "text-[var(--status-warning-text)]" :
+                                (targetObj.calibration_status ?? "sin_datos") === "listo" ? "text-[var(--status-ok-text)]" :
+                                (targetObj.calibration_status ?? "sin_datos") === "revisar" ? "text-[var(--status-warning-text)]" :
+                                "text-[var(--text-secondary)]"
                               }`}>
                                 {noDisponible ? t("pn_no_disponible") : t(calibrationLabel(targetObj.calibration_status))}
                               </span>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[var(--bg)] border border-zinc-800">
-                            <Fingerprint size={12} className="text-purple-400/80" />
+                          <div className="flex items-center gap-1.5 p-2 rounded-lg bg-[var(--bg)] border border-[var(--border)]">
+                            <Fingerprint size={12} className="text-[var(--accent-strong)]" />
                             <div className="flex flex-col">
-                              <span className="text-[8px] font-mono text-zinc-500 uppercase font-bold">{t("pn_resolucion")}</span>
-                              <span className="text-[10px] font-mono font-bold text-[var(--text)]">
+                              <span className="text-[11px] font-mono text-[var(--text-secondary)] uppercase font-bold">{t("pn_resolucion")}</span>
+                              <span className="text-xs font-mono font-bold text-[var(--text)]">
                                 {targetObj.resolution ? `${targetObj.resolution.toFixed(2)} Å` : "N/A"}
                               </span>
                             </div>
@@ -625,7 +625,7 @@ export default function TargetSelectorModal({
                             onSelect(targetObj.pdb_id || targetObj.id || "");
                             onClose();
                           }}
-                          className="mt-3 min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-semibold text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
+                          className="mt-3 min-h-11 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 text-sm font-semibold text-[var(--text)] hover:border-purple-500/40 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
                         >
                           {t("ev_elige_receptor")} · {targetObj.pdb_id}
                         </button>
@@ -641,15 +641,15 @@ export default function TargetSelectorModal({
                           }}
                           disabled={noDisponible}
                           title={noDisponible ? t("pn_variante_no_disponible") : undefined}
-                          className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/25 bg-cyan-50 px-2.5 py-1.5 font-mono text-[9px] font-bold uppercase tracking-wider text-cyan-800 transition-colors hover:border-cyan-400/50 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-cyan-500/25 disabled:hover:bg-cyan-50 dark:bg-cyan-950/15 dark:text-cyan-200 dark:hover:bg-cyan-950/30 dark:disabled:hover:bg-cyan-950/15"
+                          className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-cyan-800 transition-colors hover:border-cyan-400/60 hover:bg-cyan-500/15 disabled:cursor-not-allowed disabled:opacity-40 dark:text-cyan-200"
                         >
                           <FlaskConical size={11} /> {t("pn_variante_crear")}
                         </button>
 
                         {/* Credits for author / Share button */}
                         {targetObj.is_private && !targetObj.is_community ? (
-                          <div className="mt-3 pt-2 border-t border-zinc-800 flex items-center justify-between text-[10px] font-mono">
-                            <span className="text-zinc-500">{t("pn_receptor_privado")}</span>
+                          <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between text-xs font-mono">
+                            <span className="text-[var(--text-secondary)]">{t("pn_receptor_privado")}</span>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -658,7 +658,7 @@ export default function TargetSelectorModal({
                               }}
                               disabled={sharingTargetId !== null}
                               aria-busy={sharingTargetId === (targetObj.id || targetObj.pdb_id)}
-                              className="inline-flex min-w-[6rem] items-center justify-center gap-1.5 rounded border border-purple-500/30 bg-zinc-800 px-2.5 py-1 font-bold text-[9px] uppercase tracking-wider text-[var(--accent-strong)] transition-colors hover:bg-purple-950/40 disabled:cursor-not-allowed disabled:opacity-50"
+                              className="inline-flex min-w-[6rem] items-center justify-center gap-1.5 rounded border border-purple-500/30 bg-[var(--surface-raised)] px-2.5 py-1 font-bold text-[11px] uppercase tracking-wider text-[var(--accent-strong)] transition-colors hover:bg-purple-500/15 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               {sharingTargetId === (targetObj.id || targetObj.pdb_id) ? (
                                 <><Loader2 size={10} className="animate-spin" aria-hidden="true" /> {t("pn_compartiendo")}</>
@@ -666,7 +666,7 @@ export default function TargetSelectorModal({
                             </button>
                           </div>
                         ) : targetObj.creator_username ? (
-                          <div className="mt-3 pt-2 border-t border-zinc-800 flex items-center justify-between text-[10px] font-mono text-zinc-500">
+                          <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center justify-between text-xs font-mono text-[var(--text-secondary)]">
                             <span>{t("auto_1623b4a2c03e")}</span>
                             <span className="text-[var(--accent-strong)]">@{targetObj.creator_username}</span>
                           </div>

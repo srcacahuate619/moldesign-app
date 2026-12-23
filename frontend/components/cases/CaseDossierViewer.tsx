@@ -35,7 +35,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
-import { AlertCircle, Download, FileArchive, FileText, Loader2, Maximize2, Minimize2, RefreshCw } from "lucide-react";
+import { AlertCircle, Download, FileArchive, FileText, Loader2, Maximize2, Minimize2, RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
 
 import {
   DossierError,
@@ -46,6 +46,14 @@ import {
   requestDossierPreview,
   saveBlobAs,
 } from "../../lib/dossier";
+import {
+  buildPdfIframeKey,
+  buildPdfIframeSrc,
+  nextPdfZoom,
+  PDF_ZOOM_MAX,
+  PDF_ZOOM_MIN,
+  type PdfViewMode,
+} from "../../lib/pdfViewerUrl";
 import type { CaseRecord, ReportableResult, RunInputsRelation } from "../../lib/cases/types";
 import { beginFileDownload, failFileDownload } from "../../lib/activityNotifications";
 
@@ -85,6 +93,24 @@ export function CaseDossierViewer({
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [fallbackFullscreen, setFallbackFullscreen] = useState(false);
   const fullscreen = nativeFullscreen || fallbackFullscreen;
+  const [pdfViewMode, setPdfViewMode] = useState<PdfViewMode>("fitH");
+  const [pdfZoom, setPdfZoom] = useState<number>(100);
+
+  // Al entrar a pantalla completa mostramos la hoja completa (`view=Fit`) con barra y zoom;
+  // al salir restauramos el ajuste al ancho incrustado (`view=FitH`).
+  useEffect(() => {
+    if (fullscreen) {
+      setPdfViewMode("fitPage");
+      setPdfZoom(100);
+    } else {
+      setPdfViewMode("fitH");
+    }
+  }, [fullscreen]);
+
+  const stepZoom = useCallback((direction: "in" | "out") => {
+    setPdfZoom((current) => nextPdfZoom(current, pdfViewMode, direction));
+    setPdfViewMode("zoom");
+  }, [pdfViewMode]);
 
   useEffect(() => {
     const syncFullscreen = () => {
@@ -279,6 +305,21 @@ export function CaseDossierViewer({
 
   const loading = state === "loading";
   const packaging = busy === "package";
+  // EV-07: esperar un fotograma tras quedar listo `blobUrl` para que el contenedor
+  // flex tenga ancho real antes de montar el iframe PDF (evita recorte horizontal).
+  const [iframeMounted, setIframeMounted] = useState(false);
+  useEffect(() => {
+    if (state !== "ready" || !blobUrl) {
+      setIframeMounted(false);
+      return;
+    }
+    let id = 0;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      id = window.requestAnimationFrame(() => setIframeMounted(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+    setIframeMounted(true);
+  }, [state, blobUrl]);
 
   return (
     <div
@@ -291,7 +332,7 @@ export function CaseDossierViewer({
         : "relative flex min-h-0 w-full flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] font-sans xl:h-full"}
     >
       {/* ── Barra de acciones ────────────────────────────────────────── */}
-      <div className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
+      <div className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <FileText className="h-4 w-4 shrink-0 text-[var(--accent-strong)]" aria-hidden="true" />
           <span className="truncate font-mono text-xs tracking-wider text-[var(--text)]">
@@ -299,23 +340,77 @@ export function CaseDossierViewer({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {fullscreen && (
+            <div
+              role="group"
+              aria-label={t("pn_pdf_zoom_controls")}
+              className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-panel)] p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => stepZoom("out")}
+                disabled={pdfViewMode === "zoom" && pdfZoom <= PDF_ZOOM_MIN}
+                aria-label={t("pn_pdf_zoom_out")}
+                title={t("pn_pdf_zoom_out")}
+                className="grid h-8 w-8 place-items-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPdfViewMode("fitPage")}
+                aria-pressed={pdfViewMode === "fitPage"}
+                title={t("pn_pdf_fit_page")}
+                className={`h-8 rounded px-2 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                  pdfViewMode === "fitPage"
+                    ? "bg-[var(--surface-raised)] text-[var(--accent-strong)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
+                }`}
+              >
+                {pdfViewMode === "zoom" ? `${pdfZoom}%` : t("pn_pdf_fit_page")}
+              </button>
+              <button
+                type="button"
+                onClick={() => stepZoom("in")}
+                disabled={pdfViewMode === "zoom" && pdfZoom >= PDF_ZOOM_MAX}
+                aria-label={t("pn_pdf_zoom_in")}
+                title={t("pn_pdf_zoom_in")}
+                className="grid h-8 w-8 place-items-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+              >
+                <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPdfViewMode("fitH")}
+                aria-pressed={pdfViewMode === "fitH"}
+                className={`h-8 rounded px-2 font-sans text-xs font-semibold transition-colors cursor-pointer ${
+                  pdfViewMode === "fitH"
+                    ? "bg-[var(--surface-raised)] text-[var(--accent-strong)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
+                }`}
+              >
+                {t("pn_pdf_fit_width")}
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
             aria-pressed={fullscreen}
             aria-label={t(fullscreen ? "ca_dossier_reducir" : "ca_dossier_expandir")}
             title={t(fullscreen ? "ca_dossier_reducir" : "ca_dossier_expandir")}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+            className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 font-sans text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
           >
-            {fullscreen ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
+            {fullscreen ? <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />}
             <span>{t(fullscreen ? "ca_dossier_reducir" : "ca_dossier_expandir")}</span>
           </button>
           <button
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded bg-[var(--surface-raised)] px-2.5 font-sans text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -329,7 +424,7 @@ export function CaseDossierViewer({
             type="button"
             onClick={downloadPdf}
             disabled={!pdfBlob}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded bg-[var(--surface-raised)] px-2.5 font-sans text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3 w-3" aria-hidden="true" />
             <span>{t("ca_dossier_descargar_pdf")}</span>
@@ -339,7 +434,7 @@ export function CaseDossierViewer({
             type="button"
             onClick={exportPackage}
             disabled={packaging}
-            className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-sans text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded bg-[var(--surface-raised)] px-2.5 font-sans text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {packaging ? (
               <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -405,9 +500,10 @@ export function CaseDossierViewer({
           </div>
         )}
 
-        {state === "ready" && blobUrl && (
+        {state === "ready" && blobUrl && iframeMounted && (
           <iframe
-            src={`${blobUrl}#toolbar=0&view=FitH`}
+            key={buildPdfIframeKey(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
+            src={buildPdfIframeSrc(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
             className="absolute inset-0 h-full w-full border-none bg-transparent"
             title={t("ca_dossier_caso")}
           />

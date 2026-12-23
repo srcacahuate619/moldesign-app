@@ -415,11 +415,21 @@ function parseRunProtocol(value: unknown, path: string): CaseRunProtocol | undef
       frontendMessage("case_schema_20", { v0: path, v1: describe(value) }),
     );
   }
+  const rawPh = value.protonationPh;
+  const protonationPh =
+    typeof rawPh === "number" && Number.isFinite(rawPh) && rawPh >= 0 && rawPh <= 14
+      ? Math.round(rawPh * 10) / 10
+      : undefined;
+  const rawTaut = value.tautomerMode;
+  const tautomerMode: "entrada" | "canonico" | undefined =
+    rawTaut === "entrada" || rawTaut === "canonico" ? rawTaut : undefined;
   return {
     dockingEngine: requireString(value, "dockingEngine", path),
     exhaustiveness: parsePositiveInteger(value.exhaustiveness, `${path}.exhaustiveness`),
     numPoses: parsePositiveInteger(value.numPoses, `${path}.numPoses`),
     conformers: parsePositiveInteger(value.conformers, `${path}.conformers`),
+    ...(protonationPh !== undefined ? { protonationPh } : {}),
+    ...(tautomerMode !== undefined ? { tautomerMode } : {}),
   };
 }
 

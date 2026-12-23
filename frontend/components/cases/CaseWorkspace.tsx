@@ -880,7 +880,7 @@ export function CaseWorkspace() {
             <button
               type="button"
               onClick={() => void retrySave()}
-              className="shrink-0 whitespace-nowrap rounded border border-amber-500/40 px-2 py-0.5 text-sm hover:text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="shrink-0 whitespace-nowrap rounded border border-amber-500/40 px-2 py-0.5 text-sm hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               {t("c_reintentar")}
             </button>
@@ -888,7 +888,7 @@ export function CaseWorkspace() {
               type="button"
               onClick={dismissError}
               aria-label={t("ca_workspace_dismiss_notice")}
-              className="shrink-0 rounded p-0.5 hover:text-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+              className="shrink-0 rounded p-0.5 hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -909,14 +909,14 @@ export function CaseWorkspace() {
             <button
               type="button"
               onClick={() => void retryRegisterRun()}
-              className="shrink-0 whitespace-nowrap rounded border border-red-500/40 px-2 py-0.5 text-sm hover:text-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              className="shrink-0 whitespace-nowrap rounded border border-red-500/40 px-2 py-0.5 text-sm hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
             >
               {t("ca_workspace_retry_save")}
             </button>
             <button
               type="button"
               onClick={() => void navigator.clipboard?.writeText(unregisteredRun.taskId)}
-              className="shrink-0 whitespace-nowrap rounded border border-red-500/40 px-2 py-0.5 text-sm hover:text-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              className="shrink-0 whitespace-nowrap rounded border border-red-500/40 px-2 py-0.5 text-sm hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
             >
               {t("ca_workspace_copy_id")}
             </button>
@@ -928,7 +928,7 @@ export function CaseWorkspace() {
           <div
             role="alertdialog"
             aria-label={t("ca_ya_registrado")}
-            className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-3 text-base leading-6 text-amber-100 font-sans"
+            className="border-b border-amber-500/30 bg-[var(--status-warning-bg)] px-4 py-3 text-base leading-6 text-[var(--status-warning-text)] font-sans"
           >
             <p>
               <strong>{relocationConflict.name}</strong> {t("auto_72ef951a4533")}{" "}
@@ -945,7 +945,7 @@ export function CaseWorkspace() {
                   // manifiesto antes de mover nada.
                   await acceptRelocation(token, caseId);
                 }}
-                className="rounded-md border border-amber-500/40 px-3 py-1 text-sm hover:text-amber-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                className="rounded-md border border-amber-500/40 px-3 py-1 text-sm hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               >
                 {t("ca_usar_carpeta_nueva")}
               </button>
@@ -1047,7 +1047,7 @@ export function CaseWorkspace() {
                       )}
                     </div>
                     <div className={resultStyles.caseMeta}>
-                      <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-sm text-zinc-400">
+                      <dl className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 font-mono text-sm text-[var(--text-secondary)]">
                         <div className="flex min-w-0 gap-1.5">
                           <dt className="sr-only">{t("ca_workspace_storage")}</dt>
                           <dd className="min-w-0 [overflow-wrap:anywhere]">
@@ -1083,7 +1083,7 @@ export function CaseWorkspace() {
                         role="status"
                         data-historical-run-badge={selectedHistoricalRun.taskId}
                         title={t("ca_history_viewing_banner_branch")}
-                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium text-amber-300"
+                        className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-amber-500/40 bg-[var(--status-warning-bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--status-warning-text)]"
                       >
                         <History className="h-3 w-3 shrink-0" aria-hidden="true" />
                         {t("ca_history_viewing_badge")}

@@ -1338,6 +1338,26 @@ fn validate_run_entry(value: Option<&serde_json::Value>, path: &str) -> Result<(
                 }
             }
         }
+        if let Some(ph) = protocol.get("protonationPh") {
+            if ph
+                .as_f64()
+                .is_none_or(|v| !v.is_finite() || !(0.0..=14.0).contains(&v))
+            {
+                return Err(format!(
+                    "INVALID_MANIFEST: `{path}.protocol.protonationPh` debe ser un número entre 0 y 14."
+                ));
+            }
+        }
+        if let Some(taut) = protocol.get("tautomerMode") {
+            match taut.as_str() {
+                Some("entrada" | "canonico") => {}
+                _ => {
+                    return Err(format!(
+                        "INVALID_MANIFEST: `{path}.protocol.tautomerMode` debe ser `entrada` o `canonico`."
+                    ));
+                }
+            }
+        }
     }
     Ok(())
 }

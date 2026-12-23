@@ -8,6 +8,7 @@ import { useModalFocus } from "@/hooks/useModalFocus";
 import { X, Upload, Info, FileText, CheckCircle2, Zap, Layers, Package } from "lucide-react";
 import { inspeccionarReceptor, uploadCustomTarget } from "../../../lib/api";
 import { invalidarCatalogo } from "../../../lib/catalogoDeReceptores";
+import { BotonAyuda, DialogoDeAyuda, type TemaDeAyuda } from "./AyudaDelParametro";
 
 interface CustomReceptorModalProps {
   onClose: () => void;
@@ -120,8 +121,18 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
     });
   };
 
+  const [ayuda, setAyuda] = useState<{ tema: TemaDeAyuda; origen: HTMLElement } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  useModalFocus(panelRef, { onClose, canClose: !loading });
+  useModalFocus(panelRef, { onClose, canClose: !loading && !ayuda });
+
+  const temaCompartirComunidad: TemaDeAyuda = {
+    titulo: t("pr_compartir_comunidad"),
+    parrafos: [
+      t("pr_compartir_comunidad_ayuda_p1"),
+      t("pr_compartir_comunidad_ayuda_p2"),
+      t("pr_compartir_comunidad_ayuda_p3"),
+    ],
+  };
 
   const elegirCamino = (nuevo: Camino) => {
     setCamino(nuevo);
@@ -281,8 +292,9 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6 overflow-y-auto flex-1 font-mono">
+        {/* Form Body + Sticky Footer (EV-13) */}
+        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1 overflow-hidden font-mono">
+          <div className="p-6 space-y-6 overflow-y-auto flex-1">
 
           {/* Camino */}
           <div>
@@ -520,9 +532,10 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
             </div>
 
           </div>
+          </div>
 
-          {/* Unified Footer */}
-          <div className="pt-4 border-t border-[var(--border)] flex flex-col sm:flex-row justify-between items-center gap-4">
+          {/* Unified Sticky Footer */}
+          <div className="shrink-0 px-6 py-4 border-t border-[var(--border)] bg-[var(--surface-raised)] flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -534,6 +547,10 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
               <label htmlFor="share_community" className="text-xs font-bold uppercase text-[var(--text)] cursor-pointer">
                 {t("pr_compartir_comunidad")}
               </label>
+              <BotonAyuda
+                tema={temaCompartirComunidad}
+                onAbrir={(tema, origen) => setAyuda({ tema, origen })}
+              />
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -564,6 +581,13 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
         </form>
 
       </div>
+      {ayuda && (
+        <DialogoDeAyuda
+          tema={ayuda.tema}
+          origen={ayuda.origen}
+          onCerrar={() => setAyuda(null)}
+        />
+      )}
     </div>
   );
 }

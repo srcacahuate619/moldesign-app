@@ -1,15 +1,15 @@
 import {beforeAll,describe,it,expect} from "vitest";
 import {render,screen,fireEvent,waitFor,within} from "@testing-library/react";
 import type {EvaluationResult} from "../../../../lib/types";
-import {ProModelsTab} from "../ProModelsTab";
+import {ProXaiTab} from "../ProXaiTab";
 import {ResultReadingPresentation} from "../ResultReadingPresentation";
 
 beforeAll(()=>{
   Object.defineProperty(HTMLDialogElement.prototype,"showModal",{configurable:true,value:function(this:HTMLDialogElement){this.setAttribute("open","");}});
   Object.defineProperty(HTMLDialogElement.prototype,"close",{configurable:true,value:function(this:HTMLDialogElement){this.removeAttribute("open");this.dispatchEvent(new Event("close"));}});
 });
-// El SHAP vive dentro de la ficha de la regresión en «Modelos»: se renderiza esa sección con un resultado mínimo.
-const show=(values:Record<string,number>|null)=><ResultReadingPresentation><ProModelsTab result={{ml_pki:6.1,model_used:"model_a_gpcr",shap_values:values,shap_output:"delta_pKi",in_applicability_domain:true} as unknown as EvaluationResult}/></ResultReadingPresentation>;
+// El SHAP vive en «Explicabilidad» junto al mapa 2D de contactos (EV-10): se renderiza ProXaiTab con un resultado mínimo.
+const show=(values:Record<string,number>|null)=><ResultReadingPresentation><ProXaiTab result={{ml_pki:6.1,model_used:"model_a_gpcr",shap_values:values,shap_output:"delta_pKi",in_applicability_domain:true} as unknown as EvaluationResult}/></ResultReadingPresentation>;
 
 describe("Gráfica SHAP recuperada",()=>{
   it("conserva orden, valores exactos y claves futuras, distinguiendo negativo, positivo y cero",()=>{

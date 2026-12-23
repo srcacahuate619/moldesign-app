@@ -91,4 +91,14 @@ describe("contrato de etiquetas de los visores", () => {
     expect(elevadas(molstar)).toEqual(["z-[9999]"]);
     expect(molstar).toContain('? "bg-[#060a13] w-screen h-screen flex items-center justify-center z-[9999]"');
   });
+
+  it("mantiene Mol* blanco por defecto sin etiqueta flotante 'Ver Web3D' y camufla el botón 3D de Ketcher en su barra", () => {
+    expect(molstar).not.toContain("viewportBackgroundColor");
+    expect(molstar).not.toContain('t("pr_viewer_view")');
+    expect(molstar).toContain("bg-[#eeece7]/75 text-[#856e4d]");
+    const ketcher = readFileSync(resolve(process.cwd(), "components/KetcherEditor.tsx"), "utf8");
+    expect(ketcher).not.toContain("VIEWER_SWITCH_BUTTON_CLASS");
+    expect(ketcher).toContain('aria-label={t("pr_viewer_switch_label", { viewer: "3D" })}');
+    expect(ketcher).toContain("RightToolbar-module_root");
+  });
 });

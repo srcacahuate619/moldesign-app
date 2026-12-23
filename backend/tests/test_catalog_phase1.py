@@ -13,26 +13,34 @@ ROOT = Path(__file__).resolve().parents[2]
 #: del nombre, no alfabéticamente: `aaa-2026-01` no puede adelantar a `zzz-2026-09`.
 #: Dos del mismo día (2026-10-11) se desempatan por la cadena: vale el que ningún
 #: otro reemplaza, no el que el sistema de archivos liste primero.
+def _clave_version(bloque: dict) -> tuple[str, str]:
+    """Identidad completa de una revisión: el par (JSON, CSV)."""
+    return (
+        bloque["curated_targets_json_sha256"],
+        bloque["curated_targets_csv_sha256"],
+    )
+
+
 MANIFIESTOS = sorted((ROOT / "docs/catalog_versions").glob("*-????-??-??.json"), key=lambda p: p.stem[-10:])
-_REEMPLAZADAS = {json.loads(p.read_text(encoding="utf-8"))["supersedes"]["curated_targets_json_sha256"]
+_REEMPLAZADAS = {_clave_version(json.loads(p.read_text(encoding="utf-8"))["supersedes"])
                  for p in MANIFIESTOS}
 MANIFEST = max(MANIFIESTOS, key=lambda p: (
     p.stem[-10:],
-    json.loads(p.read_text(encoding="utf-8"))["active"]["curated_targets_json_sha256"] not in _REEMPLAZADAS))
+    _clave_version(json.loads(p.read_text(encoding="utf-8"))["active"]) not in _REEMPLAZADAS))
 
 
 def test_los_manifiestos_forman_una_sola_cadena():
     """Cada versión reemplaza a la anterior, sin saltos ni dos vigentes a la vez."""
     activas = [json.loads(p.read_text(encoding="utf-8")) for p in MANIFIESTOS]
-    por_reemplazada = {m["supersedes"]["curated_targets_json_sha256"]: m for m in activas}
+    por_reemplazada = {_clave_version(m["supersedes"]): m for m in activas}
     assert len(por_reemplazada) == len(activas), "dos manifiestos reemplazan la misma versión"
-    cabezas = [m for m in activas if m["active"]["curated_targets_json_sha256"] not in por_reemplazada]
+    cabezas = [m for m in activas if _clave_version(m["active"]) not in por_reemplazada]
     assert [m["catalog_version"] for m in cabezas] == [json.loads(MANIFEST.read_text(encoding="utf-8"))["catalog_version"]]
     eslabon, recorridos = cabezas[0], 1
-    while eslabon["supersedes"]["curated_targets_json_sha256"] in {
-            m["active"]["curated_targets_json_sha256"] for m in activas}:
-        eslabon = next(m for m in activas if m["active"]["curated_targets_json_sha256"]
-                       == eslabon["supersedes"]["curated_targets_json_sha256"])
+    claves_activas = {_clave_version(m["active"]) for m in activas}
+    while _clave_version(eslabon["supersedes"]) in claves_activas:
+        eslabon = next(m for m in activas if _clave_version(m["active"])
+                       == _clave_version(eslabon["supersedes"]))
         recorridos += 1
     assert recorridos == len(activas), "la cadena de versiones tiene un salto"
 

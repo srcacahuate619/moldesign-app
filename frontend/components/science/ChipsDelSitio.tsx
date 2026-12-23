@@ -57,10 +57,10 @@ export function ChipsDelSitio({ target, variante = "compacto", mostrarEtiquetaDe
         title={`${sitio.detalle}\n\n${hs.detalle}`}
         className={`${base} ${tam} ${
           sitio.tono === "aviso"
-            ? "text-amber-300 bg-amber-950/25 border-amber-500/30"
+            ? "text-[var(--status-warning-text)] bg-[var(--status-warning-bg)] border-amber-500/40"
             : sitio.tono === "sin_medir"
-              ? "text-zinc-400 bg-zinc-950 border-dashed border-zinc-700"
-              : "text-zinc-300 bg-zinc-950 border-zinc-800"
+              ? "text-[var(--text-secondary)] bg-[var(--surface-raised)] border-dashed border-[var(--border-light)]"
+              : "text-[var(--text)] bg-[var(--surface-raised)] border-[var(--border)]"
         }`}
       >
         {sitio.etiqueta}
@@ -69,7 +69,7 @@ export function ChipsDelSitio({ target, variante = "compacto", mostrarEtiquetaDe
       {aviso && (
         <span
           title={sitio.detalle}
-          className={`${base} ${tam} border-dashed border-zinc-700 bg-zinc-950 text-zinc-400`}
+          className={`${base} ${tam} border-dashed border-[var(--border-light)] bg-[var(--surface-raised)] text-[var(--text-secondary)]`}
         >
           {aviso}
         </span>

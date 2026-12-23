@@ -61,7 +61,9 @@ describe("PDF abierto al cambiar de idioma", () => {
     state.locale = "en";
     view.rerender(<PDFReportViewer moleculeId="mol" taskId="corrida-exacta" isCertified={false} />);
     await waitFor(() => expect(state.certificado).toHaveBeenCalledTimes(2));
-    expect(screen.getByTitle("PDF dossier preview")).toHaveAttribute("src", "blob:en#toolbar=0&view=FitH");
+    await waitFor(() =>
+      expect(screen.getByTitle("PDF dossier preview")).toHaveAttribute("src", "blob:en#toolbar=0&view=FitH"),
+    );
     expect(state.certificado.mock.calls[1][0]).toBe("mol");
     expect(state.certificado.mock.calls[1][2]).toBe("corrida-exacta");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:es");

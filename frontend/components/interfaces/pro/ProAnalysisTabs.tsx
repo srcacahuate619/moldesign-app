@@ -14,7 +14,6 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   Boxes,
-  Gauge,
   GitFork,
   ListChecks,
   ShieldCheck,
@@ -28,7 +27,7 @@ import { ProXaiTab } from "./ProXaiTab";
 import { ProModelsTab } from "./ProModelsTab";
 import { fichasDeModelos } from "../../../lib/fichasDeModelos";
 import { ProSelectivityPanel } from "./ProSelectivityPanel";
-import { ProSarTab } from "./ProSarTab";
+import { ProSarTab, cohorteDelProtocolo } from "./ProSarTab";
 import { ProDockingTab } from "./ProDockingTab";
 import { PosePhysicalDetails, StructuralEvidencePanel } from "./StructuralEvidencePanel";
 import { ResultAreaLayout } from "./ResultAreaLayout";
@@ -45,13 +44,13 @@ import {
 } from "../../../lib/structuralEvidence";
 
 type PrimaryTab = "structure" | "properties" | "advanced" | "provenance";
-type AdvancedTab = "xai" | "models" | "selectivity" | "sar" | "admet";
+type AdvancedTab = "xai" | "models" | "selectivity" | "sar";
 
 const PHYSICAL_STATUS: Record<PhysicalStatus, { label: string; className: string }> = {
-  passed: { label: "Controles superados", className: "text-emerald-300" },
-  failed: { label: "Controles fallidos", className: "text-red-300" },
-  review: { label: "Requiere revisión", className: "text-amber-300" },
-  not_evaluated: { label: "No evaluada", className: "text-zinc-400" },
+  passed: { label: "se_phys_passed", className: "text-emerald-300" },
+  failed: { label: "se_phys_failed", className: "text-red-300" },
+  review: { label: "se_phys_review", className: "text-amber-300" },
+  not_evaluated: { label: "se_phys_not_evaluated", className: "text-zinc-400" },
 };
 
 function PoseComparisonWorkspace({
@@ -320,32 +319,22 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
       ? null
       : evidenceView.physical.poses.find((pose) => pose.rank === selectedPoseRank) ?? null;
 
-  // ── Qué hay REALMENTE dentro de «Análisis avanzado» ────────────────────
-  //
-  // Los cuatro paneles avanzados viven detrás de dos clics, y desde fuera no
-  // había forma de saber cuáles tenían resultado y cuáles estaban vacíos: se
-  // entraba a los cuatro para averiguarlo. Se calcula aquí una vez y se enseña
-  // en los dos sitios —en la pestaña principal y en cada sub-botón—, que es lo
-  // que el informe pedía sin tener que reestructurar la navegación.
+  // ── Qué hay REALMENTE dentro de «Análisis» (4 subpestañas simétricas, EV-10) ──
+  // ADMET se unifica en Área 2 (Propiedades) junto a su lectura; SHAP vive en
+  // Explicabilidad junto al mapa de contactos 2D.
+  const [sarAnalogsCount, setSarAnalogsCount] = useState<number>(0);
+  useEffect(() => { setSarAnalogsCount(0); }, [evaluationKey]);
+  const sarCohorteActiva = Boolean(cohorteDelProtocolo(taskId, caseRuns));
+
   const avanzadoConDatos: Record<AdvancedTab, boolean> = {
     selectivity: Boolean(selectivityResult) || Boolean(result?.selectivity_ran),
-    // El índice es lo que decide: si hay perfil, hay número; si no, no lo hay.
-    admet: admetDone || result?.blood_viability_score != null,
-    // SAR consulta la base por `moleculeId`; sin corrida no hay nada que
-    // comparar, y con corrida el propio panel dice si encontró análogos.
-    sar: false, // A consultation is available; it is not a recorded SAR result.
-    // Modelos: hay al menos una ficha con salida guardada (ver `fichasDeModelos`).
+    sar: sarAnalogsCount > 0 || sarCohorteActiva,
     models: fichas.conAlguna,
-    // Explicabilidad: el mapa de contactos se calcula de las poses guardadas, no
-    // de ningún modelo; sin poses no hay nada que explicar.
-    xai: Boolean(result?.docking_poses?.length),
+    xai: Boolean(result?.docking_poses?.length) || Boolean(fichas.regresor?.shap),
   };
-  const avanzadoDisponibles = Object.values(avanzadoConDatos).filter(Boolean).length;
-  const advancedTabsTotal = Object.keys(avanzadoConDatos).length;
 
   const advancedTabs: Array<{ id: AdvancedTab; icon: typeof Activity; label: string }> = [
     { id: "selectivity", icon: ShieldCheck, label: t("pn_flow_selectivity") },
-    { id: "admet", icon: Gauge, label: "ADMET" },
     { id: "sar", icon: GitFork, label: "SAR" },
     { id: "models", icon: Boxes, label: t("mod_tab") },
     { id: "xai", icon: Activity, label: t("pr_tab_explainability") },
@@ -416,7 +405,15 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
               calculan sobre la forma neutra que escribió el usuario, y la
               especie que se acopló puede ser otra. */}
           <EstadoDelLigando result={result} />
-          <ProParametersTab result={result} abrirAdmet={abrirAdmet} />
+          <ProParametersTab
+            result={result}
+            abrirAdmet={abrirAdmet}
+            moleculeId={moleculeId}
+            onRequestAdmet={onRequestAdmet}
+            admetRunning={admetRunning}
+            admetDone={admetDone}
+            admetError={admetError}
+          />
           <section className="border-t border-white/[0.07] pt-5" aria-labelledby="analysis-alerts-title">
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <AlertTriangle size={15} className="text-amber-300" aria-hidden="true" />
@@ -448,6 +445,7 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
             </p>
           </header>
 
+          <div className={readingStyles.analysisTabsWrap}>
           <div className={readingStyles.analysisTabs} role="tablist" aria-label={t("pr_metodos_avanzados")}>
             {advancedTabs.map((tab) => {
               const active = advancedTab === tab.id;
@@ -483,6 +481,7 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
               );
             })}
           </div>
+          </div>
 
           {(selectivityActive || openedSelectivityKey === evaluationKey) && (
             <div id="advanced-panel-selectivity" role="tabpanel" aria-labelledby="advanced-tab-selectivity" hidden={!selectivityActive}>
@@ -504,64 +503,6 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
             </div>
           )}
 
-          {activeTab === "advanced" && advancedTab === "admet" && (
-            <section id="advanced-panel-admet" role="tabpanel" aria-labelledby="advanced-tab-admet" className="rounded-xl border border-sky-500/20 bg-sky-500/[0.035] p-4">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0 max-w-[70ch]">
-                  <div className="flex items-center gap-2">
-                    <Gauge size={16} className="text-sky-300" aria-hidden="true" />
-                    <h4 id="admet-post-title" className="font-sans text-base font-bold uppercase tracking-[0.14em] text-sky-200">
-                      {t("pr_calcular_admet")}
-                    </h4>
-                  </div>
-                  <p className="mt-2 text-base leading-6 text-zinc-400 font-sans">
-                    {t("pr_admet_predice")}{" "}
-                    <strong className="font-semibold text-zinc-300">{t("pr_solo_smiles")}</strong>{t("pr_admet_no_repite")}
-                  </p>
-                  {/* La misma advertencia que lleva el interruptor de Opciones.
-                      Un modelo predictivo no es una medición, y el sitio donde
-                      alguien pulsa el botón es donde tiene que leerlo. */}
-                  <p className="mt-1.5 text-base leading-6 text-amber-200 font-sans">
-                    {t("pr_admet_predicciones")}
-                  </p>
-                  {admetDone && !admetError && (
-                    <p className="mt-2 text-base leading-6 text-sky-200 font-sans">
-                      {t("auto_1171a79e25ba")}{" "}
-                      <strong className="font-semibold">{t("pr_tab_properties")}</strong> {t("pr_viaja_en_dossier")}
-                    </p>
-                  )}
-                  {admetError && (
-                    <p role="alert" className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-base leading-6 text-amber-200 font-sans">
-                      {admetError}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={onRequestAdmet}
-                  disabled={!moleculeId || admetRunning || admetDone}
-                  className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-sky-400/30 bg-sky-500/15 px-3 py-2 font-sans text-sm font-bold uppercase tracking-wider text-sky-100 transition-colors hover:bg-sky-500/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Gauge size={14} aria-hidden="true" />
-                  {admetRunning ? t("c_calculando") : admetDone ? t("pr_admet_available") : t("pr_admet_calculate")}
-                </button>
-                {avanzadoConDatos.admet && (
-                  <button
-                    type="button"
-                    onClick={() => { setActiveTab("properties"); setAbrirAdmet(n => n + 1); }}
-                    data-admet-ver-resultados="true"
-                    className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-sky-400/30 px-3 py-2 font-sans text-sm font-bold uppercase tracking-wider text-sky-100 transition-colors hover:bg-sky-500/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
-                  >
-                    {t("mod_admet_ver")}
-                  </button>
-                )}
-              </div>
-              {!moleculeId && (
-                <p className="mt-3 text-base leading-6 text-zinc-300 font-sans">{t("ev_admet_requiere_corrida")}</p>
-              )}
-            </section>
-          )}
-
           {activeTab === "advanced" && advancedTab === "sar" && (
             <section id="advanced-panel-sar" role="tabpanel" aria-labelledby="advanced-tab-sar" className="space-y-3">
               <div>
@@ -570,13 +511,21 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
                   {t("pr_sar_explicacion")}
                 </p>
               </div>
-              <ProSarTab moleculeId={moleculeId} taskId={taskId} caseRuns={caseRuns} />
+              <ProSarTab
+                moleculeId={moleculeId}
+                taskId={taskId}
+                caseRuns={caseRuns}
+                onAnalogsCountChange={setSarAnalogsCount}
+              />
             </section>
           )}
 
           {activeTab === "advanced" && advancedTab === "models" && (
             <div id="advanced-panel-models" role="tabpanel" aria-labelledby="advanced-tab-models">
-              <ProModelsTab result={result} />
+              <ProModelsTab
+                result={result}
+                onOpenExplainability={() => elegirMetodo("xai")}
+              />
             </div>
           )}
 
@@ -587,6 +536,7 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
               moleculeId={moleculeId}
               taskId={result?.task_id??taskId}
               poses={result?.docking_poses}
+              result={result}
             />
           </div>}
         </div>

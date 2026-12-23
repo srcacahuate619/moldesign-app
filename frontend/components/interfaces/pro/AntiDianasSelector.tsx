@@ -82,7 +82,7 @@ export function AntiDianasSelector({ targets, selected, onChange, error = false,
     <AntiDianasAviso targets={targets} selected={selected} />
     {effective.length > 8 && <p className="text-base text-amber-800 dark:text-amber-300 font-sans leading-6">{t("pn_anti_coste")}</p>}
     {catalogo && <p role="status" className="text-base leading-6 text-zinc-300">{visibles.length ? t("pn_anti_resultados_busqueda", { n: visibles.reduce((total, group) => total + group.visibles.length, 0) }) : t("pn_anti_sin_coincidencias")}</p>}
-    {disabled && catalogo && <p role="status" className="text-base leading-6 text-purple-200">{t("pn_anti_seleccion_bloqueada")}</p>}
+    {disabled && catalogo && <p role="status" className="text-base leading-6 text-[var(--accent-strong)]">{t("pn_anti_seleccion_bloqueada")}</p>}
     <div role={catalogo ? "group" : undefined} aria-label={catalogo ? t("pn_anti_catalogo") : undefined} tabIndex={catalogo ? 0 : undefined}
       className={catalogo ? "custom-scrollbar max-h-[36rem] space-y-4 overflow-y-auto overscroll-auto pr-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-purple-400" : "max-h-64 space-y-3 overflow-y-auto pr-1"}>
       {agruparAntiDianas(rows).map(({ seccion, targets: miembros }) => {
@@ -112,7 +112,7 @@ export function AntiDianasSelector({ targets, selected, onChange, error = false,
             {(row.estructura?.truncadas_en_sitio ?? 0) > 0 && <p className="text-amber-800 dark:text-amber-300">{t("pn_anti_truncadas", { n: row.estructura!.truncadas_en_sitio! })}</p>}
             {row.aviso && <p className="text-amber-800 dark:text-amber-300">{row.aviso}</p>}
           </div>;
-          return <div key={`${row.pdb_id}-${row.name}-${index}`} className={catalogo ? `min-w-0 rounded-lg border p-2 text-sm text-zinc-300 ${marcada ? "border-purple-500/40 bg-purple-500/[0.08]" : "border-white/[0.08] bg-white/[0.02]"}` : "text-sm text-zinc-300"}>
+          return <div key={`${row.pdb_id}-${row.name}-${index}`} className={catalogo ? `min-w-0 rounded-lg border p-2 text-sm text-[var(--text)] ${marcada ? "border-[var(--accent-strong)]/50 bg-[var(--accent-fill)]/[0.08]" : "border-[var(--border)] bg-[var(--surface-raised)]/60"}` : "text-sm text-[var(--text)]"}>
             <label htmlFor={checkboxId} className={`flex min-h-11 items-start gap-2 py-2 ${enabled && !disabled ? "cursor-pointer" : "cursor-default"}`}>
               <input id={checkboxId} type="checkbox" disabled={!enabled || disabled} checked={marcada} aria-describedby={reasonId} className="mt-1 shrink-0 accent-purple-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-purple-400" onChange={() => row.pdb_id && onChange(selected.includes(row.pdb_id) ? selected.filter((pid) => pid !== row.pdb_id) : [...selected, row.pdb_id])} />
               <span className="min-w-0 break-words text-base leading-6">{row.name}{row.pdb_id && row.pdb_id !== row.name && <span className="ml-2 font-mono text-sm text-zinc-400">{row.pdb_id}</span>}</span>

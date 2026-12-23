@@ -375,7 +375,7 @@ export const remate: ModuloDeTraduccion = {
     auto_da25b074a86c: "ΔG Bind (calculated)",
     auto_3db55aa751bc: "— CPU slow",
     auto_e853b37ac881: "— uses GPU",
-    auto_7b9af481625f: "• Main Diana:",
+    auto_7b9af481625f: "• Primary target:",
     auto_28773cad15fa: "... · molecule",
     auto_87b0f80933cd: "← Previous",
     auto_14fb488bd307: "← Back to Register",

@@ -72,7 +72,22 @@ interface Props {
 
 export type EvaluationProperties = NonNullable<Props["result"]>;
 
-export function ProParametersTab({ result, abrirAdmet = 0 }: Props & { abrirAdmet?: number }) {
+export function ProParametersTab({
+  result,
+  abrirAdmet = 0,
+  moleculeId = null,
+  onRequestAdmet,
+  admetRunning = false,
+  admetDone = false,
+  admetError = null,
+}: Props & {
+  abrirAdmet?: number;
+  moleculeId?: string | null;
+  onRequestAdmet?: () => void;
+  admetRunning?: boolean;
+  admetDone?: boolean;
+  admetError?: string | null;
+}) {
   const { t } = useLanguage();
   const reading=useResultReading();
   if (!result) {
@@ -135,7 +150,7 @@ export function ProParametersTab({ result, abrirAdmet = 0 }: Props & { abrirAdme
     { key: "affinity_threshold", label: t("auto_e5d485629017"), value: result.affinity_threshold != null ? `${result.affinity_threshold} kcal/mol` : "—" },
   ];
 
-  if(reading.enabled)return <ResultPropertiesPanel result={result} physicochemical={physicochemical} drugRules={drugRules} admetAbsent={admetAusente} abrirAdmet={abrirAdmet}/>;
+  if(reading.enabled)return <ResultPropertiesPanel result={result} physicochemical={physicochemical} drugRules={drugRules} admetAbsent={admetAusente} abrirAdmet={abrirAdmet} moleculeId={moleculeId} onRequestAdmet={onRequestAdmet} admetRunning={admetRunning} admetDone={admetDone} admetError={admetError}/>;
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200 font-sans">

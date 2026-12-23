@@ -131,6 +131,10 @@ export default function KetcherEditorInner({
 
   // Mientras se carga un SMILES de fuera, el «cambio» que anuncia Ketcher es esa carga, no una edición.
   const cargando = useRef(false);
+  const pendienteSincronizar = useRef(false);
+  const esperaCambioRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onSmilesChangeRef = useRef(onSmilesChange);
+  onSmilesChangeRef.current = onSmilesChange;
   const revision = useRef(0);
   const instance = useRef<string | null>(null);
   if (instance.current === null) instance.current = editorInstanceId();
@@ -148,6 +152,10 @@ export default function KetcherEditorInner({
   };
 
   const cargarEnKetcher = async (ketcher: Ketcher, smiles: string) => {
+    if (esperaCambioRef.current) {
+      clearTimeout(esperaCambioRef.current);
+      esperaCambioRef.current = undefined;
+    }
     invalidarSnapshot();
     lastReportedSmiles.current = smiles;
     ecoDeKetcher.current = null;
@@ -160,7 +168,12 @@ export default function KetcherEditorInner({
         ecoDeKetcher.current = null;
       }
     } finally {
+      if (esperaCambioRef.current) {
+        clearTimeout(esperaCambioRef.current);
+        esperaCambioRef.current = undefined;
+      }
       cargando.current = false;
+      pendienteSincronizar.current = false;
     }
   };
 
@@ -228,36 +241,42 @@ export default function KetcherEditorInner({
   // `editor.subscribe("change")`; quieto, no se le pregunta nada.
   useEffect(() => {
     const ketcher = ketcherRef.current;
-    if (!ready || !ketcher || !onSmilesChange) return;
+    if (!ready || !ketcher) return;
 
     let vivo = true;
-    let espera: ReturnType<typeof setTimeout> | undefined;
     const leer = async (reintentos: number) => {
-      if (!vivo || cargando.current) return;
+      if (!vivo || cargando.current || pendienteSincronizar.current || isProcessing.current) return;
+      if (!onSmilesChangeRef.current) return;
       try {
         const smiles = await ketcher.getSmiles();
         if (
           vivo &&
+          !cargando.current &&
+          !pendienteSincronizar.current &&
+          !isProcessing.current &&
           smiles !== undefined &&
           smiles !== lastReportedSmiles.current &&
           smiles !== ecoDeKetcher.current
         ) {
           ecoDeKetcher.current = null;
           lastReportedSmiles.current = smiles;
-          onSmilesChange(smiles);
+          onSmilesChangeRef.current?.(smiles);
         }
       } catch {
         // Una excepción no demuestra que el usuario vació el lienzo: también
         // ocurre mientras Ketcher recalcula o carga una estructura. El borrado
         // real llega como una respuesta válida `""` de getSmiles(). Como ya no
         // hay un sondeo que vuelva a preguntar, se reintenta un par de veces.
-        if (vivo && reintentos > 0) espera = setTimeout(() => void leer(reintentos - 1), 500);
+        if (vivo && reintentos > 0) {
+          esperaCambioRef.current = setTimeout(() => void leer(reintentos - 1), 500);
+        }
       }
     };
     // Un trazo genera varios cambios seguidos: se lee una vez, cuando paran.
     const alCambiar = () => {
-      if (espera) clearTimeout(espera);
-      espera = setTimeout(() => void leer(2), 300);
+      if (cargando.current || pendienteSincronizar.current || isProcessing.current) return;
+      if (esperaCambioRef.current) clearTimeout(esperaCambioRef.current);
+      esperaCambioRef.current = setTimeout(() => void leer(2), 300);
     };
     const desuscribir = suscribirCambios(ketcher, alCambiar);
     if (!desuscribir) return;
@@ -266,10 +285,13 @@ export default function KetcherEditorInner({
 
     return () => {
       vivo = false;
-      if (espera) clearTimeout(espera);
+      if (esperaCambioRef.current) {
+        clearTimeout(esperaCambioRef.current);
+        esperaCambioRef.current = undefined;
+      }
       desuscribir();
     };
-  }, [ready, onSmilesChange]);
+  }, [ready]);
 
   useEffect(() => {
     const ketcher = ketcherRef.current;
@@ -332,7 +354,10 @@ export default function KetcherEditorInner({
         current = "";
       }
 
-      if (current !== smiles) {
+      if (current === smiles) {
+        lastReportedSmiles.current = smiles;
+        pendienteSincronizar.current = false;
+      } else {
         // We only proceed if it's empty or looks like a valid SMILES 
         // (simple heuristic: balanced parentheses and numbers)
         const isPotentiallyValid = smiles === "" || (
@@ -342,6 +367,8 @@ export default function KetcherEditorInner({
         if (isPotentiallyValid) {
             isProcessing.current = true;
             await cargarEnKetcher(ketcherRef.current, smiles);
+        } else {
+            pendienteSincronizar.current = false;
         }
       }
     } catch (e) {
@@ -368,11 +395,25 @@ export default function KetcherEditorInner({
     if (ready && ketcherRef.current && initialSmiles !== undefined) {
       if (initialSmiles === lastReportedSmiles.current) return;
 
+      // EV-02: marcar sincronización pendiente desde el primer instante impide
+      // que un eco del lienzo anterior (p. ej. al volver de una corrida histórica)
+      // se emita como edición del usuario durante la ventana de 50 ms.
+      pendienteSincronizar.current = true;
+      if (esperaCambioRef.current) {
+        clearTimeout(esperaCambioRef.current);
+        esperaCambioRef.current = undefined;
+      }
+
       const timeout = setTimeout(() => {
-        syncToKetcher(initialSmiles);
+        void syncToKetcher(initialSmiles);
       }, 50); // Fast 50ms debounce
 
-      return () => clearTimeout(timeout);
+      return () => {
+        clearTimeout(timeout);
+        if (!isProcessing.current && !cargando.current) {
+          pendienteSincronizar.current = false;
+        }
+      };
     }
   }, [initialSmiles, ready]);
 

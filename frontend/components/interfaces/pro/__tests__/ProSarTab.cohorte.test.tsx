@@ -63,6 +63,21 @@ describe("cohorteDelProtocolo", () => {
     expect(resultado.taskIds.some((id) => id.startsWith("ens"))).toBe(false);
   });
 
+  it("separa corridas con distinto pH o modo de tautómero (EV-03)", () => {
+    const ph74 = { ...UNICA, protonationPh: 7.4, tautomerMode: "entrada" as const };
+    const ph20 = { ...UNICA, protonationPh: 2.0, tautomerMode: "entrada" as const };
+    const canonico = { ...UNICA, protonationPh: 7.4, tautomerMode: "canonico" as const };
+    const libro = [
+      corrida("a", ph74),
+      corrida("b", ph74),
+      corrida("acido", ph20),
+      corrida("can", canonico),
+    ];
+    expect(cohorteDelProtocolo("a", libro)?.taskIds).toEqual(["a", "b"]);
+    expect(cohorteDelProtocolo("acido", libro)).toBeNull();
+    expect(cohorteDelProtocolo("can", libro)).toBeNull();
+  });
+
   it("excluye corridas sin terminar, sin resultado guardado o sin protocolo", () => {
     const libro = [
       corrida("a"),

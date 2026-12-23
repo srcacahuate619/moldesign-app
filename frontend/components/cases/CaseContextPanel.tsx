@@ -58,9 +58,9 @@ const SEVERITY_LABEL: Record<CaseFieldSeverity, string> = {
 };
 
 const SEVERITY_CLASS: Record<CaseFieldSeverity, string> = {
-  blocker: "border-red-500/40 text-red-300",
+  blocker: "border-[var(--status-error-text)] text-[var(--status-error-text)]",
   warning: "border-amber-500/40 text-amber-800 dark:text-amber-300",
-  info: "border-surface-600 text-zinc-400",
+  info: "border-surface-600 text-[var(--text-secondary)]",
 };
 
 function SaveIndicator({ state }: { state: SaveState }) {
@@ -75,7 +75,7 @@ function SaveIndicator({ state }: { state: SaveState }) {
     <span
       role="status"
       aria-live="polite"
-      className={`font-sans text-xs ${state === "error" ? "text-red-400" : "text-zinc-500"}`}
+      className={`font-sans text-xs ${state === "error" ? "text-[var(--status-error-text)]" : "text-[var(--text-secondary)]"}`}
     >
       {text}
     </span>
@@ -130,8 +130,8 @@ function ContextField({
   return (
     <div className="border-b border-surface-800 py-4 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={fieldId} className="text-sm font-medium text-zinc-200">
-          {t(question)}
+        <label htmlFor={fieldId} className="text-sm font-medium text-[var(--text)]">
+          {question}
         </label>
         <span
           className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 font-sans text-[11px] font-semibold ${SEVERITY_CLASS[severity]}`}
@@ -140,7 +140,7 @@ function ContextField({
         </span>
       </div>
 
-      <p className="mt-1 text-sm leading-5 text-zinc-500">{t(hint)}</p>
+      <p className="mt-1 text-sm leading-5 text-[var(--text-secondary)]">{hint}</p>
 
       <textarea
         id={fieldId}
@@ -212,7 +212,7 @@ export function CaseContextPanel({
             <button
               type="button"
               onClick={() => void onRetry()}
-              className="rounded border border-red-500/40 px-2 py-0.5 text-[11px] text-red-300 hover:text-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+              className="rounded border border-[var(--status-error-text)] px-2 py-0.5 text-[11px] text-[var(--status-error-text)] hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)]"
             >
               {t("c_reintentar")}
             </button>

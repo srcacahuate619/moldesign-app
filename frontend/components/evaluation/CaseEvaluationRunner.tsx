@@ -343,7 +343,7 @@ export default function CaseEvaluationRunner({
   receptorDesdeChat,
   evaluacionDesdeChat,
 }: CaseEvaluationRunnerProps) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const {
     isLoading: authLoading,
     logout,
@@ -758,10 +758,51 @@ export default function CaseEvaluationRunner({
     [],
   );
 
+  // EV-04: cuando cambia el idioma en vivo, re-pedir el resultado completado en
+  // segundo plano para que `scientific_warnings` y demás textos localizados por
+  // FastAPI (`Accept-Language`) cambien sin recargar la página.
+  const ultimoIdiomaResultadoRef = useRef(locale);
+  useEffect(() => {
+    if (ultimoIdiomaResultadoRef.current === locale) return;
+    ultimoIdiomaResultadoRef.current = locale;
+    const visible = statusRef.current;
+    const molId = visible?.result?.molecule_id;
+    const tid = visible?.task_id;
+    if (!visible || visible.status !== "SUCCESS" || !molId || !tid) return;
+    let cancelado = false;
+    void getEvaluationResult(molId, tid)
+      .then((actualizado) => {
+        if (cancelado || statusRef.current?.task_id !== tid) return;
+        setStatus((prev) =>
+          prev && prev.task_id === tid ? { ...prev, result: actualizado } : prev,
+        );
+      })
+      .catch(() => {
+        /* conservar el resultado ya visible si el refresco de idioma falla */
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [locale]);
+
+  const isHistoricalViewRef = useRef(isHistoricalView);
+  isHistoricalViewRef.current = isHistoricalView;
+  const viewingRunSmilesRef = useRef(viewingRun?.ligandSmiles ?? null);
+  viewingRunSmilesRef.current = viewingRun?.ligandSmiles ?? null;
+
   // Se persiste lo que la persona escribe, tal cual. El canónico llega
   // después, con el preflight; escribirlo aquí sería inventarlo.
   const escribirSmiles = useCallback((next: string) => {
     setSmiles(next);
+    // EV-02: si la pantalla está inspeccionando una corrida histórica y llega
+    // un eco idéntico al SMILES de esa corrida, no se muta el caso ni se vuelca
+    // `historicalDraft` sobre `case.json`.
+    if (
+      isHistoricalViewRef.current &&
+      next.trim() === (viewingRunSmilesRef.current ?? "").trim()
+    ) {
+      return;
+    }
     const draft = historicalDraftRef.current;
     if (draft) {
       setHistoricalDraft(null);
@@ -1642,12 +1683,27 @@ export default function CaseEvaluationRunner({
         // de la pantalla: si esas dos cosas pudieran diferir, la fila afirmaría
         // un protocolo que la corrida no usó.
         ligandSmiles: inspectedSmiles,
-        protocol: {
-          dockingEngine: execution.dockingEngine,
-          exhaustiveness: execution.exhaustiveness,
-          numPoses: execution.numPoses,
-          conformers: execution.conformers ?? 1,
-        },
+        protocol: (() => {
+          const conf = (
+            inspectedPipelineConfig?.stage_params as
+              | { conformer?: { ph?: unknown; tautomero?: unknown } }
+              | undefined
+          )?.conformer;
+          const phVal = typeof conf?.ph === "number" && Number.isFinite(conf.ph)
+            ? Math.round(conf.ph * 10) / 10
+            : undefined;
+          const tautVal = conf?.tautomero === "canonico" || conf?.tautomero === "entrada"
+            ? conf.tautomero
+            : undefined;
+          return {
+            dockingEngine: execution.dockingEngine,
+            exhaustiveness: execution.exhaustiveness,
+            numPoses: execution.numPoses,
+            conformers: execution.conformers ?? 1,
+            ...(phVal !== undefined ? { protonationPh: phVal } : {}),
+            ...(tautVal !== undefined ? { tautomerMode: tautVal } : {}),
+          };
+        })(),
       };
       let registered = true;
       try {

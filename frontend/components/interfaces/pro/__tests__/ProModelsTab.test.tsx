@@ -1,7 +1,7 @@
 // «Modelos»: cada tarjeta enseña la salida de SU modelo, con la ausencia dicha
 // como ausencia y sin adjetivos de calidad.
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { EvaluationResult } from "@/lib/types";
 import { modelos } from "@/context/traducciones/modelos";
@@ -13,8 +13,10 @@ beforeAll(() => {
   Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); } });
 });
 
-const vista = (parcial: Record<string, unknown>) => render(
-  <ResultReadingPresentation><ProModelsTab result={parcial as unknown as EvaluationResult} /></ResultReadingPresentation>,
+const vista = (parcial: Record<string, unknown>, onOpenExplainability?: () => void) => render(
+  <ResultReadingPresentation>
+    <ProModelsTab result={parcial as unknown as EvaluationResult} onOpenExplainability={onOpenExplainability} />
+  </ResultReadingPresentation>,
 );
 // Los «?» pintan su texto en un portal: se abre con un clic y se lee en todo el documento.
 const abrirAyuda = (nombre: string) => fireEvent.click(screen.getByRole("button", { name: nombre }));
@@ -55,10 +57,15 @@ describe("Modelos · tarjetas", () => {
     expect(tarjeta(container, "clgnn")).toHaveTextContent("0.70");
   });
 
-  it("M04 el SHAP vive dentro de la tarjeta de la regresión y no en otra", () => {
-    const { container } = vista(COMPLETO);
-    expect(tarjeta(container, "regresor")!.querySelector("[data-shap-chart]")).not.toBeNull();
-    for (const otra of ["clasificador", "clgnn"]) expect(tarjeta(container, otra)!.querySelector("[data-shap-chart]")).toBeNull();
+  it("M04 SHAP ya no vive en Modelos: la tarjeta de regresión enlaza a Explicabilidad y ninguna tarjeta dibuja el gráfico", () => {
+    const abrir = vi.fn();
+    const { container } = vista(COMPLETO, abrir);
+    for (const id of ["regresor", "clasificador", "clgnn"]) {
+      expect(tarjeta(container, id)!.querySelector("[data-shap-chart]")).toBeNull();
+    }
+    const boton = within(tarjeta(container, "regresor")!).getByRole("button", { name: "Explicabilidad" });
+    fireEvent.click(boton);
+    expect(abrir).toHaveBeenCalledTimes(1);
   });
 
   it("M05 el clasificador y CL-GNN no inventan un identificador que la corrida no registró", () => {
@@ -145,11 +152,10 @@ describe("Modelos · pesos y dominio", () => {
     expect(sin.container.querySelector("[data-model-fallback]")).toBeNull();
   });
 
-  it("M08c las explicaciones del SHAP no están a la vista: sólo el «?» y la gráfica", () => {
-    const { container } = vista(COMPLETO);
-    expect(container.querySelector("[data-shap-output]")).toBeNull();
-    expect(container.querySelector("[data-shap-truncation]")).toBeNull();
-    expect(screen.getByRole("button", { name: "Cómo leer las contribuciones SHAP" })).toBeInTheDocument();
+  it("M08c sin contribuciones SHAP guardadas, la tarjeta de regresión declara la ausencia sin enlace roto", () => {
+    const { container } = vista({ ...COMPLETO, shap_values: null });
+    expect(container.querySelector("[data-shap-chart]")).toBeNull();
+    expect(container.querySelector('[data-model-shap="absent"]')).toHaveTextContent("no guardó contribuciones SHAP");
   });
 
   it("M09 una corrida con SHAP y sin pKi dice que el pKi no consta", () => {

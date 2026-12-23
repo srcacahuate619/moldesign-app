@@ -53,6 +53,11 @@ describe("Lectura equilibrada de la evidencia", () => {
     expect(screen.queryByText(/Importante/)).not.toBeInTheDocument();
   });
 
+  it("muestra título legible para ESTEREOQUIMICA_NO_DECLARADA (EV-15)", () => {
+    render(<ResultReadingPresentation><ReadingReservations items={[{ id:"notice-stereo", label:"Precaución", code:"ESTEREOQUIMICA_NO_DECLARADA", status:"review", detail:"Un centro quiral sin @/@@." }]} legacy={[]}/></ResultReadingPresentation>);
+    expect(screen.getByText("Estereoquímica no declarada en la entrada")).toBeVisible();
+  });
+
   it("mantiene heredados contados sin reclasificarlos como críticos", () => {
     render(<ResultReadingPresentation><ReadingReservations items={[]} legacy={[{ id:"notice-1", label:"Heredado", detail:"Sin motor: revisión manual", status:"not_evaluated" }]}/></ResultReadingPresentation>);
     expect(screen.getByText("1 aviso heredado sin severidad declarada")).toBeVisible();

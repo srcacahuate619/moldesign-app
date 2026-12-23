@@ -98,7 +98,7 @@
 .root :global(button[class*="bg-purple-600"]),:global(.light) .root :global(button[class*="bg-purple-600"]) { color: var(--color-white) !important; }
 .root :global(button[class*="bg-purple-600"]:hover:not(:disabled)) { background-color: var(--color-purple-700) !important; }
 .root :global(button[class*="bg-purple-600"]:active:not(:disabled)) { background-color: var(--color-purple-800) !important; }
-.root :global(span[style*="color: rgba(255"]),.root :global(span[style*="color: rgb(255"]) { color: var(--text) !important; }
+.root :global(span[style*="color: rgba(255"]:not([data-orb-value])),.root :global(span[style*="color: rgb(255"]:not([data-orb-value])) { color: var(--text) !important; }
 .root h3,.root h4,.root h5 { text-transform: none; letter-spacing: normal; font-weight: 600; }
 .root [role=tab] { text-transform: none; letter-spacing: normal; }
 .root :global([data-reading-residue][data-usado=no]) { opacity: 1; }
@@ -115,7 +115,11 @@
 .provenance h3 { font-size: 20px; line-height: 1.5; font-weight: 600; }
 .provenanceIntro { font-size: 14px; line-height: 1.7; color: var(--text-muted); max-width: 85ch; margin-block: 8px 20px; }
 .mobileArea { display: none; }
-.analysisTabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.analysisTabsWrap { container-type: inline-size; min-width: 0; }
+.analysisTabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+@container (max-width: 679px) {
+  .analysisTabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
 .analysisTab { display: flex; align-items: center; gap: 10px; min-height: 64px; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; color: var(--text); background: var(--bg-card); text-align: left; }
 .analysisTab[aria-selected=true] { background: var(--reading-selected); border-color: var(--accent-strong); }
 .analysisTab:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }

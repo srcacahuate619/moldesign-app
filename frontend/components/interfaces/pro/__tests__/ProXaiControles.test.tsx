@@ -6,7 +6,6 @@ import { KeepAliveContext } from "@/context/KeepAliveContext";
 import { ContactMapPanel } from "../ContactMapPanel";
 import type { EvaluationResult } from "@/lib/types";
 import { ProXaiTab } from "../ProXaiTab";
-import { ProModelsTab } from "../ProModelsTab";
 import { ShapContributionChart, notaDeSalidaShap } from "../ShapContributionChart";
 import { ResultReadingPresentation } from "../ResultReadingPresentation";
 
@@ -32,10 +31,10 @@ function informe(task = "run-a", rank = 1): InteractionsReport {
 }
 
 type Dominio = boolean | null | undefined;
-// El SHAP se lee dentro de la ficha de la regresión en «Modelos» (ya no en «Explicabilidad»).
+// El SHAP vive ahora en «Explicabilidad» (junto al mapa de contactos 2D, EV-10).
 const pestaña = (opts: { shapOutput?: string | null; dominio?: Dominio; valores?: Record<string, number> | null } = {}) => (
   <ResultReadingPresentation>
-    <ProModelsTab result={{
+    <ProXaiTab result={{
       ml_pki: 6.2,
       shap_values: opts.valores === undefined ? { ecif_N_don_C: 0.12, vina_best_score: -0.2 } : opts.valores,
       shap_output: opts.shapOutput,
@@ -100,11 +99,9 @@ describe("controles de explicabilidad · pestaña", () => {
     expect(dentro.container.querySelector("[data-shap-domain]")).toBeNull();
   });
 
-  it("P05b en «Modelos» el dominio se advierte UNA vez, en la ficha, y no otra vez dentro del gráfico", () => {
+  it("P05b en «Explicabilidad» el dominio se advierte UNA vez sobre el gráfico SHAP", () => {
     const { container } = render(pestaña({ shapOutput: "delta_pKi", dominio: false }));
-    expect(container.querySelectorAll('[role="note"]')).toHaveLength(1);
-    expect(container.querySelector('[data-model-domain="out"]')).not.toBeNull();
-    expect(container.querySelector("[data-shap-domain]")).toBeNull();
+    expect(container.querySelectorAll('[data-shap-domain="out"]')).toHaveLength(1);
   });
 
   it("P06 la nota de truncamiento cita cuántas barras hay y que su suma no reproduce la salida", () => {

@@ -160,6 +160,7 @@ export function LiquidOrb({ value, absolute, label, source, unavailable = false,
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <span
             ref={numRef}
+            data-orb-value="true"
             className="text-lg font-black font-mono"
             style={{
               color: "#fff",
@@ -175,17 +176,24 @@ export function LiquidOrb({ value, absolute, label, source, unavailable = false,
       {/* ── Label inferior ── */}
       <div className="flex flex-col items-center gap-0.5">
         <span
-          className="text-sm font-bold font-sans uppercase tracking-wider"
-          style={{ color: unavailable ? "#a1a1aa" : color }}
+          className={`text-sm font-bold font-sans uppercase tracking-wider ${
+            unavailable
+              ? "text-[var(--text-secondary)]"
+              : v >= 70
+                ? "text-[var(--status-ok-text)]"
+                : v >= 40
+                  ? "text-[var(--status-warning-text)]"
+                  : "text-[var(--status-error-text)]"
+          }`}
         >
           {label}
         </span>
         {unavailable ? (
-          <span className="max-w-[16rem] text-center text-base font-sans leading-6 text-zinc-300">
+          <span className="max-w-[16rem] text-center text-base font-sans leading-6 text-[var(--text-secondary)]">
             {unavailableNote ?? t("auto_01f70610d0a7")}
           </span>
         ) : (
-          source && <span className="text-sm font-sans text-zinc-400">{source}</span>
+          source && <span className="text-sm font-sans text-[var(--text-secondary)]">{source}</span>
         )}
       </div>
     </div>

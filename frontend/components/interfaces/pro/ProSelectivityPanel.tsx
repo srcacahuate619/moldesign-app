@@ -213,6 +213,8 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
   };
   const [isRunning, setIsRunning] = useState(false);
   const [activeTargetId, setActiveTargetId] = useState<string | null>(null);
+  const cancelarTandaRef = useRef(false);
+  const [tandaCancelada, setTandaCancelada] = useState(false);
   // v1.7.4: true mientras el pipeline corre el panel en background y el
   // frontend espera el resultado persistido (polling de /evaluation/result).
   const [bgWaiting, setBgWaiting] = useState(false);
@@ -613,6 +615,8 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
 
   const handleRunAll = async () => {
     if (!moleculeId || seleccionBloqueada || seleccionadosParaEvaluar.length === 0) return;
+    cancelarTandaRef.current = false;
+    setTandaCancelada(false);
     setIsRunning(true);
 
     let currentMap = { ...resultsMapRef.current };
@@ -620,6 +624,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
 
     // La tanda se fija al empezar: elegir o desmarcar mientras corre no cambia lo que ya está en marcha.
     for (const at of [...seleccionadosParaEvaluar]) {
+      if (cancelarTandaRef.current) break;
       const previo = currentMap[at.pdb_id];
       locallyEvaluatedIds.current.add(at.pdb_id);
       setActiveTargetId(at.pdb_id);
@@ -684,6 +689,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
       };
       if (onUpdateResult) onUpdateResult(objetoParcial);
       guardar(objetoParcial);
+      if (cancelarTandaRef.current) break;
     }
 
     setActiveTargetId(null);
@@ -868,9 +874,9 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
         )}
       </div>
 
-      {Object.keys(resultsMap).length > 0 && <div className="space-y-1 text-sm text-[var(--text)]" role="status">
-        <p className="break-words text-base leading-6">{t("pn_anti_pedidas", { ids: Object.keys(resultsMap).join(", ") })}</p>
-        <p className="break-words text-base leading-6">{t("pn_anti_acopladas", { ids: Object.values(resultsMap).filter((row) => typeof row.affinity === "number" && Number.isFinite(row.affinity)).map((row) => row.pdb_id).join(", ") || t("pn_anti_cero") })}</p>
+      {Object.keys(resultsMap).length > 0 && <div className="space-y-1 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3.5 py-2.5 text-sm text-[var(--text)]" role="status">
+        <p className="break-words text-sm leading-6">{t("pn_anti_pedidas", { ids: Object.keys(resultsMap).join(", ") })}</p>
+        <p className="break-words text-sm leading-6">{t("pn_anti_acopladas", { ids: Object.values(resultsMap).filter((row) => typeof row.affinity === "number" && Number.isFinite(row.affinity)).map((row) => row.pdb_id).join(", ") || t("pn_anti_cero") })}</p>
       </div>}
 
       {/* Anti-Targets 1-by-1 Cards List */}
@@ -901,9 +907,27 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
                 : isRunning ? <><RefreshCw size={16} className="shrink-0 animate-spin" aria-hidden="true" />{t("pr_sel_evaluating_progress", { completed: seleccionadasEvaluadas, total: idsParaEvaluar.length })}</>
                   : <><Play size={16} className="shrink-0 fill-current" aria-hidden="true" />{t("pn_anti_evaluar_seleccionadas", { n: idsParaEvaluar.length })}</>}
             </button>
+            {isRunning && (
+              <button
+                type="button"
+                onClick={() => { cancelarTandaRef.current = true; setTandaCancelada(true); }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--status-error-text)] bg-[var(--status-error-bg)] px-3 py-2 text-sm font-semibold text-[var(--status-error-text)] transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+              >
+                <X size={15} className="shrink-0" aria-hidden="true" />
+                {t("pn_sel_cancelar_tanda")}
+              </button>
+            )}
             </div>
           </div>
-          <p className="text-base leading-6 text-[var(--text)]">{t("pn_anti_panel_ayuda")}</p>
+          {tandaCancelada && (
+            <p role="status" className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 text-sm text-[var(--status-warning-text)]">
+              {t("pn_sel_tanda_cancelada")}
+            </p>
+          )}
+          <div className="space-y-1">
+            <p className="text-base leading-6 text-[var(--text)]">{t("pn_anti_panel_ayuda")}</p>
+            <p className="text-xs leading-5 text-[var(--text-secondary)]">{t("pn_sel_ph_fijo")}</p>
+          </div>
 
         <div role="group" aria-labelledby={panelTitleId} tabIndex={0}
           className="custom-scrollbar max-h-[36rem] space-y-3 overflow-y-auto p-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-strong)] lg:max-h-none lg:overflow-visible">

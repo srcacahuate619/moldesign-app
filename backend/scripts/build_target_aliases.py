@@ -2,14 +2,14 @@
 scripts/build_target_aliases.py
 
 Genera `backend/data/target_aliases.json` — aliases de nombres comunes para
-los 387 targets curados, para que MolChat resuelva "receptor de serotonina"
-→ 7E2Y (F4 target resolver).
+los 381 targets curados de `curated_targets.json`, para resolver búsquedas
+por nombre común en español/inglés hacia su PDB ID.
 
 Fuentes (en orden de calidad):
-  1. curated_targets.csv  → nombres comunes limpios (79 targets, grid listo)
+  1. curated_targets.csv  → nombres comunes limpios (80 targets, verificados contra PDB)
   2. curated_targets.json → campo `name` (corto/útil) + structural_family
   3. Headers PDB COMPND SYNONYM de data/targets/ y data/target_library/**
-     (nombres biológicos reales: "PROTEIN KINASE B", "PKB", ...)
+     (.pdb y .pdb.gz; nombres biológicos reales: "PROTEIN KINASE B", "PKB", ...)
   4. Aliases curados en español/INN para targets de uso frecuente (curados
      manualmente abajo, ver TARGET_ALIASES_ES).
 
@@ -27,6 +27,7 @@ Reejecutable: python -m scripts.build_target_aliases
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 import re
 import sys
@@ -91,80 +92,92 @@ TARGET_ALIASES_ES: dict[str, list[str]] = {
              "receptor serotoninergico 5-ht1a", "5-ht1a"],
     "6PS2": ["receptor beta-adrenergico", "receptor beta 2 adrenergico",
              "beta-2 adrenergico", "adrenoreceptor beta-2", "beta2", "b2ar"],
-    "6CM4": ["receptor opioide mu", "receptor de opioides mu", "mu-opioide",
-             "receptor mu-opioide", "opioide"],
+    "6CM4": ["receptor de dopamina d2", "dopamina d2", "drd2",
+             "receptor dopaminergico d2"],
     "5TGZ": ["receptor canabinoide cb1", "receptor cannabinoid cb1", "cb1",
              "canabinoide cb1", "cannabinoide"],
-    "4BVN": ["receptor de adenosina a2a", "a2a", "adenosina a2a", "receptor a2a"],
+    "4BVN": ["receptor beta-1 adrenergico", "beta-1 adrenergico",
+             "adrenoreceptor beta-1", "adrb1"],
     "7DFL": ["receptor de histamina h1", "histamina h1", "receptor h1", "h1"],
-    "6WHA": ["receptor muscarinico m2", "muscarinico m2", "m2"],
+    "6WHA": ["receptor de serotonina 5-ht2a", "5-ht2a", "htr2a", "serotonina 2a"],
     "6X1A": ["receptor glp-1", "glp-1", "glp1", "receptor del peptido glucagon-like",
              "glp-1r"],
     "4NC3": ["receptor 5-ht2b", "5-ht2b", "serotonina 2b", "htr2b"],
-    "5NDD": ["receptor de quimiocina ccr5", "ccr5", "quimiocina ccr5"],
-    "6MEO": ["receptor de quimiocina cxcr4", "cxcr4", "quimiocina cxcr4"],
+    "7SRQ": ["receptor 5-ht2b", "5-ht2b", "serotonina 2b", "htr2b"],
+    "5NDD": ["receptor par2", "par2", "receptor activado por proteasa 2", "f2rl1"],
+    "6MEO": ["gp160 vih-1", "complejo gp160 cd4 ccr5", "envoltura vih-1", "ccr5"],
+    "7BVQ": ["receptor beta-1 adrenergico humano", "beta-1 adrenergico", "adrb1"],
+    "5ZBH": ["receptor del neuropeptido y y1", "npy1r", "receptor y1"],
     "1M17": ["receptor egfr", "egfr", "receptor del factor de crecimiento epidermico",
              "erbb1", "her1"],
     "4FK3": ["braf", "braf v600e", "kinasa braf", "v600e"],
     "3PP0": ["her2", "erbb2", "receptor del factor de crecimiento epidermico 2"],
+    "4ZZZ": ["parp1", "parp", "poli-adp ribosa polimerasa 1"],
     "3WZE": ["vegfr2", "kdr", "receptor de vegf", "kinasa kdr", "receptor vegfr-2"],
-    "3G0E": ["jak2", "quinasa jak2", "janus quinasa 2"],
+    "3G0E": ["c-kit", "quinasa kit", "receptor kit", "cd117"],
     "2HZI": ["abl1", "kinasa abl", "bcr-abl", "imatinib"],
-    "4BCF": ["pi3k delta", "pi3k-delta", "fosfoinositido 3-quinasa delta", "pi3kd"],
-    "3GEN": ["vegfr2", "receptor vegfr2", "kinasa flk1", "kdr"],
-    "5QTS": ["mek1", "kinasa mek1", "map2k1"],
-    "4AUA": ["akt1", "proteina kinasa b", "pkb", "pkb/akt"],
+    "4BCF": ["cdk9", "quinasa dependiente de ciclina 9", "cdk9 ciclina t1"],
+    "3GEN": ["btk", "tirosina quinasa de bruton", "quinasa btk"],
+    "5QTS": ["nudt5", "pirofosfatasa nudt5", "adp-azucar pirofosfatasa"],
+    "4AUA": ["cdk6", "quinasa dependiente de ciclina 6", "kinasa cdk6"],
+    "5L2I": ["cdk6", "quinasa dependiente de ciclina 6", "palbociclib"],
+    "4JPS": ["pi3k alfa", "pi3k-alpha", "fosfoinositido 3-quinasa alfa", "pik3ca"],
     "3O96": ["akt1", "proteina kinasa b", "pkb", "kinasa akt1"],
     "3ERT": ["receptor de estrogeno alfa", "er-alpha", "er alfa", "receptor estrogenico alfa"],
     "2AM9": ["receptor de androgenos", "receptor androgenico", "ar", "androgenos"],
-    "1X7R": ["ppar-gamma", "receptor gamma activado por proliferador de peroxisomas",
-             "pparg", "ppar gamma"],
-    "3DZY": ["receptor de glucocorticoides", "receptor glucocorticoide", "gr"],
-    "4OIV": ["receptor de vitamina d", "vdr", "vitamina d receptor"],
-    "3KJF": ["dpp-4", "dpp4", "dipeptidil peptidasa 4", "cd26"],
-    "2JDI": ["trombina", "factor ii", "trombina coagulacion"],
+    "1X7R": ["receptor de estrogeno alfa", "er-alpha", "er alfa", "esr1"],
+    "3DZY": ["ppar-gamma", "pparg", "rxr-alfa", "complejo ppar-gamma rxr-alfa"],
+    "4OIV": ["fxr", "receptor farnesoide x", "receptor de acidos biliares fxr", "nr1h4"],
+    "6FBQ": ["rxr-alfa", "receptor x retinoide alfa", "rxra"],
+    "3KJF": ["caspasa 3", "caspasa-3", "casp3", "proteasa caspasa 3"],
+    "2JDI": ["atp sintasa f1", "f1-atpasa", "atp sintasa mitocondrial"],
     "4Y79": ["factor xa", "factor xa coagulacion", "fx"],
-    "4DQC": ["bace-1", "beta-secretasa", "bace1", "enzima de clivaje amiloide"],
-    "5TY1": ["mmp-9", "gelatinasa b", "metaloproteinasa 9", "mmp9"],
-    "5I3T": ["ace2", "enzima convertidora de angiotensina 2"],
-    "5EPN": ["renina", "renina proteasa"],
-    "4CVL": ["furina", "proproteina convertasa furina"],
+    "4DQC": ["proteasa hiv-1", "hiv-1 proteasa", "proteasa del vih-1", "darunavir"],
+    "5TY1": ["anhidrasa carbonica 2", "anhidrasa carbonica ii", "ca2", "cah2"],
+    "5I3T": ["linalool deshidratasa isomerasa", "ldi", "isomerasa de linalool"],
+    "5EPN": ["ns3/4a", "proteasa ns3", "hcv ns3", "proteasa del vhc"],
+    "4CVL": ["murf", "pamurf", "ligasa murf", "pseudomonas aeruginosa murf"],
     "6LU7": ["mpro", "proteasa principal sars-cov-2", "3cl-pro", "sars-cov-2 mpro",
              "covid-19 proteasa", "coronavirus mpro"],
-    "5RFY": ["ns3/4a", "proteasa ns3", "hcv ns3", "hepatitis c proteasa"],
-    "1NHY": ["proteasa hiv-1", "hiv-1 proteasa", "hiv proteasa"],
+    "5RFY": ["mpro", "proteasa principal sars-cov-2", "3cl-pro", "sars-cov-2 mpro"],
+    "1NHY": ["factor de elongacion 1-gamma", "ef1-gamma", "eef1g"],
     "5J89": ["pd-l1", "cd274", "ligando de muerte programada 1"],
     "6U26": ["pcsk9", "proproteina convertasa subtilisina/kexina tipo 9"],
     "1HWK": ["hmg-coa reductasa", "hmgcr", "reductasa de hmg-coa"],
-    "5NN5": ["sglt2", "transportador de sodio-glucosa 2", "sglt-2"],
+    "5NN5": ["alfa-glucosidasa acida lisosomal", "gaa", "maltasa acida"],
     "6HL1": ["fxr", "receptor farsenoide x", "receptor biliar fxr"],
-    "5HYK": ["fasn", "sintasa de acidos grasos", "fatty acid synthase"],
-    "6BOS": ["acc", "acetil-coa carboxilasa", "acc1"],
-    "5TBO": ["hdac2", "histona deacetilasa 2", "histona desacetilasa 2"],
-    "5LSH": ["brd4", "bromodominio bet", "bromodominio brd4"],
-    "6G2O": ["ezh2", "metiltransferasa ezh2", "enhancer of zeste 2"],
+    "5HYK": ["ppar-alfa", "ppar-alpha", "ppara",
+             "receptor alfa activado por proliferador de peroxisomas"],
+    "6BOS": ["ape1", "apex1", "endonucleasa apurinica 1", "dna liasa ape1"],
+    "5TBO": ["dhodh", "dihidroorotato deshidrogenasa", "plasmodium falciparum dhodh"],
+    "5LSH": ["lisozima c", "lisozima humana", "lyz"],
+    "6G2O": ["nsd3", "nsd3-pwwp1", "dominio pwwp1 de nsd3", "whsc1l1"],
     "4NY4": ["cyp3a4", "citocromo p450 3a4", "p450 3a4"],
     "5TFT": ["cyp2d6", "citocromo p450 2d6", "p450 2d6"],
-    "4EJJ": ["cyp2c9", "citocromo p450 2c9", "p450 2c9"],
-    "3QXX": ["cyp2c19", "citocromo p450 2c19", "p450 2c19"],
-    "2NNJ": ["cyp1a2", "citocromo p450 1a2", "p450 1a2"],
-    "6MVW": ["nav1.5", "canal de sodio nav1.5", "scn5a", "canal de sodio cardiaco"],
-    "1SO2": ["pde3a", "fosfodiesterasa 3a", "pde3"],
-    "4W1V": ["pde4b", "fosfodiesterasa 4b", "pde4"],
-    "6N7B": ["pde5a", "fosfodiesterasa 5a", "pde5"],
-    "6Y5E": ["receptor gaba-a", "gaba-a", "gabaa", "receptor de gaba"],
-    "4I5H": ["cftr", "canal de cloro cftr", "regulador de conductancia transmembrana"],
-    "1HVY": ["parp1", "parp", "polimerasa de poli-adp ribosa 1"],
-    "6P3D": ["kras", "kras g12c", "oncogen kras"],
-    "4PXZ": ["bcl-2", "bcl2", "apoptosis bcl-2"],
-    "5F4W": ["mdm2", "mdm2-p53", "interaccion mdm2 p53"],
+    "4EJJ": ["cyp2a6", "citocromo p450 2a6", "p450 2a6"],
+    "3QXX": ["biod", "detiobiotina sintetasa", "helicobacter pylori biod"],
+    "2NNJ": ["cyp2c8", "citocromo p450 2c8", "p450 2c8"],
+    "6MVW": ["navab", "canal de sodio bacteriano navab",
+             "canal de sodio dependiente de voltaje bacteriano"],
+    "1SO2": ["pde3b", "fosfodiesterasa 3b", "fosfodiesterasa humana 3b"],
+    "4W1V": ["bioa", "aminotransferasa bioa", "mycobacterium tuberculosis bioa"],
+    "6N7B": ["jak1", "quinasa jak1", "janus quinasa 1"],
+    "6Y5E": ["cgas", "nucleosoma cgas", "complejo cgas-nucleosoma"],
+    "4I5H": ["erk2", "mapk1", "quinasa erk2", "map quinasa 1"],
+    "1HVY": ["timidilato sintasa", "tyms", "thymidylate synthase"],
+    "6P3D": ["braf", "braf v600e", "kinasa braf"],
+    "4PXZ": ["p2y12", "receptor p2y12", "receptor purinergico p2y12"],
+    "5F4W": ["tagatosa-1,6-bisfosfato aldolasa", "aldolasa lacd2",
+             "streptococcus pyogenes aldolasa"],
     "2XAB": ["hsp90", "proteina de choque termico 90", "hsp90 chaperona"],
-    "6NTW": ["dhfr", "dihidrofolato reductasa"],
-    "3SRW": ["adn girasa b", "adn girasa", "gyrb"],
-    "4ZUD": ["mao-b", "monoamino oxidasa b", "maob"],
-    "3L54": ["ache", "acetilcolinesterasa", "colinesterasa", "enzima acetilcolinesterasa"],
-    "5WIU": ["sod1", "superoxido dismutasa 1", "superoxido dismutasa"],
-    "6B3J": ["receptor de serotonina", "serotonina", "5-ht"],
+    "6NTW": ["ycbb", "transpeptidasa ycbb", "escherichia coli ycbb"],
+    "3SRW": ["dhfr", "dihidrofolato reductasa", "staphylococcus aureus dhfr"],
+    "4ZUD": ["at1", "receptor de angiotensina ii tipo 1", "agtr1", "receptor at1"],
+    "3L54": ["pi3k gamma", "pi3k-gamma", "fosfoinositido 3-quinasa gamma", "pik3cg"],
+    "5WIU": ["receptor de dopamina d4", "dopamina d4", "drd4",
+             "receptor dopaminergico d4"],
+    "6B3J": ["receptor glp-1", "glp-1", "glp1", "glp-1r",
+             "receptor del peptido similar al glucagon 1"],
     "5VA1": ["herg", "canal de potasio herg", "kcnh2"],
     "1GPK": ["acetilcolinesterasa", "ache", "colinesterasa"],
     "1HSG": ["proteasa hiv-1", "hiv-1 proteasa"],
@@ -172,8 +185,8 @@ TARGET_ALIASES_ES: dict[str, list[str]] = {
     "1XP0": ["pde5a", "fosfodiesterasa 5", "pde5"],
     "2P4E": ["pcsk9", "proproteina convertasa"],
     "6GUE": ["cdk2", "quinasa dependiente de ciclina 2"],
-    "5Z2R": ["cdk6", "quinasa dependiente de ciclina 6"],
-    "4E4N": ["alk", "quinasa alkl", "linfoma anaplasico kinasa"],
+    "5Z2R": ["mend", "ecmend", "sintasa sephchc", "escherichia coli mend"],
+    "4E4N": ["jak1", "quinasa jak1", "janus quinasa 1"],
 }
 
 
@@ -207,12 +220,24 @@ def _read_json_names() -> dict[str, dict]:
 
 def _pdb_files_for(pid: str) -> list[Path]:
     hits: list[Path] = []
+    seen: set[Path] = set()
     for base in (TARGETS_DIR, LIBRARY_DIR):
         if not base.is_dir():
             continue
         for variant in (pid, pid.lower(), pid.upper()):
-            hits.extend(base.glob(f"**/{variant}.pdb"))
+            for ext in (".pdb", ".pdb.gz"):
+                for hit in base.glob(f"**/{variant}{ext}"):
+                    resolved = hit.resolve()
+                    if resolved not in seen:
+                        seen.add(resolved)
+                        hits.append(hit)
     return hits
+
+
+def _open_pdb_text(path: Path):
+    if path.suffix.lower() == ".gz":
+        return gzip.open(path, "rt", encoding="utf-8", errors="ignore")
+    return open(path, encoding="utf-8", errors="ignore")
 
 
 def _read_pdb_synonyms(pid: str) -> list[str]:
@@ -220,8 +245,10 @@ def _read_pdb_synonyms(pid: str) -> list[str]:
     out: list[str] = []
     for f in _pdb_files_for(pid):
         try:
-            with open(f, encoding="utf-8", errors="ignore") as pf:
+            with _open_pdb_text(f) as pf:
                 for line in pf:
+                    if line.startswith("ATOM"):
+                        break
                     if line.startswith("COMPND"):
                         m = re.search(r"SYNONYM:\s*(.+)", line, re.IGNORECASE)
                         if m:
@@ -259,17 +286,6 @@ def main() -> int:
 
         # 4. Curated Spanish/INN aliases
         aliases.extend(TARGET_ALIASES_ES.get(pid, []))
-
-        # ── Corrección de datos conocidos ──────────────────────────────
-        # 3O96: el CSV lo cataloga como "ER-alpha LBD Unbound" pero el PDB
-        # real es AKT1 (RAC-PK-ALPHA / PROTEIN KINASE B). Los ER-alpha reales
-        # son 3ERT/5L2I/4JPS. Eliminamos el alias erróneo del CSV para no
-        # resolver "receptor de estrogeno" hacia AKT1.
-        if pid == "3O96":
-            aliases = [
-                a for a in aliases
-                if "ER-alpha" not in a and "Estrogen" not in a and "estrogeno" not in a.lower()
-            ]
 
         # Dedupe (case-insensitive), keep original case of first occurrence
         seen: set[str] = set()

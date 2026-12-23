@@ -164,13 +164,13 @@ const DEFAULT_ADVANCED: AdvancedConfig = {
 
 function SectionHeader({ icon: Icon, label, subtitle, ayuda }: { icon: any; label: string; subtitle?: string; ayuda?: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-3 mb-4 pb-3 border-b border-zinc-800/60">
-      <div className="h-8 w-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+    <div className="flex items-center gap-3 mb-4 pb-3 border-b border-[var(--border)]">
+      <div className="h-8 w-8 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-[var(--accent-strong)] shrink-0">
         <Icon size={16} />
       </div>
       <div className="min-w-0">
         <h3 className="text-sm font-mono font-bold text-[var(--text)] uppercase tracking-wider">{label}</h3>
-        {subtitle && <p className="text-xs font-mono text-zinc-500 mt-0.5 truncate">{subtitle}</p>}
+        {subtitle && <p className="text-xs font-mono text-[var(--text-secondary)] mt-0.5 truncate">{subtitle}</p>}
       </div>
       {ayuda && <div className="ml-auto shrink-0">{ayuda}</div>}
     </div>
@@ -231,12 +231,12 @@ function RadioCard({
           )}
         </div>
         {desc && (
-          <p className={`text-xs mt-1 leading-relaxed ${disabled ? "text-zinc-700" : "text-zinc-500"}`}>{desc}</p>
+          <p className={`text-xs mt-1 leading-relaxed ${disabled ? "text-[var(--text-secondary)] opacity-70" : "text-[var(--text-secondary)]"}`}>{desc}</p>
         )}
         {meta && !disabled && (
           <div className="flex items-center gap-1.5 mt-1.5">
-            <meta.icon size={11} className="text-zinc-500" />
-            <span className="text-xs font-mono text-zinc-500">{meta.text}</span>
+            <meta.icon size={11} className="text-[var(--text-secondary)]" />
+            <span className="text-xs font-mono text-[var(--text-secondary)]">{meta.text}</span>
           </div>
         )}
       </div>
@@ -342,15 +342,15 @@ function NumberInput({
   };
 
   const botonPaso =
-    "w-7 h-7 rounded-lg bg-zinc-800 border border-zinc-700 text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-zinc-600 flex items-center justify-center text-sm font-mono transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-[var(--text-secondary)] disabled:hover:border-zinc-700";
+    "w-6 h-7 shrink-0 rounded-lg bg-[var(--surface-raised)] border border-[var(--border-light)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/50 flex items-center justify-center text-sm font-mono transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45";
 
   return (
-    <div className={alignWithPeers ? "row-span-3 grid grid-rows-subgrid gap-1" : "flex flex-col gap-1"}>
+    <div className={alignWithPeers ? "row-span-3 grid grid-rows-subgrid gap-1 min-w-0" : "flex flex-col gap-1 min-w-0"}>
       <div className="flex items-center gap-1.5">
-        <label htmlFor={id} className={`text-xs font-mono uppercase tracking-wider ${disabled ? "text-zinc-600" : "text-zinc-500"}`}>{label}</label>
+        <label htmlFor={id} className={`text-xs font-mono uppercase tracking-wider ${disabled ? "text-[var(--text-secondary)] opacity-60" : "text-[var(--text-secondary)]"}`}>{label}</label>
         {ayuda}
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1 min-w-0">
         <button
           type="button"
           onClick={() => paso(-step)}
@@ -373,7 +373,7 @@ function NumberInput({
           aria-describedby={rechazo ? `${id}-rechazo` : undefined}
           onChange={(e) => alEscribir(e.target.value)}
           onBlur={() => setBorrador(null)}
-          className="w-20 text-center bg-[var(--bg)] border border-zinc-700 rounded-lg py-1.5 font-mono text-sm text-[var(--text)] outline-none focus:border-purple-500/40 transition-colors disabled:cursor-not-allowed disabled:text-zinc-500 aria-[invalid=true]:border-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 flex-1 max-w-[5rem] text-center bg-[var(--bg)] border border-[var(--border-light)] rounded-lg py-1.5 px-1 font-mono text-sm text-[var(--text)] outline-none focus:border-[var(--accent-strong)] transition-colors disabled:cursor-not-allowed disabled:text-[var(--text-secondary)] aria-[invalid=true]:border-amber-500/60 [appearance:textfield] [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
@@ -764,7 +764,7 @@ export default function ProOptionsModal({
               <h2 id="pro-options-title" className="text-base font-bold font-mono text-[var(--text)] uppercase tracking-wider">
                 {t("op_titulo")}
               </h2>
-              <p className="text-xs text-zinc-500 font-mono mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] font-mono mt-0.5">
                 {t("op_subtitulo")}
               </p>
             </div>
@@ -773,7 +773,7 @@ export default function ProOptionsModal({
             type="button"
             onClick={onClose}
             aria-label={t("op_cerrar")}
-            className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/30 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-purple-500/30 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -820,31 +820,33 @@ export default function ProOptionsModal({
                   badge={t("pr_cfg_experimental")}
                   badgeMayusculas={false}
                   badgeStyle={{ bg: "rgba(251,191,36,0.15)", text: "#fbbf24" }}
+                  desc={chipEsmfold}
                 />
 
-                {/* Estado de ESMFold: informa siempre; la acción sólo aparece cuando algo impide usarlo. */}
-                <div className="flex flex-wrap items-center gap-2 pl-7 text-xs font-mono text-zinc-500">
-                  <span>{chipEsmfold}</span>
-                  {esm.accion === "descargar" && (
-                    <Link
-                      href="/launcher"
-                      onNavigate={onClose}
-                      className="rounded border border-cyan-500/40 px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-wider text-cyan-300 transition-colors hover:bg-cyan-950/30"
-                    >
-                      {t("pr_cfg_abrir_gestor")}
-                    </Link>
-                  )}
-                  {esm.accion === "reintentar" && (
-                    <button
-                      type="button"
-                      onClick={() => encender("esmfold")}
-                      disabled={encendiendo === "esmfold"}
-                      className="rounded border border-purple-500/40 px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-wider text-purple-300 transition-colors hover:bg-purple-950/40 disabled:opacity-50"
-                    >
-                      {encendiendo === "esmfold" ? t("auto_43584ce3b53d") : t("op_esm_reintentar")}
-                    </button>
-                  )}
-                </div>
+                {/* Acción de ESMFold sólo cuando algo impide usarlo. */}
+                {(esm.accion === "descargar" || esm.accion === "reintentar") && (
+                  <div className="flex flex-wrap items-center gap-2 pl-2 text-xs font-mono text-[var(--text-secondary)]">
+                    {esm.accion === "descargar" && (
+                      <Link
+                        href="/launcher"
+                        onNavigate={onClose}
+                        className="rounded border border-purple-500/40 bg-[var(--surface-raised)] px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-strong)] transition-colors hover:bg-[var(--bg-secondary)]"
+                      >
+                        {t("pr_cfg_abrir_gestor")}
+                      </Link>
+                    )}
+                    {esm.accion === "reintentar" && (
+                      <button
+                        type="button"
+                        onClick={() => encender("esmfold")}
+                        disabled={encendiendo === "esmfold"}
+                        className="rounded border border-purple-500/40 bg-[var(--surface-raised)] px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-wider text-[var(--accent-strong)] transition-colors hover:bg-[var(--bg-secondary)] disabled:opacity-50"
+                      >
+                        {encendiendo === "esmfold" ? t("auto_43584ce3b53d") : t("op_esm_reintentar")}
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Motor externo (Vía API). Sin conexión en esta versión: la plaza deja visible
@@ -863,10 +865,10 @@ export default function ProOptionsModal({
                   <span aria-hidden="true" className="mt-0.5 w-3.5 h-3.5 shrink-0 rounded-full border border-zinc-700" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold font-mono uppercase tracking-wider text-zinc-500">{t("op_api_titulo")}</span>
-                      <span className="text-xs px-1.5 py-0.5 rounded font-mono font-bold uppercase bg-zinc-800 text-zinc-400">{t("op_api_badge")}</span>
+                      <span className="text-sm font-bold font-mono uppercase tracking-wider text-[var(--text-secondary)]">{t("op_api_titulo")}</span>
+                      <span className="text-xs px-1.5 py-0.5 rounded font-mono font-bold uppercase bg-[var(--surface-raised)] text-[var(--text-secondary)]">{t("op_api_badge")}</span>
                     </div>
-                    <p className="text-xs mt-1 leading-relaxed text-zinc-500">{t("op_api_desc")}</p>
+                    <p className="text-xs mt-1 leading-relaxed text-[var(--text-secondary)]">{t("op_api_desc")}</p>
                   </div>
                 </div>
               </div>
@@ -877,7 +879,7 @@ export default function ProOptionsModal({
                   <h4 id={conformersTitleId} className="text-sm font-mono font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
                     <Atom size={12} aria-hidden="true" /> {t("ayuda_ensemble_titulo")} {botonAyuda(temas.conformeros)}
                   </h4>
-                  <p className="text-xs font-mono text-zinc-500">{t("op_conformeros_descripcion")}</p>
+                  <p className="text-xs font-mono text-[var(--text-secondary)]">{t("op_conformeros_descripcion")}</p>
                   <div role="group" aria-labelledby={conformersTitleId} className="grid grid-cols-2 gap-2">
                     {([false, true] as const).map((multiple) => (
                       <button
@@ -885,10 +887,10 @@ export default function ProOptionsModal({
                         type="button"
                         aria-pressed={(conformers > 1) === multiple}
                         onClick={() => setConformers(multiple ? (conformers > 1 ? conformers : 30) : 1)}
-                        className={`p-2.5 rounded-lg border text-sm font-mono font-bold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-purple-400 active:bg-purple-500/20 ${
+                        className={`p-2.5 rounded-lg border text-sm font-mono font-bold uppercase transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)] active:bg-purple-500/20 ${
                           (conformers > 1) === multiple
-                            ? "border-purple-500/40 bg-purple-500/10 text-purple-300"
-                            : "border-zinc-800/60 text-[var(--text-secondary)] hover:border-zinc-700 hover:text-[var(--text)]"
+                            ? "border-purple-500/60 bg-purple-500/15 text-[var(--accent-strong)]"
+                            : "border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-light)] hover:text-[var(--text)]"
                         } cursor-pointer`}
                       >
                         {t(multiple ? "op_conformeros_varios" : "pr_conformero_unico")}
@@ -927,8 +929,8 @@ export default function ProOptionsModal({
                       : <GridBoxPreview config={gridBox} />}
 
                     {systemSealed && (
-                      <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-purple-500/20 bg-purple-500/[0.04] px-3 py-2">
-                        <p className="text-xs font-mono font-bold uppercase tracking-wider text-purple-200">
+                      <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-purple-500/40 bg-purple-500/10 px-3 py-2">
+                        <p className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--accent-strong)]">
                           {t("op_sistema_sellado_titulo")}
                         </p>
                         {botonAyuda(temas.sellado)}
@@ -1012,7 +1014,7 @@ export default function ProOptionsModal({
                         : t("op_marcar_todos")}
                     </button>
                   </div>
-                  <p className="text-xs font-mono text-zinc-500 leading-relaxed">
+                  <p className="text-xs font-mono text-[var(--text-secondary)] leading-relaxed">
                     ({selectedHotspots.length}/{targetHotspots.length} {t("pr_cfg_activos")})
                   </p>
                   {/* Cuatro columnas iguales con filas de altura fija (h-7 + gap-1.5): el tope de 10.25rem son
@@ -1032,8 +1034,8 @@ export default function ProOptionsModal({
                             systemSealed ? "cursor-not-allowed" : "cursor-pointer"
                           } ${
                             active
-                              ? "bg-purple-500/15 border-purple-500/40 text-purple-300"
-                              : "bg-[var(--bg-secondary)] border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700"
+                              ? "bg-purple-500/15 border-purple-500/50 text-[var(--accent-strong)]"
+                              : "bg-[var(--bg-secondary)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-[var(--border-light)]"
                           }`}
                         >
                           <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full border border-current ${active ? "bg-current" : ""}`} />
@@ -1118,9 +1120,9 @@ export default function ProOptionsModal({
 
               {/* Dos radios y no un <select>: la lista nativa mide lo que su opción más larga y desbordaba la
                   columna (y el valor elegido salía cortado). Aquí cada texto se parte en líneas. */}
-              <div className="mt-4 rounded-xl border border-zinc-700 p-3">
+              <div className="mt-4 rounded-xl border border-[var(--border-light)] p-3">
                 <div className="flex items-center gap-2">
-                  <span id="tautomer-mode-label" className="block text-xs font-mono uppercase tracking-wider text-zinc-500">{t("op_tautomero")}</span>
+                  <span id="tautomer-mode-label" className="block text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">{t("op_tautomero")}</span>
                   {botonAyuda(temas.tautomero)}
                 </div>
                 <div role="radiogroup" aria-labelledby="tautomer-mode-label" className="mt-2 space-y-2">
@@ -1191,21 +1193,6 @@ export default function ProOptionsModal({
               </div>
 
               {advanced.enableSelectivity && <div className="mt-3"><AntiDianasSelector targets={anti.targets} selected={antiTargetSelection} error={anti.error} onRetry={anti.retry} onChange={(ids) => setAdvanced({ ...advanced, antiTargetsPending: false, selectedAntiTargets: ids })} /></div>}
-
-              {/* MMGBSA Steps (solo visible si enableMMGBSA) */}
-              {advanced.enableMMGBSA && (
-                <div className="mt-3 pt-3 border-t border-zinc-800/60">
-                  <NumberInput
-                    label={t("pr_cfg_pasos_mmgbsa")}
-                    value={advanced.mmgbsaSteps}
-                    onChange={(v) => setAdvanced({ ...advanced, mmgbsaSteps: v })}
-                    min={100} max={5000} step={100}
-                  />
-                  <p className="text-xs font-mono text-zinc-600 mt-1">
-                    {t("op_pasos_no_garantizan")}
-                  </p>
-                </div>
-              )}
             </div>
           </div>
         </div>

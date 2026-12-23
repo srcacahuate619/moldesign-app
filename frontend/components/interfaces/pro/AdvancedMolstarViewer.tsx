@@ -663,6 +663,11 @@ export default function AdvancedMolstarViewer({ poseData, poseRank = null, showA
     const hotspotsKey = `${hotspots.join(",")}|${hotspotsHit.join(",")}`;
     const hasProtein = proteinNorm.length > 0;
     const hasLigand = !!poseData && poseData.trim().length > 10;
+    if (!hasProtein && !hasLigand) {
+      baseSceneRef.current = null;
+      setLoading(false);
+      return;
+    }
     const ligandKey = hasLigand
       ? `${showAllPoses ? "all" : `one:${poseRank ?? ""}`}|${poseData}|${showAllPoses ? "" : gnnAttention.join(",")}`
       : "";
@@ -1281,7 +1286,7 @@ export default function AdvancedMolstarViewer({ poseData, poseRank = null, showA
       className={
         isExpanded
           ? "bg-[#060a13] w-screen h-screen flex items-center justify-center z-[9999]"
-          : "relative isolate overflow-hidden rounded-3xl border border-indigo-500/10 bg-[#060a13] shadow-2xl"
+          : "relative isolate overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg-secondary)] shadow-2xl"
       }
       style={wrapperStyle}
     >
@@ -1486,10 +1491,10 @@ export default function AdvancedMolstarViewer({ poseData, poseRank = null, showA
       />
 
       {/* Loading HUD */}
-      {loading && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#05080f]/70 backdrop-blur-sm gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
-          <span className="text-[10px] font-black uppercase tracking-[0.2em] text-indigo-400 animate-pulse">{t("auto_a90fff31bba0")}</span>
+      {loading && hasData && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[var(--bg-secondary)] gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--accent-strong)] border-t-transparent" />
+          <span className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">{t("auto_a90fff31bba0")}</span>
         </div>
       )}
 
@@ -1525,10 +1530,10 @@ export default function AdvancedMolstarViewer({ poseData, poseRank = null, showA
       )}
 
       {/* No Data HUD */}
-      {!hasData && !loading && !error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-slate-600 bg-[#05080f]/80">
-          <Box size={40} className="opacity-30 text-indigo-400" />
-          <p className="text-xs font-black uppercase tracking-widest text-slate-500">{t("pr_viewer_waiting_coordinates")}</p>
+      {!hasData && !error && !sinContexto3D && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[var(--bg-secondary)] px-6 text-center text-[var(--text-secondary)]">
+          <Box size={36} className="opacity-45 text-[var(--accent-strong)]" aria-hidden="true" />
+          <p className="max-w-sm text-sm leading-relaxed text-[var(--text-secondary)]">{t("pn_visor_sin_receptor")}</p>
         </div>
       )}
     </div>
