@@ -28,6 +28,7 @@ from services.docking.selectividad_margen import (
     ESCALA_DE_MARGEN,
 )
 from services.blockchain.contactos_residuo import NOTA_DE_LOS_CONTACTOS, compute_residue_interactions, residuos_en_contacto
+from services.targets.calibracion import estado_de_calibracion
 from services.targets.titulo_del_deposito import nombre_completo_del_receptor
 from services.blockchain.certificate_figures import (
     LEYENDA_DEL_DIAGRAMA,
@@ -596,14 +597,25 @@ def generate_certificate_pdf(
         if ev_tz.tzinfo is None:
             ev_tz = ev_tz.replace(tzinfo=timezone.utc)
         cert_date = ev_tz.strftime("%Y-%m-%d %H:%M:%S UTC")
+        fecha_meta = f"Registro temporal de la evaluación: {cert_date} &nbsp;·&nbsp; MolDesign {APP_VERSION}"
     else:
         # `utcnow()` devuelve un datetime naive y esta deprecado; aqui la
         # cadena ya decia "UTC" a mano, asi que el texto no cambia -pero la
         # fuente deja de ser ambigua-. Misma familia que el defecto E3.
         cert_date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        if current_locale() == "en":
+            fecha_meta = (
+                f"Report issue date (no evaluation timestamp recorded): {cert_date} "
+                f"&nbsp;·&nbsp; MolDesign {APP_VERSION}"
+            )
+        else:
+            fecha_meta = (
+                f"Fecha de emisión del informe (sin sello temporal de evaluación): {cert_date} "
+                f"&nbsp;·&nbsp; MolDesign {APP_VERSION}"
+            )
 
     story.append(Paragraph("Evidencia, reproducibilidad, supuestos, controles e incertidumbres", subtitle_style))
-    story.append(Paragraph(f"Registro temporal de la evaluación: {cert_date} &nbsp;·&nbsp; MolDesign {APP_VERSION}", meta_style))
+    story.append(Paragraph(fecha_meta, meta_style))
     # AMP-07. Este documento y el dossier del caso se titulaban igual y cada uno
     # se presentaba como «el» documento. Aquí se dice qué es y cuál es el otro:
     # el informe describe UN resultado de molécula; el dossier agrupa el caso
@@ -739,7 +751,38 @@ def generate_certificate_pdf(
 
     # TARGET SECTION
     target_heading = Paragraph("Receptor Biológico (Target)", section_title_style)
-    rho_val = translate_text(f" | <b>Spearman ρ:</b> {mol.target.spearman_rho:.3f}") if (mol.target and mol.target.spearman_rho is not None) else ""
+    cal_target = estado_de_calibracion(getattr(mol, "target", None))
+    rho_val = ""
+    if cal_target.spearman_rho is not None and cal_target.spearman_rho != 0 and cal_target.respaldo:
+        _respaldo = cal_target.respaldo
+        _en = current_locale() == "en"
+        _rho_txt = f"{cal_target.spearman_rho:.2f}"
+        _ic95 = _respaldo.get("ic95")
+        if isinstance(_ic95, (list, tuple)) and len(_ic95) == 2:
+            _ci_label = "95% CI" if _en else "IC 95 %"
+            _rho_txt += f", {_ci_label} [{float(_ic95[0]):.2f}; {float(_ic95[1]):.2f}]"
+        if _respaldo.get("n") is not None:
+            _rho_txt += f", n = {_respaldo['n']}"
+        if _respaldo.get("panel"):
+            _rho_txt += f", panel {_respaldo['panel']}"
+        _protocolo = _respaldo.get("protocolo")
+        if isinstance(_protocolo, dict):
+            _piezas = []
+            if _protocolo.get("exhaustiveness") is not None:
+                _ex_label = "exhaustiveness" if _en else "exhaustividad"
+                _piezas.append(f"{_ex_label} {_protocolo['exhaustiveness']}")
+            if _protocolo.get("num_poses") is not None:
+                _piezas.append(f"{_protocolo['num_poses']} poses")
+            if _protocolo.get("semilla") is not None:
+                _seed_label = "seed" if _en else "semilla"
+                _piezas.append(f"{_seed_label} {_protocolo['semilla']}")
+            if _piezas:
+                _proto_label = "protocol" if _en else "protocolo"
+                _rho_txt += f", {_proto_label} " + ", ".join(_piezas)
+        elif _protocolo:
+            _proto_label = "protocol" if _en else "protocolo"
+            _rho_txt += f", {_proto_label} {_protocolo}"
+        rho_val = f" | <b>Spearman ρ:</b> {_rho_txt}"
 
     ref_ligand = CO_CRYSTAL_LIGANDS.get(mol.target.pdb_id.upper() if mol.target else "", "N/A")
     if ref_ligand != "N/A":
@@ -1200,9 +1243,9 @@ def generate_certificate_pdf(
 
     adme_data = [
         adme_headers,
-        ["Peso Molecular (MW)", f"{eval_result.molecular_weight:.2f} Da" if eval_result.molecular_weight else "N/A", "≤ 500 Da (Lipinski)"],
+        ["Peso Molecular (MW)", f"{eval_result.molecular_weight:.2f} Da" if eval_result.molecular_weight is not None else "N/A", "≤ 500 Da (Lipinski)"],
         ["Coef. Partición (LogP)", f"{eval_result.log_p:.2f}" if eval_result.log_p is not None else "N/A", "≤ 5.0 (Lipinski)"],
-        ["Área Sup. Polar (TPSA)", f"{eval_result.tpsa:.2f} Å²" if eval_result.tpsa else "N/A", "≤ 140 Å² (Veber)"],
+        ["Área Sup. Polar (TPSA)", f"{eval_result.tpsa:.2f} Å²" if eval_result.tpsa is not None else "N/A", "≤ 140 Å² (Veber)"],
         ["Donadores H-Bond (HBD)", f"{eval_result.hbd}" if eval_result.hbd is not None else "N/A", "≤ 5 (Lipinski)"],
         ["Aceptores H-Bond (HBA)", f"{eval_result.hba}" if eval_result.hba is not None else "N/A", "≤ 10 (Lipinski)"],
         ["Enlaces Rotables", f"{eval_result.rotatable_bonds}" if eval_result.rotatable_bonds is not None else "N/A", "≤ 10 (Veber)"],
@@ -1376,13 +1419,13 @@ def generate_certificate_pdf(
 
     dl_data = [
         ["Regla de Lipinski (Ro5)", "CUMPLE" if eval_result.lipinski_pass else "NO CUMPLE",
-         "QED (heurístico)", f"{eval_result.qed:.3f}" if eval_result.qed else "N/A"],
+         "QED (heurístico)", f"{eval_result.qed:.3f}" if eval_result.qed is not None else "N/A"],
         ["Regla de Veber", veber_txt,
          "Fsp3 (C sp3)", f"{eval_result.fsp3:.3f}" if getattr(eval_result, 'fsp3', None) is not None else "N/A"],
         ["Regla de Ghose", ghose_txt,
          "Regla de Egan", "CUMPLE" if getattr(eval_result, 'egan_pass', None) else "NO CUMPLE"],
         ["Regla de Muegge", muegge_txt,
-         "SA (heurístico)", f"{eval_result.sa_score:.2f} / 10" if eval_result.sa_score else "N/A"],
+         "SA (heurístico)", f"{eval_result.sa_score:.2f} / 10" if eval_result.sa_score is not None else "N/A"],
     ]
 
     dl_table = Table(dl_data, colWidths=[135, 95, 135, 125])
@@ -1402,7 +1445,7 @@ def generate_certificate_pdf(
     diagnostics_text = translate_text(
         f"<b>Lectura de las reglas:</b> {infractions_str}. Estas reglas describen propiedades; no califican por sí solas la idoneidad farmacológica."
     )
-    if eval_result.qed and eval_result.qed < 0.5:
+    if eval_result.qed is not None and eval_result.qed < 0.5:
         diagnostics_text += " <i>" + translate_text("QED quedó por debajo de 0.5; se conserva como descriptor heurístico, no como veredicto.") + "</i>"
     story.append(Paragraph(diagnostics_text, normal_style))
 
@@ -1412,27 +1455,58 @@ def generate_certificate_pdf(
 
     # Real precalculated toxicology screening
     tox_alerts = eval_result.blood_systemic_reactivity or []
-    is_pains = getattr(eval_result, "is_pains", False)
+    is_pains = getattr(eval_result, "is_pains", None)
     pains_matches = getattr(eval_result, "pains_matches", []) or []
 
-    if is_pains and pains_matches:
-        pains_names = ", ".join([m.get("name", "unknown") for m in pains_matches[:5]])
+    if is_pains is None:
         story.append(Paragraph(
-            f"<b><font color='#b91c1c'>ALERTA PAINS:</font></b> "
-            f"Esta molecula contiene subestructuras PAINS ({len(pains_matches)} patrones: {pains_names}). "
-            f"Los PAINS son falsos positivos frecuentes en ensayos biologicos. "
-            f"Se recomienda validacion experimental exhaustiva.",
+            (
+                "<b>Filtros PAINS:</b> no fueron evaluados en esta corrida. "
+                "La ausencia de evaluación no equivale a ausencia de alertas."
+                if current_locale() != "en"
+                else "<b>PAINS filters:</b> not evaluated in this run. "
+                "Absence of evaluation does not mean absence of alerts."
+            ),
             normal_style
         ))
-    elif tox_alerts:
-        tox_str = ", ".join(tox_alerts)
-        story.append(Paragraph(
-            f"<b><font color='#b91c1c'>Alertas de Toxicoforos:</font></b> {tox_str}",
-            normal_style
-        ))
+    elif is_pains:
+        if pains_matches:
+            pains_names = ", ".join([m.get("name", "unknown") for m in pains_matches[:5]])
+            pains_text = (
+                f"<b><font color='#b91c1c'>ALERTA PAINS:</font></b> "
+                f"Esta molecula contiene subestructuras PAINS ({len(pains_matches)} patrones: {pains_names}). "
+                f"Los PAINS son falsos positivos frecuentes en ensayos biologicos. "
+                f"Se recomienda validacion experimental exhaustiva."
+            )
+        elif current_locale() == "en":
+            pains_text = (
+                "<b><font color='#b91c1c'>PAINS ALERT:</font></b> "
+                "The run flags the molecule as PAINS, without pattern details. "
+                "PAINS often produce false positives in biological assays. "
+                "Extensive experimental validation is recommended."
+            )
+        else:
+            pains_text = (
+                "<b><font color='#b91c1c'>ALERTA PAINS:</font></b> "
+                "La corrida marca la molécula como PAINS, sin detalle de patrones. "
+                "Los PAINS son falsos positivos frecuentes en ensayos biológicos. "
+                "Se recomienda validación experimental exhaustiva."
+            )
+        story.append(Paragraph(pains_text, normal_style))
     else:
         story.append(Paragraph(
             "<b>Filtros PAINS:</b> no se detectaron subestructuras de la biblioteca usada. La ausencia de coincidencias no descarta otros mecanismos de interferencia.",
+            normal_style
+        ))
+
+    if tox_alerts:
+        tox_str = ", ".join(tox_alerts)
+        story.append(Paragraph(
+            (
+                f"<b><font color='#b91c1c'>Alertas CYP (responsabilidad metabólica):</font></b> {tox_str}"
+                if current_locale() != "en"
+                else f"<b><font color='#b91c1c'>CYP alerts (metabolic liability):</font></b> {tox_str}"
+            ),
             normal_style
         ))
 

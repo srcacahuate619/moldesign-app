@@ -39,7 +39,7 @@ def check_pains(smiles: str) -> dict[str, Any]:
 
     Returns:
         {
-            "is_pains": bool,
+            "is_pains": bool | None,
             "matches": [
                 {
                     "name": str,           # PAINS family name (e.g. "anil_di_alk")
@@ -50,10 +50,13 @@ def check_pains(smiles: str) -> dict[str, Any]:
             ],
             "total_matches": int,
         }
+
+    Un SMILES inválido no se evalúa: ``is_pains`` es ``None`` (no ``False``),
+    porque «no se pudo evaluar» no es «no tiene PAINS».
     """
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
-        return {"is_pains": False, "matches": [], "total_matches": 0, "error": "Invalid SMILES"}
+        return {"is_pains": None, "matches": [], "total_matches": 0, "error": "Invalid SMILES"}
 
     matches = pains_en_mol(mol)
     return {
@@ -84,8 +87,8 @@ def pains_en_mol(mol) -> list[dict[str, Any]]:
     return matches
 
 
-def is_pains(smiles: str) -> bool:
-    """Quick check: is this molecule a PAINS compound?"""
+def is_pains(smiles: str) -> bool | None:
+    """Quick check: is this molecule a PAINS compound? ``None`` if SMILES is invalid."""
     return check_pains(smiles)["is_pains"]
 
 

@@ -11,7 +11,8 @@ Proveedores (en orden de fallback):
   5. OpenAI-compatible (configurable)
 
 Regla: la IA no calcula quimica ni altera numeros. Solo transforma
-resultados ya calculados en una explicacion farmacologica prudente.
+resultados ya calculados en una explicacion computacional objetiva y prudente,
+sin afirmar actividad biologica, eficacia ni seguridad.
 
 Los cuatro escalones de arriba son cuatro destinos, y tres de ellos pueden estar
 fuera de esta máquina. Hasta MOLCHAT-NET-006 ninguno pasaba por la puerta de
@@ -66,10 +67,14 @@ def _bloqueo(provider_id: str, base_url: str | None, user_id: str | None) -> str
 def build_ai_messages(request: AIReportRequest) -> list[dict]:
     smiles = request.molecule_smiles
     receptor = request.target_name
-    score = round(request.score_breakdown.total_score, 1) if request.score_breakdown else "N/A"
+    score_breakdown = request.score_breakdown
+    total_score = getattr(score_breakdown, "total_score", None) if score_breakdown is not None else None
+    score = round(total_score, 1) if total_score is not None else "N/A"
     afinidad = round(request.affinity_kcal, 2)
-    le = round(request.score_breakdown.ligand_efficiency, 3) if request.score_breakdown and request.score_breakdown.ligand_efficiency else "N/A"
-    lle = round(request.score_breakdown.lipophilic_efficiency, 2) if request.score_breakdown and request.score_breakdown.lipophilic_efficiency else "N/A"
+    le_val = getattr(score_breakdown, "ligand_efficiency", None) if score_breakdown is not None else None
+    le = round(le_val, 3) if le_val is not None else "N/A"
+    lle_val = getattr(score_breakdown, "lipophilic_efficiency", None) if score_breakdown is not None else None
+    lle = round(lle_val, 2) if lle_val is not None else "N/A"
     sa_score = round(request.properties.sa_score, 2)
     hotspots = request.hotspots_hit if request.hotspots_hit else []
 
@@ -79,17 +84,19 @@ def build_ai_messages(request: AIReportRequest) -> list[dict]:
     # describe sólo esta evaluación, sin extractos de otras.
     memory_context = ""
 
-    system_prompt = f"""Eres un experto en quimica medicinal. Escribe un unico parrafo analizando el potencial de la molecula como farmaco contra el receptor {receptor}, basandote ESTRICTAMENTE en el JSON proporcionado.
-REGLAS CRITICAS:
-1. NUNCA inventes numeros. Usa exactamente los valores del JSON.
-2. Si la lista "residuos_clave_alcanzados" esta vacia ([]), DEBES decir explicitamente que la molecula fracaso en tocar los hotspots.
-3. No uses saludos, vinetas ni titulos. Escribe un solo parrafo continuo.
-4. "indice_compuesto_heredado_0_100" es un indice historico de MolDesign, no una medida del potencial: no juzgues la molecula por el y, si lo citas, llamalo indice compuesto heredado."""
+    system_prompt = f"""Eres un asistente de análisis computacional estructural. Escribe un único párrafo describiendo objetivamente qué muestran y qué NO muestran estas salidas computadas contra el receptor {receptor}, basándote ESTRICTAMENTE en el JSON proporcionado.
+REGLAS CRÍTICAS:
+1. NUNCA inventes números. Usa exactamente los valores del JSON.
+2. Si la lista "residuos_clave_alcanzados" está vacía ([]), DEBES decir explícitamente que la molécula no alcanzó los hotspots en esta corrida.
+3. No uses saludos, viñetas ni títulos. Escribe un solo párrafo continuo.
+4. "indice_compuesto_heredado_0_100" es un indice historico de MolDesign, no una medida del potencial: no juzgues la molecula por el y, si lo citas, llamalo indice compuesto heredado.
+5. REGLA CRÍTICA: PROHIBIDO afirmar o sugerir actividad biológica, eficacia terapéutica, unión confirmada al receptor, seguridad ni idoneidad como candidato a fármaco. No afirmes que el compuesto sea activo, eficaz, seguro ni un candidato a fármaco: nada en estas salidas computadas sostiene esa clase de conclusión.
+6. Describe también lo que estas salidas NO muestran: la afinidad de Vina es una señal computada de ranking, no una medida experimental de energía libre ni una concentración activa."""
     # La regla de comparar con evaluaciones previas sólo tiene sentido si llega ese contexto. Desde el corte de la
     # memoria de cuenta (Fase 6.6) nunca llega, y la regla invitaba a citar comparaciones que el modelo no tenía
     # (segunda opinión, 2026-11-15).
     if memory_context:
-        system_prompt += "\n5. Puedes comparar con evaluaciones previas del usuario si estan disponibles abajo."
+        system_prompt += "\n7. Puedes comparar con evaluaciones previas del usuario si estan disponibles abajo."
 
     # El índice compuesto (`total_score`) no ordena mejor que la afinidad de Vina (SUP-02, NO_GO) y la interfaz lo
     # rotula «índice compuesto heredado»; antes viajaba al modelo como «score general sobre 100» y el párrafo lo

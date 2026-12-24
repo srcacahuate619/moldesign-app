@@ -330,22 +330,26 @@ class TestPdfReportContract:
             from pypdf import PdfReader
 
             text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(data)).pages)
+            # En Linux ReportLab envuelve algunas frases multipalabra en dos
+            # líneas por la métrica de DejaVu Sans; normalizar los espacios
+            # permite comprobar la frase sin debilitar la aserción.
+            texto = " ".join(text.split())
             # AMP-07: este documento es el INFORME de la corrida; el «dossier»
             # es el del caso, y ya no comparten título.
-            assert "INFORME DE EVALUACIÓN" in text
-            assert "DOSSIER DE EVIDENCIA COMPUTACIONAL" not in text
-            assert "Propósito del informe" in text
-            assert "SIGUIENTE ACCIÓN JUSTIFICABLE" in text
-            assert "Matriz de evidencia por dimensión" in text
-            assert "Validez física de poses" in text
-            assert "red neuronal geométrica" not in text
-            assert "RTMScore" not in text
-            assert "Atención GNN" not in text
-            assert "Desglose de señales farmacofóricas (GNN)" not in text
-            assert "Proof of Discovery" not in text
-            assert "Control Nativo" not in text
-            assert "Referencia Target" not in text
-            assert "Índice compuesto heredado (no es probabilidad)" not in text
+            assert "INFORME DE EVALUACIÓN" in texto
+            assert "DOSSIER DE EVIDENCIA COMPUTACIONAL" not in texto
+            assert "Propósito del informe" in texto
+            assert "SIGUIENTE ACCIÓN JUSTIFICABLE" in texto
+            assert "Matriz de evidencia por dimensión" in texto
+            assert "Validez física de poses" in texto
+            assert "red neuronal geométrica" not in texto
+            assert "RTMScore" not in texto
+            assert "Atención GNN" not in texto
+            assert "Desglose de señales farmacofóricas (GNN)" not in texto
+            assert "Proof of Discovery" not in texto
+            assert "Control Nativo" not in texto
+            assert "Referencia Target" not in texto
+            assert "Índice compuesto heredado (no es probabilidad)" not in texto
 
     def test_certificate_name_lookup_never_uses_network(self, monkeypatch):
         """El nombre de una molécula no sale del equipo al generar el PDF."""

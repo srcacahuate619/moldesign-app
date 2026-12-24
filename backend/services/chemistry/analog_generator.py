@@ -444,7 +444,7 @@ class AnalogGenerator:
 
         # Re-rank with scores
         def _key(c: AnalogCandidate) -> float:
-            score = c.composite_score or 0.5
+            score = c.composite_score if c.composite_score is not None else 0.5
             qed_bonus = c.qed * 0.1
             sa_penalty = max(0, (c.sa_score - 5) * 0.05)
             return score + qed_bonus - sa_penalty

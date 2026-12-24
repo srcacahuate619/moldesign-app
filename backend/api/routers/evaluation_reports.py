@@ -26,6 +26,25 @@ from utils.logger import get_logger
 log = get_logger(__name__)
 router = APIRouter(tags=["Evaluación científica"])
 
+_NOTA_DE_ALCANCE = (
+    "Interpretación computacional exploratoria: no afirma actividad experimental, "
+    "eficacia, seguridad ni unión confirmada."
+)
+_MARCA_NOTA_DE_ALCANCE = "interpretación computacional exploratoria"
+
+
+def _nota_de_alcance_faltante(texto: str) -> str:
+    """Sufijo con el descargo, salvo que el texto ya lo incluya."""
+    if _MARCA_NOTA_DE_ALCANCE in (texto or "").lower():
+        return ""
+    return f"\n\n{_NOTA_DE_ALCANCE}"
+
+
+def _con_nota_de_alcance(texto: str) -> str:
+    if not texto:
+        return texto
+    return texto + _nota_de_alcance_faltante(texto)
+
 
 class AIReportResponse(BaseModel):
     ai_report: str | None
@@ -88,6 +107,10 @@ async def generate_ai_report_stream_endpoint(
                     yield f"data: {json.dumps(chunk)}\n\n"
 
                 if full_text:
+                    sufijo = _nota_de_alcance_faltante(full_text)
+                    if sufijo:
+                        full_text += sufijo
+                        yield f"data: {json.dumps(sufijo)}\n\n"
                     async with get_db_session() as session:
                         repo = Repository(session)
                         await repo.save_ai_report_for_run(
@@ -166,6 +189,7 @@ async def generate_ai_report_endpoint(
         report = await safe_generate_ai_report(ai_request)
 
         if report:
+            report = _con_nota_de_alcance(report)
             await repository.save_ai_report_for_run(
                 molecule_id, report_task_id, report,
             )
