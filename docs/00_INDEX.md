@@ -1,3 +1,17 @@
+> **Rectificación científica (2026-12-24): EF@1% históricos retirados.**
+> Los EF@1% históricos citados en este documento —28.89x de promedio, 32.51x
+> en 5HT1A, 42.10x en CDK2 y 13.10x en HIV-PR— y la comparación con Glide XP
+> de Schrödinger procedían de una población filtrada (un `continue` retiraba
+> del denominador las moléculas sin score) y de mezclar escalas
+> inconmensurables (`composite` con signo frente a `composite_calibrated` en
+> `[0, 1]`). Quedan retirados y **no deben citarse** hasta recalcularse sobre
+> la población completa, asignando `float('-inf')` a toda molécula sin score o
+> fallida (incluido el atajo cuántico o `vina >= 0`) para que permanezca en
+> numerador y denominador, con métricas separadas por nivel y normalización
+> por rango dentro de cada nivel. Ver `scripts/benchmark_ef_vina.py`
+> (`compute_population_ef_metrics`) y
+> `scripts/tests/test_benchmark_ef_vina_poblacion.py`.
+
 > **Documento histórico — julio de 2026.** Escrito para el árbol anterior del
 > proyecto (`moldesign-app`) y traído aquí por trazabilidad. Puede describir un
 > estado que ya no es el vigente: la versión 1.0.0 es una aplicación de

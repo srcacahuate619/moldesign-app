@@ -36,7 +36,11 @@ from sklearn.metrics import roc_auc_score
 
 PROJECT_ROOT = Path(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 sys.path.insert(0, str(PROJECT_ROOT / "backend"))
-from scoring.enriquecimiento import ef_fraccional
+from scoring.enriquecimiento import ef_fraccional, roc_auc_midrank
+
+# Alias explícito pedido por la auditoría (el contrato de enriquecimiento lo
+# llama `roc_auc_midrank`; ambos manejan `-inf` por rango medio).
+auc_roc = roc_auc_midrank
 DATA_DIR = PROJECT_ROOT / "data"
 CHECKPOINT = DATA_DIR / "benchmark_checkpoint_v2.json"
 REPORT_PATH = DATA_DIR / "ef_report_final.json"
@@ -251,6 +255,47 @@ def load_dataset(target_id: str = "7E2Y") -> tuple[list[dict], list[dict]]:
                 decoys.append({"smiles": smi, "pki": None, "is_active": False})
 
     return actives, decoys
+
+
+def sample_screening_dataset(
+    actives: list[dict],
+    decoys: list[dict],
+    n_mols: int = 0,
+    seed: int = 42,
+    ratio_decoys_per_active: int = 30,
+) -> list[dict]:
+    """Muestrea la cohorte de cribado de forma reproducible y sin sesgo de orden.
+
+    - Activos y señuelos se muestrean al azar con ``random.Random(seed)``; ya no
+      se toman ``actives[:50]`` ni ``decoys[:n]`` (sesgados por el orden del
+      archivo).
+    - Con ``n_mols == 0`` se derivan los señuelos del ratio declarado
+      ``ratio_decoys_per_active`` por activo usado, con tope en los disponibles
+      (1:30 para 50 activos = 1.500 señuelos, no 50:2500).
+    - Con ``n_mols > 0`` se conserva la semántica histórica de la CLI: ese valor
+      limita el número de señuelos usados.
+    - El resultado se baraja con el mismo generador para que el orden tampoco
+      dependa del archivo de entrada.
+    """
+    rng = random.Random(seed)
+    actives = list(actives)
+    decoys = list(decoys)
+
+    n_actives_to_use = min(50, len(actives))
+    if n_mols == 0:
+        n_decoys_to_use = min(
+            len(decoys), int(ratio_decoys_per_active) * n_actives_to_use
+        )
+    else:
+        n_decoys_to_use = min(len(decoys), max(0, int(n_mols)))
+
+    sampled_actives = (
+        rng.sample(actives, n_actives_to_use) if n_actives_to_use > 0 else []
+    )
+    sampled_decoys = rng.sample(decoys, n_decoys_to_use) if n_decoys_to_use > 0 else []
+    mols = sampled_actives + sampled_decoys
+    rng.shuffle(mols)
+    return mols
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -1299,6 +1344,212 @@ def score_with_classifier(result: dict, engine: str = "cpu") -> tuple[float, flo
 # Metrics
 # ═══════════════════════════════════════════════════════════════════════
 
+NEG_INF = float("-inf")
+
+
+def _finite_score(value) -> float | None:
+    """Devuelve un float finito o None; nunca un NaN/inf como score válido."""
+    if value is None:
+        return None
+    try:
+        score = float(value)
+    except (TypeError, ValueError):
+        return None
+    return score if math.isfinite(score) else None
+
+
+def _valid_vina_score(result: dict) -> float | None:
+    """Sólo una afinidad finita y negativa es un docking evaluado.
+
+    `None` (fallo de docking / atajo cuántico) y `vina >= 0` (docking que no
+    convergió) son evaluaciones fallidas y deben contar como `-inf` en la
+    población, nunca desaparecer del denominador.
+    """
+    score = _finite_score(result.get("vina_score"))
+    if score is None or score >= 0:
+        return None
+    return score
+
+
+def _is_failed_result(result: dict) -> bool:
+    return bool(result.get("quantum_skipped")) or _valid_vina_score(result) is None
+
+
+def _rank_normalize_population(scores: list[float]) -> list[float]:
+    """Normaliza por rango medio dentro de una población, preservando `-inf`.
+
+    Los ausentes (`-inf`) no entran al denominador de rangos y permanecen como
+    `-inf`. Empates comparten rango medio. El resultado finito cae en [0, 1].
+    """
+    present = [
+        i for i, s in enumerate(scores)
+        if s != NEG_INF and isinstance(s, (int, float)) and math.isfinite(float(s))
+    ]
+    if not present:
+        return [NEG_INF] * len(scores)
+
+    values = [float(scores[i]) for i in present]
+    out = [NEG_INF] * len(scores)
+    if len(values) == 1:
+        out[present[0]] = 0.5
+        return out
+
+    order = sorted(range(len(values)), key=lambda j: values[j])
+    ranks = [0.0] * len(values)
+    pos = 0
+    while pos < len(order):
+        end = pos + 1
+        while end < len(order) and values[order[end]] == values[order[pos]]:
+            end += 1
+        midrank = (pos + end - 1) / 2.0
+        normalized = midrank / (len(values) - 1)
+        for k in range(pos, end):
+            ranks[order[k]] = normalized
+        pos = end
+    for j, i in enumerate(present):
+        out[i] = ranks[j]
+    return out
+
+
+def _ef_auc_block(scores: list[float], labels: list[bool]) -> dict:
+    """Bloque de métricas sobre la población completa, con `-inf` incluido."""
+    n_total = len(scores)
+    n_evaluated = sum(
+        1 for s in scores
+        if s != NEG_INF and isinstance(s, (int, float)) and math.isfinite(float(s))
+    )
+    n_actives = sum(bool(label) for label in labels)
+
+    def _ef(pct: float):
+        if n_total == 0:
+            return None
+        ef, _, _ = ef_fraccional(scores, labels, pct / 100.0)
+        return ef
+
+    ef1 = _ef(1.0)
+    ef5 = _ef(5.0)
+    ef10 = _ef(10.0)
+    roc = auc_roc(scores, labels) if n_total else None
+
+    return {
+        "n_total": n_total,
+        "n_actives": n_actives,
+        "n_evaluated": n_evaluated,
+        "n_unscored_as_neg_inf": n_total - n_evaluated,
+        "EF_1pct": ef1,
+        "EF_5pct": ef5,
+        "EF_10pct": ef10,
+        "ROC_AUC": roc,
+        # Alias en minúsculas para consumidores y pruebas que usan ese nombre.
+        "ef_1pct": ef1,
+        "ef_5pct": ef5,
+        "ef_10pct": ef10,
+        "roc_auc": roc,
+    }
+
+
+def compute_population_ef_metrics(valid: list[dict]) -> dict:
+    """Métricas de enriquecimiento con población completa y escalas separadas.
+
+    Contrato (auditoría 1.0.4, hallazgo C1):
+
+    * Toda molécula de ``valid`` permanece en numerador y denominador. Sin
+      score, fallida o ``vina >= 0`` (incluido el atajo cuántico) recibe
+      ``-inf``; nunca se descarta con ``continue``.
+    * ``vina_only`` aplica exactamente la misma regla ``-inf``.
+    * ``per_tier`` evalúa los niveles 3 (calibrado), 2 (compuesto) y 1 (Vina)
+      sobre la población completa, con ``-inf`` para quien no alcanzó el nivel.
+    * La señal unificada normaliza por rango dentro de cada nivel antes de
+      mezclar niveles, para que un ``composite`` con otra escala (p. ej. Δ-pKi
+      con signo o 5.0) no aplaste mecánicamente a otro nivel.
+    * ``roc_auc`` usa el rango medio del contrato de enriquecimiento, que
+      acepta ``-inf`` sin romperse.
+    """
+    n_total = len(valid)
+    labels = [bool(r.get("is_active", False)) for r in valid]
+
+    failed = [_is_failed_result(r) for r in valid]
+    tier3_raw: list[float | None] = []
+    tier2_raw: list[float | None] = []
+    tier1_raw: list[float | None] = []
+
+    for r, is_failed in zip(valid, failed):
+        if is_failed:
+            tier3_raw.append(None)
+            tier2_raw.append(None)
+            tier1_raw.append(None)
+            continue
+        t3 = _finite_score(r.get("composite_calibrated"))
+        if t3 is None:
+            t3 = _finite_score(r.get("composite_gnn"))
+        tier3_raw.append(t3)
+        tier2_raw.append(_finite_score(r.get("composite")))
+        vina = _valid_vina_score(r)
+        tier1_raw.append(abs(vina) if vina is not None else None)
+
+    level3_scores = [v if v is not None else NEG_INF for v in tier3_raw]
+    level2_scores = [v if v is not None else NEG_INF for v in tier2_raw]
+    level1_scores = [v if v is not None else NEG_INF for v in tier1_raw]
+
+    coverage = {3: 0, 2: 0, 1: 0, 0: 0}
+    best_tier: list[int] = []
+    for t3, t2, t1 in zip(tier3_raw, tier2_raw, tier1_raw):
+        if t3 is not None:
+            tier = 3
+        elif t2 is not None:
+            tier = 2
+        elif t1 is not None:
+            tier = 1
+        else:
+            tier = 0
+        best_tier.append(tier)
+        coverage[tier] += 1
+
+    # Normalización por rango dentro de cada nivel; los ausentes siguen -inf.
+    norm3 = _rank_normalize_population(level3_scores)
+    norm2 = _rank_normalize_population(level2_scores)
+    norm1 = _rank_normalize_population(level1_scores)
+
+    unified_scores: list[float] = []
+    for tier, n3, n2, n1 in zip(best_tier, norm3, norm2, norm1):
+        if tier == 3:
+            unified_scores.append(n3)
+        elif tier == 2:
+            unified_scores.append(n2)
+        elif tier == 1:
+            unified_scores.append(n1)
+        else:
+            unified_scores.append(NEG_INF)
+
+    # La línea base Vina usa la misma población completa y la misma regla -inf.
+    vina_only_scores = list(level1_scores)
+
+    unified = _ef_auc_block(unified_scores, labels)
+    vina_only = _ef_auc_block(vina_only_scores, labels)
+    per_tier = {
+        3: {"tier": 3, "name": "calibrated", **_ef_auc_block(level3_scores, labels)},
+        2: {"tier": 2, "name": "composite", **_ef_auc_block(level2_scores, labels)},
+        1: {"tier": 1, "name": "vina", **_ef_auc_block(level1_scores, labels)},
+    }
+
+    return {
+        # Métricas unificadas también en la raíz por compatibilidad con el
+        # informe histórico (`pipeline_complete`).
+        **unified,
+        "unified": unified,
+        "per_tier": per_tier,
+        "vina_only": vina_only,
+        "coverage_n3": coverage[3],
+        "coverage_n2": coverage[2],
+        "coverage_n1": coverage[1],
+        "coverage_n0": coverage[0],
+        "unified_scores": unified_scores,
+        "vina_only_scores": vina_only_scores,
+        "labels": labels,
+        "n_total": n_total,
+    }
+
+
 def enrichment_factor(scores: list[float], labels: list[bool], pct: float = 1.0) -> float:
     """EF@X%: activos_en_top_X% / esperados_al_azar."""
     ef, _, _ = ef_fraccional(scores, labels, pct / 100.0)
@@ -1317,13 +1568,14 @@ def print_metrics(scores: list[float], labels: list[bool], title: str = "Results
         ef = enrichment_factor(scores, labels, pct)
         print(f"  EF@{pct}% = {ef:.2f}x")
 
-    try:
-        from sklearn.metrics import roc_auc_score, average_precision_score
-        auc = roc_auc_score(labels, scores)
-        pr = average_precision_score(labels, scores)
+    auc = auc_roc(scores, labels)
+    if auc is not None:
         print(f"  ROC-AUC = {auc:.4f}")
+    try:
+        from sklearn.metrics import average_precision_score
+        pr = average_precision_score(labels, scores)
         print(f"  PR-AUC  = {pr:.4f}")
-    except ImportError:
+    except (ImportError, ValueError):
         pass
 
     ef1 = enrichment_factor(scores, labels, 1)
@@ -1346,6 +1598,8 @@ def main():
     parser.add_argument("--no-resume", action="store_true",
                         help="Ignore existing checkpoint and start fresh")
     parser.add_argument("--n-mols", type=int, default=0, help="Limit mols for quick test")
+    parser.add_argument("--seed", type=int, default=42,
+                        help="Semilla del muestreo y barajado de la cohorte (default: 42)")
     parser.add_argument("--workers", type=int, default=0,
                         help="Workers (0=auto-detect based on hardware)")
     parser.add_argument("--engine", type=str, default="cpu", choices=["cpu", "gpu"],
@@ -1388,11 +1642,10 @@ def main():
 
     # 1. Load data
     actives, decoys = load_dataset(target_id)
-    n_decoys = min(len(decoys), 2500) if args.n_mols == 0 else args.n_mols
-    # Realistic virtual screening ratio: 1 active : 30 decoys
-    n_actives_to_use = min(50, len(actives))
-    mols = actives[:n_actives_to_use] + decoys[:n_decoys]
-    random.shuffle(mols)
+    mols = sample_screening_dataset(
+        actives, decoys, n_mols=args.n_mols, seed=args.seed,
+        ratio_decoys_per_active=30,
+    )
     n_act = sum(m["is_active"] for m in mols)
     print(f"\nDataset: {len(mols)} molecules ({n_act} actives, ratio 1:{max(1,(len(mols)-n_act)//max(n_act,1))})")
 
@@ -1432,27 +1685,49 @@ def main():
                         r["delta"] = delta
                         # Historical composite formula (stacking_ef.py L65-72):
                         #   composite = prob * 0.70 + vina_norm * 0.30
-                        # This is what produced the EF@1%=32.51x (5HT1A) / 42.10x (CDK2) /
-                        # 13.10x (HIV-PR) results in metricas_experimentales.md.
-                        # The previous code incorrectly used xgb_score (regressor) which can
-                        # be negative — that broke EF ranking. See PR/issue history.
+                        # Los EF@1% históricos (32.51x / 42.10x / 13.10x) se
+                        # retiraron el 2026-12-24 (auditoría 1.0.4, hallazgo C1):
+                        # salieron de población filtrada y mezcla de escalas.
+                        # Este composite se conserva como componente de nivel 2,
+                        # pero las métricas se calculan separadas por nivel con
+                        # población completa y -inf (compute_population_ef_metrics).
+                        # El código anterior usaba xgb_score (regresor) con signo,
+                        # que rompía el ranking. See PR/issue history.
                         vina_raw = r.get("vina_score")
-                        vina = abs(vina_raw if vina_raw is not None else -5.0)
-                        vina_norm = min(1.0, vina / 12.0)
-                        # p=0 es una predicción válida. Sólo la ausencia o
-                        # un valor no finito justifican usar Vina a solas.
-                        if prob is not None and math.isfinite(prob) and 0.0 <= prob <= 1.0:
-                            r["composite"] = round(prob * 0.70 + vina_norm * 0.30, 4)
+                        if vina_raw is None or not math.isfinite(float(vina_raw)) or float(vina_raw) >= 0:
+                            r["composite"] = None
                         else:
-                            # vina-only real (no fabricación): componente ML ausente
-                            r["composite"] = round(vina_norm, 4)
+                            vina = abs(float(vina_raw))
+                            vina_norm = min(1.0, vina / 12.0)
+                            # p=0 es una predicción válida. Sólo la ausencia o
+                            # un valor no finito justifican usar Vina a solas.
+                            if prob is not None and math.isfinite(prob) and 0.0 <= prob <= 1.0:
+                                r["composite"] = round(prob * 0.70 + vina_norm * 0.30, 4)
+                            else:
+                                # vina-only real (no fabricación): componente ML ausente
+                                r["composite"] = round(vina_norm, 4)
                         results.append(r)
+                    else:
+                        results.append({
+                            "smiles": mol.get("smiles"),
+                            "is_active": bool(mol.get("is_active", False)),
+                            "vina_score": None,
+                            "composite": None,
+                            "failed": True,
+                        })
                 except Exception as e:
                     smiles_short = mol.get("smiles", "?")[:50]
                     if "Timeout" in type(e).__name__:
                         print(f"  [TIMEOUT] {smiles_short}...")
                     else:
                         print(f"  [SKIP] {smiles_short}... {type(e).__name__}")
+                    results.append({
+                        "smiles": mol.get("smiles"),
+                        "is_active": bool(mol.get("is_active", False)),
+                        "vina_score": None,
+                        "composite": None,
+                        "failed": True,
+                    })
                 completed.add(mol["smiles"])
 
                 if len(completed) % 10 == 0:
@@ -1479,13 +1754,12 @@ def main():
             "results": results,
         }, indent=2))
 
-    # 4. Filter valid results for analysis
-    #    Valid = dock ran (vina_score is not None) OR features extracted (ML scored).
-    #    Note: composite (xgb_score = predicted delta_pKi) can be NEGATIVE for weak binders;
-    #    that is expected behavior of the regressor. Filter on docking success, not sign.
-    valid = [r for r in results if r.get("composite") is not None or r.get("vina_score") is not None]
+    # 4. Conservar la población completa para análisis (C1): las moléculas
+    #    fallidas o sin score permanecen y reciben `-inf` dentro de
+    #    `compute_population_ef_metrics`, nunca se retiran del denominador.
+    valid = list(results)
     if not valid:
-        print("[FAIL] No valid results.")
+        print("[FAIL] No results.")
         return
 
     # 5. GNN + CL-GNN scoring + Calibrated Stacking
@@ -1529,56 +1803,37 @@ def main():
 
         # Save updated checkpoint
 
-    # 6. Unified metrics (Pipeline completo)
-    unified_scores = []
-    unified_labels = []
-    coverage = {3: 0, 2: 0, 1: 0, 0: 0}
+    # 6. Unified metrics (Pipeline completo) — población completa con -inf y
+    #    escalas por nivel separadas (rectificación 2026-12-24, hallazgo C1).
+    metrics = compute_population_ef_metrics(valid)
+    unified_scores = metrics["unified_scores"]
+    unified_labels = metrics["labels"]
 
-    for r in valid:
-        gnn_c = r.get("composite_calibrated")
-        gnn_old = r.get("composite_gnn")
-        comp = r.get("composite")
-        vina = r.get("vina_score")
+    print(f"\n{'='*60}")
+    print(f"  PIPELINE COMPLETO — {metrics['n_total']} mols "
+          f"(evaluadas={metrics['n_evaluated']}, sin score -inf={metrics['n_unscored_as_neg_inf']})")
+    print(f"  Cobertura: N3={metrics['coverage_n3']} N2={metrics['coverage_n2']} "
+          f"N1={metrics['coverage_n1']} N0={metrics['coverage_n0']}")
+    print(f"{'='*60}")
+    print_metrics(unified_scores, unified_labels, "Unified Score (best available per molecule)")
 
-        # Unified scoring: pick best tier available per molecule. Let composite_xgb be signed
-        # (regressor predicts delta_pKi which can be negative); we just need a numeric signal.
-        if gnn_c is not None:
-            # Calibrated stacking output (rank-normalized, in [0,1])
-            unified_scores.append(gnn_c)
-            coverage[3] += 1
-        elif gnn_old is not None:
-            unified_scores.append(gnn_old)
-            coverage[3] += 1
-        elif comp is not None:
-            unified_scores.append(float(comp))
-            coverage[2] += 1
-        elif vina is not None and vina < 0:
-            unified_scores.append(min(1.0, abs(vina) / 12.0))
-            coverage[1] += 1
-        else:
-            coverage[0] += 1
-            continue
-        unified_labels.append(r["is_active"])
+    for tier in (3, 2, 1):
+        tm = metrics["per_tier"][tier]
+        print(f"\n  Nivel {tier} ({tm['name']}): n_total={tm['n_total']} "
+              f"n_evaluated={tm['n_evaluated']} "
+              f"n_unscored_as_neg_inf={tm['n_unscored_as_neg_inf']} "
+              f"EF@1%={tm['EF_1pct']} ROC_AUC={tm['ROC_AUC']}")
 
-    if unified_scores:
-        print(f"\n{'='*60}")
-        print(f"  PIPELINE COMPLETO — {len(unified_scores)} mols")
-        print(f"  Cobertura: N3={coverage[3]} N2={coverage[2]} N1={coverage[1]} N0={coverage[0]}")
-        print(f"{'='*60}")
-        print_metrics(unified_scores, unified_labels, "Unified Score (best available per molecule)")
-
-    # Vina-only for comparison
-    vina_valid = [r for r in valid if r.get("vina_score") is not None and r["vina_score"] < 0]
-    if vina_valid:
-        vina_scores = [abs(r["vina_score"]) for r in vina_valid]
-        vina_labels = [r["is_active"] for r in vina_valid]
-        print_metrics(vina_scores, vina_labels, "Vina Only (baseline)")
+    # Vina-only for comparison — misma población completa y misma regla -inf.
+    print_metrics(metrics["vina_only_scores"], unified_labels, "Vina Only (baseline)")
 
     # Save report
+    vm = metrics["vina_only"]
     report = {
         "target": f"{target_name} ({target_id})",
         "target_family": target_family,
         "engine": args.engine,
+        "seed": args.seed,
         "vina_exhaustiveness": EXHAUSTIVENESS,
         "workers": args.workers,
         "features_used": "Shell 96 + ECIF 56 + 1D/2D 8 = 160",
@@ -1588,23 +1843,29 @@ def main():
         "box_center": list(receptor_config.get("center", (0, 0, 0))),
         "box_size": receptor_config.get("box_size", 0),
         "pipeline_complete": {
-            "n_total": len(unified_scores),
-            "n_actives": sum(unified_labels),
-            "coverage_n3": coverage[3],
-            "coverage_n2": coverage[2],
-            "coverage_n1": coverage[1],
-            "coverage_n0": coverage[0],
-            "EF_1pct": enrichment_factor(unified_scores, unified_labels, 1) if unified_scores else None,
-            "EF_5pct": enrichment_factor(unified_scores, unified_labels, 5) if unified_scores else None,
-            "EF_10pct": enrichment_factor(unified_scores, unified_labels, 10) if unified_scores else None,
-            "ROC_AUC": round(roc_auc_score(unified_labels, unified_scores), 4) if len(set(unified_labels)) > 1 and len(unified_scores) > 0 else None,
+            "n_total": metrics["n_total"],
+            "n_actives": metrics["n_actives"],
+            "n_evaluated": metrics["n_evaluated"],
+            "n_unscored_as_neg_inf": metrics["n_unscored_as_neg_inf"],
+            "coverage_n3": metrics["coverage_n3"],
+            "coverage_n2": metrics["coverage_n2"],
+            "coverage_n1": metrics["coverage_n1"],
+            "coverage_n0": metrics["coverage_n0"],
+            "EF_1pct": metrics["EF_1pct"],
+            "EF_5pct": metrics["EF_5pct"],
+            "EF_10pct": metrics["EF_10pct"],
+            "ROC_AUC": metrics["ROC_AUC"],
+            "per_tier": {str(k): v for k, v in metrics["per_tier"].items()},
         },
         "vina_only": {
-            "n_total": len(vina_valid),
-            "EF_1pct": enrichment_factor(vina_scores, vina_labels, 1) if vina_valid else None,
-            "EF_5pct": enrichment_factor(vina_scores, vina_labels, 5) if vina_valid else None,
-            "EF_10pct": enrichment_factor(vina_scores, vina_labels, 10) if vina_valid else None,
-            "ROC_AUC": round(roc_auc_score(vina_labels, vina_scores), 4) if vina_valid and len(set(vina_labels)) > 1 else None,
+            "n_total": vm["n_total"],
+            "n_actives": vm["n_actives"],
+            "n_evaluated": vm["n_evaluated"],
+            "n_unscored_as_neg_inf": vm["n_unscored_as_neg_inf"],
+            "EF_1pct": vm["EF_1pct"],
+            "EF_5pct": vm["EF_5pct"],
+            "EF_10pct": vm["EF_10pct"],
+            "ROC_AUC": vm["ROC_AUC"],
         },
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
     }
@@ -1612,13 +1873,12 @@ def main():
     print(f"\nReport: {REPORT_TARGET}")
 
     # ── Auto-optimize stacking weights (updates JSON if better weights found) ──
-    if unified_scores and len(set(unified_labels)) > 1:
+    if metrics["n_evaluated"] > 0 and len(set(unified_labels)) > 1:
         _auto_optimize_weights(valid, unified_labels, target_family, unified_scores)
 
 
 def _auto_optimize_weights(results: list[dict], labels: list, family: str, current_scores: list[float]):
     """Grid search optimal stacking weights and update JSON if improvement found."""
-    from sklearn.metrics import roc_auc_score
     n = len(results)
     if n < 500:  # minimum sample for statistically meaningful optimization
         print(f"  [Auto-optimize] {family}: need >=500 molecules for optimization (have {n})")
@@ -1630,7 +1890,9 @@ def _auto_optimize_weights(results: list[dict], labels: list, family: str, curre
     xgb_vals = [r.get("prob", 0.0) for r in results]
     clgnn_vals = [r.get("clgnn_prob", 0.5) for r in results]
 
-    current_auc = roc_auc_score(labels, current_scores)
+    current_auc = auc_roc(current_scores, labels)
+    if current_auc is None:
+        return
     best_auc = current_auc
     best_w = STACKING_WEIGHTS.get(family, STACKING_WEIGHTS["default"])
 
@@ -1640,8 +1902,8 @@ def _auto_optimize_weights(results: list[dict], labels: list, family: str, curre
                 if abs(w_v + w_x + w_c - 1.0) > 0.01:
                     continue
                 scores = [vina_norm[i] * w_v + xgb_vals[i] * w_x + clgnn_vals[i] * w_c for i in range(n)]
-                auc = roc_auc_score(labels, scores)
-                if auc > best_auc + 0.01:  # Only update if meaningful improvement
+                auc = auc_roc(scores, labels)
+                if auc is not None and auc > best_auc + 0.01:  # Only update if meaningful improvement
                     best_auc = auc
                     best_w = {"vina": round(w_v, 1), "prob": round(w_x, 1), "gnn": 0.0, "clgnn": round(w_c, 1)}
 
