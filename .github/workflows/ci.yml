@@ -9,6 +9,7 @@ on:
     # 'experimentos/**' cubre ramas científicas futuras con el mismo prefijo.
     branches:
       - main
+      - linux
       - develop
       - conexion_frontend_backend
       - fase-a-retrain
@@ -18,7 +19,7 @@ on:
       # el trabajo de los gates ocurre aqui, no en main.
       - 'codex/**'
   pull_request:
-    branches: [main]
+    branches: [main, linux]
   workflow_dispatch:
 
 permissions:
@@ -30,8 +31,12 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend desktop contracts
-    runs-on: windows-latest
+    name: Backend desktop contracts (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     # Instalar el runtime lleva unos 12 min y las pruebas otros tantos: con 30 el trabajo se cortaba.
     timeout-minutes: 50
     defaults:
@@ -47,14 +52,17 @@ jobs:
       # esa se desviaba a mano y en septiembre de 2026 le faltaban gemmi, openpyxl
       # y torch-geometric (52 pruebas de backend y la recolección de rescoring en
       # rojo en un clon limpio). Lo que se verifica tiene que ser lo que se entrega.
-      - name: Install the distributed runtime environment
+      - name: Install the distributed runtime environment (Windows)
+        if: runner.os == 'Windows'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-embed.lock.txt
-          # Dependencias SOLO de pruebas, en su propio archivo para que no
-          # entren en el instalador. Incluye pypdf, sin la cual las 36 pruebas
-          # del contrato del dossier hacen `importorskip` y se saltan en
-          # silencio — pasaba en CI y en el runtime embebido a la vez.
+          python -m pip install -r requirements-test.txt
+      - name: Install the distributed runtime environment (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-embed.linux.lock.txt
           python -m pip install -r requirements-test.txt
       - name: Lint production Python for syntax and undefined names
         run: python -m ruff check api core db services --select E9,F63,F7,F82
@@ -132,20 +140,37 @@ jobs:
       - name: Verify distributed SBOM and licences
         if: ${{ !cancelled() }}
         run: python ../scripts/generate_sbom.py --check --permitir-runtime-ausente
+      - name: Verify copyleft guard in runtime
+        if: ${{ !cancelled() }}
+        run: python ../scripts/check_copyleft_en_runtime.py --permitir-ausente
+      - name: Verify public push guard autotest
+        if: ${{ !cancelled() }}
+        run: python ../scripts/check_push_publico.py --autotest
 
   rescoring:
-    name: Rescoring contracts and manifest
-    runs-on: windows-latest
+    name: Rescoring contracts and manifest (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install the distributed runtime environment
+      - name: Install the distributed runtime environment (Windows)
+        if: runner.os == 'Windows'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements-embed.lock.txt
+          python -m pip install -r backend/requirements-test.txt
+      - name: Install the distributed runtime environment (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements-embed.linux.lock.txt
           python -m pip install -r backend/requirements-test.txt
       # Los pesos que usa el producto (clasificador XGBoost, model_a_*, CL-GNN
       # gnn_v2_cl_best.pt) están versionados bajo LICENSE-MODELS, así que el
@@ -164,8 +189,12 @@ jobs:
         run: python rescoring/scripts/check_vina_importance_gate.py --permitir-no-verificable
 
   frontend:
-    name: Frontend web and desktop build
-    runs-on: windows-latest
+    name: Frontend web and desktop build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -176,6 +205,13 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install locked frontend dependencies
         run: npm ci --prefix frontend
+      - name: Install Playwright Chromium
+        run: |
+          npx --prefix frontend playwright install chromium
+        if: runner.os == 'Windows'
+      - name: Install Playwright Chromium and system libs (Linux)
+        if: runner.os == 'Linux'
+        run: npx --prefix frontend playwright install --with-deps chromium
       - name: Audit critical production dependencies
         # Avisos críticos sin excepción declarada en frontend/audit-excepciones.json.
         run: npm --prefix frontend run check:npm-audit
@@ -202,7 +238,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-diagnostics
+          name: playwright-diagnostics-${{ matrix.os }}
           path: frontend/test-results
           if-no-files-found: ignore
       - name: Build static desktop frontend
@@ -216,16 +252,26 @@ jobs:
         run: node frontend/e2e/i18n-export.mjs
 
   tauri:
-    name: Tauri Rust quality gate
-    runs-on: windows-latest
-    timeout-minutes: 20
+    name: Tauri Rust quality gate (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: frontend/src-tauri
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux GTK/WebKitGTK build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libglib2.0-bin
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: '1.100.1'
           components: rustfmt, clippy
       - name: Verify Rust formatting
         run: cargo fmt --check
@@ -235,17 +281,27 @@ jobs:
         run: cargo test --all-targets
 
   desktop-smoke:
-    name: Desktop SQLite/filesystem smoke
-    runs-on: windows-latest
+    name: Desktop SQLite/filesystem smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install the distributed runtime environment
+      - name: Install the distributed runtime environment (Windows)
+        if: runner.os == 'Windows'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements-embed.lock.txt
+      - name: Install the distributed runtime environment (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements-embed.linux.lock.txt
       - name: Exercise submit to persisted local result
         run: python scripts/smoke_test_desktop.py
