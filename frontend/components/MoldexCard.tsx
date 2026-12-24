@@ -10,6 +10,7 @@ import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { fetchBackend } from "../lib/backendFetch";
 import { getAuthHeaders } from "../lib/api";
 import { leerSello, nombreDeLaFicha, type MoldexMolecule } from "../lib/moldex";
+import { formatearAfinidad } from "../lib/formatoNumerico";
 import MiniaturaElevable from "./elevacion/MiniaturaElevable";
 
 interface MoldexCardProps {
@@ -107,7 +108,7 @@ const MoldexCard = memo(function MoldexCard({ molecule, onClick, isSelected, onC
                 {t(molecule.metrics?.affinity_origin === "vina" ? "mx_afinidad_observada" : "mx_afinidad_heredada")}
               </span>
               <span className="font-display text-lg font-bold tabular-nums text-[var(--text)]">
-                {afinidad == null ? "—" : `${afinidad.toFixed(1)} kcal/mol`}
+                {formatearAfinidad(afinidad, " kcal/mol")}
               </span>
             </div>
             <div>

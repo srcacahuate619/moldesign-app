@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { ProParametersTab } from "../ProParametersTab";
+import { ProParametersTab, type EvaluationProperties } from "../ProParametersTab";
+import { ResultReadingPresentation } from "../ResultReadingPresentation";
 
 // `LiquidOrb` observa su propia visibilidad para animar el llenado. jsdom no
 // trae `IntersectionObserver`; lo que se prueba aqui es el TEXTO del panel, no
@@ -39,7 +40,7 @@ beforeAll(() => {
 // aprobado**.
 // ─────────────────────────────────────────────────────────────────────────
 
-const SIN_ADMET = {
+const SIN_ADMET: EvaluationProperties = {
   qed: 0.55,
   sa_score: 1.9,
   molecular_weight: 180.16,
@@ -54,7 +55,7 @@ const SIN_ADMET = {
   blood_systemic_reactivity: [],
 };
 
-const CON_ADMET = {
+const CON_ADMET: EvaluationProperties = {
   ...SIN_ADMET,
   blood_viability_score: 100,
   blood_solubility_logs: -1.62,
@@ -64,32 +65,41 @@ const CON_ADMET = {
   blood_systemic_reactivity: ["Inhibidor CYP2C9"],
 };
 
+function montar(result: EvaluationProperties) {
+  return render(
+    <ResultReadingPresentation>
+      <ProParametersTab result={result} />
+    </ResultReadingPresentation>,
+  );
+}
+
 describe("ProParametersTab · ADMET ausente", () => {
   it("no afirma «No permeable» ni «Baja» cuando no hay prediccion", () => {
-    render(<ProParametersTab result={SIN_ADMET} />);
+    montar(SIN_ADMET);
     expect(screen.queryByText("✗ No permeable")).toBeNull();
     expect(screen.queryByText("✗ Baja")).toBeNull();
-    expect(screen.getAllByText("sin dato").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByText("No registrado").length).toBeGreaterThanOrEqual(3);
   });
 
   it("no da por buena la toxicologia que nadie evaluo", () => {
-    render(<ProParametersTab result={SIN_ADMET} />);
+    montar(SIN_ADMET);
     expect(screen.queryByText(/Sin alertas de reactividad sistémica/)).toBeNull();
-    expect(screen.getByText(/retirado por falta de procedencia/)).toBeInTheDocument();
+    expect(screen.getByText(/No hay señales de reactividad guardadas/)).toBeInTheDocument();
+    expect(screen.getByText(/Las alertas TabPFN de corridas antiguas no están validadas/)).toBeInTheDocument();
   });
 
   it("explica el hueco una vez, sin inventarle una causa", () => {
-    render(<ProParametersTab result={SIN_ADMET} />);
+    montar(SIN_ADMET);
     const aviso = screen.getByRole("status");
-    expect(aviso).toHaveTextContent(/no llegó a ejecutarse/);
+    expect(aviso).toHaveTextContent(/No hay predicciones de ADMET-AI guardadas/);
     // No se elige entre las dos causas posibles: se nombran las dos.
     expect(aviso).toHaveTextContent(/desactivado/);
-    expect(aviso).toHaveTextContent(/no se pudo cargar/);
+    expect(aviso).toHaveTextContent(/cargar el modelo/);
     expect(screen.getByText("ADMET-AI no disponible")).toBeInTheDocument();
   });
 
   it("los orbes se declaran vacios en vez de marcar cero", () => {
-    render(<ProParametersTab result={SIN_ADMET} />);
+    montar(SIN_ADMET);
     // «0 / 100» seria un resultado; «—» es un hueco.
     expect(screen.queryByText(/0 \/ 100/)).toBeNull();
     expect(screen.getAllByText("ADMET-AI no se ejecutó en esta corrida").length).toBe(2);
@@ -98,7 +108,7 @@ describe("ProParametersTab · ADMET ausente", () => {
 
 describe("ProParametersTab · ADMET presente", () => {
   it("sigue diciendo lo que el modelo predijo, sin suavizarlo", () => {
-    render(<ProParametersTab result={CON_ADMET} />);
+    montar(CON_ADMET);
     expect(screen.getByText("✓ Alta")).toBeInTheDocument();
     expect(screen.getByText("✗ No permeable")).toBeInTheDocument();
     expect(screen.getByText("Inhibidor CYP2C9")).toBeInTheDocument();
@@ -107,7 +117,7 @@ describe("ProParametersTab · ADMET presente", () => {
   });
 
   it("traduce la categoria de PPB, que llegaba en ingles", () => {
-    render(<ProParametersTab result={CON_ADMET} />);
+    montar(CON_ADMET);
     expect(screen.queryByText("low")).toBeNull();
     expect(screen.getByText("Baja (≤90 %)")).toBeInTheDocument();
   });

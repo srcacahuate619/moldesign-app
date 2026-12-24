@@ -41,6 +41,25 @@ export function numeroOGuion(valor: unknown, decimales: number, sufijo = ""): st
 }
 
 /**
+ * Formatea una afinidad de docking (kcal/mol) con dos decimales y el guion
+ * ASCII `-` que ya produce `toFixed`, nunca el menos Unicode `−`: el valor se
+ * copia, se busca y se compara con el texto de la corrida.
+ */
+export function formatearAfinidad(valor: unknown, sufijo = ""): string {
+  return numeroOGuion(valor, 2, sufijo);
+}
+
+/** Formatea un RMSD en Å con dos decimales, o el guion cuando no se midió. */
+export function formatearRmsd(valor: unknown, sufijo = ""): string {
+  return numeroOGuion(valor, 2, sufijo);
+}
+
+/** Formatea un ΔG MM-GBSA (kcal/mol) con dos decimales. */
+export function formatearMmgbsa(valor: unknown, sufijo = ""): string {
+  return numeroOGuion(valor, 2, sufijo);
+}
+
+/**
  * `true` si la magnitud existe y es utilizable.
  *
  * Para decidir si pintar una barra, un color o una comparación — cosas que con

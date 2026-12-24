@@ -69,6 +69,8 @@ import type { CasePipelineConfig, CaseRun, CaseStructuralSystem } from "../../..
 
 import { ExternalLink } from "@/components/ui/ExternalLink";
 import { apuntarCursorDelChat } from "@/lib/cursorDelChat";
+import { useModalFocus } from "@/hooks/useModalFocus";
+import { formatearAfinidad, formatearMmgbsa } from "../../../lib/formatoNumerico";
 interface ProEvaluationProps {
   caseId?: string;
   smiles: string;
@@ -421,6 +423,8 @@ export default function ProEvaluation({
   // castellano con el idioma en English, que es motivo de rechazo en Store.
   const { t, locale } = useLanguage();
   const [showPdfPreview, setShowPdfPreview] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pdfPreviewOpener = useRef<HTMLButtonElement | null>(null);
   const [showCertificationModal, setShowCertificationModal] = useState(false);
   const [receptorPdb, setReceptorPdb] = useState<string | null>(null);
   const [loadingReceptor, setLoadingReceptor] = useState(false);
@@ -442,18 +446,6 @@ export default function ProEvaluation({
   // estima.
   const structuralSystemLocked = Boolean(structuralSystem) && structuralSystemSealed;
   const structuralSystemProvisional = Boolean(structuralSystem) && !structuralSystemSealed;
-
-  useEffect(() => {
-    if (!showPdfPreview) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setShowPdfPreview(false);
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [showPdfPreview]);
 
   // ── Estado LIVE del pipeline (alimentado por SSE) ──
   const [stageStates, setStageStates] = useState<Record<string, StageState>>({});
@@ -480,6 +472,11 @@ export default function ProEvaluation({
   const selectedResultKey = `${realResult?.molecule_id ?? ""}:${realResult?.task_id ?? ""}`;
   const selectedResultRef = useRef(selectedResultKey);
   selectedResultRef.current = selectedResultKey;
+  useModalFocus(panelRef, {
+    open: showPdfPreview,
+    onClose: () => setShowPdfPreview(false),
+    opener: pdfPreviewOpener,
+  });
   const hasJob = !!status;
   const isRunning = hasJob && status!.status !== "SUCCESS" && status!.status !== "FAILURE";
   const showProcessing = busy === true || isRunning;
@@ -1264,7 +1261,7 @@ export default function ProEvaluation({
       {posesDelVisor.map(({ rank, affinity }) => (
         <option key={rank} value={rank}>
           {t("ev_mmgbsa_pose_numero", { rank })}
-          {affinity != null ? ` · ${affinity.toFixed(2)} kcal/mol` : ""}
+          {affinity != null ? ` · ${formatearAfinidad(affinity, " kcal/mol")}` : ""}
         </option>
       ))}
       <option value="all">{t("ev_pose_visor_todas", { count: posesDelVisor.length })}</option>
@@ -1867,7 +1864,7 @@ export default function ProEvaluation({
               const perfilM5Calculado = protocoloRegistrado(realResult) === "M5-Zn";
               if (realResult) {
                 const vinaAff = realResult.docking_poses?.[0]?.affinity;
-                if (vinaAff != null) realDot.vina = { value: `${vinaAff.toFixed(1)} kcal/mol` };
+                if (vinaAff != null) realDot.vina = { value: formatearAfinidad(vinaAff, " kcal/mol") };
                 if (realResult.xgb_score != null) realDot.xgb = { value: t("ev_xgb_salida", { value: realResult.xgb_score.toFixed(2) }) };
                 if (realResult.clgnn_score != null) realDot.clgnn = { value: realResult.clgnn_score.toFixed(2) };
                 if (realResult.gnn_score != null) realDot.gnn = { value: realResult.gnn_score.toFixed(2) };
@@ -1883,7 +1880,7 @@ export default function ProEvaluation({
                 }
 
                 if (realResult.mmgbsa_score != null) {
-                  realDot.mmgbsa = { value: `${realResult.mmgbsa_score.toFixed(1)} kcal/mol` };
+                  realDot.mmgbsa = { value: formatearMmgbsa(realResult.mmgbsa_score, " kcal/mol") };
                 }
                 if (!perfilM5Calculado) {
                   for (const [id, weight] of Object.entries(registroDePesos.values)) {
@@ -2075,6 +2072,7 @@ export default function ProEvaluation({
           <EvaluationActionBar
             onDownloadReport={handleDownloadCertificate}
             onViewReport={() => setShowPdfPreview(true)}
+            viewReportButtonRef={pdfPreviewOpener}
             onDownloadComplex={handleDownloadComplex}
             onSave={handleSave ? () => handleSave() : undefined}
             isSaved={isSaved}
@@ -2132,6 +2130,8 @@ export default function ProEvaluation({
           role="presentation"
         >
           <div
+            ref={panelRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="evaluation-pdf-title"

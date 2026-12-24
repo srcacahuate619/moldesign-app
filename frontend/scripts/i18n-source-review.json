@@ -255,22 +255,6 @@
       "reason": "Invariante de identidad/provider/arranque; se activa sin sesión válida antes de montar el espacio de trabajo. No es texto de un resultado o control."
     },
     {
-      "file": "lib/errors.ts",
-      "line": 58,
-      "text": "Error desconocido. Reintenta la operacion.",
-      "scope": "friendlyError",
-      "classification": "sin_consumidor_activo",
-      "reason": "friendlyError y friendlyStageError sólo se llaman entre sí; no hay importadores de lib/errors fuera de sus pruebas."
-    },
-    {
-      "file": "lib/errors.ts",
-      "line": 80,
-      "text": "La operacion no pudo completarse. Detalle tecnico: ${short}",
-      "scope": "friendlyError",
-      "classification": "sin_consumidor_activo",
-      "reason": "friendlyError y friendlyStageError sólo se llaman entre sí; no hay importadores de lib/errors fuera de sus pruebas."
-    },
-    {
       "file": "lib/evaluationEvidence.ts",
       "line": 160,
       "text": "Caja de búsqueda",

@@ -11,7 +11,7 @@ import styles from "./ResultPanels.module.css";
 import type {PoseComparisonRow} from "@/lib/structuralEvidence";
 
 import type { DockingPose, ReferenceResidues } from "../../../lib/types";
-import { numeroOGuion } from "../../../lib/formatoNumerico";
+import { formatearAfinidad, formatearRmsd } from "../../../lib/formatoNumerico";
 
 interface Hotspot {
   name: string;
@@ -110,8 +110,8 @@ export function ProDockingTab({
               aria-expanded={poseDetails?isExpanded:undefined} aria-controls={poseDetails?`${detailId}-pose-${p.rank}`:undefined}
               aria-label={t("z_ver_controles_pose",{rank:p.rank})}>
               <span className={styles.poseNumber}>#{p.rank}</span>
-              <span className={styles.poseValue}><span className={styles.cellCaption}>{t("ux_vina_score")}</span>{numeroOGuion(p.affinity, reading.enabled?2:1)} <span className={styles.source}>kcal/mol</span></span>
-              <span className={styles.poseValue}><span className={styles.cellCaption}>RMSD</span>{numeroOGuion(p.rmsd_lb,1)} / {numeroOGuion(p.rmsd_ub,1)} <span className={styles.source}>Å</span>
+              <span className={styles.poseValue}><span className={styles.cellCaption}>{t("ux_vina_score")}</span>{formatearAfinidad(p.affinity)} <span className={styles.source}>kcal/mol</span></span>
+              <span className={styles.poseValue}><span className={styles.cellCaption}>RMSD</span>{formatearRmsd(p.rmsd_lb)} / {formatearRmsd(p.rmsd_ub)} <span className={styles.source}>Å</span>
                 {typeof p.conformer_index==="number"&&<span className={styles.poseSource}>{t("ux_conformer",{index:p.conformer_index})}</span>}
               </span>
               <span className={styles.poseStatus} data-status={physical}><span className={styles.cellCaption}>{t("ux_checks")}</span>{t(`ux_checks_${physical}`)}</span>

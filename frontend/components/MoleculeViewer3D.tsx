@@ -5,6 +5,7 @@ import { Translated, useLanguage } from "@/context/LanguageContext";
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { liberarVisor3D, pdbDelBolsillo, pintarVisor3D } from "../lib/visor3d";
+import { residueKeyOf } from "../lib/pdb/parse";
 import { comprobarWebGL, type EstadoWebGL } from "../lib/webgl";
 
 type Props = {
@@ -234,7 +235,7 @@ function calculateContactGeometry(
             const dx = p.x - l.x, dy = p.y - l.y, dz = p.z - l.z;
             const dist2 = dx * dx + dy * dy + dz * dz;
             if (dist2 > 36) continue;
-            const residue = `${p.chain}:${p.resi}`;
+            const residue = residueKeyOf(String(p.chain ?? ""), p.resi, String(p.icode ?? ""));
             surfacePocketResis.add(residue);
             if (dist2 > 25) continue;
             const nearest = nearestAtomByResidue.get(residue);
@@ -781,7 +782,9 @@ export const MoleculeViewer3D = memo(function MoleculeViewer3D({
     const seleccionarResiduoDelBolsillo = (atom: any) => {
       if (!atom || !atom.resn || atom.resi == null) return;
       const chain = String(atom.chain ?? "").trim();
-      const nearest = geometryRef.current?.nearestAtomByResidue.get(`${chain}:${atom.resi}`);
+      const nearest = geometryRef.current?.nearestAtomByResidue.get(
+        residueKeyOf(chain, atom.resi, String(atom.icode ?? "")),
+      );
       setSelectedHotspot(null);
       setSelectedResidue({
         chain,
@@ -838,7 +841,7 @@ export const MoleculeViewer3D = memo(function MoleculeViewer3D({
               // residuo. Marcar el átomo más próximo a la pose evita la nube
               // de esferas y sitúa el marcador dentro del bolsillo real.
               const candidates = geometry!.protAtoms.filter((p: any) => p.resn === resn && p.resi === resi && (!chain || p.chain === chain));
-              const preferred = candidates.find((p: any) => geometry!.nearestAtomByResidue.get(`${p.chain}:${p.resi}`)?.atom === p)
+              const preferred = candidates.find((p: any) => geometry!.nearestAtomByResidue.get(residueKeyOf(String(p.chain ?? ""), p.resi, String(p.icode ?? "")))?.atom === p)
                 ?? candidates.find((p: any) => p.atom === "CA")
                 ?? candidates[0];
               if (!preferred?.atom) return;
@@ -865,7 +868,7 @@ export const MoleculeViewer3D = memo(function MoleculeViewer3D({
       if (geometry && viewMode !== "standard") {
         const surfaceType = $3d?.SurfaceType?.SES ?? $3d?.SurfaceType?.VDW;
         const surfaceSelector = alcanceSuperficie === "sitio" && geometry.surfacePocketResis.size > 0
-          ? { model: 0, predicate: (atom: any) => geometry!.surfacePocketResis.has(`${atom.chain}:${atom.resi}`) }
+          ? { model: 0, predicate: (atom: any) => geometry!.surfacePocketResis.has(residueKeyOf(String(atom.chain ?? ""), atom.resi, String(atom.icode ?? ""))) }
           : { model: 0 };
 
         if (viewMode === "surface") {
@@ -1051,10 +1054,30 @@ export const MoleculeViewer3D = memo(function MoleculeViewer3D({
     </>
   );
 
+  const posesDisponibles = (() => {
+    let total = 0;
+    for (const sdf of [poseData, overlayPoseData]) {
+      if (sdf && sdf.trim()) {
+        total += Math.max(1, sdf.split(/^\$\$\$\$[ \t]*(?:\r?\n|$)/m).filter((bloque) => bloque.trim().length > 0).length);
+      }
+    }
+    if (multiPoses && multiPoses.length > 0) return multiPoses.length;
+    return total;
+  })();
+
   return (
     <>
       <div className="relative overflow-hidden border border-[var(--border)] bg-[var(--bg-card)]" style={{ height, width: "100%", position: "relative" }}>
-        <div ref={containerRef} style={{ width: "100%", height: "100%" }} className="[&_canvas]:!w-full [&_canvas]:!h-full" />
+        <div
+          ref={containerRef}
+          role="img"
+          aria-label={t("pr_viewer_aria_3d", {
+            receptor: proteinData?.trim() ? t("pr_viewer_receptor_presente") : t("pr_viewer_receptor_ausente"),
+            poses: posesDisponibles,
+          })}
+          style={{ width: "100%", height: "100%" }}
+          className="[&_canvas]:!w-full [&_canvas]:!h-full"
+        />
 
         {/* Estado propio, no el fallo de la librería. Lo que hay que responder
             no es «qué pasó con el renderizador» sino «qué de lo mío sigue

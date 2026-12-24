@@ -141,7 +141,7 @@ describe("el color del Δ de afinidad", () => {
     getSarData.mockResolvedValue({ results: [referencia(), fila("gemelo", 0.7, 0)] });
     montar();
     await screen.findByText("Mol gemelo");
-    const delta = within(screen.getByText("Mol gemelo").closest("div.cursor-pointer") as HTMLElement).getByText("0.0");
+    const delta = within(screen.getByText("Mol gemelo").closest("div.cursor-pointer") as HTMLElement).getByText("0.00");
     expect(delta.className).toContain("text-[var(--text)]");
     expect(delta.className).not.toContain("text-[var(--status-error-text)]");
   });
@@ -150,7 +150,7 @@ describe("el color del Δ de afinidad", () => {
     getSarData.mockResolvedValue({ results: [referencia(), fila("peor", 0.7, 0.6), fila("mejor", 0.6, -0.5)] });
     montar();
     await screen.findByText("Mol peor");
-    expect(screen.getByText("+0.6").className).toContain("text-[var(--status-error-text)]");
-    expect(screen.getByText("-0.5").className).toContain("text-[var(--status-ok-text)]");
+    expect(screen.getByText("+0.60").className).toContain("text-[var(--status-error-text)]");
+    expect(screen.getByText("-0.50").className).toContain("text-[var(--status-ok-text)]");
   });
 });

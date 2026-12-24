@@ -122,7 +122,7 @@ describe("Historial: cambiar el orden sin parpadeo", () => {
   it("al alternar rápido ignora la respuesta del orden que ya se abandonó", async () => {
     vi.mocked(getEvaluationHistory).mockResolvedValueOnce(historial(["run-inicial", -6.6]));
     render(<HistoryPage />);
-    await screen.findByText("-6.6 kcal/mol");
+    await screen.findByText("-6.60 kcal/mol");
     const afinidad = diferida<HistoryResponse>();
     const fecha = diferida<HistoryResponse>();
     vi.mocked(getEvaluationHistory).mockReturnValueOnce(afinidad.promesa).mockReturnValueOnce(fecha.promesa);
@@ -131,8 +131,8 @@ describe("Historial: cambiar el orden sin parpadeo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fecha" }));
     await act(async () => { fecha.resolver(historial(["run-reciente", -7.2])); });
     await act(async () => { afinidad.resolver(historial(["run-antigua", -8.3])); });
-    expect(screen.getByText("-7.2 kcal/mol")).toBeInTheDocument();
-    expect(screen.queryByText("-8.3 kcal/mol")).not.toBeInTheDocument();
+    expect(screen.getByText("-7.20 kcal/mol")).toBeInTheDocument();
+    expect(screen.queryByText("-8.30 kcal/mol")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Fecha" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -145,24 +145,24 @@ describe("Historial: cambiar el orden sin parpadeo", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Sin conexión");
     expect(screen.getByRole("table")).toBe(tabla);
-    expect(screen.getByText("-6.6 kcal/mol")).toBeInTheDocument();
+    expect(screen.getByText("-6.60 kcal/mol")).toBeInTheDocument();
     expect(tabla.closest("[aria-busy]")).toHaveAttribute("aria-busy", "false");
   });
 
   it("al cambiar de cuenta no conserva las filas del usuario anterior", async () => {
     vi.mocked(getEvaluationHistory).mockResolvedValueOnce(historial(["run-privada", -6.6]));
     const { rerender } = render(<HistoryPage />);
-    await screen.findByText("-6.6 kcal/mol");
+    await screen.findByText("-6.60 kcal/mol");
     const nueva = diferida<HistoryResponse>();
     vi.mocked(getEvaluationHistory).mockReturnValueOnce(nueva.promesa);
     estado.user = { user_id: "otra-cuenta", email: "otra@local" };
     rerender(<HistoryPage />);
 
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.queryByText("-6.6 kcal/mol")).not.toBeInTheDocument();
+    expect(screen.queryByText("-6.60 kcal/mol")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toBeInTheDocument();
     await act(async () => { nueva.resolver(historial(["run-propia", -7.2])); });
-    expect(screen.getByText("-7.2 kcal/mol")).toBeInTheDocument();
+    expect(screen.getByText("-7.20 kcal/mol")).toBeInTheDocument();
   });
 });
 
@@ -195,7 +195,7 @@ describe("al volver a la pestaña", () => {
   it("Historial: una evaluación hecha mientras tanto aparece al volver, sin «cargando» encima de la tabla", async () => {
     vi.mocked(getEvaluationHistory).mockResolvedValue(historial(["run-vieja", -6.57]));
     const { rerender } = render(<HistoryPage />);
-    await screen.findByText("-6.6 kcal/mol");
+    await screen.findByText("-6.57 kcal/mol");
     const llamadas = vi.mocked(getEvaluationHistory).mock.calls.length;
 
     estado.activa = false;
@@ -207,17 +207,17 @@ describe("al volver a la pestaña", () => {
     estado.activa = true;
     await act(async () => { rerender(<HistoryPage />); });
     expect(vi.mocked(getEvaluationHistory).mock.calls.length).toBe(llamadas + 1);
-    expect(screen.getByText("-6.6 kcal/mol")).toBeInTheDocument();
+    expect(screen.getByText("-6.57 kcal/mol")).toBeInTheDocument();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     await act(async () => { nueva.resolver(historial(["run-nueva", -7.21], ["run-vieja", -6.57])); });
-    await waitFor(() => expect(screen.getByText("-7.2 kcal/mol")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("-7.21 kcal/mol")).toBeInTheDocument());
   });
 
   it("Historial: si el refresco silencioso falla, conserva la tabla y avisa con reintento", async () => {
     vi.mocked(getEvaluationHistory).mockResolvedValue(historial(["run-vieja", -6.57]));
     const { rerender } = render(<HistoryPage />);
-    await screen.findByText("-6.6 kcal/mol");
+    await screen.findByText("-6.57 kcal/mol");
 
     estado.activa = false;
     await act(async () => { rerender(<HistoryPage />); });
@@ -228,13 +228,13 @@ describe("al volver a la pestaña", () => {
 
     const aviso = await screen.findByRole("status");
     expect(aviso).toHaveTextContent(/desactualizados/i);
-    expect(screen.getByText("-6.6 kcal/mol")).toBeInTheDocument();
+    expect(screen.getByText("-6.57 kcal/mol")).toBeInTheDocument();
 
     vi.mocked(getEvaluationHistory).mockResolvedValueOnce(historial(["run-nueva", -7.21], ["run-vieja", -6.57]));
     vi.mocked(getUserStats).mockResolvedValueOnce({ total_evaluations: 2, completed_evaluations: 2, failed_evaluations: 0,
       best_score: null, avg_score: null, unique_targets: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
-    await waitFor(() => expect(screen.getByText("-7.2 kcal/mol")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("-7.21 kcal/mol")).toBeInTheDocument());
     await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   });
 });

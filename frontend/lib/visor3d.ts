@@ -1,6 +1,7 @@
 // =====================================================================
 // Soltar un visor 3Dmol de verdad, incluida la GPU
 // =====================================================================
+import { parseAtomRecord } from "./pdb/parse";
 //
 // EL FALLO. Los dos componentes que crean un visor 3Dmol —`MoleculeViewer3D`
 // y `MoleculeTechViewer`— llamaban a `$3Dmol.createViewer` y no lo destruían
@@ -186,8 +187,10 @@ export function liberarVisor3D(
 }
 
 /**
- * Las líneas ATOM de una proteína PDB/PDBQT con su residuo («cadena:número», las columnas fijas del formato, igual que
- * lee 3Dmol), de la última proteína consultada: cambiar de pose vuelve a preguntar por la misma.
+ * Las líneas ATOM de una proteína PDB/PDBQT con su residuo (`cadena:resSeq` o
+ * `cadena:resSeq:iCode` con código de inserción, columnas fijas del formato,
+ * leídas por `parseAtomRecord`), de la última proteína consultada: cambiar de
+ * pose vuelve a preguntar por la misma.
  */
 let ultimaProteina: { fuente: string; filas: ReadonlyArray<{ residuo: string; texto: string }> } | null = null;
 
@@ -203,8 +206,9 @@ export function pdbDelBolsillo(proteinData: string, residuos: ReadonlySet<string
   if (!ultimaProteina || ultimaProteina.fuente !== proteinData) {
     const filas: Array<{ residuo: string; texto: string }> = [];
     for (const linea of proteinData.split("\n")) {
-      if (!linea.startsWith("ATOM")) continue;
-      filas.push({ residuo: `${linea[21] ?? " "}:${parseInt(linea.slice(22, 26), 10)}`, texto: linea });
+      const registro = parseAtomRecord(linea);
+      if (!registro || registro.recordType !== "ATOM") continue;
+      filas.push({ residuo: registro.residueKey, texto: linea });
     }
     ultimaProteina = { fuente: proteinData, filas };
   }

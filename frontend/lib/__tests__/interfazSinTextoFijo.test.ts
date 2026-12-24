@@ -45,53 +45,7 @@ const MARCAS_ES =
  *
  * Los que faltan valen cero: una pantalla nueva nace traducida.
  */
-const PRESUPUESTO: Readonly<Record<string, number>> = {
-  "components/registro/RegistroCientifico.tsx": 15,
-  "components/interfaces/pro/ProParametersTab.tsx": 11,
-  "components/interfaces/pro/EvaluationEvidencePanel.tsx": 10,
-  "components/interfaces/pro/TargetSelectorModal.tsx": 10,
-  "components/ui/OptionsMenu.tsx": 0,
-  "components/MethodDisclaimer.tsx": 8,
-  "components/interfaces/pro/ProDockingTab.tsx": 6,
-  "components/MoleculeViewer3D.tsx": 6,
-  "components/ui/AboutModal.tsx": 6,
-  "components/DrugLikenessPanel.tsx": 5,
-  "components/evaluation/CaseEvaluationRunner.tsx": 5,
-  "components/interfaces/pro/ProConfigPanel.tsx": 5,
-  "components/interfaces/pro/Web3DViewer.tsx": 5,
-  "components/interfaces/pro/EstadoDelLigando.tsx": 4,
-  "components/interfaces/pro/ProSarTab.tsx": 4,
-  "components/interfaces/pro/ReceptorVariantModal.tsx": 4,
-  "components/registro/ContrasteInicio.tsx": 4,
-  "components/SupportPanel.tsx": 4,
-  "components/TraspasoInvitado.tsx": 4,
-  "components/interfaces/pro/AvisoSinWebGL.tsx": 3,
-  "components/OptionsPanel.tsx": 3,
-  "components/PDFReportViewer.tsx": 3,
-  "components/DownloadCard.tsx": 2,
-  "components/DownloadNotifications.tsx": 2,
-  "components/interfaces/pro/PoseComparisonDialog.tsx": 2,
-  "components/KetcherEditor.tsx": 2,
-  "components/LauncherScreen.tsx": 2,
-  "components/Navigation.tsx": 2,
-  "components/PipelineFlowchart.tsx": 2,
-  "components/ReproducibilityInfo.tsx": 2,
-  "components/science/ProtocoloM5Zn.tsx": 2,
-  "components/ScientificWarnings.tsx": 2,
-  "components/ui/LogConsole.tsx": 2,
-  "app/evaluation/batch/page.tsx": 1,
-  "app/evaluation/page.tsx": 1,
-  "components/interfaces/pro/AdvancedMolstarViewer.tsx": 1,
-  "components/interfaces/pro/ProAlertsTab.tsx": 1,
-  "components/LauncherGate.tsx": 1,
-  "components/MoldexCard.tsx": 1,
-  "components/MoleculeTechViewer.tsx": 1,
-  "components/RequireModel.tsx": 1,
-  "components/science/DetalleDelSitio.tsx": 1,
-  "components/TechNetwork3D.tsx": 1,
-  "components/ui/Ayuda.tsx": 1,
-  "components/ui/VirtualMoleculeList.tsx": 1,
-};
+const PRESUPUESTO: Readonly<Record<string, number>> = {};
 
 /** Techo global. Es el que cuenta: el detalle por fichero sólo dice dónde. */
 const PRESUPUESTO_TOTAL = 0;
@@ -127,7 +81,7 @@ export function cadenasFijas(src: string): string[] {
   const candidatos: string[] = [];
   for (const m of limpio.matchAll(/>\s*([^<>{}\n][^<>{}]{3,})\s*</g)) candidatos.push(m[1]);
   for (const m of limpio.matchAll(
-    /\b(title|placeholder|aria-label|aria-description|alt|label)\s*=\s*[{"']\s*["'`]?([^"'`}\n]{4,})["'`]?/g,
+    /\b(title|placeholder|aria-label|aria-description|alt|label|source|titulo|desc|subtitle|motivo|note)\s*=\s*[{"']\s*["'`]?([^"'`}\n]{4,})["'`]?/g,
   )) {
     candidatos.push(m[2]);
   }
@@ -135,6 +89,8 @@ export function cadenasFijas(src: string): string[] {
     const txt = c.trim();
     if (txt.length < 4 || !/[a-zA-Z]/.test(txt)) continue;
     if (/^[\d\s.,:%×·–—/+-]+$/.test(txt)) continue;
+    // Valores técnicos en kebab-case (p. ej. motivo="sin-webgl"): no son prosa.
+    if (/^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)+$/.test(txt)) continue;
     if (!MARCAS_ES.test(txt)) continue;
     vistas.add(txt);
   }
@@ -219,7 +175,7 @@ describe("la interfaz no puede tener más castellano fijo que ayer", () => {
     } finally {
       rmSync(mutante, { force: true });
     }
-  });
+  }, 30_000);
 
   it("un literal con clave que NO se ve no cuenta como migrable, y uno que se ve sí", () => {
     // `keyFor` empareja también por el inglés. Antes, con una clave de inglés
@@ -262,7 +218,7 @@ describe("la interfaz no puede tener más castellano fijo que ayer", () => {
     } finally {
       rmSync(mutante, { force: true });
     }
-  });
+  }, 30_000);
 
   it("el texto pendiente de traducir sólo puede bajar", () => {
     const actual: string[] = JSON.parse(execFileSync(process.execPath, [SCRIPT, "--json"], {
@@ -283,7 +239,7 @@ describe("la interfaz no puede tener más castellano fijo que ayer", () => {
         + "o el trinquete deja de vigilar (node scripts/finish-i18n-frontend.cjs --json):\n  "
         + resueltas.join("\n  "),
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("una pantalla que ya se migró no puede volver atrás", () => {
     // Las superficies terminadas se listan aquí con cero. Es lo que convierte

@@ -3,6 +3,7 @@
 import {useEffect,useId,useRef} from "react";
 import { Gauge } from "lucide-react";
 import { LiquidOrb } from "./LiquidOrb";
+import { Ayuda } from "../../ui/Ayuda";
 import {useLanguage} from "@/context/LanguageContext";
 import {numeroOGuion} from "@/lib/formatoNumerico";
 import {etiquetaPPB} from "@/lib/admetEtiquetas";
@@ -79,7 +80,10 @@ export function ResultPropertiesPanel({
         <details className={styles.details}>
           <summary>{t("ux_docking_measures")}</summary>
           <p className={styles.note}>{t("ux_docking_measures_scope")}</p>
-          <dl className={`${styles.rows} ${styles.protocolRows}`}>{physicochemical.filter(item=>item.key).map(item=><div key={item.key} className={styles.row}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+          <dl className={`${styles.rows} ${styles.protocolRows}`}>{physicochemical.filter(item=>item.key).map(item=><div key={item.key} className={styles.row}><dt>
+            {item.label}
+            {item.key==="ligand_efficiency"&&<Ayuda titulo={t("pr_param_le")}>{t("ux_ligand_efficiency_help")}</Ayuda>}
+          </dt><dd>{item.value}</dd></div>)}</dl>
         </details>
       </div>
     </details>
@@ -182,6 +186,9 @@ export function ResultPropertiesPanel({
               />
             </div>
             <div className={styles.admetOrb}>
+              {/* Escala del orbe: -5..+5 logS → 0..100 lineal (50 + logS*10);
+                  fuera de ese rango se satura en 0/100. La etiqueta accesible
+                  dice el valor real en logS, no la posición saturada. */}
               <LiquidOrb
                 value={result.blood_solubility_logs!=null?Math.max(0,Math.min(100,50+result.blood_solubility_logs*10)):0}
                 unavailable={result.blood_solubility_logs==null}
@@ -189,6 +196,9 @@ export function ResultPropertiesPanel({
                 absolute={result.blood_solubility_logs!=null?`${result.blood_solubility_logs.toFixed(2)} logS`:"—"}
                 label={t("pr_param_solubilidad")}
                 source={t("pr_param_admet_ai")}
+                ariaLabel={result.blood_solubility_logs!=null
+                  ?t("ux_admet_solubility_orb_aria",{value:numeroOGuion(result.blood_solubility_logs,2)})
+                  :t("ux_admet_solubility_orb_absent")}
               />
             </div>
           </div>

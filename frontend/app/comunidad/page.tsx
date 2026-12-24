@@ -10,6 +10,7 @@ import { downloadCommunityTarget } from "../../lib/proApi";
 import { fetchBackend } from "../../lib/backendFetch";
 import type { Target as TargetType } from "../../lib/api";
 import { getUserItem } from "../../lib/userStorage";
+import { formatearAfinidad } from "../../lib/formatoNumerico";
 
 interface LeaderboardEntry {
   username: string;
@@ -287,7 +288,7 @@ export default function ComunidadPage() {
                     </div>
                     <div className="flex items-center gap-4">
                       <div className="text-right">
-                        <p className="font-mono text-sm font-bold text-muted">{entry.affinity_kcal?.toFixed(1)}</p>
+                        <p className="font-mono text-sm font-bold text-muted">{formatearAfinidad(entry.affinity_kcal)}</p>
                         <p className="font-mono text-xs uppercase text-dim">{t("auto_61e81e34882d")}</p>
                       </div>
                     </div>

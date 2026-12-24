@@ -13,7 +13,15 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 
-import { hayNumero, numeroOGuion, SIN_DATO, clavePluralDePoses } from "../formatoNumerico";
+import {
+  hayNumero,
+  numeroOGuion,
+  SIN_DATO,
+  clavePluralDePoses,
+  formatearAfinidad,
+  formatearMmgbsa,
+  formatearRmsd,
+} from "../formatoNumerico";
 
 describe("numeroOGuion", () => {
   it("devuelve el guion con null — el caso que rompía la pestaña", () => {
@@ -50,6 +58,31 @@ describe("hayNumero", () => {
     expect(hayNumero(null)).toBe(false);
     expect(hayNumero(undefined)).toBe(false);
     expect(hayNumero(Number.NaN)).toBe(false);
+  });
+});
+
+describe("formateadores de dominio (afinidad, RMSD, MM-GBSA)", () => {
+  it("afinidad: dos decimales, signo ASCII y unidad opcional", () => {
+    expect(formatearAfinidad(-7.1, " kcal/mol")).toBe("-7.10 kcal/mol");
+    expect(formatearAfinidad(-6.57)).toBe("-6.57");
+    expect(formatearAfinidad(1.236, " kcal/mol")).toBe("1.24 kcal/mol");
+    expect(formatearAfinidad(-7.1, " kcal/mol")).not.toContain("−");
+    expect(formatearAfinidad(null, " kcal/mol")).toBe(SIN_DATO);
+    expect(formatearAfinidad(undefined)).toBe(SIN_DATO);
+    expect(formatearAfinidad(Number.NaN)).toBe(SIN_DATO);
+  });
+
+  it("RMSD: dos decimales y unidad opcional", () => {
+    expect(formatearRmsd(0.42, " Å")).toBe("0.42 Å");
+    expect(formatearRmsd(7.3, " Å")).toBe("7.30 Å");
+    expect(formatearRmsd(1.005)).toBe("1.00");
+    expect(formatearRmsd(null, " Å")).toBe(SIN_DATO);
+  });
+
+  it("MM-GBSA: dos decimales y unidad opcional", () => {
+    expect(formatearMmgbsa(-42.5, " kcal/mol")).toBe("-42.50 kcal/mol");
+    expect(formatearMmgbsa(0, " kcal/mol")).toBe("0.00 kcal/mol");
+    expect(formatearMmgbsa(Number.POSITIVE_INFINITY, " kcal/mol")).toBe(SIN_DATO);
   });
 });
 

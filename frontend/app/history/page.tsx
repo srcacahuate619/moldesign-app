@@ -18,6 +18,7 @@ import { pedirPreparacion } from "@/lib/peticionDePreparacion";
 import { pedirMoldex } from "@/lib/peticionDeMoldex";
 import type { EvaluationSummary, HistoryResponse, UserStats } from "../../lib/types";
 import { EmptyState } from "../../components/ui/EmptyState";
+import { formatearAfinidad } from "../../lib/formatoNumerico";
 
 // Con hora: una molécula se evalúa varias veces el mismo día y cada corrida es su
 // propia fila. Sin la hora, dos corridas de la misma molécula con cifras iguales
@@ -494,7 +495,7 @@ export default function HistoryPage() {
                         )}
                       </td>
                       <td className="px-2 py-4 text-center font-mono tabular-nums text-[var(--text)]">
-                        {item.affinity_kcal != null ? `${item.affinity_kcal.toFixed(1)} kcal/mol` : "—"}
+                        {formatearAfinidad(item.affinity_kcal, " kcal/mol")}
                         {/* La afinidad conserva la condición del protocolo de origen. */}
                         {item.protocolo_vigente === false && (
                           <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.08em] text-[var(--categoria-corrigendum)]" title={t("pg_hist_protocolo_d")}>

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bot, Check, Circle, LoaderCircle, Minus, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatearAfinidad } from "@/lib/formatoNumerico";
 import { CURSOR_DEL_CHAT, type DestinoDelCursor } from "@/lib/cursorDelChat";
 
 export const PROGRESO_ENVELOPE = "molchat-ui-progress";
@@ -50,7 +51,7 @@ export function progresoDelChat(dato: unknown): ProgresoDelChat | null {
 
 export const pilotoActivo = (p: ProgresoDelChat | null) => p !== null && (p.phase === "running" || p.phase === "rendering");
 
-const kcal = (v: number) => v.toFixed(1).replace("-", "−");
+const kcal = (v: number) => formatearAfinidad(v);
 
 function Marca({ estado }: { estado: EstadoPaso }) {
   if (estado === "done") return <Check size={13} aria-hidden="true" />;

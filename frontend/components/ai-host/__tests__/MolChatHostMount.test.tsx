@@ -535,7 +535,7 @@ describe("piloto automático", () => {
     expect(screen.getByTestId("molchat-piloto").textContent).toContain("molchat_piloto");
     const burbuja = screen.getByRole("button", { name: "opt_ai_chat_open: Evaluando 2 de 3 · última Vina −6.2" });
     expect(within(burbuja).getByText("cafeína")).not.toBeNull();
-    expect(within(burbuja).getByText("−6.2")).not.toBeNull();
+    expect(within(burbuja).getByText("-6.20")).not.toBeNull();
     expect(within(burbuja).getByText("1/2")).not.toBeNull();
     // El cursor sale de la esquina de MolChat y va al control sobre el que actúa la pestaña.
     const cursor = document.querySelector(".molchat-piloto-cursor") as HTMLElement;

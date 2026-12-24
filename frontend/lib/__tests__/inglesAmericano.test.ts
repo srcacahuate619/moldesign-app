@@ -24,6 +24,7 @@ const BRITANICAS = [
 const RE_BRITANICA = new RegExp(`\\b(${BRITANICAS.join("|")})\\b`, "i");
 const RE_PREFIJO = /\bhaemat/i;
 const MALA_TRADUCCION = /\b(earrings|healing)\b|^it['’]s$/i;
+const FUGA_DE_TRADUCCION = /\banti-dianas\b|\bCI50\b|\bDiana\b/;
 const ESPANOL = /[¿¡ñáéíóúÁÉÍÓÚÑđð]/;
 
 describe("inglés americano en los diccionarios", () => {
@@ -52,6 +53,22 @@ describe("inglés americano en los diccionarios", () => {
       .filter(([, valor]) => ESPANOL.test(valor))
       .map(([clave, valor]) => `${clave}: ${valor}`);
     expect(infractores, infractores.join("\n")).toEqual([]);
+  });
+
+  it("ningún texto inglés conserva anti-dianas, CI50 ni Diana, con controles positivos y negativos", () => {
+    const infractores = Object.entries(TRANSLATIONS.en)
+      .filter(([, valor]) => FUGA_DE_TRADUCCION.test(valor))
+      .map(([clave, valor]) => `${clave}: ${valor}`);
+    expect(infractores, infractores.join("\n")).toEqual([]);
+    for (const malo of ["order anti-dianas against each other", "Cmax / CI50 margin", "Specificity of Diana"]) {
+      expect(FUGA_DE_TRADUCCION.test(malo), malo).toBe(true);
+    }
+    for (const bueno of ["order anti-targets against each other", "Cmax / IC50 margin", "Target specificity"]) {
+      expect(FUGA_DE_TRADUCCION.test(bueno), bueno).toBe(false);
+    }
+    expect(TRANSLATIONS.en.auto_4cce270ad33f).toBe("Target specificity");
+    expect(TRANSLATIONS.en.auto_e2dcdd634166).toContain("anti-targets");
+    expect(TRANSLATIONS.en.auto_2528775f013b).toContain("IC50");
   });
 
   it("el inglés escrito dentro de la página de Preparación (fuera de los diccionarios) tampoco", () => {

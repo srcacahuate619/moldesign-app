@@ -89,7 +89,20 @@ export function useModalFocus(
       window.removeEventListener("keydown", onTab, true);
       document.removeEventListener("focusin", onFocus);
       if (wasTop && previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus({ preventScroll: true });
+        const restaurar = () => {
+          if (previous.isConnected) previous.focus({ preventScroll: true });
+        };
+        restaurar();
+        // React restaura el foco al elemento que lo tenía antes del commit
+        // (restoreSelection) cuando el panel sigue montado durante una salida
+        // animada; se corrige en el microtask siguiente si el foco volvió al
+        // panel o se perdió en <body>.
+        queueMicrotask(() => {
+          const actual = document.activeElement;
+          if (actual !== previous && (panel.contains(actual) || actual === document.body)) {
+            restaurar();
+          }
+        });
       }
     };
   }, [panelRef, active, initialFocus, opener]);

@@ -4,7 +4,7 @@ import { newlyLoadedStructureRef, structureByRef } from "../../../lib/molstarStr
 
 
 import { useLanguage } from "@/context/LanguageContext";
-import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Box, Crosshair, Layers, X, Zap } from "lucide-react";
 import { buildInteractionDashSdfs, extractPocketPdb } from "../../../lib/molstarBolsillo";
@@ -340,6 +340,7 @@ function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false
   const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const layersMenuRef = useRef<HTMLDivElement>(null);
+  const layersMenuId = useId();
   const viewerRef = useRef<any>(null);
   const candidateStructureRef = useRef<string | null>(null);
   // Refs de los nodos raíz por capa en el árbol de Mol*: permiten actualizar ligando, bolsillo 5 Å o
@@ -1158,6 +1159,13 @@ function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false
   }, [isActive, viewerReady]);
 
   const hasData = !!(poseData || proteinData);
+  const posesDisponibles = useMemo(() => {
+    if (!poseData || !poseData.trim()) return 0;
+    const bloques = poseData
+      .split(/^\$\$\$\$[ \t]*(?:\r?\n|$)/m)
+      .filter((bloque) => bloque.trim().length > 0).length;
+    return Math.max(1, bloques);
+  }, [poseData]);
 
   // Modo selección de Mol*: se lee de su propio comportamiento, así el acceso directo y el botón de Mol* no discrepan.
   const [seleccionActiva, setSeleccionActiva] = useState(false);
@@ -1318,7 +1326,7 @@ function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false
               type="button"
               aria-label={t("pr_viewer_molstar_layers_menu")}
               aria-expanded={layersMenuOpen}
-              aria-haspopup="dialog"
+              aria-controls={layersMenuId}
               title={t("pr_viewer_molstar_layers_menu")}
               onClick={() => setLayersMenuOpen((open) => !open)}
               className={`relative flex h-8 w-8 cursor-pointer items-center justify-center transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ae5d04] ${
@@ -1368,8 +1376,7 @@ function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false
 
           {layersMenuOpen && (
             <div
-              role="dialog"
-              aria-label={t("pr_viewer_molstar_layers_menu")}
+              id={layersMenuId}
               className="absolute right-9 top-0 w-[264px] max-w-[calc(100vw-4rem)] border border-[#c9c2b3] bg-[#eeece7] text-[#3b3226] shadow-lg"
             >
               <div className="flex items-center justify-between border-b border-[#d6d0c4] bg-[#e0ddd4] px-2.5 py-1.5">
@@ -1484,16 +1491,25 @@ function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false
       )}
 
       {/* Canvas container - forces the WebGL canvas to span full boundaries */}
-      <div 
-        ref={containerRef} 
-        className="w-full h-full [&_canvas]:!w-full [&_canvas]:!h-full [&_.msp-plugin]:!w-full [&_.msp-plugin]:!h-full [&_.msp-plugin-container]:!w-full [&_.msp-plugin-container]:!h-full [&_.msp-viewport]:!w-full [&_.msp-viewport]:!h-full" 
-        style={canvasStyle} 
+      <div
+        ref={containerRef}
+        role="img"
+        aria-label={t("pr_viewer_aria_3d", {
+          receptor: proteinData?.trim() ? t("pr_viewer_receptor_presente") : t("pr_viewer_receptor_ausente"),
+          poses: posesDisponibles,
+        })}
+        className="w-full h-full [&_canvas]:!w-full [&_canvas]:!h-full [&_.msp-plugin]:!w-full [&_.msp-plugin]:!h-full [&_.msp-plugin-container]:!w-full [&_.msp-plugin-container]:!h-full [&_.msp-viewport]:!w-full [&_.msp-viewport]:!h-full"
+        style={canvasStyle}
       />
 
       {/* Loading HUD */}
       {loading && hasData && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[var(--bg-secondary)] gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--accent-strong)] border-t-transparent" />
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[var(--bg-secondary)] gap-3"
+        >
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-[var(--accent-strong)] border-t-transparent" aria-hidden="true" />
           <span className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--accent-strong)]">{t("auto_a90fff31bba0")}</span>
         </div>
       )}

@@ -926,7 +926,7 @@ export function CaseWorkspace() {
 
         {relocationConflict && (
           <div
-            role="alertdialog"
+            role="alert"
             aria-label={t("ca_ya_registrado")}
             className="border-b border-amber-500/30 bg-[var(--status-warning-bg)] px-4 py-3 text-base leading-6 text-[var(--status-warning-text)] font-sans"
           >
@@ -962,7 +962,7 @@ export function CaseWorkspace() {
 
         {pendingFolder && (
           <div
-            role="alertdialog"
+            role="alert"
             aria-label={t("ca_carpeta_sin_caso")}
             className="border-b border-surface-700 bg-surface-900 px-4 py-3 text-base leading-6 text-zinc-300 font-sans"
           >

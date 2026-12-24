@@ -31,6 +31,7 @@ import { AboutModal } from "./AboutModal";
 import { LegalModal } from "./LegalModal";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useAuth } from "../../lib/auth";
+import { useModalFocus } from "../../hooks/useModalFocus";
 import { getUserItem, removeUserItem } from "../../lib/userStorage";
 import { isSoundMuted, setSoundMuted } from "../../lib/sounds";
 import { PRODUCT } from "@/lib/softwareCatalog";
@@ -91,46 +92,18 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
     setActiveView("options");
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    return () => triggerRef?.current?.focus();
-  }, [isOpen, triggerRef]);
+  useModalFocus(panelRef, {
+    open: isOpen && mounted,
+    onClose,
+    canClose: !childModalOpen,
+    initialFocus: firstControlRef,
+    opener: triggerRef,
+  });
 
   useEffect(() => {
     if (!isOpen) return;
-    const frame = window.requestAnimationFrame(() => firstControlRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
+    firstControlRef.current?.focus();
   }, [activeView, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen || childModalOpen) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-
-      const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      if (!focusable?.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [childModalOpen, isOpen, onClose]);
 
   const toggleSounds = () => {
     const next = !soundsMuted;

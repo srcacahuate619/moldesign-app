@@ -9,6 +9,7 @@ import { useModalFocus } from "@/hooks/useModalFocus";
 import { motion } from "framer-motion";
 import { GitFork, Info, Loader2, X } from "lucide-react";
 import { getSarData, type SarCohort, type SarCohortInfo } from "../../../lib/proApi";
+import { formatearAfinidad } from "../../../lib/formatoNumerico";
 import type { CaseRun } from "../../../lib/cases/types";
 import { ComparacionDePosesEntreCorridas, otrasCorridasDeLaMolecula } from "./ComparacionDePosesEntreCorridas";
 import { PoseComparisonDialog } from "./PoseComparisonDialog";
@@ -202,7 +203,7 @@ function FichaDelAnalogo({ a, t }: { a: SarAnalog; t: (key: string, params?: Rec
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-center">
           <span className="mb-1 block text-sm uppercase tracking-wider text-[var(--text-secondary)]">{t("auto_b918b224065b")}</span>
           <span className={`text-sm font-black ${a.isBase ? "text-[var(--text-secondary)]" : claseDelta(a.delta_affinity)}`}>
-            {a.isBase ? t("pn_sar_baseline") : a.delta_affinity == null ? "—" : `${a.delta_affinity > 0 ? "+" : ""}${a.delta_affinity.toFixed(1)} kcal/mol`}
+            {a.isBase ? t("pn_sar_baseline") : a.delta_affinity == null ? "—" : `${a.delta_affinity > 0 ? "+" : ""}${formatearAfinidad(a.delta_affinity, " kcal/mol")}`}
           </span>
         </div>
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-center">
@@ -366,7 +367,7 @@ export function ProSarTab({
             <div className="shrink-0 text-right font-mono text-sm" title={t("pn_sar_delta_ayuda")}>
               <span className="block text-sm uppercase tracking-wider text-[var(--text-secondary)]">{t("pn_sar_delta_vs_base")}</span>
               <span className={`font-bold ${claseDelta(a.delta_affinity)}`}>
-                {a.delta_affinity == null ? "—" : `${a.delta_affinity > 0 ? "+" : ""}${a.delta_affinity.toFixed(1)}`}
+                {a.delta_affinity == null ? "—" : `${a.delta_affinity > 0 ? "+" : ""}${formatearAfinidad(a.delta_affinity)}`}
               </span>
             </div>
           )}

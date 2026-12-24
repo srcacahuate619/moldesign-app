@@ -62,6 +62,7 @@ import TargetSelectorModal from "../../../components/interfaces/pro/TargetSelect
 import { TRANSLATIONS, useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../lib/auth";
 import { registerNativeJobDestinationResolver } from "../../../lib/nativeJobNotifications";
+import { formatearAfinidad } from "../../../lib/formatoNumerico";
 
 type Paso = "definir" | "comprobar" | "guardar" | "ejecutar" | "evidencia" | "informe";
 
@@ -1365,7 +1366,9 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                       {evidencia.labeled_metrics.controls.map((c) => (
                         <li key={c.source_row_index} className="text-xs text-zinc-600 dark:text-white/60">
                           #{c.source_row_index + 1} {c.source_name ?? "—"} · {etiquetaDeControl(c.control_role, t)} ·{" "}
-                          {c.observed_vina_affinity_kcal_mol?.toFixed(2) ?? t("lo_sin_afinidad")}
+                          {c.observed_vina_affinity_kcal_mol != null
+                            ? formatearAfinidad(c.observed_vina_affinity_kcal_mol)
+                            : t("lo_sin_afinidad")}
                         </li>
                       ))}
                     </ul>
@@ -1443,7 +1446,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                             )}
                           </td>
                           <td className="px-2 py-1.5 font-mono">
-                            {m.observed_vina_affinity_kcal_mol?.toFixed(2) ?? (
+                            {m.observed_vina_affinity_kcal_mol != null ? formatearAfinidad(m.observed_vina_affinity_kcal_mol) : (
                               <span className="text-zinc-500 dark:text-white/60">{t("lo_no_disponible")}</span>
                             )}
                           </td>

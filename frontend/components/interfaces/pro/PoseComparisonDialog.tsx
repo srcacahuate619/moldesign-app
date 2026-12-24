@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { useModalFocus } from "@/hooks/useModalFocus";
 import { AlertTriangle, ArrowLeftRight, Check, Copy, Loader2, Target, X } from "lucide-react";
 import { getEvaluationResult, getPoseFile, getProteinFile } from "../../../lib/api";
+import { formatearAfinidad, formatearRmsd } from "../../../lib/formatoNumerico";
 import { CARBONO_DE_LIGANDO, colorDePoseEnConjunto, CONTACTO_COMPARTIDO } from "../../../lib/visor3d";
 import {
   coincidenciasDePoses,
@@ -661,7 +662,7 @@ export function PoseComparisonDialog({
                             {p.physicallyValid && <Check size={12} className="text-[var(--status-ok-text)]" aria-hidden="true" />}
                           </span>
                           <span className="font-mono text-xs text-[var(--text-secondary)]">
-                            {typeof p.affinity === "number" ? `${p.affinity.toFixed(2)} kcal/mol` : t("pr_pose_coordinates_recorded")}
+                            {typeof p.affinity === "number" ? formatearAfinidad(p.affinity, " kcal/mol") : t("pr_pose_coordinates_recorded")}
                           </span>
                         </button>
                       </div>
@@ -857,7 +858,7 @@ function ControlesDelLado({
           </span>
         </h3>
         <span className="font-mono text-sm text-[var(--text-secondary)]">
-          {typeof fila?.affinity === "number" ? `${fila.affinity.toFixed(2)} kcal/mol` : t("pr_pose_coordinates_recorded")}
+          {typeof fila?.affinity === "number" ? formatearAfinidad(fila.affinity, " kcal/mol") : t("pr_pose_coordinates_recorded")}
         </span>
       </div>
       {opciones.length > 1 && (
@@ -880,9 +881,9 @@ function ControlesDelLado({
             const cerca = coincidencias?.poses.find((c) => c.rank === p.rank)?.rmsd ?? null;
             const esLaMasCercana = coincidencias?.masCercana === p.rank && cerca !== null;
             const nombre = (typeof p.affinity === "number"
-              ? t("pn_cmp3d_pose_chip", { rank: p.rank, kcal: p.affinity.toFixed(2) })
+              ? t("pn_cmp3d_pose_chip", { rank: p.rank, kcal: formatearAfinidad(p.affinity) })
               : t("ev_mmgbsa_pose_numero", { rank: p.rank }))
-              + (cerca !== null ? t("pn_cmp3d_chip_rmsd", { rmsd: cerca.toFixed(2) }) : "")
+              + (cerca !== null ? t("pn_cmp3d_chip_rmsd", { rmsd: formatearRmsd(cerca) }) : "")
               + (esLaMasCercana ? t("pn_cmp3d_chip_cercana") : "");
             return (
               <button
@@ -903,11 +904,11 @@ function ControlesDelLado({
                   {p.rank}
                   {p.physicallyValid && <Check size={11} className="text-[var(--status-ok-text)]" aria-hidden="true" />}
                 </span>
-                {typeof p.affinity === "number" && <span className="text-[var(--text-secondary)]">{p.affinity.toFixed(1)}</span>}
+                {typeof p.affinity === "number" && <span className="text-[var(--text-secondary)]">{formatearAfinidad(p.affinity)}</span>}
                 {cerca !== null && (
                   <span className="flex items-center gap-0.5 text-[10px] text-[var(--status-ok-text)]">
                     {esLaMasCercana && <Target size={9} aria-hidden="true" />}
-                    {cerca.toFixed(2)} Å
+                    {formatearRmsd(cerca, " Å")}
                   </span>
                 )}
               </button>
@@ -970,7 +971,7 @@ function MedidasDeLaComparacion({ estado }: { estado: EstadoDeMedida }) {
     );
   }
 
-  const kcal = (valor: number | null) => (valor === null ? "—" : valor.toFixed(2));
+  const kcal = (valor: number | null) => (valor === null ? "—" : formatearAfinidad(valor));
   const pct = medida.nucleo?.fraccion != null ? Math.round(medida.nucleo.fraccion * 100) : "—";
   const motivo = textoSinDistancia(medida, t);
 
@@ -987,7 +988,7 @@ function MedidasDeLaComparacion({ estado }: { estado: EstadoDeMedida }) {
             {cargando && <Loader2 size={13} className="animate-spin text-[var(--accent-strong)]" aria-hidden="true" />}
           </span>
           <span className="font-mono text-2xl font-black text-[var(--text)]">
-            {medida.disponible && medida.rmsd !== null ? `${medida.rmsd.toFixed(2)} Å` : "—"}
+            {medida.disponible ? formatearRmsd(medida.rmsd, " Å") : "—"}
           </span>
         </div>
         <div className="font-mono text-base text-[var(--text)]">
@@ -995,7 +996,7 @@ function MedidasDeLaComparacion({ estado }: { estado: EstadoDeMedida }) {
           {kcal(medida.vinaIzquierda)} → {kcal(medida.vinaDerecha)}
           {medida.diferenciaComparable && medida.diferenciaVina !== null && (
             <span className="ml-2 text-[var(--text-secondary)]">
-              ({medida.diferenciaVina > 0 ? "+" : ""}{medida.diferenciaVina.toFixed(2)})
+              ({medida.diferenciaVina > 0 ? "+" : ""}{formatearAfinidad(medida.diferenciaVina)})
             </span>
           )}
         </div>

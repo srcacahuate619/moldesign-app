@@ -25,9 +25,11 @@ interface LiquidOrbProps {
   unavailable?: boolean;
   /** Por qué no hay valor. Se muestra en lugar de `source` cuando falta. */
   unavailableNote?: string;
+  /** Etiqueta accesible del orbe cuando la cifra necesita contexto (p. ej. solubilidad en logS). */
+  ariaLabel?: string;
 }
 
-export function LiquidOrb({ value, absolute, label, source, unavailable = false, unavailableNote }: LiquidOrbProps) {
+export function LiquidOrb({ value, absolute, label, source, unavailable = false, unavailableNote, ariaLabel }: LiquidOrbProps) {
   const { t } = useLanguage();
   const numRef = useRef<HTMLSpanElement>(null);
   const orbRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,12 @@ export function LiquidOrb({ value, absolute, label, source, unavailable = false,
   }, [inView, absolute, v]);
 
   return (
-    <div ref={wrapperRef} className="flex flex-col items-center gap-3">
+    <div
+      ref={wrapperRef}
+      role={ariaLabel ? "img" : undefined}
+      aria-label={ariaLabel}
+      className="flex flex-col items-center gap-3"
+    >
       {/* ── Liquid Orb Container (relativo para el overlay del número) ── */}
       <div className="relative w-[150px] h-[150px]">
         {/* Halo radius (box-shadow del color del líquido) */}

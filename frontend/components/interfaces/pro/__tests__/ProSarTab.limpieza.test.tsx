@@ -146,7 +146,7 @@ describe("pulsar un análogo abre directamente el comparador 3D", () => {
     expect(ficha.getByRole("heading", { name: "Mol alto" })).toBeInTheDocument();
     expect(ficha.getByText("Calto")).toBeInTheDocument();
     expect(ficha.getByText(/Núcleo común: 7 de los 7 átomos pesados de la base · cambia \+1 C, \+2 H/)).toBeInTheDocument();
-    expect(ficha.getByText("-1.2 kcal/mol")).toBeInTheDocument();
+    expect(ficha.getByText("-1.20 kcal/mol")).toBeInTheDocument();
     expect(ficha.getByText("QED")).toBeInTheDocument();
     expect(ficha.getByText("0.90")).toBeInTheDocument();
     expect(ficha.getByText("72.0%")).toBeInTheDocument();

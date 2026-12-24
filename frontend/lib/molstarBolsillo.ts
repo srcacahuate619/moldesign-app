@@ -1,4 +1,5 @@
 import type { InteractionDatum } from "./types";
+import { parseAtomRecord } from "./pdb/parse";
 
 export interface InteraccionNormalizada {
   readonly tipo: string;
@@ -125,16 +126,13 @@ export function extractPocketPdb(proteinPdb: string, poseSdf: string, radiusA = 
   const atomLines: Array<{ residueKey: string; line: string }> = [];
 
   for (const rawLine of proteinPdb.replace(/\r\n/g, "\n").split("\n")) {
-    if (!rawLine.startsWith("ATOM  ")) continue;
-    const chain = rawLine[21] ?? " ";
-    const resSeq = rawLine.slice(22, 26).trim();
-    const residueKey = `${chain}:${resSeq}`;
+    const registro = parseAtomRecord(rawLine);
+    if (!registro || registro.recordType !== "ATOM") continue;
+    const residueKey = registro.residueKey;
     atomLines.push({ residueKey, line: rawLine });
 
     if (pocketResidues.has(residueKey)) continue;
-    const x = parseFloat(rawLine.slice(30, 38));
-    const y = parseFloat(rawLine.slice(38, 46));
-    const z = parseFloat(rawLine.slice(46, 54));
+    const { x, y, z } = registro;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
 
     const cx = cell(x);

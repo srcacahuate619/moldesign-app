@@ -1,6 +1,6 @@
 "use client";
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V4 · existing MolDesign tokens */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Download, Eye, FileText, Save, Check, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
@@ -10,9 +10,10 @@ import styles from "./EvaluationActionBar.module.css";
 export const EVALUATION_ACTIONS_OUTLET = "evaluation-actions-outlet";
 
 /** The workspace outlet reserves real space. Standalone previews use a fixed bar plus an equal spacer. */
-export function EvaluationActionBar({ onDownloadReport, onViewReport, onDownloadComplex, onSave, isSaved = false, unavailableReason, integrityAction }: {
+export function EvaluationActionBar({ onDownloadReport, onViewReport, viewReportButtonRef, onDownloadComplex, onSave, isSaved = false, unavailableReason, integrityAction }: {
   onDownloadReport?: () => void | Promise<void>;
   onViewReport?: () => void;
+  viewReportButtonRef?: Ref<HTMLButtonElement>;
   onDownloadComplex?: () => void | Promise<void>;
   onSave?: () => void | Promise<void>;
   isSaved?: boolean;
@@ -58,7 +59,7 @@ export function EvaluationActionBar({ onDownloadReport, onViewReport, onDownload
   return <>
     {standalone && <div className={styles.spacer} aria-hidden="true"/>}
     {createPortal(<nav ref={barRef} data-evaluation-actions="true" aria-label={t("rr_actions_title")} className={`${styles.bar} ${standalone ? styles.fixed : ""}`}>
-      <div className={styles.inner}>{actions.map(({key,label,short,icon:Icon,action,disabled,title}) => <button key={key} type="button" aria-label={label} disabled={!action || disabled}
+      <div className={styles.inner}>{actions.map(({key,label,short,icon:Icon,action,disabled,title}) => <button key={key} ref={key === "preview" ? viewReportButtonRef : undefined} type="button" aria-label={label} disabled={!action || disabled}
         aria-haspopup={key === "integrity" && action ? "dialog" : undefined}
         title={title ?? (!action ? unavailableReason : label)} onClick={() => { void action?.(); }} className={styles.action} data-action={key} data-saved={key === "save" && isSaved} data-integrity-state={key === "integrity" ? integrityAction?.state : undefined}>
         <Icon size={17} className={styles.icon} aria-hidden="true"/>

@@ -16,8 +16,9 @@ import { presentError } from "../../lib/frontendError";
 // Escape cierra SOLO si no hay una creacion en curso — interrumpir a mitad de
 // una escritura en disco dejaria una carpeta a medias.
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useLanguage } from "../../context/LanguageContext";
+import { useModalFocus } from "../../hooks/useModalFocus";
 import { FolderOpen, X } from "lucide-react";
 
 import {
@@ -59,6 +60,8 @@ export interface CreateCaseDialogProps {
    * propietario, 2026-10-04). Si falla o no hay, se vuelve a exigir elegir una carpeta.
    */
   readonly onDefaultDirectory?: () => Promise<{ token: string; displayPath: string } | null>;
+  /** Elemento que abrió el diálogo, para devolverle el foco al cerrar (si no, el foco activo). */
+  readonly opener?: RefObject<HTMLElement | null>;
 }
 
 /** Carpeta contenedora elegida o propuesta. `porDefecto` sólo es presentación. */
@@ -68,9 +71,6 @@ interface CarpetaContenedora {
   readonly porDefecto?: boolean;
 }
 
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 export function CreateCaseDialog({
   open,
   onClose,
@@ -79,6 +79,7 @@ export function CreateCaseDialog({
   storageLabel,
   onPickDirectory,
   onDefaultDirectory,
+  opener,
 }: CreateCaseDialogProps) {
   const { t } = useLanguage();
   const [name, setName] = useState("");
@@ -92,29 +93,29 @@ export function CreateCaseDialog({
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
 
   const titleId = useId();
   const descriptionId = useId();
   const nameErrorId = useId();
 
-  // Recuerda quien abrio el modal para devolverle el foco al cerrar.
+  // Foco inicial en el nombre, trampa de Tab, Escape (sólo si no hay una
+  // creación en curso) y devolución del foco al abridor al cerrar.
+  useModalFocus(dialogRef, {
+    open,
+    onClose,
+    canClose: !submitting,
+    initialFocus: nameRef,
+    opener,
+  });
+
   useEffect(() => {
-    if (open) {
-      openerRef.current = (document.activeElement as HTMLElement) ?? null;
-      setName("");
-      setStudyKind("explore-hypothesis");
-      setDirectory(null);
-      setDefaultFailed(false);
-      setError(null);
-      setSubmitting(false);
-      // El foco va al primer campo, no al contenedor: quien navega con teclado
-      // debe poder escribir sin un Tab extra.
-      window.setTimeout(() => nameRef.current?.focus(), 0);
-    } else if (openerRef.current) {
-      openerRef.current.focus?.();
-      openerRef.current = null;
-    }
+    if (!open) return;
+    setName("");
+    setStudyKind("explore-hypothesis");
+    setDirectory(null);
+    setDefaultFailed(false);
+    setError(null);
+    setSubmitting(false);
   }, [open]);
 
   // La carpeta por defecto se pide al abrir. Crear un caso sólo exige nombrarlo; la persona puede
@@ -135,38 +136,6 @@ export function CreateCaseDialog({
       vigente = false;
     };
   }, [open, requiresDirectory, onDefaultDirectory]);
-
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "Escape") {
-        // Escape NO cierra durante la creacion: hay escritura en disco en curso.
-        if (submitting) {
-          event.preventDefault();
-          return;
-        }
-        event.stopPropagation();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const root = dialogRef.current;
-      if (!root) return;
-      const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement,
-      );
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    },
-    [onClose, submitting],
-  );
 
   if (!open) return null;
 
@@ -230,7 +199,6 @@ export function CreateCaseDialog({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 py-8"
-      onKeyDown={handleKeyDown}
     >
       <div
         ref={dialogRef}

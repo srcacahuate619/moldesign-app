@@ -3,6 +3,7 @@
 import { aaInfoFromName, formatResidueLabel } from "../../../lib/aminoAcidPresentation";
 
 import { appLocale } from "../../../lib/formatoNumerico";
+import { parseAtomRecord, residueKeyOf } from "../../../lib/pdb/parse";
 import { useLanguage } from "@/context/LanguageContext";
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R5 V5 */
 
@@ -154,14 +155,6 @@ const AGUA_COLOR = "#ff8a8a";
 export type GrupoHetero = { clave: string; residuo: string; cadena: string; numero: string; tipo: "metal" | "agua" | "grupo"; atomos: number };
 export type AtomoHetero = { x: number; y: number; z: number; element: string; tipo: GrupoHetero["tipo"]; grupo: string };
 
-/** Elemento de una línea ATOM/HETATM: la columna 77-78 y, si falta, el nombre del átomo. Sin la carga de la columna 79. */
-function elementoDeLaLinea(line: string): string {
-  const declarado = line.slice(76, 78).trim();
-  if (declarado) return declarado.toUpperCase();
-  const nombre = line.slice(12, 16).trim().replace(/[^A-Za-z]/g, "");
-  return (nombre.slice(0, 1) || "C").toUpperCase();
-}
-
 /**
  * Metales, aguas y demás grupos del receptor, con su cadena. Las aguas del depósito se cuentan pero no se devuelven
  * como átomos: son cientos y la receta del catálogo las retira todas.
@@ -170,15 +163,14 @@ export function parsePdbHetero(pdb: string, { conAguas }: { conAguas: boolean })
   const atomos: AtomoHetero[] = [];
   const grupos = new Map<string, GrupoHetero>();
   for (const line of pdb.split("\n")) {
-    if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) continue;
-    const residuo = line.slice(17, 20).trim().toUpperCase();
+    const registro = parseAtomRecord(line);
+    if (!registro) continue;
+    const residuo = registro.resName;
     if (RESIDUOS_DE_PROTEINA.has(residuo)) continue;
-    const x = parseFloat(line.slice(30, 38)), y = parseFloat(line.slice(38, 46)), z = parseFloat(line.slice(46, 54));
-    if (isNaN(x) || isNaN(y) || isNaN(z)) continue;
-    const element = elementoDeLaLinea(line);
+    const { x, y, z, element } = registro;
     const tipo: GrupoHetero["tipo"] = AGUAS.has(residuo) ? "agua" : METALES.has(element) && METALES.has(residuo) ? "metal" : "grupo";
-    const cadena = (line[21] ?? "").trim().toUpperCase();
-    const numero = line.slice(22, 27).trim();
+    const cadena = registro.chain;
+    const numero = `${registro.resSeqRaw}${registro.iCode}`;
     const clave = `${cadena}:${residuo}${numero}`;
     const g = grupos.get(clave) ?? { clave, residuo, cadena, numero, tipo, atomos: 0 };
     g.atomos++;
@@ -234,19 +226,16 @@ function buildHotspotLookup(hotspots: Array<{ name: string }>, fallbackChain?: s
 export function parsePdbAtoms(pdb: string, lookup: Map<string, Set<string>>, chains?: Set<string>): Atom[] {
   const atoms: Atom[] = [];
   for (const line of pdb.split("\n")) {
-    if (!line.startsWith("ATOM") && !line.startsWith("HETATM")) continue;
-    const resName = line.slice(17, 20).trim().toUpperCase();
+    const registro = parseAtomRecord(line);
+    if (!registro) continue;
+    const resName = registro.resName;
     if (!RESIDUOS_DE_PROTEINA.has(resName)) continue;
-    const ch = (line[21] ?? "").trim().toUpperCase();
+    const ch = registro.chain;
     if (chains && chains.size > 0 && !chains.has(ch)) continue;
-    const x = parseFloat(line.slice(30, 38));
-    const y = parseFloat(line.slice(38, 46));
-    const z = parseFloat(line.slice(46, 54));
-    if (isNaN(x) || isNaN(y) || isNaN(z)) continue;
-    const element = elementoDeLaLinea(line);
-    // ¿Este átomo pertenece a un residuo del sitio activo (hotspot)?
-    const resSeq = line.slice(22, 27).trim();
-    const rid = `${resName}${resSeq}`.toUpperCase();
+    const { x, y, z, element } = registro;
+    // ¿Este átomo pertenece a un residuo del sitio activo (hotspot)? El nombre
+    // del residuo conserva el código de inserción (`ASP100A` ≠ `ASP100B`).
+    const rid = `${resName}${registro.resSeqRaw}${registro.iCode}`.toUpperCase();
     const isHotspot = lookup.get(ch)?.has(rid) || lookup.get("*")?.has(rid);
     atoms.push({ x, y, z, element, isHotspot: !!isHotspot, resId: rid, chain: ch });
   }
@@ -275,28 +264,26 @@ export function parsePdbHotspots(pdb: string, hotspots: Array<{ name: string; im
   const result: HotspotMarker[] = [];
   const seen = new Set<string>();
   for (const line of pdb.split("\n")) {
-    if (!line.startsWith("ATOM")) continue;
-    const ch = line[21].trim().toUpperCase();
+    const registro = parseAtomRecord(line);
+    if (!registro || registro.recordType !== "ATOM") continue;
+    const ch = registro.chain;
     if (chains && chains.size > 0 && !chains.has(ch)) continue;
-    const resName = line.slice(17, 20).trim().toUpperCase();
-    const resSeq = line.slice(22, 27).trim();
-    const atomName = line.slice(12, 16).trim().toUpperCase();
-    const rid = `${resName}${resSeq}`.toUpperCase();
+    const resName = registro.resName;
+    const atomName = registro.name.toUpperCase();
     if (atomName !== "CA") continue;
+    const rid = `${resName}${registro.resSeqRaw}${registro.iCode}`.toUpperCase();
     const hit = lookup.get(ch)?.has(rid) || lookup.get("*")?.has(rid);
     if (!hit) continue;
-    const key = `${ch}:${rid}`;
+    const key = `${resName}:${residueKeyOf(ch, registro.resSeq, registro.iCode)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    try {
-      result.push({
-        x: parseFloat(line.slice(30, 38)),
-        y: parseFloat(line.slice(38, 46)),
-        z: parseFloat(line.slice(46, 54)),
-        name: `${ch}:${rid}`,
-        importance: impByRid.get(key) ?? impByRid.get(`*:${rid}`) ?? 0.5,
-      });
-    } catch { /* skip */ }
+    result.push({
+      x: registro.x,
+      y: registro.y,
+      z: registro.z,
+      name: `${ch}:${rid}`,
+      importance: impByRid.get(`${ch}:${rid}`) ?? impByRid.get(`*:${rid}`) ?? 0.5,
+    });
   }
   return result;
 }
@@ -1292,6 +1279,10 @@ function Web3DViewer({ proteinData, poseData, interactions, hotspots = SIN_HOTSP
       texto: t(showHetero ? "pn_w3d_ocultar_hetero" : "pn_w3d_ver_hetero"), titulo: origenDelHetero, sinDatos: !hayHetero },
   ];
 
+  const posesDisponibles = poseData
+    ? Math.max(1, poseData.split(/^\$\$\$\$[ \t]*(?:\r?\n|$)/m).filter((bloque) => bloque.trim().length > 0).length)
+    : 0;
+
   return (
     <div
       ref={raiz}
@@ -1299,6 +1290,14 @@ function Web3DViewer({ proteinData, poseData, interactions, hotspots = SIN_HOTSP
       onContextMenu={(e) => e.preventDefault()}
       className={pantalla.enVentana ? "fixed inset-0 z-[110] isolate overflow-hidden bg-[#05080f]" : "relative isolate h-full w-full overflow-hidden bg-[#05080f]"}
     >
+      <div
+        role="img"
+        aria-label={t("pr_viewer_aria_3d", {
+          receptor: proteinData?.trim() ? t("pr_viewer_receptor_presente") : t("pr_viewer_receptor_ausente"),
+          poses: posesDisponibles,
+        })}
+        className="h-full w-full"
+      >
       <Canvas
         camera={{ position: [focusCenter[0] + focusDistance * 0.8, focusCenter[1] + focusDistance * 0.6, focusCenter[2] + focusDistance], fov: 45 }}
         className="cursor-move"
@@ -1370,6 +1369,7 @@ function Web3DViewer({ proteinData, poseData, interactions, hotspots = SIN_HOTSP
         {gridInfo && <GridBox gridInfo={gridInfo} />}
         <CameraRig center={focusCenter} distance={focusDistance} externalCamera={externalCamera} onCameraChange={onCameraChange} active={active} />
       </Canvas>
+      </div>
 
       {/* ── Esquina superior izquierda: cambio de visor y resumen ──
           El cambio de visor vivía abajo a la derecha, justo debajo de la burbuja de MolChat, que lo tapaba. */}

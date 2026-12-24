@@ -90,6 +90,9 @@ export const resultados = {
 
     "ux_docking_measures": "Eficiencias y umbral del protocolo",
     "ux_docking_measures_scope": "Medidas derivadas y umbrales registrados. Se interpretan dentro del protocolo, no como mediciones experimentales.",
+    "ux_ligand_efficiency_help": "Eficiencia de ligando: puntuación de Vina (kcal/mol) dividida por el número de átomos pesados. Deriva del score de Vina, cuya dispersión típica frente a afinidades experimentales es de ±2 kcal/mol; sirve para comparar moléculas de una misma serie y protocolo, no como una constante experimental ni para predecir potencia.",
+    "ux_admet_solubility_orb_aria": "Solubilidad: {value} logS; el orbe representa la escala lineal de -5 a +5 logS y se satura fuera de ese rango.",
+    "ux_admet_solubility_orb_absent": "Solubilidad: sin dato en logS",
 
     "ux_species_brief": "Las poses y los descriptores pueden corresponder a especies distintas. Consulta sus identidades y las alternativas sin resolver.",
     "ux_species_details": "Identidades y criterio de asignación",
@@ -409,6 +412,9 @@ export const resultados = {
 
     "ux_docking_measures": "Efficiencies and protocol threshold",
     "ux_docking_measures_scope": "Recorded derived measures and thresholds. Interpret them within the protocol, not as experimental measurements.",
+    "ux_ligand_efficiency_help": "Ligand efficiency: Vina score (kcal/mol) divided by the number of heavy atoms. It derives from the Vina score, whose typical dispersion against experimental affinities is about ±2 kcal/mol; it is useful for comparing molecules within the same series and protocol, not as an experimental constant or to predict potency.",
+    "ux_admet_solubility_orb_aria": "Solubility: {value} logS; the orb represents the linear -5 to +5 logS scale and saturates outside that range.",
+    "ux_admet_solubility_orb_absent": "Solubility: no logS value",
 
     "ux_species_brief": "Poses and descriptors may refer to different species. Review their identities and unresolved alternatives.",
     "ux_species_details": "Identities and assignment criteria",

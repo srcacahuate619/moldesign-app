@@ -158,7 +158,7 @@ describe("poses de péptido sin RMSD medido", () => {
     );
     const poseOne = screen.getByRole("button", { name: "Ver controles físicos de la pose #1" });
     const poseTwo = screen.getByRole("button", { name: "Ver controles físicos de la pose #2" });
-    expect(poseOne).toHaveTextContent(/0\.0 \/ — Å/);
-    expect(poseTwo).toHaveTextContent(/— \/ 2\.4 Å/);
+    expect(poseOne).toHaveTextContent(/0\.00 \/ — Å/);
+    expect(poseTwo).toHaveTextContent(/— \/ 2\.40 Å/);
   });
 });

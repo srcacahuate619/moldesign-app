@@ -419,7 +419,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                   className="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] text-xs text-[var(--text)] hover:text-[var(--text)] hover:border-[var(--accent-strong)] transition-colors cursor-pointer text-left"
                 >
                   <FileText className="w-4 h-4 shrink-0 text-[var(--accent-strong)]" />
-                  <span className="truncate">{file ? file.name : t("pr_rp_sin_archivo")}</span>
+                  <span className="truncate" title={file ? file.name : undefined}>{file ? file.name : t("pr_rp_sin_archivo")}</span>
                   <span className="ml-auto shrink-0 text-[var(--accent-strong)]">{t("pr_rp_elegir_archivo")}</span>
                 </button>
                 <p className="mt-1 text-[11px] text-[var(--text-secondary)] leading-relaxed">
@@ -572,7 +572,13 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
                 ) : (
                   <>
                     {file ? <CheckCircle2 className="w-4 h-4 text-[var(--accent-strong)]" /> : <Upload className="w-4 h-4 text-[var(--accent-strong)]" />}
-                    {file ? t("pr_custom_process_file", { name: file.name.substring(0, 15) }) : t("pr_custom_select_file")}
+                    {file ? (
+                      <span className="min-w-0 truncate" title={file.name}>
+                        {t("pr_custom_process_file", { name: file.name })}
+                      </span>
+                    ) : (
+                      t("pr_custom_select_file")
+                    )}
                   </>
                 )}
               </button>

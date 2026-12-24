@@ -46,7 +46,7 @@ describe.each(["es", "en"] as const)("QA2-007: historial sin score agregado (%s)
   it("retira score y agregados, conservando afinidad, corrida y condición del protocolo", async () => {
     state.locale = locale;
     render(<HistoryPage />);
-    await screen.findByText("-6.6 kcal/mol");
+    await screen.findByText("-6.57 kcal/mol");
     expect(screen.getByText(/run-qa2…/)).toBeInTheDocument();
     expect(screen.getByText(locale === "es" ? "Protocolo anterior" : "Earlier protocol")).toBeInTheDocument();
     expect(screen.queryAllByText("35.7")).toHaveLength(0);
@@ -67,8 +67,8 @@ it("QA2-010: muestra las dos corridas y descarga el recibo de la fila elegida", 
     { ...item, task_id: "new-run-002", affinity_kcal: -8.2, blockchain_tx_id: null },
   ] });
   render(<HistoryPage />);
-  await screen.findByText("-6.1 kcal/mol");
-  expect(screen.getByText("-8.2 kcal/mol")).toBeInTheDocument();
+  await screen.findByText("-6.10 kcal/mol");
+  expect(screen.getByText("-8.20 kcal/mol")).toBeInTheDocument();
   expect(screen.getAllByRole("row")).toHaveLength(3);
   fireEvent.click(screen.getByRole("button", { name: /descargar recibo/i }));
   await waitFor(() => expect(downloadRunReceipt).toHaveBeenCalledWith("old-run-001"));
@@ -115,7 +115,7 @@ it("HI-05: filtra por receptor, estado y SMILES, invierte orden y enlaza por tas
   const offMoldex = escucharPeticionesDeMoldex(moldexSpy);
   try {
     render(<HistoryPage />);
-    await screen.findByText("-6.6 kcal/mol");
+    await screen.findByText("-6.57 kcal/mol");
 
     // Enlace a Preparación con el task_id exacto y enlace a Moldex con molecule_id + task_id
     fireEvent.click(screen.getByRole("link", { name: /Auditar corrida/i }));
