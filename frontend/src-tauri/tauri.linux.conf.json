@@ -8,7 +8,10 @@
     "shortDescription": "Evidencia estructural reproducible para investigación",
     "linux": {
       "deb": {
-        "section": "science"
+        "section": "science",
+        "depends": [
+          "libglib2.0-bin"
+        ]
       }
     }
   }

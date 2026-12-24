@@ -90,6 +90,13 @@ except ImportError:  # pragma: no cover - un clon puede no traer el ayudante
 
 consola_utf8()
 
+from openbabel_comun import (
+    SCHEMA_VERSION,
+    VERSION_REPORTADA,
+    serializar,
+    sha256,
+    verificar_conversion_real,
+)
 from vc_runtime_source import validated_vc_runtime_dir  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -107,8 +114,6 @@ LIBS_WHEEL = RAIZ / "python-embed" / "Lib" / "site-packages" / "openbabel_wheel.
 
 #: Texto íntegro de la GPLv2 que ya se distribuye con el producto.
 GPL2_EN_EL_ARBOL = RAIZ / "frontend" / "public" / "legal" / "licenses" / "OpenBabel-GPL-2.0.txt"
-
-SCHEMA_VERSION = 1
 
 # ── Procedencia verificada ───────────────────────────────────────────────
 #
@@ -131,26 +136,11 @@ PROCEDENCIA = {
     "licencia_spdx": "GPL-2.0-only",
 }
 
-#: Lo que el ejecutable contesta a `-V`. Open Babel 3.1.1 fue una publicación de
-#: corrección de empaquetado y **no** actualizó la cadena de versión interna:
-#: el binario sigue diciendo 3.1.0. Se declara el valor MEDIDO y no el
-#: esperado, porque una guarda que compara contra un número inventado sólo
-#: comprueba la imaginación de quien la escribió.
-VERSION_REPORTADA = "3.1.0"
-
 #: Runtime de Visual C++ que obabel necesita y que Windows limpio no tiene.
 #: `bundle_helper` ya resuelve esto para el instalador; aquí se resuelve
 #: también para el árbol de desarrollo, para que dev y bundle ejecuten el mismo
 #: conjunto de archivos.
 ORIGENES_DLL = (LIBS_WHEEL, RAIZ / "python-embed")
-
-
-def sha256(ruta: Path) -> str:
-    digest = hashlib.sha256()
-    with ruta.open("rb") as handle:
-        for bloque in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(bloque)
-    return digest.hexdigest()
 
 
 def _redist_msvc() -> list[Path]:
@@ -395,60 +385,12 @@ def construir_manifiesto(destino: Path, origenes: dict[str, str]) -> dict:
     }
 
 
-def serializar(manifiesto: dict) -> str:
-    return json.dumps(manifiesto, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-
-
 def _conversion_real(destino: Path) -> str:
-    """Ejecuta una conversión PDBQT→SDF con el binario recién staged.
-
-    No se da por buena una copia de archivos: si el programa no convierte una
-    molécula, no está empaquetado, está depositado.
-    """
-    exe = destino / "bin" / "obabel.exe"
-    muestra = "\n".join(
-        [
-            "ROOT",
-            "ATOM      1  C   UNL     1       0.000   0.000   0.000  1.00  0.00     0.000 C ",
-            "ATOM      2  C   UNL     1       1.520   0.000   0.000  1.00  0.00     0.000 C ",
-            "ATOM      3  O   UNL     1       2.100   1.080   0.000  1.00  0.00    -0.270 OA",
-            "ENDROOT",
-            "TORSDOF 0",
-            "",
-        ]
+    """Ejecuta una conversión PDBQT→SDF con el binario recién staged (puerta G6)."""
+    return verificar_conversion_real(
+        destino / "bin" / "obabel.exe",
+        version_esperada=VERSION_REPORTADA,
     )
-    with tempfile.TemporaryDirectory(prefix="ob-stage-") as tmp:
-        entrada = Path(tmp) / "in.pdbqt"
-        salida = Path(tmp) / "out.sdf"
-        entrada.write_text(muestra, encoding="utf-8")
-        proceso = subprocess.run(
-            [str(exe), "-ipdbqt", str(entrada), "-osdf", "-O", str(salida)],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-        )
-        if proceso.returncode != 0 or not salida.is_file():
-            raise SystemExit(
-                "El Open Babel staged no convierte PDBQT→SDF:\n"
-                f"  exit={proceso.returncode}\n  stderr={proceso.stderr[-800:]}"
-            )
-        texto = salida.read_text(encoding="utf-8", errors="replace")
-    if "$$$$" not in texto or "V2000" not in texto:
-        raise SystemExit("El SDF producido por el Open Babel staged no es válido.")
-    version = subprocess.run(
-        [str(exe), "-V"], capture_output=True, text=True, encoding="utf-8",
-        errors="replace", timeout=30,
-    )
-    reportada = (version.stdout or version.stderr).strip()
-    if VERSION_REPORTADA not in reportada:
-        raise SystemExit(
-            f"El binario staged contesta {reportada!r}, no la versión declarada "
-            f"{VERSION_REPORTADA!r}. Actualiza VERSION_REPORTADA sólo si de verdad "
-            "cambió el programa."
-        )
-    return reportada
 
 
 def main() -> int:

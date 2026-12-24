@@ -10,6 +10,9 @@
 #
 # Estas rutas se marcan `-text`: git nunca toca sus bytes.
 
+# Scripts POSIX: nunca CRLF aunque se editen desde Windows (auditoría 1.0.4 D7).
+*.sh                              text eol=lf
+
 # Manifiesto de modelos y los artefactos que el mismo hashea.
 # Instantaneas byte a byte del dossier espanol usado como contrato de compatibilidad.
 backend/tests/snapshots/dossier_es/**  -text

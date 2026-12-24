@@ -35,26 +35,23 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rutas_plataforma import (
+    ES_LINUX,
+    OBABEL_MANIFIESTO,
+    OBABEL_REL,
+    PYTHON_REL,
+    VINA_REL,
+    site_packages_de,
+)
 from vc_runtime_source import validated_vc_runtime_dir
 
 # ── Plataforma ────────────────────────────────────────────────────────────
 #
 # El bundle de Linux tiene la MISMA disposición que el de Windows
 # (`resources/python`, `resources/backend`, `resources/tools/...`), que es la
-# que resuelve `frontend/src-tauri/src/backend.rs`; cambian los nombres de los
-# binarios y desaparece lo que sólo existe en Windows: el runtime de Visual C++
-# (vc-runtime), el cierre de DLLs por tablas de importación PE y la traza
-# instrumentada de Vina (`vina_trace.exe`, compilado con MSYS2; en Linux la
-# búsqueda corre con el Vina oficial y `search_trace.instrumented` declara que
-# no hay traza).
-ES_LINUX = sys.platform.startswith("linux")
-PYTHON_REL = Path("python/python") if ES_LINUX else Path("python/python.exe")
-VINA_REL = Path("tools/vina/vina") if ES_LINUX else Path("tools/vina/vina.exe")
-OBABEL_REL = Path("tools/openbabel/bin/obabel") if ES_LINUX else Path("tools/openbabel/bin/obabel.exe")
-OBABEL_MANIFIESTO = "openbabel-manifest.linux.json" if ES_LINUX else "openbabel-manifest.json"
-SITE_PACKAGES_REL = (
-    Path("python/lib/python3.11/site-packages") if ES_LINUX else Path("python/Lib/site-packages")
-)
+# que resuelve `frontend/src-tauri/src/backend.rs`; las constantes de plataforma
+# viven en `scripts/rutas_plataforma.py` (una sola fuente de verdad).
+SITE_PACKAGES_REL = site_packages_de(Path("python"))
 
 
 IgnoreFunction = Callable[[str, list[str]], set[str]]
@@ -87,9 +84,13 @@ COMMON_DIRS = {
 OPENBABEL_BINDINGS_DIRS = {
     "openbabel",                       # el paquete Python del wheel
     "openbabel_wheel.libs",            # sus DLLs privadas
+    # padelpy empaqueta PaDEL-Descriptor.jar bajo AGPL-3.0 y ningún módulo lo
+    # importa; excluirlo aquí impide que vuelva a colarse en el bundle.
+    "padelpy",
 }
 OPENBABEL_BINDINGS_FILES = (
     "openbabel_wheel-*.dist-info",     # metadatos de la distribución
+    "padelpy-*.dist-info",             # metadatos AGPL-3.0 sin uso
     "_openbabel*.pyd",
     "pybel.py",
     "obabel.exe",                      # el lanzador de pip en python/Scripts

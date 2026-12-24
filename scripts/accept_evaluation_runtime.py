@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from rutas_plataforma import PYTHON_BIN, VINA_BIN  # noqa: E402
+from rutas_plataforma import ES_WINDOWS, PYTHON_BIN, VINA_BIN  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -159,7 +159,7 @@ def entorno_runtime(data_dir: Path, vina_tmp: Path) -> dict[str, str]:
         "PYTHONUTF8": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     })
-    if PYTHON_BIN == "python.exe":
+    if ES_WINDOWS:
         env.update({
             "MEEKO_PREPARE_RECEPTOR_PATH": str(PYTHON.parent / "Scripts" / "mk_prepare_receptor.exe"),
             "MEEKO_PREPARE_LIGAND_PATH": str(PYTHON.parent / "Scripts" / "mk_prepare_ligand.exe"),
@@ -322,13 +322,13 @@ def _golden_actual(result: dict[str, Any]) -> dict[str, Any]:
 # −5,634 en Windows. Cada plataforma tiene su golden, y el de Linux se escribe
 # desde una corrida real con `--escribir-golden-linux`.
 GOLDEN_E2E = ROOT / "backend" / "tests" / "goldens" / (
-    "e2e_vina_3f75.json" if PYTHON_BIN == "python.exe" else "e2e_vina_3f75.linux.json"
+    "e2e_vina_3f75.json" if ES_WINDOWS else "e2e_vina_3f75.linux.json"
 )
 ESCRIBIR_GOLDEN_LINUX = "--escribir-golden-linux" in sys.argv
 
 
 def _escribir_golden_linux(pro: dict[str, Any], normal: dict[str, Any]) -> None:
-    if PYTHON_BIN == "python.exe":
+    if ES_WINDOWS:
         raise SystemExit("--escribir-golden-linux sólo tiene sentido en Linux.")
     vina = Path(VINA_EXE)
     cuerpo = {
@@ -359,7 +359,7 @@ def check_e2e_golden(pro: dict[str, Any], normal: dict[str, Any], data_dir: Path
     for label, result in (("pro", pro), ("normal", normal)):
         execution = (result.get("docking_protocol") or {}).get("execution_provenance") or {}
         trace = execution.get("search_trace") or {}
-        if not trace and PYTHON_BIN != "python.exe":
+        if not trace and not ES_WINDOWS:
             # La traza la produce `vina_trace.exe`, que sólo existe para Windows
             # (build_vina_trace.py, MSYS2). En Linux `search_trace.instrumented`
             # declara que no hay traza y la corrida no la lleva: se dice, no se salta en silencio.

@@ -67,9 +67,11 @@ except ImportError:  # pragma: no cover - un clon puede no traer el ayudante
 consola_utf8()
 
 
+from rutas_plataforma import ES_WINDOWS, PYTHON_BIN, python_de
+
 RAIZ = Path(__file__).resolve().parents[1]
-PYTHON_EMBED = RAIZ / "python-embed" / "python.exe"
-SALIDA = RAIZ / "backend" / "requirements-embed.lock.txt"
+PYTHON_EMBED = python_de(RAIZ / "python-embed")
+SALIDA = RAIZ / "backend" / ("requirements-embed.lock.txt" if ES_WINDOWS else "requirements-embed.linux.lock.txt")
 
 #: Se le pregunta al intérprete empaquetado, no al del desarrollador. Es la
 #: misma técnica que usa `generate_sbom.py`, y por el mismo motivo: en esta
@@ -114,13 +116,18 @@ def inventario() -> dict:
 def serializar(datos: dict) -> str:
     version = datos["python"]
     paquetes = datos["paquetes"]
+    plataforma_txt = (
+        f"# Windows x86-64. Medido preguntándole al propio `python-embed/{PYTHON_BIN}`,"
+        if ES_WINDOWS
+        else f"# Linux x86-64. Medido preguntándole al propio `python-embed/{PYTHON_BIN}`,"
+    )
     lineas = [
-        "# requirements-embed.lock.txt",
+        f"# {SALIDA.name}",
         "#",
         "# GENERADO. No editar a mano: `python scripts/lock_embedded_runtime.py`.",
         "#",
         f"# Inventario EXACTO del intérprete que se distribuye: CPython {version},",
-        "# Windows x86-64. Medido preguntándole al propio `python-embed/python.exe`,",
+        plataforma_txt,
         "# no resuelto contra el entorno del desarrollador.",
         "#",
         "# POR QUÉ EXISTE, aparte de `requirements-desktop.lock.txt`. Ese otro",

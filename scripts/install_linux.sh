@@ -37,6 +37,7 @@ Uso: bash scripts/install_linux.sh [opciones]
                                      sin construir
   --no-install      | --sin-instalar construye el .deb pero no lo instala
   --no-system       | --sin-sistema  no toca paquetes del sistema (no pide contraseña)
+  --uninstall       | --desinstalar  desinstala el paquete mol-design (conserva tus datos de ~/MolDesign)
   -h, --help        | --ayuda        esta ayuda
 
 Sólo rehace lo que cambió; la cadena de puertas del build corre siempre entera.
@@ -55,6 +56,7 @@ Usage: bash scripts/install_linux.sh [options]
                                      without building
   --no-install      | --sin-instalar build the .deb but do not install it
   --no-system       | --sin-sistema  do not touch system packages (no password prompt)
+  --uninstall       | --desinstalar  remove the mol-design package (keeps your ~/MolDesign data)
   -h, --help        | --ayuda        this help
 
 Only redoes what changed; the build's gate chain always runs in full.
@@ -68,6 +70,7 @@ ACTUALIZAR=0
 SOLO_PREPARAR=0
 INSTALAR=1
 SISTEMA=1
+DESINSTALAR=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -76,6 +79,7 @@ while [ $# -gt 0 ]; do
     --prepare-only|--solo-preparar) SOLO_PREPARAR=1 ;;
     --no-install|--sin-instalar) INSTALAR=0 ;;
     --no-system|--sin-sistema) SISTEMA=0 ;;
+    --uninstall|--desinstalar) DESINSTALAR=1 ;;
     -h|--help|--ayuda) ayuda; exit 0 ;;
     *) echo "$(m "opción desconocida: $1 (usa --help)" "unknown option: $1 (see --help)")" >&2; exit 2 ;;
   esac
@@ -124,6 +128,21 @@ cd "$RAIZ"
 LOG_DIR="$RAIZ/logs"; mkdir -p "$LOG_DIR"
 INICIO=$(date +%s)
 
+# ── 0. Desinstalar (si se pidió --uninstall) ──────────────────────────────────
+if [ "$DESINSTALAR" = 1 ]; then
+  paso "$(m "Desinstalando MolDesign" "Uninstalling MolDesign")"
+  if dpkg-query -W -f='${Status}' mol-design 2>/dev/null | grep -q "install ok installed"; then
+    como_root apt-get remove -y mol-design
+    nota "$(m "paquete mol-design desinstalado (tus datos en ~/MolDesign se conservaron)" \
+              "mol-design package removed (your data in ~/MolDesign was preserved)")"
+  else
+    nota "$(m "mol-design no estaba instalado" "mol-design was not installed")"
+  fi
+  nota "$(m "cachés opcionales de desarrollo (no se borran automáticamente): ~/.local/share/moldesign-node, tmp/descargas-linux, python-embed/" \
+            "optional dev caches (not deleted automatically): ~/.local/share/moldesign-node, tmp/descargas-linux, python-embed/")"
+  exit 0
+fi
+
 # ── 1. Actualizar desde la rama de Windows (publicada en origin/main) ─────────
 if [ "$ACTUALIZAR" = 1 ]; then
   paso "$(m "Actualizando desde $ORIGEN" "Upgrading from $ORIGEN")"
@@ -154,7 +173,7 @@ The 'linux' branch was left untouched. Resolve the merge by hand (git merge $ORI
 fi
 
 # ── 2. Paquetes del sistema ───────────────────────────────────────────────────
-PAQUETES=(build-essential curl wget file git xz-utils libwebkit2gtk-4.1-dev libxdo-dev libssl-dev
+PAQUETES=(build-essential curl wget file git xz-utils libglib2.0-bin libwebkit2gtk-4.1-dev libxdo-dev libssl-dev
           libayatana-appindicator3-dev librsvg2-dev patchelf python3)
 if [ "$SISTEMA" = 1 ]; then
   paso "$(m "Paquetes del sistema" "System packages")"
@@ -181,17 +200,16 @@ if ! command -v cargo >/dev/null; then
   # shellcheck disable=SC1091
   . "$HOME/.cargo/env"
 fi
+NODE_VERSION="v24.22.0"
+NODE_ARCHIVE="node-${NODE_VERSION}-linux-x64.tar.xz"
+NODE_SHA="cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008"
 NODE_LOCAL="$HOME/.local/share/moldesign-node"
 [ -x "$NODE_LOCAL/bin/node" ] && export PATH="$NODE_LOCAL/bin:$PATH"
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 24 ]; then
-  nota "$(m "instalando Node 24 en $NODE_LOCAL (sin root)" "installing Node 24 into $NODE_LOCAL (no root)")"
-  base="https://nodejs.org/dist/latest-v24.x"
-  sumas="$(curl -fsSL "$base/SHASUMS256.txt")"
-  archivo="$(awk '/linux-x64.tar.xz$/ {print $2}' <<<"$sumas")"
-  sha="$(awk '/linux-x64.tar.xz$/ {print $1}' <<<"$sumas")"
-  descarga "$base/$archivo" "$sha" "$CACHE/$archivo"
+  nota "$(m "instalando Node ${NODE_VERSION} fijado en $NODE_LOCAL (sin root)" "installing pinned Node ${NODE_VERSION} into $NODE_LOCAL (no root)")"
+  descarga "https://nodejs.org/dist/${NODE_VERSION}/${NODE_ARCHIVE}" "$NODE_SHA" "$CACHE/$NODE_ARCHIVE"
   rm -rf "$NODE_LOCAL"; mkdir -p "$NODE_LOCAL"
-  tar xJf "$CACHE/$archivo" -C "$NODE_LOCAL" --strip-components=1
+  tar xJf "$CACHE/$NODE_ARCHIVE" -C "$NODE_LOCAL" --strip-components=1
   export PATH="$NODE_LOCAL/bin:$PATH"
 fi
 if ! command -v uv >/dev/null; then
@@ -274,7 +292,7 @@ fi
 # ── 7. Construir: puertas + release + .deb + sello ───────────────────────────
 nucleos="$(nproc)"
 carga="$(cut -d' ' -f1 /proc/loadavg)"
-if awk -v c="$carga" -v n="$nucleos" 'BEGIN {exit !(c > n)}'; then
+if LC_ALL=C awk -v c="$carga" -v n="$nucleos" 'BEGIN {exit !(c > n)}'; then
   nota "$(m "AVISO: carga $carga con $nucleos núcleos. La puerta de evaluación tiene 120 s por contrato" \
             "WARNING: load $carga on $nucleos cores. The evaluation gate allows 120 s per contract")"
   nota "$(m "y puede caer por falta de CPU; si cae, vuelve a correr el script con la máquina más libre." \
@@ -298,6 +316,11 @@ DEB="$RAIZ/frontend/src-tauri/target/release/bundle/deb/MolDesign_${VERSION}_amd
 [ "$(sha_de "$DEB")" = "$(cut -d' ' -f1 "$DEB.sha256")" ] \
   || falla "$(m "el .deb no coincide con su sello $DEB.sha256" "the .deb does not match its seal $DEB.sha256")"
 nota "$(m "paquete" "package"): ${DEB#"$RAIZ"/} ($(du -h "$DEB" | cut -f1), $(m "sellado" "sealed"))"
+# Conservar el manifiesto de hashes del runtime staged junto al .deb para poder
+# re-auditarlo sin reconstruir los ~3 GB desempaquetados que Tauri deja atrás.
+if [ -f "$RAIZ/frontend/src-tauri/resources/runtime-manifest.json" ]; then
+  cp "$RAIZ/frontend/src-tauri/resources/runtime-manifest.json" "${DEB}.runtime-manifest.json"
+fi
 # El árbol desempaquetado que Tauri deja junto al .deb (~3 GB) ya no sirve: el sello cubre el .deb.
 rm -rf "${DEB%.deb}"
 

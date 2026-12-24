@@ -16,11 +16,16 @@ import sys
 from pathlib import Path
 
 ES_WINDOWS = sys.platform == "win32"
+ES_LINUX = sys.platform.startswith("linux")
 
 PYTHON_BIN = "python.exe" if ES_WINDOWS else "python"
 VINA_BIN = "vina.exe" if ES_WINDOWS else "vina"
 OBABEL_BIN = "obabel.exe" if ES_WINDOWS else "obabel"
 OBABEL_MANIFIESTO = "openbabel-manifest.json" if ES_WINDOWS else "openbabel-manifest.linux.json"
+
+PYTHON_REL = Path("python") / PYTHON_BIN
+VINA_REL = Path("tools/vina") / VINA_BIN
+OBABEL_REL = Path("tools/openbabel/bin") / OBABEL_BIN
 
 
 def python_de(carpeta_python: Path) -> Path:
@@ -29,9 +34,16 @@ def python_de(carpeta_python: Path) -> Path:
 
 
 def site_packages_de(carpeta_python: Path) -> Path:
+    """Resuelve `site-packages` sin fijar una versión menor de Python en POSIX."""
     if ES_WINDOWS:
         return carpeta_python / "Lib" / "site-packages"
-    return carpeta_python / "lib" / "python3.11" / "site-packages"
+    lib_dir = carpeta_python / "lib"
+    if lib_dir.is_dir():
+        candidatas = sorted(lib_dir.glob("python3.*/site-packages"))
+        if candidatas:
+            return candidatas[0]
+    ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    return lib_dir / ver / "site-packages"
 
 
 def vina_de(carpeta_tools: Path) -> Path:

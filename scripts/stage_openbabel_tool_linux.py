@@ -43,15 +43,23 @@ conviven y el adaptador elige por plataforma.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
 import stat
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from openbabel_comun import (
+    MUESTRA_PDBQT,
+    SCHEMA_VERSION,
+    VERSION_REPORTADA as VERSION_INTERNA,
+    serializar,
+    sha256,
+    verificar_conversion_real,
+)
+from rutas_plataforma import site_packages_de
 
 RAIZ = Path(__file__).resolve().parents[1]
 DESTINO = RAIZ / "tools" / "openbabel"
@@ -59,12 +67,10 @@ MANIFIESTO = DESTINO / "openbabel-manifest.linux.json"
 LICENCIA = DESTINO / "LICENSE-GPL-2.0.txt"
 GPL2_EN_EL_ARBOL = RAIZ / "frontend" / "public" / "legal" / "licenses" / "OpenBabel-GPL-2.0.txt"
 
-SITE = RAIZ / "python-embed" / "lib" / "python3.11" / "site-packages"
+SITE = site_packages_de(RAIZ / "python-embed")
 FUENTE_WHEEL = SITE / "openbabel"
 LIBS_WHEEL = SITE / "openbabel_wheel.libs"
 
-SCHEMA_VERSION = 1
-VERSION_INTERNA = "3.1.0"  # carpeta de plugins/datos y lo que contesta `obabel -V`
 EJECUTABLE = "bin/obabel"
 
 #: Directorios de primer nivel que este script posee dentro de tools/openbabel/.
@@ -94,24 +100,6 @@ d=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
 BABEL_LIBDIR="$d/lib/openbabel/{VERSION_INTERNA}" BABEL_DATADIR="$d/share/openbabel/{VERSION_INTERNA}" \\
 LD_LIBRARY_PATH="$d/lib:$d/lib/vendor" exec "$d/bin/obabel.bin" "$@"
 """
-
-MUESTRA_PDBQT = "\n".join([
-    "ROOT",
-    "ATOM      1  C   UNL     1       0.000   0.000   0.000  1.00  0.00     0.000 C ",
-    "ATOM      2  C   UNL     1       1.520   0.000   0.000  1.00  0.00     0.000 C ",
-    "ATOM      3  O   UNL     1       2.100   1.080   0.000  1.00  0.00    -0.270 OA",
-    "ENDROOT",
-    "TORSDOF 0",
-    "",
-])
-
-
-def sha256(ruta: Path) -> str:
-    h = hashlib.sha256()
-    with ruta.open("rb") as f:
-        for bloque in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloque)
-    return h.hexdigest()
 
 
 def _copiar(src: Path, dst: Path) -> None:
@@ -190,26 +178,14 @@ def construir_manifiesto(destino: Path, origenes: dict[str, str]) -> dict:
     }
 
 
-def serializar(m: dict) -> str:
-    return json.dumps(m, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-
-
 def conversion_real(destino: Path) -> str:
-    """Una conversión PDBQT→SDF de verdad, con el entorno vacío."""
+    """Una conversión PDBQT→SDF de verdad, con el entorno vacío y puerta G6 (`3.1.0`)."""
     exe = destino / EJECUTABLE
-    with tempfile.TemporaryDirectory(prefix="ob-stage-") as tmp:
-        entrada, salida = Path(tmp) / "in.pdbqt", Path(tmp) / "out.sdf"
-        entrada.write_text(MUESTRA_PDBQT, encoding="utf-8")
-        entorno = {"PATH": "/usr/bin:/bin"}
-        p = subprocess.run([str(exe), "-ipdbqt", str(entrada), "-osdf", "-O", str(salida)],
-                           capture_output=True, text=True, env=entorno, timeout=60)
-        if p.returncode != 0 or not salida.is_file():
-            raise SystemExit(f"El Open Babel staged no convierte PDBQT→SDF:\n  exit={p.returncode}\n  {p.stderr[-800:]}")
-        texto = salida.read_text(encoding="utf-8", errors="replace")
-        if "$$$$" not in texto or "V2000" not in texto:
-            raise SystemExit("El SDF producido por el Open Babel staged no es válido.")
-    v = subprocess.run([str(exe), "-V"], capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"}, timeout=30)
-    return (v.stdout + v.stderr).strip()
+    return verificar_conversion_real(
+        exe,
+        env={"PATH": "/usr/bin:/bin"},
+        version_esperada=VERSION_INTERNA,
+    )
 
 
 def main() -> int:
@@ -224,20 +200,47 @@ def main() -> int:
             print(f"[openbabel-linux] falta {MANIFIESTO.relative_to(RAIZ)}")
             return 1
         manifiesto = json.loads(MANIFIESTO.read_text(encoding="utf-8"))
-        malos = [rel for rel, info in manifiesto["archivos"].items()
-                 if not (DESTINO / rel).is_file() or sha256(DESTINO / rel) != info["sha256"]]
-        if malos:
-            print(f"[openbabel-linux] {len(malos)} archivo(s) difieren del manifiesto: {malos[:5]}")
+        declarados = manifiesto.get("archivos", {})
+        problemas: list[str] = []
+        for rel, info in declarados.items():
+            ruta = DESTINO / rel
+            if not ruta.is_file():
+                problemas.append(f"ausente: {rel}")
+            elif ruta.stat().st_size != info["bytes"]:
+                problemas.append(f"tamaño distinto: {rel}")
+            elif sha256(ruta) != info["sha256"]:
+                problemas.append(f"hash distinto: {rel}")
+        for rel_exe in (EJECUTABLE, "bin/obabel.bin"):
+            ruta_exe = DESTINO / rel_exe
+            if ruta_exe.is_file() and not os.access(ruta_exe, os.X_OK):
+                problemas.append(f"sin bit de ejecución: {rel_exe}")
+        for carpeta in PROPIOS:
+            raiz_sub = DESTINO / carpeta
+            if not raiz_sub.is_dir():
+                continue
+            for archivo in sorted(p for p in raiz_sub.rglob("*") if p.is_file()):
+                rel = archivo.relative_to(DESTINO).as_posix()
+                if rel not in declarados:
+                    problemas.append(f"no declarado en el manifiesto: {rel}")
+        if not manifiesto.get("verificacion"):
+            problemas.append("falta campo 'verificacion' en el manifiesto (puerta G6)")
+        if problemas:
+            print(f"[openbabel-linux] {len(problemas)} problema(s): {problemas[:10]}")
             return 1
         version = conversion_real(DESTINO)
-        print(f"[openbabel-linux] {len(manifiesto['archivos'])} archivos coinciden; convierte PDBQT→SDF ({version.splitlines()[0]})")
+        print(f"[openbabel-linux] {len(declarados)} archivos coinciden; convierte PDBQT→SDF ({version.splitlines()[0]})")
         return 0
 
     for nombre in PROPIOS:
         shutil.rmtree(DESTINO / nombre, ignore_errors=True)
     origenes = recolectar(DESTINO)
     version = conversion_real(DESTINO)
-    MANIFIESTO.write_text(serializar(construir_manifiesto(DESTINO, origenes)), encoding="utf-8")
+    manifiesto = construir_manifiesto(DESTINO, origenes)
+    manifiesto["verificacion"] = (
+        f"Staging verificado ejecutando el binario: contesta {version!r} y "
+        "convierte PDBQT→SDF a un SDF válido."
+    )
+    MANIFIESTO.write_text(serializar(manifiesto), encoding="utf-8")
     print(f"[openbabel-linux] {len(origenes)} archivos en {DESTINO.relative_to(RAIZ)}; {version.splitlines()[0]}")
     return 0
 

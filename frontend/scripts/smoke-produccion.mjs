@@ -89,7 +89,7 @@ function cspDeProduccion() {
 
 // --- 1. Backend, con el python empaquetado -----------------------------------
 async function arrancarBackend() {
-  const py = path.join(RECURSOS, "python", "python.exe");
+  const py = path.join(RECURSOS, "python", process.platform === "win32" ? "python.exe" : "python");
   const backend = path.join(RECURSOS, "backend");
   try {
     await stat(py);
@@ -310,10 +310,17 @@ async function main() {
       String(molcy.status));
     if (molcy.ok) {
       const instalacion = await molcy.json();
-      const esperada = path.join(back.datos, "molcy", "blender",
-        `blender-${instalacion.version}-windows-x64`, "blender.exe");
-      comprobar("Molcy instala su Blender en la carpeta de datos, no junto al programa (sólo lectura en la Store)",
-        instalacion.ruta === esperada, instalacion.ruta ?? "sin ruta");
+      if (process.platform === "win32") {
+        const esperada = path.join(back.datos, "molcy", "blender",
+          `blender-${instalacion.version}-windows-x64`, "blender.exe");
+        comprobar("Molcy instala su Blender en la carpeta de datos, no junto al programa (sólo lectura en la Store)",
+          instalacion.ruta === esperada, instalacion.ruta ?? "sin ruta");
+      } else {
+        const bajoDatos = typeof instalacion.ruta === "string" && instalacion.ruta.startsWith(back.datos);
+        const abstenido = instalacion.disponible_en_plataforma === false;
+        comprobar("Molcy responde de forma honesta en Linux (abstención o carpeta de datos)",
+          abstenido || bajoDatos, JSON.stringify({ disponible: instalacion.disponible_en_plataforma, ruta: instalacion.ruta }));
+      }
     }
     // El motor Molcy viaja en el runtime y el backend empaquetado lo encuentra (aunque aquí no haya Blender que sondear).
     const motor = await fetch(`http://127.0.0.1:${back.puerto}/molcy/renderizador`, {

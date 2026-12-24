@@ -1008,6 +1008,7 @@
   "programa": "Open Babel",
   "schema_version": 1,
   "sin_garantia": "Open Babel se distribuye SIN NINGUNA GARANTÍA; véanse las secciones 11 y 12 de la GPLv2.",
+  "verificacion": "Staging verificado ejecutando el binario: contesta 'Open Babel 3.1.0 -- Feb 17 2026 -- 06:47:47' y convierte PDBQT→SDF a un SDF válido.",
   "version_paquete": "3.1.1.23",
   "version_reportada_por_el_binario": "3.1.0"
 }

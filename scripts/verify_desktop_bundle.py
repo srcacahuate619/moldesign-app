@@ -797,16 +797,28 @@ def validate_backend_freshness(root: Path, resources: Path) -> list[str]:
 
 def validate_declared_dependencies(root: Path, resources: Path) -> list[str]:
     """
-    Lo que `requirements.txt` declara tiene que estar en el Python empaquetado.
+    Lo que `requirements-embed.lock.txt` declara tiene que estar en el Python empaquetado.
 
     `posebusters` estaba declarado y ausente del bundle: el validador físico no
     habría podido ejecutarse en el producto instalado, y la etapa se habría
     declarado `not_evaluated` en cada corrida sin que nada fallara.
+
+    Falla en cerrado si falta el lockfile o `site-packages` (A14).
     """
-    requisitos = root.resolve() / "backend" / "requirements.txt"
+    requisitos = root.resolve() / "backend" / "requirements-embed.lock.txt"
+    if not requisitos.is_file():
+        requisitos = root.resolve() / "backend" / "requirements.txt"
     site = site_packages_de(resources / "python")
-    if not requisitos.is_file() or not site.is_dir():
-        return []
+    if not requisitos.is_file():
+        return [
+            "No existe `backend/requirements-embed.lock.txt` ni `backend/requirements.txt`: "
+            "no se pueden comprobar las dependencias científicas críticas del bundle."
+        ]
+    if not site.is_dir():
+        return [
+            f"No existe la carpeta site-packages del runtime empaquetado ({site}): "
+            "no se pueden comprobar las dependencias científicas críticas del bundle."
+        ]
 
     # Sólo las que el camino científico necesita de verdad. La lista es corta a
     # propósito: comprobar las ~200 de `requirements.txt` produciría ruido por
