@@ -29,6 +29,7 @@ import { mockFetch } from "../../vitest.setup";
 import type { CaseInputs, PreflightSummary } from "../cases/types";
 import { casos } from "../../context/traducciones/casos";
 import { comun } from "../../context/traducciones/comun";
+import { evaluacion } from "../../context/traducciones/evaluacion";
 
 const translateEnglish = (key: string, values: Record<string, string | number> = {}) => {
   let text = casos.en[key] ?? comun.en[key] ?? key;
@@ -184,9 +185,43 @@ describe("requestPreflight", () => {
     setApiUrlFromPort(8000);
     mockFetch.mockResolvedValue(new Response("boom", { status: 503 }));
 
+    const error = await requestPreflight({ smiles: "CCO", targetPdbId: "7E2Y" }).catch((cause) => cause);
+    expect(error.message).toMatch(/no se pudo completar/i);
+    expect(error.message).toContain("503");
+    expect(error.message).toMatch(/estado del motor/i);
+  });
+
+  it("un 422 con detail string muestra el mensaje real del backend", async () => {
+    setApiUrlFromPort(8000);
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ detail: "El ligando no es válido." }), {
+      status: 422,
+      headers: { "Content-Type": "application/json" },
+    }));
+
     await expect(requestPreflight({ smiles: "CCO", targetPdbId: "7E2Y" })).rejects.toThrow(
-      /no se pudo completar/i,
+      "El ligando no es válido.",
     );
+  });
+
+  it("un 422 con detail lista no pinta JSON crudo y habla de entrada inválida, no del motor", async () => {
+    setApiUrlFromPort(8000);
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({
+      detail: [{ type: "string_too_short", loc: ["body", "smiles"], msg: "String should have at least 1 character" }],
+    }), { status: 422, headers: { "Content-Type": "application/json" } }));
+
+    const error = await requestPreflight({ smiles: "CCO", targetPdbId: "7E2Y" }).catch((cause) => cause);
+    const esperado = evaluacion.es.ev_preflight_entrada_invalida.replace("{v0}", "422");
+    expect(error.message).toBe(esperado);
+    expect(error.message).not.toContain("detail");
+    expect(error.message).not.toMatch(/estado del motor/i);
+  });
+
+  it("un 503 conserva la clave traducida de motor (ev_frontend_239)", async () => {
+    setApiUrlFromPort(8000);
+    mockFetch.mockResolvedValue(new Response("motor roto", { status: 503 }));
+
+    const error = await requestPreflight({ smiles: "CCO", targetPdbId: "7E2Y" }).catch((cause) => cause);
+    expect(error.message).toBe(evaluacion.es.ev_frontend_239.replace("{v0}", "503"));
   });
 });
 

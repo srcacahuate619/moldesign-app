@@ -259,7 +259,7 @@ export function pieDelFotograma(f: Pick<MolcyFotograma, "indice" | "orden" | "to
 export async function fotogramaMolcy(id: string, despues?: number, signal?: AbortSignal): Promise<MolcyFotograma | null> {
   const consulta = despues !== undefined && Number.isInteger(despues) && despues >= 0 ? `?despues=${despues}` : "";
   const response = await fetchBackend(`/molcy/trabajos/${encodeURIComponent(id)}/fotograma${consulta}`, {
-    headers: { ...getAuthHeaders() }, signal,
+    headers: { ...getAuthHeaders() }, signal, timeoutMs: null,
   });
   if (response.status === 204 || response.status === 404) return null;
   if (!response.ok) throw new FrontendError(frontendMessage("mo_fotograma_error_http", { status: response.status }));
@@ -277,7 +277,7 @@ export async function fotogramaMolcy(id: string, despues?: number, signal?: Abor
 export async function imagenMolcy(id: string, clase: "tomas" | "vistas" | "fotos", clave: string | number,
   signal?: AbortSignal): Promise<{ url: string; nombre: string | null }> {
   const response = await fetchBackend(`/molcy/trabajos/${encodeURIComponent(id)}/${clase}/${encodeURIComponent(String(clave))}`, {
-    headers: { ...getAuthHeaders() }, signal,
+    headers: { ...getAuthHeaders() }, signal, timeoutMs: null,
   });
   if (!response.ok) throw new FrontendError(frontendMessage("mo_frontend_228", { v0: response.status }));
   const blob = await response.blob();

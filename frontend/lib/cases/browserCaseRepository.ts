@@ -64,6 +64,7 @@ function toIndexEntry(record: CaseRecord): CaseIndexEntry {
     lastOpenedAt: record.lastOpenedAt,
     archived: record.archived,
     storageMode: record.storage.mode,
+    runCount: record.runs.length,
     ...(record.activeRun ? { activeRun: record.activeRun } : {}),
     // Sin `path` a proposito: en navegador no hay ruta y no se inventa una.
   };

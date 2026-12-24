@@ -29,6 +29,7 @@ import { SupportContent } from "../SupportPanel";
 import { ProveedoresIA } from "../ai/ProveedoresIA";
 import { AboutModal } from "./AboutModal";
 import { LegalModal } from "./LegalModal";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { useAuth } from "../../lib/auth";
 import { getUserItem, removeUserItem } from "../../lib/userStorage";
 import { isSoundMuted, setSoundMuted } from "../../lib/sounds";
@@ -70,7 +71,9 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [legalOpen, setLegalOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const childModalOpen = legalOpen || aboutOpen;
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [exportError, setExportError] = useState(false);
+  const childModalOpen = legalOpen || aboutOpen || confirmDeleteOpen;
 
   useEffect(() => {
     setMounted(true);
@@ -81,8 +84,10 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
     if (isOpen) return;
     setLegalOpen(false);
     setAboutOpen(false);
+    setConfirmDeleteOpen(false);
     setShowLangPicker(false);
     setLegacyCleared(false);
+    setExportError(false);
     setActiveView("options");
   }, [isOpen]);
 
@@ -134,6 +139,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   };
 
   const exportData = (format: ExportFormat) => {
+    setExportError(false);
     try {
       const parsed: unknown = JSON.parse(getUserItem("moldesign_moldex", user?.user_id) || "[]");
       const data = Array.isArray(parsed) ? (parsed as Record<string, unknown>[]) : [];
@@ -159,14 +165,16 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch {
-      window.alert(t("op_frontend_159"));
+      setExportError(true);
     }
   };
 
-  const deleteLegacyData = () => {
-    if (!window.confirm(t("op_frontend_160"))) {
-      return;
-    }
+  const pedirBorrarLegados = () => {
+    setConfirmDeleteOpen(true);
+  };
+
+  const confirmarBorrarLegados = () => {
+    setConfirmDeleteOpen(false);
     removeUserItem("moldesign_moldex", user?.user_id);
     removeUserItem("moldesign_custom_targets", user?.user_id);
     removeUserItem("moldesign_evaluation_history", user?.user_id);
@@ -382,12 +390,17 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
                         </span>
                         <Download size={13} className="text-[var(--text-dim)]" aria-hidden="true" />
                       </button>
-                      <button type="button" onClick={deleteLegacyData} className={optionButtonClass}>
+                      <button type="button" onClick={pedirBorrarLegados} className={optionButtonClass}>
                         <span className="flex items-center gap-3">
                           <Trash2 size={16} className="text-[var(--status-error-text)]" aria-hidden="true" />
                           <span className="text-sm font-medium text-[var(--status-error-text)]">{t("op_menu_clear_legacy")}</span>
                         </span>
                       </button>
+                      {exportError && (
+                        <p role="alert" className="text-xs leading-relaxed text-[var(--status-error-text)]">
+                          {t("op_frontend_159")}
+                        </p>
+                      )}
                       <p role="status" className="text-xs text-[var(--text-secondary)]">{legacyCleared ? t("op_menu_heredados_borrados") : ""}</p>
                     </div>
                   </section>
@@ -435,6 +448,17 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
       {portal}
       <LegalModal isOpen={legalOpen} onClose={() => setLegalOpen(false)} />
       <AboutModal isOpen={aboutOpen} onClose={() => setAboutOpen(false)} onRequestLegal={() => { setAboutOpen(false); setLegalOpen(true); }} />
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        title={t("op_menu_clear_legacy_titulo")}
+        description={t("op_frontend_160")}
+        confirmLabel={t("op_menu_clear_legacy_confirmar")}
+        cancelLabel={t("c_cancelar")}
+        onConfirm={confirmarBorrarLegados}
+        onCancel={() => setConfirmDeleteOpen(false)}
+        danger
+        initialFocus="cancel"
+      />
     </>
   );
 }

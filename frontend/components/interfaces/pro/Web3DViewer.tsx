@@ -17,7 +17,7 @@ import { useLanguage } from "@/context/LanguageContext";
 // - Hasta MAX_ATOMS átomos del receptor: si hay más, los más cercanos a la caja, y se dice
 // - Dibuja sólo cuando algo cambia (`frameloop="demand"`)
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, EyeOff, Atom, Zap, Settings, Maximize2, Minimize2 } from "lucide-react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
@@ -1083,7 +1083,7 @@ const GRUPOS_EN_LA_LEYENDA = 10;
 
 // ── Componente principal ────────────────────────────────────────────────
 
-export default function Web3DViewer({ proteinData, poseData, interactions, hotspots = SIN_HOTSPOTS, chain, gridInfo, onSwitchViewer, viewerLabel, onCameraChange, externalCamera, active = true, onNoDisponible, origenDelReceptor = "deposito" }: Props) {
+function Web3DViewer({ proteinData, poseData, interactions, hotspots = SIN_HOTSPOTS, chain, gridInfo, onSwitchViewer, viewerLabel, onCameraChange, externalCamera, active = true, onNoDisponible, origenDelReceptor = "deposito" }: Props) {
   const { t, locale } = useLanguage();
   // Sin tarjeta gráfica cada píxel lo calcula el procesador: se dibuja a la
   // resolución de la pantalla, sin sobremuestreo ni suavizado de bordes.
@@ -1609,3 +1609,5 @@ export default function Web3DViewer({ proteinData, poseData, interactions, hotsp
     </div>
   );
 }
+
+export default memo(Web3DViewer);

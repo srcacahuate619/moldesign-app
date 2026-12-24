@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { CaseRowMenu, type CaseRowMenuItem } from "./CaseRowMenu";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { separarFijados } from "../../lib/cases/fijados";
 import { filterCaseEntries } from "../../lib/cases/repository";
 import { presentError } from "../../lib/frontendError";
@@ -125,6 +126,7 @@ export function CaseSidebar({
   // Renombrar en la propia fila: Enter o salir del campo guardan, Escape deja el nombre como estaba.
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const renameDone = useRef(false);
+  const [pendingDelete, setPendingDelete] = useState<CaseIndexEntry | null>(null);
 
   // El reloj es puramente visual. Nunca escribe en el caso ni altera su orden.
   useEffect(() => {
@@ -189,13 +191,29 @@ export function CaseSidebar({
         key: "delete",
         label: t("ca_eliminar_papelera"),
         icon: <Trash2 className="h-3.5 w-3.5" />,
-        onSelect: () => onDelete(entry.id),
+        onSelect: () => setPendingDelete(entry),
         danger: true,
         disabled: workLocked,
         disabledReason: workLockedReason,
       });
     }
     return items;
+  };
+
+  const descripcionBorrado = (entry: CaseIndexEntry): string => {
+    if (typeof entry.runCount === "number") {
+      const clave = entry.runCount === 1
+        ? "ca_eliminar_papelera_desc_una"
+        : "ca_eliminar_papelera_desc_varias";
+      return t(clave, { nombre: entry.name, count: entry.runCount });
+    }
+    return t("ca_eliminar_papelera_desc", { nombre: entry.name });
+  };
+
+  const confirmarBorrado = () => {
+    const entry = pendingDelete;
+    setPendingDelete(null);
+    if (entry) onDelete?.(entry.id);
   };
 
   const renderUnavailable = (entry: CaseIndexEntry) => (
@@ -313,6 +331,7 @@ export function CaseSidebar({
   };
 
   return (
+    <>
     <nav aria-label={t("ca_sidebar_cases")} className="flex h-full min-w-0 flex-col border-r border-surface-800 bg-surface-950">
       <div className="flex items-center justify-between gap-2 border-b border-surface-800 px-3 py-3">
         <h2 className="truncate text-xs font-semibold uppercase tracking-wider text-zinc-400">{t("ca_sidebar_cases")}</h2>
@@ -410,6 +429,18 @@ export function CaseSidebar({
         </p>
       )}
     </nav>
+    <ConfirmDialog
+      open={pendingDelete !== null}
+      title={t("ca_eliminar_papelera_titulo")}
+      description={pendingDelete ? descripcionBorrado(pendingDelete) : ""}
+      confirmLabel={t("ca_eliminar_papelera_confirmar")}
+      cancelLabel={t("c_cancelar")}
+      onConfirm={confirmarBorrado}
+      onCancel={() => setPendingDelete(null)}
+      danger
+      initialFocus="cancel"
+    />
+    </>
   );
 }
 

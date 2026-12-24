@@ -6,7 +6,7 @@ import { presentError } from "../lib/frontendError";
 
 import { useLanguage } from "./LanguageContext";
 
-import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModuleEntry, ModelStatus, DownloadProgressEvent, DownloadCompleteEvent } from "../lib/types";
 
 type UnlistenFn = () => void;
@@ -581,22 +581,28 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; clearTimeout(retryTimer); };
   }, [checkModules, manifest, applyEngine, t]);
 
+  const verifyModules = useCallback(async () => {
+    const statuses = await checkModules(resourceDir, manifest);
+    setModels((prev) => fundirComprobacion(prev, statuses));
+  }, [checkModules, manifest, resourceDir]);
+
   // Optional model downloads must not put the installed application into a
   // legacy "launcher mode". Required modules are embedded in the installer;
   // this flag is only a compatibility signal for future required modules.
-  const requiredModules = manifest.filter((m) => m.required);
-  const isLauncherMode = !requiredModules.every((m) => models[m.id] === "ready");
+  const isLauncherMode = !manifest.filter((m) => m.required).every((m) => models[m.id] === "ready");
+
+  const value = useMemo<DownloadContextValue>(() => ({
+    models, progress, manifest, isLauncherMode, initialized,
+    engine, retryEngine,
+    startDownload, cancelDownload,
+    checkModules: verifyModules,
+  }), [
+    models, progress, manifest, isLauncherMode, initialized,
+    engine, retryEngine, startDownload, cancelDownload, verifyModules,
+  ]);
 
   return (
-    <DownloadContext.Provider value={{
-      models, progress, manifest, isLauncherMode, initialized,
-      engine, retryEngine,
-      startDownload, cancelDownload,
-      checkModules: async () => {
-        const statuses = await checkModules(resourceDir, manifest);
-        setModels((prev) => fundirComprobacion(prev, statuses));
-      },
-    }}>
+    <DownloadContext.Provider value={value}>
       {children}
     </DownloadContext.Provider>
   );

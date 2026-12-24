@@ -504,6 +504,7 @@ async function sendProjection(
       },
       cache: "no-store",
       signal,
+      timeoutMs: null,
       body: JSON.stringify(projection),
     });
   } catch (error) {

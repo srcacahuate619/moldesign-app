@@ -4,7 +4,7 @@ import { newlyLoadedStructureRef, structureByRef } from "../../../lib/molstarStr
 
 
 import { useLanguage } from "@/context/LanguageContext";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Box, Crosshair, Layers, X, Zap } from "lucide-react";
 import { buildInteractionDashSdfs, extractPocketPdb } from "../../../lib/molstarBolsillo";
@@ -330,7 +330,7 @@ const createGnnAttentionPdb = (sdfStr: string, attention: number[]) => {
 const NO_HOTSPOTS: string[] = [];
 const NO_ATTENTION: number[] = [];
 
-export default function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false, interactions, proteinData, height = 500, hotspots = NO_HOTSPOTS, hotspotsHit = NO_HOTSPOTS, gnnAttention = NO_ATTENTION, onOpenTargetSelector, onSwitchViewer, viewerLabel, gridInfo, externalCamera, onCameraChange, isActive = true, onNoDisponible, instancia = "residente", leerEstadoGuardado, onGuardarEstado, ranuraDeControles }: Props) {
+function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false, interactions, proteinData, height = 500, hotspots = NO_HOTSPOTS, hotspotsHit = NO_HOTSPOTS, gnnAttention = NO_ATTENTION, onOpenTargetSelector, onSwitchViewer, viewerLabel, gridInfo, externalCamera, onCameraChange, isActive = true, onNoDisponible, instancia = "residente", leerEstadoGuardado, onGuardarEstado, ranuraDeControles }: Props) {
   const { t } = useLanguage();
   const etiquetaActual = useEffectEvent((key: string, vars?: Record<string, string | number>) => t(key, vars));
   // En una referencia: el efecto que crea el visor no debe repetirse porque el
@@ -1539,3 +1539,5 @@ export default function AdvancedMolstarViewer({ poseData, poseRank = null, showA
     </div>
   );
 }
+
+export default memo(AdvancedMolstarViewer);

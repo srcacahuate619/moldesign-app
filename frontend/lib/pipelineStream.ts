@@ -138,6 +138,7 @@ export async function subscribeToPipelineEvents(
         headers: { Accept: "text/event-stream", ...getAuthHeaders() },
         cache: "no-store",
         signal: controller.signal,
+        timeoutMs: null,
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       if (!response.body) throw new Error("El stream SSE no tiene cuerpo legible");

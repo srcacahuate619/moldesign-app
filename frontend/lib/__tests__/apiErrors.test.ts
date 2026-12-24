@@ -142,4 +142,20 @@ describe("mensajeDelError", () => {
     );
     expect(mensajeDelError(new Error("sin red"))).toBe("sin red");
   });
+
+  it("control negativo: un 422 de Pydantic con detail en lista no devuelve el JSON crudo", () => {
+    const body = JSON.stringify([
+      { type: "string_too_short", loc: ["body", "smiles"], msg: "String should have at least 1 character" },
+    ]);
+    const pydantic = JSON.stringify({ detail: [{ type: "string_too_short", loc: ["body", "smiles"], msg: "..." }] });
+    expect(mensajeDelError(new ApiError(422, pydantic))).toBe("");
+    // También un JSON válido sin `detail` usable deja el texto a quien llama.
+    expect(mensajeDelError(new ApiError(422, body))).toBe("");
+    expect(mensajeDelError(new ApiError(422, '{"detail":"  "}'))).toBe("");
+    expect(mensajeDelError(new ApiError(422, '{"sin_detail":true}'))).toBe("");
+  });
+
+  it("el texto plano no-JSON de un 503 se conserva tal cual", () => {
+    expect(mensajeDelError(new ApiError(503, "motor roto"))).toBe("HTTP 503: motor roto");
+  });
 });

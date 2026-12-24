@@ -33,6 +33,7 @@ import { presentError } from "../../../lib/frontendError";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { TableVirtuoso, type TableComponents } from "react-virtuoso";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Download, FileArchive, FileSpreadsheet,
   FileText, Loader2, Play, RefreshCw, Save, Search, XCircle,
@@ -44,7 +45,7 @@ import {
   getCohort, getEvidence, getLatestRun, getRun, isRunActive, listCohorts, openRun, preflightCohort,
   resumeRun,
   type CohortListItem, type CohortPreflightResult, type CohortRecord, type CohortRun,
-  type CohortStudy, type ControlRole, type RunEvidence, type RowStatus,
+  type CohortStudy, type ControlRole, type EvidenceMolecule, type RunEvidence, type RowStatus,
 } from "../../../lib/cohorts";
 import { BatchRowResult } from "../../../components/evaluation/BatchRowResult";
 import { crearConsultaDeResultadosDeLote } from "../../../lib/resultadosDeLote";
@@ -140,6 +141,56 @@ function mensajeDe(error: unknown, t: (clave: string) => string): string {
   if (error instanceof CohortError) return presentError(error, t);
   return presentError((error as Error), t) || t("lo_operacion_fallida");
 }
+
+// Componentes estables para la tabla virtualizada de evidencia: reenvían `ref`
+// (requerido por TableVirtuoso para medir filas y cabecera en navegador real),
+// conservan la semántica de <table>/<thead>/<tbody>/<tr> y el `data-testid` que
+// esperan las pruebas, y no remontan con cada render de la página.
+const TablaEvidencia = React.forwardRef<HTMLTableElement, React.ComponentProps<"table">>(
+  function TablaEvidencia({ className, ...props }, ref) {
+    return (
+      <table
+        {...props}
+        ref={ref}
+        className={`w-full min-w-[46rem] text-left text-xs tabular-nums ${className ?? ""}`.trim()}
+      />
+    );
+  },
+);
+
+const CabeceraTablaEvidencia = React.forwardRef<HTMLTableSectionElement, React.ComponentProps<"thead">>(
+  function CabeceraTablaEvidencia({ className, ...props }, ref) {
+    return (
+      <thead
+        {...props}
+        ref={ref}
+        className={`bg-[var(--bg-secondary)] font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--text-dim)] ${className ?? ""}`.trim()}
+      />
+    );
+  },
+);
+
+const CuerpoTablaEvidencia = React.forwardRef<HTMLTableSectionElement, React.ComponentProps<"tbody">>(
+  function CuerpoTablaEvidencia(props, ref) {
+    return <tbody {...props} ref={ref} data-testid="tabla-evidencia" />;
+  },
+);
+
+const COMPONENTES_TABLA_EVIDENCIA: TableComponents<EvidenceMolecule> = {
+  Table: TablaEvidencia,
+  TableHead: CabeceraTablaEvidencia,
+  TableBody: CuerpoTablaEvidencia,
+  TableRow: ({ item: _item, context: _context, ...props }) => {
+    void _item;
+    void _context;
+    return (
+      <tr
+        {...props}
+        className="border-t border-[var(--border)] hover:bg-[var(--bg-secondary)]"
+      />
+    );
+  },
+};
 
 
 export default function CohortesPage() {
@@ -446,6 +497,9 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
     const ownerAtPoll = nativeBatchState.current.ownerId;
     const vigente = () => pollEpoch.current === epoch && identidadVigente();
     let failures = 0;
+    // Ocultos en otra pestaña el sondeo sigue para poder notificar el fin, pero
+    // como mínimo cada 10 s en vez de cada 2,5 s.
+    const intervaloBase = activa ? 2500 : 10_000;
     const schedule = (delay: number) => {
       if (!vigente()) return;
       pollTimer.current = window.setTimeout(() => void poll(), delay);
@@ -467,7 +521,7 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
           });
         }
         setCorrida(next);
-        if (isRunActive(next.status)) schedule(2500);
+        if (isRunActive(next.status)) schedule(intervaloBase);
       } catch {
         if (!vigente()) return;
         failures += 1;
@@ -475,7 +529,7 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
           setPollError(t("lo_seguimiento_interrumpido"));
           return;
         }
-        schedule(Math.min(15000, 2500 * 2 ** (failures - 1)));
+        schedule(Math.max(intervaloBase, Math.min(15000, 2500 * 2 ** (failures - 1))));
       }
     };
     void poll();
@@ -484,7 +538,7 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
       if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
       pollTimer.current = null;
     };
-  }, [corrida?.id, corrida?.status, pollNonce, t, identidadVigente]);
+  }, [corrida?.id, corrida?.status, pollNonce, t, identidadVigente, activa]);
 
   // ── Acciones ──────────────────────────────────────────────────────
   async function ejecutar<T>(clave: string, accion: (vigente: () => boolean) => Promise<T>): Promise<T | null> {
@@ -710,8 +764,14 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
   // del archivo. Estimar sobre el total prometería tiempo por moléculas que la
   // comprobación previa ya descartó.
   const ligandosDeLaCohorte = cohorte?.preflight.summary.eligible_rows ?? resumen?.eligible_rows ?? 0;
-  const filas = evidencia?.molecules ?? [];
-  const filasVisibles = filtro === "todas" ? filas : filas.filter((m) => m.status === filtro);
+  const filas = useMemo<readonly EvidenceMolecule[]>(
+    () => evidencia?.molecules ?? [],
+    [evidencia],
+  );
+  const filasVisibles = useMemo<readonly EvidenceMolecule[]>(
+    () => (filtro === "todas" ? filas : filas.filter((m) => m.status === filtro)),
+    [filas, filtro],
+  );
 
   return (
     <div className="min-h-[calc(100dvh-56px)] bg-[var(--bg)] text-[var(--text)]">
@@ -1334,20 +1394,44 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 </div>
 
                 <div className="mt-4 overflow-x-auto border border-[var(--border)]">
-                  <table className="w-full min-w-[46rem] text-left text-xs tabular-nums">
-                    <thead className="bg-[var(--bg-secondary)] font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--text-dim)]">
-                      <tr>
-                        <th className="px-2 py-1.5 font-normal">#</th>
-                        <th className="px-2 py-1.5 font-normal">{t("c_nombre")}</th>
-                        <th className="px-2 py-1.5 font-normal">{t("c_estado")}</th>
-                        <th className="px-2 py-1.5 font-normal">{t("lo_th_afinidad_vina")}</th>
-                        <th className="px-2 py-1.5 font-normal">{t("lo_th_etiqueta")}</th>
-                        <th className="px-2 py-1.5 font-normal">{t("lo_th_control")}</th>
-                      </tr>
-                    </thead>
-                    <tbody data-testid="tabla-evidencia">
-                      {filasVisibles.map((m) => (
-                        <tr key={m.source_row_index} className="border-t border-[var(--border)] hover:bg-[var(--bg-secondary)]">
+                  {filasVisibles.length === 0 ? (
+                    <table className="w-full min-w-[46rem] text-left text-xs tabular-nums">
+                      <thead className="bg-[var(--bg-secondary)] font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                        <tr>
+                          <th className="px-2 py-1.5 font-normal">#</th>
+                          <th className="px-2 py-1.5 font-normal">{t("c_nombre")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("c_estado")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_afinidad_vina")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_etiqueta")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_control")}</th>
+                        </tr>
+                      </thead>
+                      <tbody data-testid="tabla-evidencia">
+                        <tr>
+                          <td colSpan={6} className="border-t border-[var(--border)] px-2 py-6 text-center text-[var(--text-muted)]">
+                            {t("pg_lote_sin_estado")}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  ) : (
+                    <TableVirtuoso
+                      style={{ height: Math.min(520, Math.max(120, filasVisibles.length * 34 + 40)) }}
+                      data={filasVisibles}
+                      components={COMPONENTES_TABLA_EVIDENCIA}
+                      computeItemKey={(_, m) => m.source_row_index}
+                      fixedHeaderContent={() => (
+                        <tr>
+                          <th className="px-2 py-1.5 font-normal">#</th>
+                          <th className="px-2 py-1.5 font-normal">{t("c_nombre")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("c_estado")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_afinidad_vina")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_etiqueta")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_control")}</th>
+                        </tr>
+                      )}
+                      itemContent={(_, m) => (
+                        <>
                           <td className="px-2 py-1.5 text-zinc-500 dark:text-white/60">{m.source_row_index + 1}</td>
                           <td className="px-2 py-1.5">{m.source_name ?? "—"}{m.molecule_id && <BatchRowResult row={m} pdbId={cohorte?.preflight.normalized_study.receptor.pdb_id ?? pdbId} consultarResultado={consultarResultado} />}</td>
                           <td className="px-2 py-1.5">
@@ -1367,17 +1451,10 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                             {m.active_label === null ? "—" : t(m.active_label ? "lo_etiqueta_activa" : "lo_etiqueta_inactiva")}
                           </td>
                           <td className="px-2 py-1.5">{etiquetaDeControl(m.control_role, t)}</td>
-                        </tr>
-                      ))}
-                      {filasVisibles.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="border-t border-[var(--border)] px-2 py-6 text-center text-[var(--text-muted)]">
-                            {t("pg_lote_sin_estado")}
-                          </td>
-                        </tr>
+                        </>
                       )}
-                    </tbody>
-                  </table>
+                    />
+                  )}
                 </div>
 
                 <button type="button" className={`${PRIMARIO} mt-4`} onClick={verInforme} disabled={Boolean(ocupado)}>

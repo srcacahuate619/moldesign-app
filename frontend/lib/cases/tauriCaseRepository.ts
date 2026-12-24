@@ -221,6 +221,7 @@ export function createTauriCaseRepository(options: TauriCaseRepositoryOptions): 
             archived: record.archived,
             storageMode: "folder",
             path: item.path,
+            runCount: record.runs.length,
             // Se propaga hasta la fila: un caso salvado del backup se DICE.
             ...(opened.recovered_from_backup ? { recoveredFromBackup: true } : {}),
             ...(record.activeRun ? { activeRun: record.activeRun } : {}),

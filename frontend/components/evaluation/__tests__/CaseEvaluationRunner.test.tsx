@@ -17,7 +17,7 @@
 
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import type { ActiveRun, CasePipelineConfig, CaseRun, PreflightSummary } from "../../../lib/cases/types";
 import * as preflightLib from "../../../lib/preflight";
@@ -26,6 +26,8 @@ const getJobStatus = vi.fn();
 const getEvaluationResult = vi.fn();
 const getTargets = vi.fn(async () => []);
 const submitEvaluation = vi.fn();
+const validateSmiles = vi.fn();
+const mensajeDelError = vi.fn((error: unknown) => String(error));
 const MockApiError = vi.hoisted(() =>
   class MockApiError extends Error {
     readonly status: number;
@@ -52,8 +54,8 @@ vi.mock("../../../lib/api", () => ({
   getEvaluationResult: (id: string, taskId?: string) => getEvaluationResult(id, taskId),
   getTargets: () => getTargets(),
   submitEvaluation: (...args: unknown[]) => submitEvaluation(...args),
-  mensajeDelError: (error: unknown) => String(error),
-  validateSmiles: vi.fn(),
+  mensajeDelError: (error: unknown) => mensajeDelError(error),
+  validateSmiles: (...args: unknown[]) => validateSmiles(...args),
   cancelEvaluation: vi.fn(),
   certifyMolecule: vi.fn(),
   downloadCertificate: vi.fn(),
@@ -76,6 +78,8 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
     smilesDesdeChat,
     evaluacionDesdeChat,
     runProtocolSync,
+    error,
+    handleValidate,
   }: {
     status?: { status?: string; result?: { molecule_id?: string } | null } | null;
     target?: string;
@@ -86,6 +90,8 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
     activeConformers?: number;
     smilesDesdeChat?: { smiles: string; onApplied: () => void };
     evaluacionDesdeChat?: { onInvoke: () => void; onResult: (result: { status: string; task_id?: string }) => void };
+    error?: string | null;
+    handleValidate?: () => Promise<void>;
     runProtocolSync?: {
       nonce: number;
       exhaustiveness?: number;
@@ -115,6 +121,8 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
       {smilesDesdeChat && <button onClick={smilesDesdeChat.onApplied}>Confirmar SMILES visible</button>}
       {evaluacionDesdeChat && <button onClick={() => { evaluacionDesdeChat.onInvoke(); void handleSubmit?.(); }}>Ejecutar desde MolChat</button>}
       estado:{status?.status ?? "sin-estado"};resultado:{status?.result?.molecule_id ?? "sin-resultado"}
+      <span data-testid="error">{error ?? ""}</span>
+      <button onClick={() => void handleValidate?.()}>Validar SMILES</button>
       {resultRecovery?.message && <span>{resultRecovery.message}</span>}
       {resultRecovery?.state === "blocked" && (
         <button onClick={onRetryResultRecovery}>
@@ -138,7 +146,7 @@ vi.mock("../../interfaces/pro/ProEvaluation", () => ({
   ),
 }));
 
-import CaseEvaluationRunner from "../CaseEvaluationRunner";
+import CaseEvaluationRunner, { POLLING_STALL_TIMEOUT_MS } from "../CaseEvaluationRunner";
 import { invalidarCatalogo } from "../../../lib/catalogoDeReceptores";
 
 it("selecciona el receptor del catálogo usando la misma actualización del caso", async () => {
@@ -1156,5 +1164,66 @@ describe("inspección de una evaluación anterior en Evaluación (Opción B)", (
       tautomerMode: "canonico",
       enableSelectivity: true,
     });
+  });
+});
+
+describe("errores sin texto y tope de estancamiento del sondeo", () => {
+  const PREFLIGHT: PreflightSummary = {
+    fingerprint: `sha256:${"a".repeat(64)}`, inputDocument: "{}", generatedAt: "2026-09-01T12:00:00.000Z",
+    schemaVersion: 1, executionRoute: "docking_vina", blockers: [], warnings: [], notEvaluated: [],
+    receptorLabel: "1RKP", ligandLabel: "CCO", gridLabel: "caja",
+    executionConfig: { gridCenter: [0, 0, 0], gridSize: [30, 30, 30], customHotspots: [],
+      dockingEngine: "vina", exhaustiveness: 8, numPoses: 9, seed: 42, conformers: 1,
+      pipelineConfig: { enabled_stages: ["validation", "docking"], docking_engine: "vina" } },
+  };
+
+  it("si mensajeDelError devuelve vacío, el submit usa el respaldo traducido", async () => {
+    submitEvaluation.mockRejectedValueOnce(new Error("vacío"));
+    mensajeDelError.mockReturnValueOnce("");
+    render(
+      <CaseEvaluationRunner
+        caseId="caso-error-submit"
+        inputs={{ receptor: { pdbId: "1RKP", origin: "curado" }, ligand: { inputSmiles: "CCO" } }}
+        preflight={PREFLIGHT}
+        evaluacionDesdeChat={{ requestId: "run-error", deadline: Date.now() + 5000, onResult: vi.fn() }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ejecutar desde MolChat" }));
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("No se pudo enviar la evaluación."));
+  });
+
+  it("si mensajeDelError devuelve vacío, validar SMILES usa el respaldo traducido", async () => {
+    validateSmiles.mockRejectedValueOnce(new Error("vacío"));
+    mensajeDelError.mockReturnValueOnce("");
+    render(<CaseEvaluationRunner caseId="caso-error-validate" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Validar SMILES" }));
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent("No se pudo validar el SMILES."));
+  });
+
+  it("detiene el sondeo tras diez minutos sin cambios y permite reconsultar", async () => {
+    getJobStatus.mockReset();
+    getEvaluationResult.mockReset();
+    getTargets.mockReset();
+    getTargets.mockResolvedValue([]);
+    getJobStatus.mockResolvedValue(statusOf("STARTED", { progress: 10, current_stage: "docking" }));
+    vi.useFakeTimers();
+    try {
+      render(<CaseEvaluationRunner caseId="caso-estancado" activeRun={RUN} />);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(getJobStatus).toHaveBeenCalled();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLLING_STALL_TIMEOUT_MS + 3000);
+      });
+      expect(screen.getByText(/No se sabe cómo terminó/i)).toBeInTheDocument();
+      const llamadas = getJobStatus.mock.calls.length;
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(getJobStatus.mock.calls.length).toBe(llamadas);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

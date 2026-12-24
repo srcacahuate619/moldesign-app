@@ -56,6 +56,12 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Refresco silencioso: si falla al volver a la pestaña se conserva la tabla
+  // visible, pero se declara que puede estar desactualizada y se ofrece reintentar.
+  const [staleRefreshFailed, setStaleRefreshFailed] = useState(false);
+  const [lastSuccessfulRefreshAt, setLastSuccessfulRefreshAt] = useState<number | null>(null);
+  const [refreshAttempt, setRefreshAttempt] = useState(0);
+  const lastRefreshAttemptRef = useRef(0);
 
   const hasActiveFilters = Boolean(statusFilter || targetFilter || smilesFilter);
   const hasDraftFilters = Boolean(statusFilter || targetInput.trim() || smilesInput.trim());
@@ -109,7 +115,13 @@ export default function HistoryPage() {
     setLoading(true);
     setLoadError(null);
     fetchHistoryPage()
-      .then((data) => { if (!cancelled) setHistoryResult({ userId: user.user_id, data }); })
+      .then((data) => {
+        if (!cancelled) {
+          setHistoryResult({ userId: user.user_id, data });
+          setLastSuccessfulRefreshAt(Date.now());
+          setStaleRefreshFailed(false);
+        }
+      })
       .catch((e) => { if (!cancelled) setLoadError(presentError(e, t)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -129,21 +141,43 @@ export default function HistoryPage() {
   // Al VOLVER a la pestaña (keep-alive) se refresca en silencio: la tabla que había se queda hasta que llega la nueva,
   // sin «cargando». Antes `isActive` no cambiaba nunca (el layout no daba el contexto) y una evaluación nueva no
   // aparecía al volver; con el contexto y el «cargando» de siempre, cada vuelta habría parpadeado.
+  // Un fallo aquí ya no se silencia: se marca `staleRefreshFailed` y se muestra un aviso con reintento.
   const vistaAntes = useRef(isActive);
   useEffect(() => {
     const volvio = isActive && !vistaAntes.current;
     vistaAntes.current = isActive;
-    if (!volvio || !user) return;
+    const reintentoPedido = refreshAttempt !== lastRefreshAttemptRef.current;
+    if (reintentoPedido) lastRefreshAttemptRef.current = refreshAttempt;
+    if ((!volvio && !reintentoPedido) || !user) return;
     let cancelled = false;
-    fetchHistoryPage()
-      .then((data) => { if (!cancelled) setHistoryResult({ userId: user.user_id, data }); })
-      .catch(() => { /* se queda la tabla que había */ });
-    getUserStats()
-      .then((data) => { if (!cancelled) setStatsResult({ userId: user.user_id, data }); })
-      .catch(() => {});
+    const refrescar = async () => {
+      const [historial, estadisticas] = await Promise.allSettled([
+        fetchHistoryPage(),
+        getUserStats(),
+      ]);
+      if (cancelled) return;
+      let completo = true;
+      if (historial.status === "fulfilled") {
+        setHistoryResult({ userId: user.user_id, data: historial.value });
+      } else {
+        completo = false;
+      }
+      if (estadisticas.status === "fulfilled") {
+        setStatsResult({ userId: user.user_id, data: estadisticas.value });
+      } else {
+        completo = false;
+      }
+      if (completo) {
+        setStaleRefreshFailed(false);
+        setLastSuccessfulRefreshAt(Date.now());
+      } else {
+        setStaleRefreshFailed(true);
+      }
+    };
+    void refrescar();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, user, page, sortBy, sortOrder, statusFilter, targetFilter, smilesFilter]);
+  }, [isActive, user, page, sortBy, sortOrder, statusFilter, targetFilter, smilesFilter, refreshAttempt]);
 
   // ── ESTADO 1/3: Auth cargando (ThinkingOrb processing, cohesivo con /moldex loader) ──
   if (authLoading) {
@@ -301,6 +335,28 @@ export default function HistoryPage() {
       {error && (
         <section role="alert" className="mb-4 border border-[var(--border-light)] bg-[var(--bg-secondary)] p-4">
           <pre className="whitespace-pre-wrap text-xs text-[var(--text)]">{error}</pre>
+        </section>
+      )}
+      {staleRefreshFailed && (
+        <section
+          role="status"
+          className="mb-4 flex flex-wrap items-center gap-3 border border-[var(--border-light)] bg-[var(--bg-secondary)] px-4 py-3 text-xs leading-relaxed text-[var(--text)]"
+        >
+          <span className="min-w-0 flex-1">
+            {t("pg_hist_desactualizado")}
+            {lastSuccessfulRefreshAt !== null && (
+              <> {t("pg_hist_desactualizado_hora", {
+                hora: formatDate(new Date(lastSuccessfulRefreshAt).toISOString(), locale),
+              })}</>
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => setRefreshAttempt((value) => value + 1)}
+            className="min-h-8 shrink-0 cursor-pointer border border-[var(--border-light)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--text)] transition-colors hover:border-[var(--accent-strong)] focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"
+          >
+            {t("c_reintentar")}
+          </button>
         </section>
       )}
 

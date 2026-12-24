@@ -181,8 +181,38 @@ describe("CaseSidebar", () => {
     expect(document.activeElement).toBe(trigger);
     fireEvent.click(trigger);
     fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar (a la Papelera)" }));
-    expect(onDelete).toHaveBeenCalledWith("Serie");
     expect(screen.queryByRole("menu")).toBeNull();
+    // No se borra nada hasta confirmar en el diálogo accesible.
+    expect(onDelete).not.toHaveBeenCalled();
+    const dialogo = screen.getByRole("alertdialog", { name: "¿Enviar el caso a la Papelera?" });
+    expect(dialogo).toHaveTextContent("Serie");
+    expect(within(dialogo).getByRole("button", { name: "Cancelar" })).toHaveFocus();
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Enviar a la Papelera" }));
+    expect(onDelete).toHaveBeenCalledWith("Serie");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("cancelar la eliminación deja el caso intacto y cierra el diálogo", () => {
+    const onDelete = vi.fn();
+    render(<CaseSidebar {...props([caseEntry("Serie", "2026-08-03T10:00:00.000Z", {
+      storageMode: "folder", path: "C:/casos/Serie", runCount: 3,
+    })])} onDelete={onDelete} />);
+    fireEvent.click(screen.getByRole("button", { name: "Opciones de «Serie»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar (a la Papelera)" }));
+    const dialogo = screen.getByRole("alertdialog");
+    expect(dialogo).toHaveTextContent("3 corridas");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("el diálogo declara el número de corridas cuando el caso lo conoce", () => {
+    render(<CaseSidebar {...props([caseEntry("Serie", "2026-08-03T10:00:00.000Z", {
+      storageMode: "folder", path: "C:/casos/Serie", runCount: 1,
+    })])} onDelete={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Opciones de «Serie»" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar (a la Papelera)" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("1 corrida");
   });
 
   it("con trabajo en curso, eliminar está desactivado y dice por qué", () => {

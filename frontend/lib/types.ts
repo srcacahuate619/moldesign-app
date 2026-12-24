@@ -392,6 +392,7 @@ export type JobStatus = {
   started_at: string | null;
   finished_at: string | null;
   logs?: string[];
+  current_stage?: string | null;
 };
 
 // ── History Types ────────────────────────────────────────────────

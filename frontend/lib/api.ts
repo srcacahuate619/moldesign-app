@@ -129,6 +129,7 @@ export async function getTargetPdb(pdbId: string): Promise<string> {
   // coordenadas de SU propia variante.
   const res = await fetchBackend(`/targets/${pdbId}/pdb`, {
     headers: getAuthHeaders(),
+    timeoutMs: null,
   });
   if (!res.ok) throw new FrontendError("Error fetching PDB file");
   return res.text();
@@ -202,8 +203,16 @@ export class ApiError extends Error {
 export function mensajeDelError(cause: unknown): string {
   if (cause instanceof ApiError) {
     try {
-      const detail = (JSON.parse(cause.responseBody) as { detail?: unknown })?.detail;
+      const parsed: unknown = JSON.parse(cause.responseBody);
+      const detail =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as { detail?: unknown }).detail
+          : undefined;
       if (typeof detail === "string" && detail.trim()) return detail;
+      // JSON válido sin un `detail` legible (por ejemplo, un 422 de Pydantic con
+      // una lista de errores): no se enseña `HTTP 422: {"detail":[...]}` crudo.
+      // Quien llama decide el texto traducido cuando recibe cadena vacía.
+      return "";
     } catch {
       // Cuerpo no JSON: se enseña tal cual, abajo.
     }
@@ -540,6 +549,7 @@ export async function getPoseFile(
         ...getAuthHeaders()
       },
       cache: "no-store",
+      timeoutMs: null,
     });
     if (!res.ok) return null;
     return await res.text();
@@ -586,6 +596,7 @@ export async function getProteinFile(moleculeId: string, taskId?: string | null)
         ...getAuthHeaders()
       },
       cache: "no-store",
+      timeoutMs: null,
     });
     if (!res.ok) return null;
     return await res.text();
@@ -644,6 +655,7 @@ export async function getComplexFile(
         ...getAuthHeaders()
       },
       cache: "no-store",
+      timeoutMs: null,
     });
     if (!res.ok) return null;
     return await res.text();
@@ -891,6 +903,7 @@ export async function downloadCertificate(
     const response = await fetchBackend(url, {
       method: "GET",
       headers: { "ngrok-skip-browser-warning": "true", ...headers },
+      timeoutMs: null,
     });
     if (!response.ok) throw new FrontendError(frontendMessage("ce_frontend_206"));
     const disposition = response.headers.get("content-disposition") || response.headers.get("Content-Disposition");
@@ -936,6 +949,7 @@ export async function fetchCertificateBlobUrl(
       ...headers
     },
     signal,
+    timeoutMs: null,
   });
 
   if (!response.ok) {

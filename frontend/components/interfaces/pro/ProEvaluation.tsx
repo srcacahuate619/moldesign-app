@@ -241,6 +241,14 @@ interface ProEvaluationProps {
 // Definiciones movidas a lib/pipelineDefinitions.ts (exportadas para tests).
 // PIPELINES_BY_FAMILY es la fuente única de verdad del DOT.
 
+type CamaraDelVisor = {
+  position: [number, number, number];
+  target: [number, number, number];
+  distance: number;
+};
+
+const SMILES_DEBOUNCE_MS = 300;
+
 export default function ProEvaluation({
   caseId,
   smiles,
@@ -290,6 +298,85 @@ export default function ProEvaluation({
   onRunConfigurationChange,
 }: ProEvaluationProps) {
   const campoSmiles = useRef<HTMLInputElement>(null);
+  // Borrador local del campo SMILES: escribir no debe re-renderizar al padre ni
+  // a los visores 3D en cada tecla. Se sincroniza hacia `setSmiles` con debounce
+  // y se vuelca de inmediato al salir del campo o antes de evaluar.
+  const [smilesDraft, setSmilesDraft] = useState(smiles);
+  const smilesDraftRef = useRef(smiles);
+  const smilesPropRef = useRef(smiles);
+  const smilesEnviadosRef = useRef<string[]>([]);
+  const smilesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submitPendienteRef = useRef<{
+    smiles: string;
+    args: Parameters<NonNullable<ProEvaluationProps["handleSubmit"]>>;
+  } | null>(null);
+  const submitPendienteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+  const cancelarSubmitPendiente = useCallback(() => {
+    if (submitPendienteTimerRef.current !== null) {
+      clearTimeout(submitPendienteTimerRef.current);
+      submitPendienteTimerRef.current = null;
+    }
+  }, []);
+  const cancelarDebounceSmiles = useCallback(() => {
+    if (smilesDebounceRef.current !== null) {
+      clearTimeout(smilesDebounceRef.current);
+      smilesDebounceRef.current = null;
+    }
+  }, []);
+  const enviarSmilesAlPadre = useCallback((valor: string) => {
+    if (valor === smilesPropRef.current) return;
+    smilesEnviadosRef.current.push(valor);
+    setSmiles(valor);
+  }, [setSmiles]);
+  const flushSmiles = useCallback((valor?: string) => {
+    cancelarDebounceSmiles();
+    const actual = valor ?? smilesDraftRef.current;
+    smilesDraftRef.current = actual;
+    enviarSmilesAlPadre(actual);
+  }, [cancelarDebounceSmiles, enviarSmilesAlPadre]);
+  const cambiarSmilesDraft = useCallback((valor: string) => {
+    setSmilesDraft(valor);
+    smilesDraftRef.current = valor;
+    cancelarDebounceSmiles();
+    smilesDebounceRef.current = setTimeout(() => {
+      smilesDebounceRef.current = null;
+      flushSmiles(smilesDraftRef.current);
+    }, SMILES_DEBOUNCE_MS);
+  }, [cancelarDebounceSmiles, flushSmiles]);
+
+  // Cambio externo de la prop `smiles` (MolChat, Ketcher, ejemplo, cambio de caso,
+  // carga histórica EV-02): adopta el valor y cancela cualquier debounce pendiente
+  // para no re-emitir el borrador viejo. Si el cambio es el eco de nuestro propio
+  // flush, sólo se reconoce como eco y se conserva lo que el usuario siga escribiendo.
+  useEffect(() => {
+    if (smiles === smilesPropRef.current) return;
+    smilesPropRef.current = smiles;
+    const eco = smilesEnviadosRef.current.indexOf(smiles);
+    if (eco >= 0) {
+      smilesEnviadosRef.current.splice(0, eco + 1);
+      return;
+    }
+    cancelarDebounceSmiles();
+    smilesEnviadosRef.current = [];
+    smilesDraftRef.current = smiles;
+    setSmilesDraft(smiles);
+  }, [smiles, cancelarDebounceSmiles]);
+
+  useEffect(() => () => {
+    cancelarDebounceSmiles();
+    cancelarSubmitPendiente();
+  }, [cancelarDebounceSmiles, cancelarSubmitPendiente]);
+
+  useEffect(() => {
+    const pendiente = submitPendienteRef.current;
+    if (!pendiente || smiles !== pendiente.smiles) return;
+    submitPendienteRef.current = null;
+    cancelarSubmitPendiente();
+    handleSubmit?.(...pendiente.args);
+  }, [smiles, handleSubmit, cancelarSubmitPendiente]);
+
   // Cuando el chat carga una molécula, la pantalla sube al editor para que se vea qué dibuja el asistente; antes
   // sólo bajaba al botón de ejecutar y el editor quedaba fuera de la vista en cada iteración.
   const editorVisible = useRef<HTMLDivElement>(null);
@@ -311,11 +398,12 @@ export default function ProEvaluation({
   smilesActual.current = smiles;
   useEffect(() => {
     if (smilesDesdeChat && Date.now() < smilesDesdeChat.deadline && smiles === smilesDesdeChat.smiles &&
+        smilesDraft === smilesDesdeChat.smiles &&
         campoSmiles.current?.value === smilesDesdeChat.smiles) {
       smilesDelChat.current = { smiles: smilesDesdeChat.smiles, at: Date.now() };
       smilesDesdeChat.onApplied();
     }
-  }, [smiles, smilesDesdeChat]);
+  }, [smiles, smilesDraft, smilesDesdeChat]);
   // NIVEL 2 KeepAlive recovery: el wrapper del KeepAlive pasa el flag de
   // visibilidad via Context (las Next.js pages no aceptan props custom).
   // El flag viaja a AdvancedMolstarViewer para forzar un handleResize al volver.
@@ -442,6 +530,22 @@ export default function ProEvaluation({
   // porque la única frontera de errores era la de toda la aplicación).
   const motoresFallidos = useRef<Set<Motor3D>>(new Set());
   const [cambioAlVisorLigero, setCambioAlVisorLigero] = useState(false);
+  // Cámara compartida entre visores (vista COMPLETA: position+target) para
+  // sincronizar posición Y orientación al cambiar de visor. Vive en refs: el
+  // visor informa de cada gesto de cámara y escribir ahí no debe re-renderizar
+  // ProEvaluation ni los visores. Sólo al cambiar de visor se congela una
+  // instantánea en estado para que el visor nuevo la adopte una vez.
+  const molstarCamera = useRef<CamaraDelVisor | null>(null);
+  const web3dCamera = useRef<CamaraDelVisor | null>(null);
+  const [initialExternalCamera, setInitialExternalCamera] = useState<CamaraDelVisor | null>(null);
+  const cambiarVisor = useCallback((siguiente: Visor) => {
+    setInitialExternalCamera(
+      siguiente === "web3d" ? molstarCamera.current
+        : siguiente === "molstar" ? web3dCamera.current
+        : null,
+    );
+    setViewerMode(siguiente);
+  }, []);
   const alFallarElVisor = useCallback((motor: Motor3D) => {
     motoresFallidos.current.add(motor);
     // Lo que el equipo puede dibujar cambia con la sesión abierta —el proceso
@@ -452,20 +556,29 @@ export default function ProEvaluation({
     if (!disponible) { setCambioAlVisorLigero(false); return; }
     const siguiente = siguienteVisor(motor, motoresFallidos.current);
     setCambioAlVisorLigero(siguiente === "web3d");
-    setViewerMode(siguiente);
-  }, []);
+    cambiarVisor(siguiente);
+  }, [cambiarVisor]);
   const reintentarVisor3D = useCallback(() => {
     motoresFallidos.current.clear();
     setCambioAlVisorLigero(false);
     reiniciarComprobacionWebGL();
     const disponible = comprobarWebGL().disponible;
     setWebglDisponible(disponible);
-    if (disponible) setViewerMode("molstar");
+    if (disponible) cambiarVisor("molstar");
+  }, [cambiarVisor]);
+  const mostrarWeb3D = useCallback(() => cambiarVisor("web3d"), [cambiarVisor]);
+  const mostrarMolstar = useCallback(() => {
+    setCambioAlVisorLigero(false);
+    cambiarVisor("molstar");
+  }, [cambiarVisor]);
+  const noDisponibleMolstar = useCallback(() => alFallarElVisor("molstar"), [alFallarElVisor]);
+  const noDisponibleWeb3d = useCallback(() => alFallarElVisor("web3d"), [alFallarElVisor]);
+  const alCambiarCamaraMolstar = useCallback((cam: CamaraDelVisor) => {
+    molstarCamera.current = cam;
   }, []);
-  // Cámara compartida entre visores (vista COMPLETA: position+target) para
-  // sincronizar posición Y orientación al cambiar de visor.
-  const [molstarCamera, setMolstarCamera] = useState<{ position: [number, number, number]; target: [number, number, number]; distance: number } | null>(null);
-  const [web3dCamera, setWeb3dCamera] = useState<{ position: [number, number, number]; target: [number, number, number]; distance: number } | null>(null);
+  const alCambiarCamaraWeb3d = useCallback((cam: CamaraDelVisor) => {
+    web3dCamera.current = cam;
+  }, []);
   const [dockingEngine, setDockingEngine] = useState<DockingEngineConfig>(() => ({
     engine: "vina",
     peptideEngine: null,
@@ -495,7 +608,7 @@ export default function ProEvaluation({
     () => targets.find((x) => x.pdb_id === target) ?? null,
     [targets, target]
   );
-  const canRunEvaluation = Boolean(smiles.trim() && target && validation?.is_valid !== false);
+  const canRunEvaluation = Boolean(smilesDraft.trim() && target && validation?.is_valid !== false);
   const targetHotspotsList = useMemo(
     () =>
       (selectedTargetObj?.hotspots ?? []).map((h) => ({
@@ -943,15 +1056,17 @@ export default function ProEvaluation({
     : poseData ?? undefined;
 
   const executedBox = realResult?.docking_protocol?.execution_provenance;
-  const numericTriple = (value: unknown): value is [number, number, number] =>
-    Array.isArray(value) && value.length === 3 && value.every(item => typeof item === "number" && Number.isFinite(item));
-  const viewerGrid = realResult
-    ? numericTriple(executedBox?.box_center) && numericTriple(executedBox?.box_size)
-      ? { centerX: executedBox.box_center[0], centerY: executedBox.box_center[1], centerZ: executedBox.box_center[2], sizeX: executedBox.box_size[0], sizeY: executedBox.box_size[1], sizeZ: executedBox.box_size[2] }
-      : null
-    : gridBox.centerX !== 0 || gridBox.centerY !== 0 || gridBox.centerZ !== 0
-      ? { centerX: gridBox.centerX, centerY: gridBox.centerY, centerZ: gridBox.centerZ, sizeX: gridBox.sizeX, sizeY: gridBox.sizeY, sizeZ: gridBox.sizeZ }
-      : null;
+  const viewerGrid = useMemo(() => {
+    const numericTriple = (value: unknown): value is [number, number, number] =>
+      Array.isArray(value) && value.length === 3 && value.every(item => typeof item === "number" && Number.isFinite(item));
+    return realResult
+      ? numericTriple(executedBox?.box_center) && numericTriple(executedBox?.box_size)
+        ? { centerX: executedBox.box_center[0], centerY: executedBox.box_center[1], centerZ: executedBox.box_center[2], sizeX: executedBox.box_size[0], sizeY: executedBox.box_size[1], sizeZ: executedBox.box_size[2] }
+        : null
+      : gridBox.centerX !== 0 || gridBox.centerY !== 0 || gridBox.centerZ !== 0
+        ? { centerX: gridBox.centerX, centerY: gridBox.centerY, centerZ: gridBox.centerZ, sizeX: gridBox.sizeX, sizeY: gridBox.sizeY, sizeZ: gridBox.sizeZ }
+        : null;
+  }, [realResult, executedBox, gridBox]);
 
   const heroRef = useRef<HTMLDivElement>(null);
   const dotRef = useRef<HTMLDivElement>(null);
@@ -1202,7 +1317,12 @@ export default function ProEvaluation({
         
         {/* Left Column: 2D Ketcher Visor & Standalone SMILES Element */}
         <div className="space-y-4">
-          <div ref={editorVisible} data-testid="editor-del-caso" className="h-[var(--alto-editor)] [--alto-editor:clamp(320px,50vh,460px)] sm:[--alto-editor:clamp(340px,52vh,520px)] xl:[--alto-editor:clamp(420px,56vh,560px)] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col justify-center">
+          <div
+            ref={editorVisible}
+            data-testid="editor-del-caso"
+            onPointerDownCapture={() => flushSmiles(smilesDraftRef.current)}
+            className="h-[var(--alto-editor)] [--alto-editor:clamp(320px,50vh,460px)] sm:[--alto-editor:clamp(340px,52vh,520px)] xl:[--alto-editor:clamp(420px,56vh,560px)] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col justify-center"
+          >
             <KetcherEditor
               caseId={caseId}
               initialSmiles={smiles}
@@ -1224,8 +1344,9 @@ export default function ProEvaluation({
               ref={campoSmiles}
               aria-describedby={structuralSystem ? `${configurationLabelId}-system-help` : undefined}
               type="text"
-              value={smiles}
-              onChange={(e) => setSmiles(e.target.value)}
+              value={smilesDraft}
+              onChange={(e) => cambiarSmilesDraft(e.target.value)}
+              onBlur={() => flushSmiles(smilesDraftRef.current)}
               className="flex-1 bg-surface-950 border border-surface-700 rounded-xl px-3 py-1.5 font-mono text-sm text-zinc-100 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:border-brand-500 focus-visible:ring-1 focus-visible:ring-brand-500 transition-colors h-9"
               placeholder={t("ev_estructura_smiles")}
             />
@@ -1279,12 +1400,12 @@ export default function ProEvaluation({
                 interactions={resourcesMatch && interactions?.length ? interactions : undefined}
                 height="calc(var(--alto-visor) - 2px)"
                 isActive={isActive}
-                onSwitchViewer={() => setViewerMode("web3d")}
+                onSwitchViewer={mostrarWeb3D}
                 viewerLabel="Web3D"
                 gridInfo={viewerGrid}
-                externalCamera={web3dCamera}
-                onCameraChange={setMolstarCamera}
-                onNoDisponible={() => alFallarElVisor("molstar")}
+                externalCamera={initialExternalCamera}
+                onCameraChange={alCambiarCamaraMolstar}
+                onNoDisponible={noDisponibleMolstar}
               />
               </FronteraDelVisor>
             ) : viewerMode === "web3d" ? (
@@ -1297,12 +1418,12 @@ export default function ProEvaluation({
                 hotspots={realResult ? realResult.target_hotspots ?? SIN_HOTSPOTS_DEL_RESULTADO : targetHotspotsList}
                 origenDelReceptor={realResult ? "corrida" : "deposito"}
                 gridInfo={viewerGrid}
-                onSwitchViewer={() => { setCambioAlVisorLigero(false); setViewerMode("molstar"); }}
+                onSwitchViewer={mostrarMolstar}
                 viewerLabel="MolStar"
-                externalCamera={molstarCamera}
-                onCameraChange={setWeb3dCamera}
+                externalCamera={initialExternalCamera}
+                onCameraChange={alCambiarCamaraWeb3d}
                 active={viewerMode === "web3d"}
-                onNoDisponible={() => alFallarElVisor("web3d")}
+                onNoDisponible={noDisponibleWeb3d}
               />
               </FronteraDelVisor>
             ) : (
@@ -1462,10 +1583,17 @@ export default function ProEvaluation({
                 return;
               }
               if (antiNeedsReview) return;
+              // Flush inmediato del borrador de SMILES antes de evaluar. Si el
+              // padre aún no tiene el valor (porque el cambio venía del campo y
+              // el debounce no había vencido), se espera a que llegue la prop y
+              // entonces se invoca el `handleSubmit` ya actualizado.
+              const borradorActual = smilesDraftRef.current;
+              const smilesYaEnPadre = borradorActual === smilesPropRef.current;
+              flushSmiles(borradorActual);
               // Configuración real del pipeline desde el modal de Opciones:
               // grid_center/grid_size del GridBox, engine del docking y
               // avanzadas (selectividad, MMGBSA, workers) del panel Pro.
-              handleSubmit?.(
+              const argumentos: Parameters<NonNullable<ProEvaluationProps["handleSubmit"]>> = [
                 [gridBox.centerX, gridBox.centerY, gridBox.centerZ],
                 [gridBox.sizeX, gridBox.sizeY, gridBox.sizeZ],
                 customHotspots ?? undefined,
@@ -1497,8 +1625,23 @@ export default function ProEvaluation({
                   pro_mmgbsa_steps: advancedOpts.mmgbsaSteps,
                   gnn_precision: dockingEngine.gnnPrecision,
                   peptide_docking_engine: dockingEngine.peptideEngine ?? undefined,
-                }
-              );
+                },
+              ];
+              if (smilesYaEnPadre) {
+                handleSubmit?.(...argumentos);
+              } else {
+                submitPendienteRef.current = { smiles: borradorActual, args: argumentos };
+                cancelarSubmitPendiente();
+                // Respaldo si el contenedor no refleja la prop síncronamente:
+                // en React real el efecto de arriba cancela este temporizador.
+                submitPendienteTimerRef.current = setTimeout(() => {
+                  submitPendienteTimerRef.current = null;
+                  const pendiente = submitPendienteRef.current;
+                  if (!pendiente) return;
+                  submitPendienteRef.current = null;
+                  handleSubmitRef.current?.(...pendiente.args);
+                }, 0);
+              }
             }}
             disabled={busy || isRunning || (!preparandoOtraEvaluacion && (!canRunEvaluation || Boolean(runBlockedReason) || antiNeedsReview))}
             title={

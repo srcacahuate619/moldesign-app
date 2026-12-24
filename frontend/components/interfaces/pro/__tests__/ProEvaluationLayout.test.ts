@@ -51,8 +51,12 @@ describe("layout de los controles estructurales de Evaluación", () => {
   it("cada motor 3D va dentro de su frontera, y un fallo abre el siguiente visor", () => {
     for (const motor of ["molstar", "web3d"]) {
       expect(source).toContain(`<FronteraDelVisor key="${motor}" onFallo={() => alFallarElVisor("${motor}")}>`);
-      expect(source).toContain(`onNoDisponible={() => alFallarElVisor("${motor}")}`);
     }
+    // Los avisos de indisponibilidad usan callbacks estables (React.memo de los visores).
+    expect(source).toContain('const noDisponibleMolstar = useCallback(() => alFallarElVisor("molstar"), [alFallarElVisor]);');
+    expect(source).toContain('const noDisponibleWeb3d = useCallback(() => alFallarElVisor("web3d"), [alFallarElVisor]);');
+    expect(source).toContain("onNoDisponible={noDisponibleMolstar}");
+    expect(source).toContain("onNoDisponible={noDisponibleWeb3d}");
     // Antes de elegir sustituto se vuelve a medir el equipo: lo memorizado al
     // abrir la pestaña puede no valer si el proceso de GPU se ha caído.
     const fallo = source.slice(source.indexOf("const alFallarElVisor"), source.indexOf("const reintentarVisor3D"));

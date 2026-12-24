@@ -1,5 +1,5 @@
 "use client";
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "../lib/auth";
 import { getUserItem, setUserItem } from "../lib/userStorage";
 
@@ -12,6 +12,12 @@ interface ThemeContextProps {
 }
 
 const ThemeContext = createContext<ThemeContextProps | undefined>(undefined);
+
+const VALOR_PREHIDRATACION: ThemeContextProps = {
+  theme: "dark",
+  setTheme: () => {},
+  toggleTheme: () => {},
+};
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const { isLoading: authLoading, user } = useAuth();
@@ -39,7 +45,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme, hydrated, loadedOwnerId, user]);
 
-  const setTheme = (t: Theme) => {
+  const setTheme = useCallback((t: Theme) => {
     if (typeof document !== "undefined" && document.startViewTransition) {
       document.startViewTransition(() => {
         setThemeState(t);
@@ -47,20 +53,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     } else {
       setThemeState(t);
     }
-  };
+  }, []);
 
-  const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+  const toggleTheme = useCallback(
+    () => setTheme(theme === "dark" ? "light" : "dark"),
+    [theme, setTheme],
+  );
 
-  if (!hydrated) {
-    return (
-      <ThemeContext.Provider value={{ theme: "dark", setTheme: () => {}, toggleTheme: () => {} }}>
-        {children}
-      </ThemeContext.Provider>
-    );
-  }
+  const value = useMemo<ThemeContextProps>(
+    () => (hydrated
+      ? { theme, setTheme, toggleTheme }
+      : VALOR_PREHIDRATACION),
+    [hydrated, theme, setTheme, toggleTheme],
+  );
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider value={value}>
       {children}
     </ThemeContext.Provider>
   );

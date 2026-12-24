@@ -102,6 +102,8 @@ const ProEvaluation = dynamic(() => import("../interfaces/pro/ProEvaluation"), {
 });
 
 const POLL_INTERVAL_MS = 2000;
+/** Tope sin progreso en el sondeo de una corrida: 10 minutos. Exportado para pruebas con relojes falsos. */
+export const POLLING_STALL_TIMEOUT_MS = 600_000;
 export const RESULT_RECOVERY_TIMEOUT_MS = 15_000;
 const RESULT_RECOVERY_RETRY_DELAYS_MS = [300, 900] as const;
 
@@ -978,6 +980,8 @@ export default function CaseEvaluationRunner({
       stopPolling();
       const epoch = pollingEpochRef.current;
       let consecutiveErrors = 0;
+      let lastSignature = "";
+      let lastProgressAt = Date.now();
 
       const stillCurrent = () => pollingEpochRef.current === epoch;
       const scheduleNext = () => {
@@ -1001,6 +1005,19 @@ export default function CaseEvaluationRunner({
             } else if (polled.status === "FAILURE") {
               playSound("whisper");
             }
+            return;
+          }
+          // Tope de estancamiento: si (status, progress, current_stage) no cambia
+          // durante diez minutos, se detiene el sondeo y se declara interrumpido
+          // para que la persona pueda reconsultar con el botón existente.
+          const firma = `${polled.status}|${polled.progress ?? ""}|${polled.current_stage ?? ""}`;
+          if (firma !== lastSignature) {
+            lastSignature = firma;
+            lastProgressAt = Date.now();
+          }
+          if (Date.now() - lastProgressAt >= POLLING_STALL_TIMEOUT_MS) {
+            stopPolling();
+            setPollingInterrupted(true);
             return;
           }
           scheduleNext();
@@ -1445,7 +1462,7 @@ export default function CaseEvaluationRunner({
         setSmiles(result.canonical_smiles);
       }
     } catch (e) {
-      setError(mensajeDelError(e));
+      setError(mensajeDelError(e) || t("ev_validacion_smiles_fallida"));
     } finally {
       setBusy(false);
     }
@@ -1755,7 +1772,9 @@ export default function CaseEvaluationRunner({
         startPolling(result.task_id);
       }
     } catch (e) {
-      if (scopeIsCurrent(intent.scope) && !intent.invalidated) setError(mensajeDelError(e));
+      if (scopeIsCurrent(intent.scope) && !intent.invalidated) {
+        setError(mensajeDelError(e) || t("ev_envio_fallido"));
+      }
       responderChat(intent.phase === "submitting" ? "unknown" : "failed");
     } finally {
       responderChat("unknown");

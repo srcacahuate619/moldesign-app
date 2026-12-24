@@ -24,7 +24,7 @@ import { FrontendError, frontendMessage, type FrontendText } from "./frontendErr
 // corresponde a los inputs actuales por construcción.
 
 import { fetchBackend } from "./backendFetch";
-import { getAuthHeaders } from "./api";
+import { ApiError, getAuthHeaders, mensajeDelError } from "./api";
 import type { CaseInputs, CasePipelineConfig, PreflightSummary } from "./cases/types";
 
 export type PreflightControlState = "pasa" | "advertencia" | "bloquea" | "no_evaluado";
@@ -200,6 +200,16 @@ export async function requestPreflight(
   });
 
   if (!response.ok) {
+    if (response.status >= 400 && response.status < 500) {
+      // 4xx: el backend rechazó la entrada. Se lee el mensaje real del cuerpo
+      // (detail string); si es un 422 de validación sin texto legible, se usa
+      // una frase traducida de entrada inválida, nunca «revisa el motor».
+      const body = await response.text().catch(() => "");
+      const mensaje = mensajeDelError(new ApiError(response.status, body));
+      throw new PreflightError(
+        mensaje || frontendMessage("ev_preflight_entrada_invalida", { v0: response.status }),
+      );
+    }
     // El motor puede estar arrancando o caído. El mensaje lo dice tal cual: no
     // se convierte un fallo de transporte en «la molécula es inválida».
     throw new PreflightError(

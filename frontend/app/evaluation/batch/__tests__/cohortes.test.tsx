@@ -19,6 +19,40 @@
 
 import { describe, expect, it, beforeEach, vi } from "vitest";
 
+// En jsdom Virtuoso no mide el viewport y no pintaría filas; el mock conserva
+// la misma estructura semántica (table/thead/tbody + itemContent) que en el navegador.
+vi.mock("react-virtuoso", () => ({
+  TableVirtuoso: ({
+    data,
+    itemContent,
+    fixedHeaderContent,
+    components,
+  }: {
+    data: unknown[];
+    itemContent: (index: number, item: unknown) => React.ReactNode;
+    fixedHeaderContent?: () => React.ReactNode;
+    components?: {
+      Table?: React.ComponentType<{ children?: React.ReactNode }>;
+      TableHead?: React.ComponentType<{ children?: React.ReactNode }>;
+      TableBody?: React.ComponentType<{ children?: React.ReactNode }>;
+    };
+  }) => {
+    const Tabla = components?.Table ?? "table";
+    const Cabecera = components?.TableHead ?? "thead";
+    const Cuerpo = components?.TableBody ?? "tbody";
+    return (
+      <Tabla>
+        <Cabecera>{fixedHeaderContent?.()}</Cabecera>
+        <Cuerpo>
+          {data.map((item, index) => (
+            <tr key={index}>{itemContent(index, item)}</tr>
+          ))}
+        </Cuerpo>
+      </Tabla>
+    );
+  },
+}));
+
 import { invalidarCatalogo } from "../../../../lib/catalogoDeReceptores";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 

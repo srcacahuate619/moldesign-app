@@ -1,9 +1,9 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState, useEffect } from "react";
 import { useAuth } from "../lib/auth";
 import { getUserItem, setUserItem } from "../lib/userStorage";
-import { apiUrlSnapshot, subscribeApiUrl } from "../lib/config";
+import { setActiveLocale } from "../lib/localeActivo";
 import { TRADUCCIONES_POR_SUPERFICIE } from "./traducciones";
 
 export type Locale = "es" | "en";
@@ -753,6 +753,16 @@ export function interpolar(plantilla: string, valores?: ValoresDeTraduccion): st
 
 const LanguageContext = createContext<LanguageContextProps | undefined>(undefined);
 
+const tEspanolPrehidratacion = (key: string, valores?: ValoresDeTraduccion): string =>
+  interpolar(TRANSLATIONS.es[key] || key, valores);
+
+const VALOR_PREHIDRATACION: LanguageContextProps = {
+  locale: "es",
+  setLocale: () => {},
+  t: tEspanolPrehidratacion,
+  currentLanguage: LANGUAGES[0],
+};
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const { isLoading: authLoading, user } = useAuth();
   const [locale, setLocaleState] = useState<Locale>("es");
@@ -760,83 +770,59 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (authLoading) return;
+    let elegido: Locale = "es";
     try {
       const saved = getUserItem("moldesign_locale", user?.user_id) as Locale | null;
       if (saved && MVP_LOCALES.has(saved) && TRANSLATIONS[saved]) {
-        setLocaleState(saved);
+        elegido = saved;
       } else {
         const navLang = navigator.language.split("-")[0] as Locale;
         if (MVP_LOCALES.has(navLang) && TRANSLATIONS[navLang]) {
-          setLocaleState(navLang);
+          elegido = navLang;
         }
       }
     } catch {}
+    // El idioma del transporte se fija antes de publicar la hidratación, para
+    // que la primera petición de cualquier hijo ya salga con el idioma activo.
+    setActiveLocale(elegido);
+    setLocaleState(elegido);
     setHydrated(true);
   }, [authLoading, user?.user_id]);
 
-  const setLocale = (l: Locale) => {
+  const setLocale = useCallback((l: Locale) => {
     if (!MVP_LOCALES.has(l) || !TRANSLATIONS[l]) return;
+    setActiveLocale(l);
     setLocaleState(l);
     try {
       if (user) setUserItem("moldesign_locale", l, user.user_id);
     } catch {}
-  };
+  }, [user]);
 
   const t = useCallback((key: string, valores?: ValoresDeTraduccion): string => {
     const dict = TRANSLATIONS[locale] || TRANSLATIONS.es;
     return interpolar(dict[key] || TRANSLATIONS.es[key] || key, valores);
   }, [locale]);
 
-  const localeRef = useRef<Locale>(locale);
-  localeRef.current = locale;
-
   useEffect(() => {
+    setActiveLocale(locale);
     document.documentElement.lang = locale;
     document.title = TRANSLATIONS[locale].z_document_title;
   }, [locale]);
 
-  useEffect(() => {
-    const originalFetch = window.fetch;
-    // Incidente 2026-10-07: se informó de un fallo tras arrancar en inglés,
-    // pero el wrapper añadía Accept-Language a TODOS los fetch en ambos idiomas,
-    // incluidos los del IPC de Tauri. La correlación exclusiva con inglés no
-    // se reprodujo: el límite correcto es el origen del backend confirmado.
-    // Ver docs/auditorias/arranque_idioma_ipc_2026-10-07.md.
-    // Resolver fuera del interceptor: ensure_backend también usa fetch para
-    // su IPC. Consultar config dentro del wrapper podría volver a entrar aquí.
-    let backendUrl = apiUrlSnapshot();
-    const unsubscribe = subscribeApiUrl((url) => { backendUrl = url; });
-    const localizedFetch: typeof window.fetch = (input, init) => {
-      const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-      // El idioma pertenece a FastAPI. IPC, assets locales, WASM y servicios
-      // externos conservan exactamente su petición original.
-      if (!backendUrl || url.origin !== new URL(backendUrl).origin) {
-        return originalFetch.call(window, input, init);
-      }
-      const headers = new Headers(input instanceof Request ? input.headers : undefined);
-      new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-      headers.set("Accept-Language", localeRef.current);
-      return originalFetch.call(window, input, { ...init, headers });
-    };
-    window.fetch = localizedFetch;
-    return () => {
-      unsubscribe();
-      if (window.fetch === localizedFetch) window.fetch = originalFetch;
-    };
-  }, []);
+  const currentLanguage = useMemo(
+    () => LANGUAGES.find((lang) => lang.code === locale) || LANGUAGES[0],
+    [locale],
+  );
 
-  const currentLanguage = LANGUAGES.find((lang) => lang.code === locale) || LANGUAGES[0];
-
-  if (!hydrated) {
-    return (
-      <LanguageContext.Provider value={{ locale: "es", setLocale: () => {}, t: (k, v) => interpolar(TRANSLATIONS.es[k] || k, v), currentLanguage: LANGUAGES[0] }}>
-        {children}
-      </LanguageContext.Provider>
-    );
-  }
+  const value = useMemo<LanguageContextProps>(
+    () => (hydrated
+      ? { locale, setLocale, t, currentLanguage }
+      : VALOR_PREHIDRATACION),
+    [hydrated, locale, setLocale, t, currentLanguage],
+  );
 
   return (
-    <LanguageContext.Provider value={{ locale, setLocale, t, currentLanguage }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   );

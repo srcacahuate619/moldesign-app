@@ -334,6 +334,7 @@ async function requestBlob(path: string, init: RequestInit = {}): Promise<{ blob
       ...init,
       headers: { "ngrok-skip-browser-warning": "true", ...getAuthHeaders(), ...(init.headers || {}) },
       cache: "no-store",
+      timeoutMs: null,
     });
   } catch (error) {
     if ((error as { name?: string })?.name === "AbortError") throw error;

@@ -52,7 +52,7 @@ vi.mock("../MoldexCard", () => ({
   ),
 }));
 
-import { getEvaluationHistory, getMoldex } from "../../lib/api";
+import { getEvaluationHistory, getMoldex, getUserStats } from "../../lib/api";
 import type { MoldexMolecule } from "../../lib/moldex";
 import type { HistoryResponse } from "../../lib/types";
 import MoldexPage from "../../app/moldex/page";
@@ -91,6 +91,9 @@ beforeEach(() => {
   estado.user = { user_id: "qa", email: "qa@local" };
   vi.mocked(getMoldex).mockReset();
   vi.mocked(getEvaluationHistory).mockReset();
+  vi.mocked(getUserStats).mockReset();
+  vi.mocked(getUserStats).mockResolvedValue({ total_evaluations: 1, completed_evaluations: 1, failed_evaluations: 0,
+    best_score: null, avg_score: null, unique_targets: 1 });
 });
 
 describe("Historial: cambiar el orden sin parpadeo", () => {
@@ -209,5 +212,29 @@ describe("al volver a la pestaña", () => {
 
     await act(async () => { nueva.resolver(historial(["run-nueva", -7.21], ["run-vieja", -6.57])); });
     await waitFor(() => expect(screen.getByText("-7.2 kcal/mol")).toBeInTheDocument());
+  });
+
+  it("Historial: si el refresco silencioso falla, conserva la tabla y avisa con reintento", async () => {
+    vi.mocked(getEvaluationHistory).mockResolvedValue(historial(["run-vieja", -6.57]));
+    const { rerender } = render(<HistoryPage />);
+    await screen.findByText("-6.6 kcal/mol");
+
+    estado.activa = false;
+    await act(async () => { rerender(<HistoryPage />); });
+    vi.mocked(getEvaluationHistory).mockRejectedValueOnce(new Error("sin red"));
+    vi.mocked(getUserStats).mockRejectedValueOnce(new Error("sin red"));
+    estado.activa = true;
+    await act(async () => { rerender(<HistoryPage />); });
+
+    const aviso = await screen.findByRole("status");
+    expect(aviso).toHaveTextContent(/desactualizados/i);
+    expect(screen.getByText("-6.6 kcal/mol")).toBeInTheDocument();
+
+    vi.mocked(getEvaluationHistory).mockResolvedValueOnce(historial(["run-nueva", -7.21], ["run-vieja", -6.57]));
+    vi.mocked(getUserStats).mockResolvedValueOnce({ total_evaluations: 2, completed_evaluations: 2, failed_evaluations: 0,
+      best_score: null, avg_score: null, unique_targets: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(screen.getByText("-7.2 kcal/mol")).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
   });
 });

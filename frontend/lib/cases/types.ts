@@ -1131,6 +1131,8 @@ export interface CaseIndexEntry {
   readonly recoveredFromBackup?: boolean;
   /** Última corrida del caso; sólo las no terminales bloquean. */
   readonly activeRun?: ActiveRun;
+  /** Número de corridas del libro del caso, para confirmaciones y resúmenes. */
+  readonly runCount?: number;
 }
 
 /**
