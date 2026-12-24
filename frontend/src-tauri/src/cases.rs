@@ -261,7 +261,13 @@ impl CaseRegistry {
     }
 
     pub fn grant(&self, dir: PathBuf) -> String {
-        let token = new_id();
+        // M-6 (auditoría 1.0.4): token de 128 bits con entropía criptográfica del SO.
+        let mut bytes = [0_u8; 16];
+        let token = if getrandom::getrandom(&mut bytes).is_ok() {
+            format!("grant-{}", hex::encode(bytes))
+        } else {
+            new_id()
+        };
         if let Ok(mut guard) = self.grants.lock() {
             guard.insert(token.clone(), dir);
         }
@@ -1417,7 +1423,9 @@ pub fn write_manifest_atomic(case_dir: &Path, contents: &str) -> Result<(), Stri
             if validate_manifest(&previous).is_ok()
                 && manifest_id(&previous).ok().as_deref() == Some(incoming_id.as_str())
             {
-                let _ = fs::write(case_dir.join(BACKUP_FILE), previous);
+                // M-2 (auditoría 1.0.4): el respaldo también se reemplaza de forma
+                // atómica con sync_all para que un corte no trunque `.case.json.bak`.
+                let _ = write_atomic_sibling(&case_dir.join(BACKUP_FILE), previous.as_bytes());
             }
         }
     }
@@ -2137,6 +2145,14 @@ mod recycle {
                 format!("IO_ERROR: no se pudo ejecutar `gio trash` para enviar la carpeta a la Papelera ({e}).")
             })?;
         if salida.status.success() {
+            // D2 post-condición: confirmar que `gio trash` realmente sacó la carpeta
+            // del origen y no devolvió 0 sin moverla.
+            if folder.try_exists().unwrap_or(true) {
+                return Err(format!(
+                    "IO_ERROR: `gio trash` terminó con éxito pero la carpeta sigue existiendo ({}).",
+                    folder.display()
+                ));
+            }
             Ok(())
         } else {
             Err(format!(

@@ -544,6 +544,81 @@ pub async fn cancel_download(
     }
 }
 
+/// Límites de descompresión para impedir zip bombs al extraer artefactos (B-1, auditoría 1.0.4).
+const MAX_ARCHIVE_ENTRIES: usize = 50_000;
+const MAX_EXTRACTED_BYTES: u64 = 12 * 1024 * 1024 * 1024; // 12 GiB
+
+fn extract_zip_bounded<F>(
+    archive: &Path,
+    staging: &Path,
+    max_entries: usize,
+    max_bytes: u64,
+    mut on_progress: F,
+) -> Result<(), String>
+where
+    F: FnMut(usize, usize),
+{
+    use std::io::Read;
+
+    let file = std::fs::File::open(archive).map_err(|e| format!("Cannot open archive: {}", e))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("Cannot read zip: {}", e))?;
+
+    let total = zip.len();
+    if total == 0 {
+        return Err("El archivo ZIP no contiene entradas".into());
+    }
+    if total > max_entries {
+        return Err(format!(
+            "El archivo ZIP supera el máximo de entradas permitido ({} > {})",
+            total, max_entries
+        ));
+    }
+
+    let mut extracted_bytes: u64 = 0;
+
+    for i in 0..total {
+        let mut entry = zip
+            .by_index(i)
+            .map_err(|e| format!("Error reading entry {}: {}", i, e))?;
+
+        let name = entry.name().to_string();
+        let safe_name = entry
+            .enclosed_name()
+            .ok_or_else(|| format!("Entrada ZIP fuera del destino: {}", name))?
+            .to_path_buf();
+        if entry.is_symlink() {
+            return Err(format!("Entrada ZIP simbólica no permitida: {}", name));
+        }
+        let out_path = staging.join(&safe_name);
+
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out_path)
+                .map_err(|e| format!("Cannot create dir {}: {}", out_path.display(), e))?;
+        } else {
+            if let Some(parent) = out_path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Cannot create parent {}: {}", parent.display(), e))?;
+            }
+
+            let remaining = max_bytes.saturating_sub(extracted_bytes);
+            let mut out = std::fs::File::create(&out_path)
+                .map_err(|e| format!("Cannot create file {}: {}", out_path.display(), e))?;
+            let mut limited = (&mut entry).take(remaining.saturating_add(1));
+            let written = std::io::copy(&mut limited, &mut out)
+                .map_err(|e| format!("Error extracting {}: {}", name, e))?;
+            extracted_bytes = extracted_bytes.saturating_add(written);
+            if extracted_bytes > max_bytes {
+                return Err(format!(
+                    "La extracción supera el límite de tamaño descomprimido ({} bytes)",
+                    max_bytes
+                ));
+            }
+        }
+        on_progress(i, total);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn extract_archive(
     app: AppHandle,
@@ -559,15 +634,6 @@ pub async fn extract_archive(
     }
 
     tokio::task::spawn_blocking(move || {
-        let file =
-            std::fs::File::open(&archive).map_err(|e| format!("Cannot open archive: {}", e))?;
-
-        let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("Cannot read zip: {}", e))?;
-
-        let total = zip.len();
-        if total == 0 {
-            return Err("El archivo ZIP no contiene entradas".into());
-        }
         let staging = dest.join(format!(
             ".moldesign-extract-{}-{}",
             module_id
@@ -586,52 +652,35 @@ pub async fn extract_archive(
         std::fs::create_dir_all(&staging)
             .map_err(|e| format!("Cannot create staging directory: {}", e))?;
 
-        for i in 0..total {
-            let mut entry = zip
-                .by_index(i)
-                .map_err(|e| format!("Error reading entry {}: {}", i, e))?;
-
-            let name = entry.name().to_string();
-            let safe_name = entry
-                .enclosed_name()
-                .ok_or_else(|| format!("Entrada ZIP fuera del destino: {}", name))?
-                .to_path_buf();
-            if entry.is_symlink() {
-                return Err(format!("Entrada ZIP simbólica no permitida: {}", name));
-            }
-            let out_path = staging.join(&safe_name);
-
-            if entry.is_dir() {
-                std::fs::create_dir_all(&out_path)
-                    .map_err(|e| format!("Cannot create dir {}: {}", out_path.display(), e))?;
-            } else {
-                if let Some(parent) = out_path.parent() {
-                    std::fs::create_dir_all(parent)
-                        .map_err(|e| format!("Cannot create parent {}: {}", parent.display(), e))?;
+        let extract_result = extract_zip_bounded(
+            &archive,
+            &staging,
+            MAX_ARCHIVE_ENTRIES,
+            MAX_EXTRACTED_BYTES,
+            |i, total| {
+                let pct = ((i + 1) as f64 / total as f64 * 100.0) as u32;
+                if pct.is_multiple_of(10) || i == total - 1 {
+                    let _ = app.emit(
+                        "extract:progress",
+                        serde_json::json!({
+                            "module_id": module_id,
+                            "current": i + 1,
+                            "total": total,
+                            "pct": pct
+                        }),
+                    );
                 }
-
-                let mut out = std::fs::File::create(&out_path)
-                    .map_err(|e| format!("Cannot create file {}: {}", out_path.display(), e))?;
-
-                std::io::copy(&mut entry, &mut out)
-                    .map_err(|e| format!("Error extracting {}: {}", name, e))?;
-            }
-
-            let pct = ((i + 1) as f64 / total as f64 * 100.0) as u32;
-            if pct.is_multiple_of(10) || i == total - 1 {
-                let _ = app.emit(
-                    "extract:progress",
-                    serde_json::json!({
-                        "module_id": module_id,
-                        "current": i + 1,
-                        "total": total,
-                        "pct": pct
-                    }),
-                );
-            }
+            },
+        );
+        if let Err(err) = extract_result {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(err);
         }
 
-        copy_staged_tree(&staging, &dest)?;
+        if let Err(err) = copy_staged_tree(&staging, &dest) {
+            let _ = std::fs::remove_dir_all(&staging);
+            return Err(err);
+        }
         std::fs::remove_dir_all(&staging)
             .map_err(|e| format!("Cannot remove staging directory: {}", e))?;
         std::fs::remove_file(&archive).map_err(|e| format!("Cannot remove archive: {}", e))?;
@@ -670,6 +719,37 @@ pub async fn verify_model(app: AppHandle, dest: String, sha256: String) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn extract_zip_bounded_rechaza_exceso_de_bytes_y_de_entradas() {
+        let dir = std::env::temp_dir().join(format!("moldesign-zip-cap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip_path = dir.join("bomb.zip");
+        {
+            let file = std::fs::File::create(&zip_path).unwrap();
+            let mut writer = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default();
+            writer.start_file("a.bin", opts).unwrap();
+            writer.write_all(&vec![b'x'; 2048]).unwrap();
+            writer.start_file("b.bin", opts).unwrap();
+            writer.write_all(&vec![b'y'; 2048]).unwrap();
+            writer.finish().unwrap();
+        }
+        let stage = dir.join("stage");
+        std::fs::create_dir_all(&stage).unwrap();
+
+        let err_entries =
+            extract_zip_bounded(&zip_path, &stage, 1, 1024 * 1024, |_, _| ()).unwrap_err();
+        assert!(err_entries.contains("máximo de entradas"), "{err_entries}");
+
+        let err_bytes = extract_zip_bounded(&zip_path, &stage, 10, 1024, |_, _| ()).unwrap_err();
+        assert!(err_bytes.contains("límite de tamaño"), "{err_bytes}");
+
+        assert!(extract_zip_bounded(&zip_path, &stage, 10, 8192, |_, _| ()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn las_rutas_parent_no_salen_de_la_raiz() {

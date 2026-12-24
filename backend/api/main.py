@@ -14,6 +14,7 @@ Objetivos de esta fase:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import shutil
 import sys
@@ -604,19 +605,34 @@ async def health() -> JSONResponse:
         if name in core_components and payload.get("status") != "healthy"
     ]
 
+    # M-1 (auditoría 1.0.4): huella SHA-256 de una sola vía del launch token
+    # para que el launcher Tauri verifique criptográficamente que el proceso
+    # que responde en 127.0.0.1:<port> es el backend que él lanzó (sin exponer
+    # el secreto en claro).
+    _launch_token = os.environ.get("MOLDESIGN_LAUNCH_TOKEN", "")
+    _launch_fingerprint = (
+        hashlib.sha256(_launch_token.encode("utf-8")).hexdigest()
+        if _launch_token
+        else None
+    )
+
+    content = {
+        "status": "healthy" if not unhealthy_components else "degraded",
+        # F-07: identidad semántica para el probe del launcher Tauri.
+        # El launcher solo acepta el backend si app == "mol-design",
+        # version está presente, app_mode == "DESKTOP" y la base de datos
+        # (SQLite) está healthy. Sin estos campos el puerto NO se da por listo.
+        "app": "mol-design",
+        "version": APP_VERSION,
+        "app_mode": settings.app_mode,
+        "components": components,
+    }
+    if _launch_fingerprint is not None:
+        content["launch_fingerprint"] = _launch_fingerprint
+
     return JSONResponse(
         status_code=status.HTTP_200_OK if not unhealthy_components else status.HTTP_503_SERVICE_UNAVAILABLE,
-        content={
-            "status": "healthy" if not unhealthy_components else "degraded",
-            # F-07: identidad semántica para el probe del launcher Tauri.
-            # El launcher solo acepta el backend si app == "mol-design",
-            # version está presente, app_mode == "DESKTOP" y la base de datos
-            # (SQLite) está healthy. Sin estos campos el puerto NO se da por listo.
-            "app": "mol-design",
-            "version": APP_VERSION,
-            "app_mode": settings.app_mode,
-            "components": components,
-        },
+        content=content,
     )
 
 

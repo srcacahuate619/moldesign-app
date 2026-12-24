@@ -169,6 +169,8 @@ fn bootstrap_lock() -> &'static Mutex<()> {
 struct OwnedBackend {
     child: std::process::Child,
     launch_token: String,
+    #[cfg(unix)]
+    pid_file: PathBuf,
     #[cfg(target_os = "windows")]
     job_handle: isize,
 }
@@ -186,25 +188,32 @@ impl OwnedBackend {
     /// En Unix el backend es líder de su propio grupo de procesos, así que se
     /// termina el GRUPO: Python y lo que haya lanzado (Vina, MolChat, el
     /// servidor LLM). Primero SIGTERM, para que uvicorn cierre SQLite con
-    /// orden; si en tres segundos no se ha ido, SIGKILL al grupo.
+    /// orden; si en tres segundos no se ha ido, SIGKILL al grupo ANTES de
+    /// reapear el PID líder (M-8: evita reciclaje de PID antes de barrer el grupo).
     #[cfg(unix)]
     fn kill(&mut self) -> std::io::Result<()> {
         let pgid = self.child.id() as libc::pid_t;
         unix_signal::forget_group(pgid);
+        let _ = std::fs::remove_file(&self.pid_file);
         // SAFETY: kill(2) con un pid negativo sólo envía una señal al grupo
         // que creó `process_group(0)` para este hijo; no toca memoria.
         unsafe { libc::kill(-pgid, libc::SIGTERM) };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
         while std::time::Instant::now() < deadline {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                // El líder salió; se barre a los rezagados del grupo.
+            // M-8: sondear sin reapear (kill(pgid, 0)) o mandar SIGKILL al grupo
+            // antes de que el líder sea recolectado por waitpid.
+            let alive = unsafe { libc::kill(pgid, 0) == 0 };
+            if !alive {
                 unsafe { libc::kill(-pgid, libc::SIGKILL) };
+                let _ = self.child.try_wait();
                 return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
         unsafe { libc::kill(-pgid, libc::SIGKILL) };
-        self.child.kill().or(Ok(()))
+        let _ = self.child.kill();
+        let _ = self.child.try_wait();
+        Ok(())
     }
 
     fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
@@ -560,7 +569,50 @@ pub fn validate_health_body(body: &serde_json::Value) -> HealthState {
     }
 }
 
-fn wait_for_healthy_backend(port: u16, timeout_secs: u64) -> Result<(), String> {
+/// Huella SHA-256 hex esperada del secreto de arranque (M-1, auditoría 1.0.4).
+pub fn launch_token_fingerprint(launch_token: &str) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(launch_token.as_bytes()))
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+/// Validación semántica + prueba criptográfica de pertenencia del backend (M-1).
+pub fn validate_health_with_fingerprint(
+    body: &serde_json::Value,
+    expected_launch_token: &str,
+) -> HealthState {
+    let base = validate_health_body(body);
+    if matches!(base, HealthState::Unhealthy(_)) {
+        return base;
+    }
+    let expected = launch_token_fingerprint(expected_launch_token);
+    match body.get("launch_fingerprint").and_then(|v| v.as_str()) {
+        Some(actual) if constant_time_eq(actual.as_bytes(), expected.as_bytes()) => base,
+        Some(_) => HealthState::Unhealthy(
+            "la respuesta de /health pertenece a otro arranque (launch_fingerprint distinto)"
+                .to_string(),
+        ),
+        None => HealthState::Unhealthy(
+            "la respuesta de /health no declara launch_fingerprint del arranque".to_string(),
+        ),
+    }
+}
+
+fn wait_for_healthy_backend(
+    port: u16,
+    timeout_secs: u64,
+    expected_launch_token: &str,
+) -> Result<(), String> {
     let url = format!("http://127.0.0.1:{}/health", port);
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(HEALTH_REQUEST_TIMEOUT_SECS))
@@ -578,19 +630,21 @@ fn wait_for_healthy_backend(port: u16, timeout_secs: u64) -> Result<(), String> 
             Ok(resp) => {
                 let http_status = resp.status().as_u16();
                 match resp.json::<serde_json::Value>() {
-                    Ok(body) => match validate_health_body(&body) {
-                        HealthState::Healthy => return Ok(()),
-                        HealthState::Degraded(reason) => {
-                            // Vivo, con algún componente no crítico caído (por
-                            // ejemplo Vina ausente). Se acepta y se avisa.
-                            log::warn!("Backend vivo pero degradado: {}", reason);
-                            return Ok(());
+                    Ok(body) => {
+                        match validate_health_with_fingerprint(&body, expected_launch_token) {
+                            HealthState::Healthy => return Ok(()),
+                            HealthState::Degraded(reason) => {
+                                // Vivo, con algún componente no crítico caído (por
+                                // ejemplo Vina ausente). Se acepta y se avisa.
+                                log::warn!("Backend vivo pero degradado: {}", reason);
+                                return Ok(());
+                            }
+                            HealthState::Unhealthy(reason) => {
+                                last_error = reason;
+                                log::warn!("Probe de salud rechazó la respuesta: {}", last_error);
+                            }
                         }
-                        HealthState::Unhealthy(reason) => {
-                            last_error = reason;
-                            log::warn!("Probe de salud rechazó la respuesta: {}", last_error);
-                        }
-                    },
+                    }
                     Err(e) => {
                         last_error = format!(
                             "la respuesta de salud no es JSON (http {}): {}",
@@ -695,6 +749,11 @@ fn spawn_backend(layout: &RuntimeLayout, port: u16) -> Result<OwnedBackend, Stri
         layout.vina_exe.display(),
         log_file_path.display()
     );
+
+    #[cfg(unix)]
+    let pid_file = layout.log_dir.join("backend.pid");
+    #[cfg(unix)]
+    cleanup_stale_unix_backend(&pid_file);
 
     let mut cmd = StdCommand::new(&layout.python_exe);
     cmd.args([
@@ -827,23 +886,67 @@ fn spawn_backend(layout: &RuntimeLayout, port: u16) -> Result<OwnedBackend, Stri
     #[cfg(not(target_os = "windows"))]
     {
         #[cfg(unix)]
-        unix_signal::remember_group(child.id() as libc::pid_t);
+        {
+            let pgid = child.id() as libc::pid_t;
+            unix_signal::remember_group(pgid);
+            let _ = std::fs::write(&pid_file, format!("{pgid}\n"));
+        }
         Ok(OwnedBackend {
             child,
             launch_token,
+            #[cfg(unix)]
+            pid_file,
         })
+    }
+}
+
+/// Si una sesión Unix anterior murió con SIGKILL dejando un uvicorn huérfano,
+/// `backend.pid` permite recogerlo comprobando antes `/proc/<pid>/cmdline` para
+/// no tocar nunca un PID reciclado de otro programa (A-2, auditoría 1.0.4).
+#[cfg(unix)]
+fn cleanup_stale_unix_backend(pid_file: &Path) {
+    let Ok(raw) = std::fs::read_to_string(pid_file) else {
+        return;
+    };
+    let _ = std::fs::remove_file(pid_file);
+    let Ok(pid) = raw.trim().parse::<libc::pid_t>() else {
+        return;
+    };
+    if pid <= 1 {
+        return;
+    }
+    let cmdline_path = format!("/proc/{pid}/cmdline");
+    let Ok(bytes) = std::fs::read(&cmdline_path) else {
+        return;
+    };
+    let cmdline = String::from_utf8_lossy(&bytes);
+    if !cmdline.contains("uvicorn") || !cmdline.contains("api.main:app") {
+        return;
+    }
+    log::warn!(
+        "Limpiando backend huérfano previo registrado en backend.pid (pid {})",
+        pid
+    );
+    unsafe {
+        libc::kill(-pid, libc::SIGTERM);
+    }
+    for _ in 0..20 {
+        if unsafe { libc::kill(pid, 0) != 0 } {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    unsafe {
+        libc::kill(-pid, libc::SIGKILL);
     }
 }
 
 /// El hueco que en Windows cubre `KILL_ON_JOB_CLOSE`: que Ctrl+C, un `kill` o
 /// cerrar la terminal maten a MolDesign sin pasar por `WindowEvent::Destroyed`.
 ///
-/// El backend vive en su propio grupo de procesos, así que la señal de la
-/// terminal ya no le llega. Este manejador la reenvía al grupo y después deja
-/// que la señal haga lo que habría hecho. No se usa `PR_SET_PDEATHSIG`: se
-/// dispara cuando muere el HILO que lanzó al hijo, y el arranque corre en un
-/// hilo de `spawn_blocking` que tokio retira a los pocos segundos de quedar
-/// ocioso; mataría a un backend sano.
+/// A-2 / D4 (auditoría 1.0.4): usa `sigaction`, envía SIGTERM al grupo, espera
+/// de forma async-signal-safe (`nanosleep` + `waitpid(WNOHANG)`) hasta ~2 s y
+/// escala a SIGKILL sobre `-pgid` antes de propagar la señal.
 #[cfg(unix)]
 mod unix_signal {
     use std::sync::atomic::{AtomicI32, Ordering};
@@ -854,12 +957,27 @@ mod unix_signal {
 
     extern "C" fn forward(signal: libc::c_int) {
         let pgid = BACKEND_PGID.swap(0, Ordering::SeqCst);
-        // SAFETY: kill, signal y raise son async-signal-safe (POSIX).
+        // SAFETY: kill, waitpid, nanosleep, sigaction y raise son async-signal-safe (POSIX).
         unsafe {
             if pgid > 0 {
                 libc::kill(-pgid, libc::SIGTERM);
+                let step = libc::timespec {
+                    tv_sec: 0,
+                    tv_nsec: 100_000_000, // 100 ms
+                };
+                for _ in 0..20 {
+                    let rc = libc::waitpid(pgid, std::ptr::null_mut(), libc::WNOHANG);
+                    if rc != 0 {
+                        break;
+                    }
+                    libc::nanosleep(&step, std::ptr::null_mut());
+                }
+                libc::kill(-pgid, libc::SIGKILL);
             }
-            libc::signal(signal, libc::SIG_DFL);
+            let mut dfl: libc::sigaction = std::mem::zeroed();
+            dfl.sa_sigaction = libc::SIG_DFL;
+            libc::sigemptyset(&mut dfl.sa_mask);
+            libc::sigaction(signal, &dfl, std::ptr::null_mut());
             libc::raise(signal);
         }
     }
@@ -868,13 +986,14 @@ mod unix_signal {
         BACKEND_PGID.store(pgid, Ordering::SeqCst);
         INSTALL.call_once(|| {
             for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-                // SAFETY: se registra un manejador `extern "C"` que sólo hace
-                // llamadas async-signal-safe.
+                // SAFETY: `forward` es `extern "C"` y sólo ejecuta llamadas async-signal-safe.
                 unsafe {
-                    libc::signal(
-                        signal,
-                        forward as extern "C" fn(libc::c_int) as libc::sighandler_t,
-                    );
+                    let mut action: libc::sigaction = std::mem::zeroed();
+                    action.sa_sigaction =
+                        forward as extern "C" fn(libc::c_int) as libc::sighandler_t;
+                    libc::sigemptyset(&mut action.sa_mask);
+                    action.sa_flags = 0;
+                    libc::sigaction(signal, &action, std::ptr::null_mut());
                 }
             }
         });
@@ -974,6 +1093,7 @@ pub fn ensure_backend_sync(resource_dir: Option<PathBuf>) -> BackendStatus {
     }
 
     let pid = child.id();
+    let expected_launch_token = child.launch_token.clone();
     match child_slot().lock() {
         Ok(mut guard) => *guard = Some(child),
         Err(poisoned) => *poisoned.into_inner() = Some(child),
@@ -990,7 +1110,9 @@ pub fn ensure_backend_sync(resource_dir: Option<PathBuf>) -> BackendStatus {
         "Esperando a que el backend esté sano en el puerto {}…",
         port
     );
-    if let Err(reason) = wait_for_healthy_backend(port, HEALTH_CHECK_TIMEOUT_SECS) {
+    if let Err(reason) =
+        wait_for_healthy_backend(port, HEALTH_CHECK_TIMEOUT_SECS, &expected_launch_token)
+    {
         log::error!(
             "El probe de salud falló: {}. Se termina el hijo pid {}.",
             reason,

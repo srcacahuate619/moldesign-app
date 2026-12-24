@@ -400,6 +400,29 @@ fn permitir_webgl_por_software() {
     bootstrap_log(&format!("webgl:software-permitido {}", valor));
 }
 
+#[cfg(target_os = "linux")]
+fn hay_nodo_drm_render() -> bool {
+    let Ok(entries) = std::fs::read_dir("/dev/dri") else {
+        return false;
+    };
+    entries
+        .filter_map(|e| e.ok())
+        .any(|e| e.file_name().to_string_lossy().starts_with("renderD"))
+}
+
+#[cfg(target_os = "linux")]
+fn configurar_render_linux() {
+    const VARIABLE: &str = "WEBKIT_DISABLE_COMPOSITING_MODE";
+    if std::env::var_os(VARIABLE).is_some() {
+        return;
+    }
+    if !hay_nodo_drm_render() {
+        // SAFETY: se ejecuta al inicio de `run()`, antes de crear la webview o hilos propios.
+        unsafe { std::env::set_var(VARIABLE, "1") };
+        bootstrap_log("webkit:compositing-desactivado sin /dev/dri/renderD*");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Lo primero: si es una prueba con perfil propio, ni la traza de arranque debe caer en el perfil real.
@@ -421,6 +444,12 @@ pub fn run() {
     // Antes de que exista la webview: después, la variable ya no se lee.
     #[cfg(target_os = "windows")]
     permitir_webgl_por_software();
+
+    // A-4 (auditoría 1.0.4): en Linux sin nodo DRM de aceleración por hardware
+    // (VMs, escritorios remotos, llvmpipe), WebKitGTK puede abrir una ventana en
+    // blanco con compositing activado. Se respeta si el usuario ya definió la variable.
+    #[cfg(target_os = "linux")]
+    configurar_render_linux();
 
     let builder = tauri::Builder::default();
 

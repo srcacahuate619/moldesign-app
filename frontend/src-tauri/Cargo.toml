@@ -12,6 +12,12 @@ rust-version = "1.90"
 name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# A-1 (auditoría 1.0.4): MOLDESIGN_PERFIL_DE_PRUEBA sólo se activa en builds de
+# depuración o compilando explícitamente con `--features perfil-de-prueba` (p. ej.
+# para `frontend/scripts/resistencia.mjs`). Los binarios de release normales la ignoran.
+perfil-de-prueba = []
+
 [build-dependencies]
 tauri-build = { version = "2.6.3", features = [] }
 
@@ -69,3 +75,9 @@ windows-sys = { version = "0.59", features = [
 # termina a Python y a sus descendientes en Windows. Ver `src/backend.rs`.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# A-3 (auditoría 1.0.4): eventos de WebKitGTK (`web-process-terminated`,
+# `load-failed`) en `src/vigia_webview.rs`. Ya la enlaza wry, así que no añade
+# ninguna crate nueva al binario.
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = "=2.0.2"

@@ -19,7 +19,7 @@
 //!
 //! Como mucho 3 recuperaciones cada 10 minutos: si la causa sigue ahí, recargar en bucle no la arregla y taparía el fallo.
 
-// Sólo lo llama la parte de WebView2; fuera de Windows queda sin usar y lo cubren sus pruebas.
+// Las constantes y helpers numéricos de WebView2 sólo se invocan en Windows (y en pruebas unitarias).
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::collections::VecDeque;
@@ -300,7 +300,123 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(any(windows, target_os = "linux"))]
+fn recuperar_despues(ventana: tauri::WebviewWindow, accion: Accion, inicio: tauri::Url) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        let resultado = match accion {
+            Accion::Recargar => ventana.reload(),
+            Accion::VolverAlInicio => ventana.navigate(inicio),
+            Accion::Registrar | Accion::Nada => Ok(()),
+        };
+        if let Err(error) = resultado {
+            crate::bootstrap_log(&format!("webview:recuperacion_fallida {error}"));
+            log::error!("No se pudo recuperar la ventana: {error}");
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn accion_por_terminacion_webkit(
+    razon: webkit2gtk::WebProcessTerminationReason,
+) -> Accion {
+    use webkit2gtk::WebProcessTerminationReason;
+    match razon {
+        WebProcessTerminationReason::Crashed | WebProcessTerminationReason::ExceededMemoryLimit => {
+            Accion::Recargar
+        }
+        _ => Accion::Registrar,
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn vigilar(ventana: &tauri::WebviewWindow) {
+    use std::sync::{Arc, Mutex};
+    use webkit2gtk::WebViewExt;
+
+    let inicio = match ventana.url() {
+        Ok(url) => inicio_de(&url),
+        Err(error) => {
+            log::warn!("Vigía de WebKitGTK sin dirección de inicio: {error}");
+            return;
+        }
+    };
+    let limitador = Arc::new(Mutex::new(Limitador::new(3, Duration::from_secs(600))));
+    let para_proceso = ventana.clone();
+    let para_navegacion = ventana.clone();
+    let limitador_proceso = limitador.clone();
+    let limitador_navegacion = limitador;
+    let inicio_proceso = inicio.clone();
+
+    let resultado = ventana.with_webview(move |plataforma| {
+        let webview = plataforma.inner();
+
+        let p_ventana = para_proceso.clone();
+        let p_limitador = limitador_proceso.clone();
+        let p_inicio = inicio_proceso.clone();
+        webview.connect_web_process_terminated(move |_, razon| {
+            let mut accion = accion_por_terminacion_webkit(razon);
+            if accion != Accion::Registrar
+                && !p_limitador
+                    .lock()
+                    .map(|mut l| l.permitir(Instant::now()))
+                    .unwrap_or(false)
+            {
+                accion = Accion::Registrar;
+                crate::bootstrap_log("webview:recuperacion_suprimida demasiadas en 10 min");
+            }
+            let linea = format!(
+                "webview:webkit_proceso_terminado razon={razon:?} accion={accion:?}"
+            );
+            crate::bootstrap_log(&linea);
+            log::error!("{linea}");
+            if accion == Accion::Recargar {
+                recuperar_despues(p_ventana.clone(), accion, p_inicio.clone());
+            }
+        });
+
+        let n_ventana = para_navegacion.clone();
+        let n_limitador = limitador_navegacion.clone();
+        let n_inicio = inicio.clone();
+        webview.connect_load_failed(move |_, evento, uri, error| {
+            let msg = error.message().to_string();
+            // Cancelaciones o descargas interrumpidas por política no deben borrar la pantalla.
+            let es_cancelacion = msg.to_lowercase().contains("cancel")
+                || msg.to_lowercase().contains("policy")
+                || msg.to_lowercase().contains("frame load interrupted");
+            let mut accion = if es_cancelacion {
+                Accion::Registrar
+            } else {
+                Accion::VolverAlInicio
+            };
+            if accion == Accion::VolverAlInicio
+                && !n_limitador
+                    .lock()
+                    .map(|mut l| l.permitir(Instant::now()))
+                    .unwrap_or(false)
+            {
+                accion = Accion::Registrar;
+                crate::bootstrap_log("webview:recuperacion_suprimida demasiadas en 10 min");
+            }
+            let linea = format!(
+                "webview:webkit_carga_fallida evento={evento:?} uri={uri:?} error={msg:?} accion={accion:?}"
+            );
+            crate::bootstrap_log(&linea);
+            log::warn!("{linea}");
+            if accion == Accion::VolverAlInicio {
+                recuperar_despues(n_ventana.clone(), accion, n_inicio.clone());
+            }
+            false
+        });
+
+        crate::bootstrap_log("webview:vigia_webkit_activo");
+    });
+    if let Err(error) = resultado {
+        crate::bootstrap_log(&format!("webview:vigia_webkit_no_instalado {error}"));
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn vigilar(_ventana: &tauri::WebviewWindow) {}
 
 #[cfg(test)]
@@ -483,5 +599,23 @@ mod tests {
         assert_eq!(nombre_del_proceso(PROCESO_GPU), "gpu");
         assert_eq!(nombre_del_motivo(5), "sin_memoria");
         assert_eq!(nombre_del_motivo(3), "fallo");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn webkit_recarga_en_crash_o_oom_y_solo_registra_en_cierre_voluntario() {
+        use webkit2gtk::WebProcessTerminationReason;
+        assert_eq!(
+            accion_por_terminacion_webkit(WebProcessTerminationReason::Crashed),
+            Accion::Recargar
+        );
+        assert_eq!(
+            accion_por_terminacion_webkit(WebProcessTerminationReason::ExceededMemoryLimit),
+            Accion::Recargar
+        );
+        assert_eq!(
+            accion_por_terminacion_webkit(WebProcessTerminationReason::TerminatedByApi),
+            Accion::Registrar
+        );
     }
 }

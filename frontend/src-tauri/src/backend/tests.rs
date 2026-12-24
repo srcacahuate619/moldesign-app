@@ -244,6 +244,28 @@ fn a_healthy_moldesign_backend_is_accepted() {
 }
 
 #[test]
+fn health_fingerprint_matches_owned_launch_token_and_rejects_foreign_backend() {
+    let token = "secreto-arranque-prueba-0123456789abcdef";
+    let mut body = healthy_body();
+    assert!(matches!(
+        validate_health_with_fingerprint(&body, token),
+        HealthState::Unhealthy(_)
+    ));
+
+    body["launch_fingerprint"] = serde_json::Value::String("0".repeat(64));
+    assert!(matches!(
+        validate_health_with_fingerprint(&body, token),
+        HealthState::Unhealthy(_)
+    ));
+
+    body["launch_fingerprint"] = serde_json::Value::String(launch_token_fingerprint(token));
+    assert!(matches!(
+        validate_health_with_fingerprint(&body, token),
+        HealthState::Healthy
+    ));
+}
+
+#[test]
 fn the_stale_backend_is_rejected_and_says_why() {
     match validate_health_body(&stale_backend_body()) {
         HealthState::Unhealthy(reason) => {

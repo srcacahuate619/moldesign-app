@@ -46,6 +46,11 @@ pub fn validar(valor: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, Strin
 }
 
 /// Lee la variable una vez. Termina el proceso si está puesta y no sirve (ver arriba).
+///
+/// A-1 (auditoría 1.0.4): en builds de release sin la feature `perfil-de-prueba`,
+/// la variable de entorno se ignora para impedir que un proceso local redirija el
+/// perfil completo de datos de una instalación de producción.
+#[cfg(any(debug_assertions, feature = "perfil-de-prueba"))]
 pub fn iniciar() -> Option<&'static Path> {
     RAIZ.get_or_init(|| match validar(std::env::var_os(VARIABLE).as_deref()) {
         Ok(raiz) => raiz,
@@ -59,6 +64,19 @@ pub fn iniciar() -> Option<&'static Path> {
         }
     })
     .as_deref()
+}
+
+#[cfg(not(any(debug_assertions, feature = "perfil-de-prueba")))]
+pub fn iniciar() -> Option<&'static Path> {
+    if std::env::var_os(VARIABLE)
+        .filter(|v| !v.is_empty())
+        .is_some()
+    {
+        crate::bootstrap_log(
+            "perfil_de_prueba:ignorado en build de release sin feature perfil-de-prueba",
+        );
+    }
+    RAIZ.get_or_init(|| None).as_deref()
 }
 
 /// La carpeta del perfil de prueba, si la hay.
