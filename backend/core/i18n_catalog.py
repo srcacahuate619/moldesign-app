@@ -3309,6 +3309,10 @@ ENGLISH_MESSAGES.update({
         "The managed installation already exists.",
     "Elige el blender.exe existente con su ruta absoluta.":
         "Choose the existing blender.exe with its absolute path.",
+    "Elige el ejecutable blender existente con su ruta absoluta.":
+        "Choose the existing blender executable with its absolute path.",
+    "La instalación administrada de Blender de Molcy está soportada hoy en Windows x64; en esta plataforma debes configurar un binario de Blender existente o renderizar en Windows.":
+        "Managed Molcy Blender installation is currently supported on Windows x64; on this platform, configure an existing Blender binary or render on Windows.",
     "Elige la carpeta del motor Molcy, que contiene scripts/maestro.py.":
         "Choose the Molcy engine folder, which contains scripts/maestro.py.",
     "La instalación administrada ya existe; selecciona ese Blender o configura uno existente.":

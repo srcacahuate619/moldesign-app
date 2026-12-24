@@ -37,10 +37,11 @@ _cancel = threading.Event()
 _state: dict[str, Any] = {"estado": "inactivo"}
 
 
-MOTIVO_PLATAFORMA_NO_SOPORTADA = (
+MENSAJE_PLATAFORMA_NO_SOPORTADA = (
     "La instalación administrada de Blender de Molcy está soportada hoy en Windows x64; "
     "en esta plataforma debes configurar un binario de Blender existente o renderizar en Windows."
 )
+MOTIVO_PLATAFORMA_NO_SOPORTADA = MENSAJE_PLATAFORMA_NO_SOPORTADA
 
 
 def plataforma_soportada() -> bool:
@@ -72,8 +73,9 @@ def configure(mode: str, blender: str | None, engine: str | None) -> None:
         path = Path(blender or "")
         nombres_validos = {"blender.exe"} if sys.platform == "win32" else {"blender", "blender.exe"}
         if not path.is_absolute() or not path.is_file() or path.name.lower() not in nombres_validos:
-            esperado = "blender.exe" if sys.platform == "win32" else "blender"
-            raise ValueError(f"Elige el ejecutable {esperado} existente con su ruta absoluta.")
+            if sys.platform == "win32":
+                raise ValueError("Elige el blender.exe existente con su ruta absoluta.")
+            raise ValueError("Elige el ejecutable blender existente con su ruta absoluta.")
         blender = str(path.resolve())
     if engine:
         if not motor.motor_propio_permitido():
