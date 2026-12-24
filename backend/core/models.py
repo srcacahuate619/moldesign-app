@@ -287,8 +287,8 @@ class MoleculeORM(Base):
     )
 
     # Foreign keys
-    user_id   = Column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    target_id = Column(Uuid(as_uuid=True), ForeignKey("targets.id"), nullable=False)
+    user_id   = Column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_id = Column(Uuid(as_uuid=True), ForeignKey("targets.id"), nullable=False, index=True)
 
     # Hash SHA-256 del SMILES canonicalizado.
     # Permite detectar moléculas duplicadas y usar cache de docking.
@@ -358,7 +358,7 @@ class EvaluationResultORM(Base):
     #: que se perderia, y es el que dice si la cobertura del ensemble fue la
     #: solicitada.
     docking_protocol = Column(SQLiteJSON, nullable=True)
-    task_id          = Column(String(200), nullable=True)  # ID del dispatcher local
+    task_id          = Column(String(200), nullable=True, index=True)  # ID del dispatcher local
     hotspots_hit     = Column(SQLiteJSON, nullable=True)        # residuos con los que interactuó
     specificity_score = Column(Float, nullable=True)       # normalizado 0-100
     affinity_threshold = Column(Float, nullable=True)     # [NUEVO] Umbral del target usado en esta evaluación
@@ -871,7 +871,7 @@ class CohortRunRowORM(Base):
     result_id = Column(Uuid(as_uuid=True), nullable=True)
     #: Identificador de tarea del pipeline (v31, aditiva nullable). Permite que
     #: el sondeo `GET /cohort-runs/{id}` resuelva `task_id` sin leer `snapshot_json`.
-    task_id = Column(String(128), nullable=True)
+    task_id = Column(String(128), nullable=True, index=True)
     #: De EJECUCIÓN: qué fila corrió de verdad el docking que esta reutiliza.
     #: Distinto de `duplicate_of_row`, que es procedencia del archivo.
     reused_from_row = Column(Integer, nullable=True)

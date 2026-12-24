@@ -1409,7 +1409,8 @@ async def evaluation_preflight(
         site_chains = None
         site_ligand = None
 
-    report = build_preflight(
+    report = await asyncio.to_thread(
+        build_preflight,
         smiles=data.smiles,
         target_pdb_id=data.target_pdb_id,
         chain=chain,

@@ -30,6 +30,7 @@ from core.database import commit_with_retry, get_db_session
 from core.models import JobStatus, MoleculeStatus, _coerce_cofactores, _coerce_hotspots
 from db.repository import Repository
 from services.docking.protocolo import construir_protocolo, declarar_residuos_de_referencia, validar_motor_solicitado
+from services.docking.search_policy import VINA_PROCESS_LIMIT
 from scoring.engine import calculate_score_breakdown
 from services.docking.desktop_job_status import get_desktop_job_status
 from services.docking.desktop_process_registry import (
@@ -61,12 +62,15 @@ _molecule_job_owners: dict[str, str] = {}
 _desktop_lock = threading.Lock()
 _DESKTOP_JOB_MAX_AGE_HOURS = 24
 
-# Cuatro evaluaciones simultáneas como máximo. El semáforo es cross-loop;
-# adquirirlo se sondea sin bloquear un hilo. El watchdog conserva el límite
-# histórico de 20 minutos TOTALES, cancela y espera la limpieza del pipeline.
-# Los cálculos nativos en hilos requieren aislamiento adicional para poder
-# detenerlos físicamente; cancelar asyncio por sí solo no los termina.
-DESKTOP_MAX_CONCURRENCY = 4          # v1.8.1: 1→4 — screenings masivos (387 targets) sin espera serial
+# Concurrencia honesta: no se admiten más evaluaciones simultáneas que los
+# procesos Vina que la puerta de `vina_service` permite de verdad. Antes eran
+# cuatro, pero `VINA_PROCESS_LIMIT` serializa Vina en uno (fase 7): las otras
+# tres solo retenían conexiones y watchdog esperando el turno. El semáforo es
+# cross-loop; adquirirlo se sondea sin bloquear un hilo. El watchdog conserva
+# el límite histórico de 20 minutos TOTALES, cancela y espera la limpieza del
+# pipeline. Los cálculos nativos en hilos requieren aislamiento adicional para
+# poder detenerlos físicamente; cancelar asyncio por sí solo no los termina.
+DESKTOP_MAX_CONCURRENCY = max(1, VINA_PROCESS_LIMIT)
 EVAL_WATCHDOG_TIMEOUT_S = 20 * 60    # límite total de ejecución
 # Timeout de espera en cola: si no se adquiere el semáforo en este tiempo
 # (otra evaluación atascada que nunca libera), la evaluación falla con un
@@ -79,10 +83,9 @@ EVAL_QUEUE_WAIT_TIMEOUT_S = 45   # 45s esperando el semáforo (antes 3 min — f
 # release() en un loop no despierta un acquire() pendiente en otro loop → el
 # semáforo quedaba en 0 y la SIGUIENTE evaluación esperaba PENDING 3 min y
 # fallaba "Cola saturada" (aunque no hubiera evaluación activa).
-# v1.8.1: threading.Semaphore(DESKTOP_MAX_CONCURRENCY) es thread-safe en
-# cualquier thread/loop (misma garantía que el Lock del fix anterior) y permite
-# N evaluaciones concurrentes (4) para screenings masivos sin contención SQLite
-# (WAL soporta múltiples lectores + 1 escritor; busy_timeout=60000ms).
+# threading.Semaphore(DESKTOP_MAX_CONCURRENCY) es thread-safe en cualquier
+# thread/loop (misma garantía que el Lock del fix anterior) y acota las
+# evaluaciones simultáneas al mismo cupo que los procesos Vina reales.
 _desktop_eval_semaphore = threading.Semaphore(DESKTOP_MAX_CONCURRENCY)
 
 def cancel_active_mmgbsa(task_id: str) -> int:

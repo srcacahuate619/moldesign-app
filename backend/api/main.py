@@ -682,22 +682,27 @@ async def _resincronizar_catalogo_curado() -> None:
 async def _auto_seed_curated_targets_if_empty() -> None:
     """Importa curated_targets.json (o curated_targets.csv) a SQLite en el primer inicio en modo DESKTOP."""
     from core.database import get_db_session
-    from db.repository import Repository
     from core.models import TargetORM
     import json
     import csv
+    from sqlalchemy import func, select
 
     # Rutas de recursos
     json_path = Path(__file__).resolve().parent.parent.parent / "curated_targets.json"
     csv_path = Path(__file__).resolve().parent.parent.parent / "curated_targets.csv"
 
     async with get_db_session() as db:
-        repo = Repository(db)
-        existing_targets = await repo.get_all_targets()
+        # Contar sin hidratar las 387 filas del catálogo en cada arranque.
+        existentes_total = await db.scalar(select(func.count()).select_from(TargetORM)) or 0
 
         # Si ya existen más targets de los básicos, omitir
-        if len(existing_targets) > 10:
+        if existentes_total > 10:
             return
+
+        # Un solo SELECT para los pdb_id ya presentes, en vez de 386 N+1.
+        existentes_pdb_ids = {
+            row[0] for row in (await db.execute(select(TargetORM.pdb_id))).all()
+        }
 
         # Priorizar importación desde JSON (completo con 386 targets)
         if json_path.exists():
@@ -710,8 +715,7 @@ async def _auto_seed_curated_targets_if_empty() -> None:
                     if not pdb_id:
                         continue
 
-                    existing = await repo.get_target_by_pdb_id(pdb_id)
-                    if existing:
+                    if pdb_id in existentes_pdb_ids:
                         continue
 
                     # v1.7.2: sanear hotspots — si el JSON trae "null"/vacío/[]
@@ -782,6 +786,7 @@ async def _auto_seed_curated_targets_if_empty() -> None:
                         hotspots_source=row.get("hotspots_source"),
                     )
                     db.add(target)
+                    existentes_pdb_ids.add(pdb_id)
                     registered += 1
             await db.commit()
             log.info("auto_seed: importación desde JSON completada con éxito", registrados=registered)
@@ -801,8 +806,7 @@ async def _auto_seed_curated_targets_if_empty() -> None:
                 if not pdb_id:
                     continue
 
-                existing = await repo.get_target_by_pdb_id(pdb_id)
-                if existing:
+                if pdb_id in existentes_pdb_ids:
                     continue
 
                 try:
@@ -830,6 +834,7 @@ async def _auto_seed_curated_targets_if_empty() -> None:
                     is_hot=hotspots_count > 0,
                 )
                 db.add(target)
+                existentes_pdb_ids.add(pdb_id)
                 registered += 1
 
             await db.commit()
@@ -853,14 +858,32 @@ async def _sanitize_legacy_hotspots_in_db() -> None:
     """
     import json as _json
 
+    from datetime import UTC, datetime
+    from sqlalchemy import select, text
     from core.database import get_db_session
-    from db.repository import Repository
+    from core.models import TargetORM
 
+    _COLUMNA_MARCA = "legacy_hotspots_sanitized_at"
     try:
         async with get_db_session() as db:
-            repo = Repository(db)
-            from sqlalchemy import select
-            from core.models import TargetORM
+            await db.execute(text(
+                "CREATE TABLE IF NOT EXISTS catalog_meta ("
+                " catalog_sha256 TEXT NOT NULL,"
+                " applied_at TEXT NOT NULL,"
+                " targets_actualizados INTEGER NOT NULL DEFAULT 0"
+                ")"
+            ))
+            info = (await db.execute(text("PRAGMA table_info(catalog_meta)"))).fetchall()
+            columnas_meta = {str(fila[1]) for fila in info}
+            if _COLUMNA_MARCA not in columnas_meta:
+                await db.execute(text(
+                    f"ALTER TABLE catalog_meta ADD COLUMN {_COLUMNA_MARCA} TEXT"
+                ))
+            marca = (await db.execute(text(
+                f"SELECT {_COLUMNA_MARCA} FROM catalog_meta LIMIT 1"
+            ))).fetchone()
+            if marca is not None and marca[0]:
+                return
 
             res = await db.execute(select(TargetORM))
             targets = list(res.scalars().all())
@@ -893,8 +916,27 @@ async def _sanitize_legacy_hotspots_in_db() -> None:
                             fixed += 1
                     except (_json.JSONDecodeError, TypeError):
                         pass  # no es JSON válido → dejar como está
+
+            # Sólo después de un barrido completo se registra la marca; si el
+            # proceso falla antes, el siguiente arranque lo reintenta.
+            ahora = datetime.now(UTC).isoformat()
+            existe_fila = (await db.execute(text(
+                "SELECT 1 FROM catalog_meta LIMIT 1"
+            ))).fetchone()
+            if existe_fila:
+                await db.execute(text(
+                    f"UPDATE catalog_meta SET {_COLUMNA_MARCA}=:t"
+                ), {"t": ahora})
+            else:
+                # Fila base mínima: `resincronizar_catalogo` la reutilizará y
+                # sellará su huella en el siguiente arranque sin duplicarla.
+                await db.execute(text(
+                    "INSERT INTO catalog_meta "
+                    "(catalog_sha256, applied_at, targets_actualizados, "
+                    f"{_COLUMNA_MARCA}) VALUES ('', :t, 0, :t)"
+                ), {"t": ahora})
+            await db.commit()
             if fixed:
-                await db.commit()
                 log.info("sanitize_legacy_hotspots", corregidos=fixed)
     except Exception as e:
         log.warning("sanitize_legacy_hotspots_failed", error=str(e)[:200])

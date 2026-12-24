@@ -480,6 +480,15 @@ async def check_database_health() -> dict[str, Any]:
 
 _MIGRATION_BACKUP_KEEP = 3
 _STEP_V29_MOLDEX_FICHAS = "v29_moldex_fichas_por_corrida"
+#: Índices aditivos de `models.py` que también deben existir en bases previas.
+#: `create_all` los crea en bases nuevas; `_migrate_sqlite_db` los replica con
+#: `CREATE INDEX IF NOT EXISTS` sin tocar `SCHEMA_VERSION`.
+_INDICES_ADITIVOS = (
+    ("molecules", "user_id"),
+    ("molecules", "target_id"),
+    ("evaluation_results", "task_id"),
+    ("cohort_run_rows", "task_id"),
+)
 
 
 def _backup_sqlite_before_migration(
@@ -769,6 +778,24 @@ def _migrate_sqlite_db(db_path: Path) -> None:
                     chain="R",
                     reason="firma exacta de recalibración incompatible",
                 )
+
+        # Índices aditivos idempotentes en bases existentes (mismo nombre que
+        # genera `create_all` con `index=True`). No cambian `SCHEMA_VERSION`.
+        for table_name, column_name in _INDICES_ADITIVOS:
+            cursor.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                (table_name,),
+            )
+            if not cursor.fetchone():
+                continue
+            cursor.execute(f"PRAGMA table_info({table_name})")
+            columnas = {str(row[1]).lower() for row in cursor.fetchall()}
+            if column_name.lower() not in columnas:
+                continue
+            cursor.execute(
+                f"CREATE INDEX IF NOT EXISTS ix_{table_name}_{column_name} "
+                f"ON {table_name} ({column_name})"
+            )
 
         # No basta con que los ALTER no hayan lanzado: antes de sellar la
         # versión verificamos que cada tabla existente tenga todas las columnas

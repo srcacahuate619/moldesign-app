@@ -22,6 +22,7 @@ import hashlib
 import importlib.metadata
 import json
 import math
+import os
 import re
 import shutil
 import sys
@@ -501,9 +502,26 @@ def _recortar_al_sitio(
 # solo recorrido. Un fichero nuevo (un receptor recien descargado) aparece en el
 # indice en cuanto vence el TTL; mientras tanto, la ruta exacta de la prioridad 2
 # ya lo encuentra, porque es ahi donde se escriben las descargas.
-_TTL_INDICE = 5.0
+_TTL_INDICE = 300.0
 #: {raiz: (indice, vence_en)}. Una entrada por raiz indexada.
 _indices: dict[str, tuple[dict[str, Path], float]] = {}
+#: Subdirectorios que no contienen receptores del catalogo y que acumulan
+#: salidas de corridas/render/descargas. Recorrerlos hacia el indice de PDBs
+#: era el coste que crecia con el uso.
+_DIRECTORIOS_EXCLUIDOS = frozenset({"runs", "molcy", "descargas"})
+
+
+def _indexar_pdb_bajo(rama: Path, encontrado: dict[str, Path]) -> None:
+    for actual, dirs, ficheros in os.walk(rama):
+        dirs[:] = [d for d in dirs if d.lower() not in _DIRECTORIOS_EXCLUIDOS]
+        for nombre in ficheros:
+            if not nombre.endswith(".pdb"):
+                continue
+            fichero = Path(actual) / nombre
+            if fichero.is_file():
+                # El indice es insensible a mayusculas: eso cubre de una vez los
+                # tres globs (exacto, upper, lower) que habia antes.
+                encontrado.setdefault(fichero.stem.lower(), fichero)
 
 
 def _construir_indice(raiz: Path, solo_bajo_targets: bool) -> dict[str, Path]:
@@ -512,19 +530,24 @@ def _construir_indice(raiz: Path, solo_bajo_targets: bool) -> dict[str, Path]:
     `solo_bajo_targets` limita la busqueda a subdirectorios llamados `targets`,
     que es lo que hacia el glob original del directorio de datos. Para la
     biblioteca de targets se recorre entera, como hacian sus tres globs.
+    Se usa `os.walk` podando `runs`, `molcy` y `descargas` en vez de un
+    `rglob` ciego que atraviese el arbol de salidas del usuario.
     """
     encontrado: dict[str, Path] = {}
     if not raiz.is_dir():
         return encontrado
-    ramas = raiz.rglob("targets") if solo_bajo_targets else [raiz]
-    for rama in ramas:
-        if not rama.is_dir():
-            continue
-        for fichero in rama.rglob("*.pdb"):
-            if fichero.is_file():
-                # El indice es insensible a mayusculas: eso cubre de una vez los
-                # tres globs (exacto, upper, lower) que habia antes.
-                encontrado.setdefault(fichero.stem.lower(), fichero)
+    if not solo_bajo_targets:
+        _indexar_pdb_bajo(raiz, encontrado)
+        return encontrado
+    for actual, dirs, _ficheros in os.walk(raiz):
+        dirs[:] = [d for d in dirs if d.lower() not in _DIRECTORIOS_EXCLUIDOS]
+        ramas_targets = [d for d in dirs if d == "targets"]
+        for nombre in ramas_targets:
+            _indexar_pdb_bajo(Path(actual) / nombre, encontrado)
+        # `_indexar_pdb_bajo` ya recorre cada `targets/` entero (incluidos sus
+        # descendientes); no se vuelve a entrar en ellos desde el walk padre.
+        if ramas_targets:
+            dirs[:] = [d for d in dirs if d not in ramas_targets]
     return encontrado
 
 

@@ -27,7 +27,11 @@ from core.models import (
     UserORM,
 )
 from services.docking.protocolo_de_producto import describir_protocolo
-from services.history import history_rows, render_history_receipt
+from services.history import (
+    blockchain_tx_ids_for_runs,
+    history_rows,
+    render_history_receipt,
+)
 from db.repository import Repository
 from utils.instantes import instante_utc
 from utils.logger import get_logger
@@ -146,14 +150,15 @@ async def list_evaluations(
     Filtros combinables: receptor, rangos de score/afinidad/MW/logP/TPSA,
     Lipinski, PAINS, QED, ADME, drug-likeness, nombre, SMILES, estado.
     """
-    rows = history_rows(current_user.id)
-    columns = rows.c
-    query = select(rows)
+    # Filtros declarados una sola vez: la consulta de página y el COUNT usan
+    # exactamente las mismas condiciones, pero el COUNT sólo proyecta las
+    # columnas que esos filtros necesitan (sin evaluar el resto del JSON).
+    filtros: list[tuple[str, str, object]] = []
     if status_filter:
-        query = query.where(columns.status == status_filter.value)
+        filtros.append(("status", "eq", status_filter.value))
     for key, value in (("target_pdb_id", target_pdb_id), ("name", name_contains), ("smiles", smiles_contains)):
         if value:
-            query = query.where(columns[key].ilike(f"%{value}%"))
+            filtros.append((key, "ilike", f"%{value}%"))
     bounds = (
         ("total_score", min_score, max_score), ("molecular_weight", min_mw, max_mw),
         ("log_p", min_logp, max_logp), ("tpsa", min_tpsa, max_tpsa),
@@ -162,18 +167,42 @@ async def list_evaluations(
     )
     for key, lower, upper in bounds:
         if lower is not None:
-            query = query.where(columns[key] >= lower)
+            filtros.append((key, "ge", lower))
         if upper is not None:
-            query = query.where(columns[key] <= upper)
+            filtros.append((key, "le", upper))
     # Se conserva el contrato de afinidad: 'min' exige energía <= al umbral.
     if min_affinity is not None:
-        query = query.where(columns.affinity_kcal <= min_affinity)
+        filtros.append(("affinity_kcal", "le", min_affinity))
     if max_affinity is not None:
-        query = query.where(columns.affinity_kcal >= max_affinity)
+        filtros.append(("affinity_kcal", "ge", max_affinity))
     for key, value in (("lipinski_pass", lipinski_pass), ("is_pains", is_pains)):
         if value is not None:
-            query = query.where(columns[key] == value)
-    total = (await db.scalar(select(func.count()).select_from(query.subquery()))) or 0
+            filtros.append((key, "eq", value))
+
+    def _aplicar_filtros(columnas, consulta):
+        for key, operador, value in filtros:
+            columna = columnas[key]
+            if operador == "eq":
+                consulta = consulta.where(columna == value)
+            elif operador == "ilike":
+                consulta = consulta.where(columna.ilike(value))
+            elif operador == "ge":
+                consulta = consulta.where(columna >= value)
+            else:
+                consulta = consulta.where(columna <= value)
+        return consulta
+
+    filas_conteo = history_rows(
+        current_user.id, columnas={key for key, _, _ in filtros}
+    )
+    consulta_conteo = _aplicar_filtros(
+        filas_conteo.c, select(func.count()).select_from(filas_conteo)
+    )
+    total = (await db.scalar(consulta_conteo)) or 0
+
+    rows = history_rows(current_user.id)
+    columns = rows.c
+    query = _aplicar_filtros(columns, select(rows))
     sortable = {"created_at", "total_score", "affinity_kcal", "molecular_weight", "log_p", "tpsa",
                 "qed", "adme_score", "druglikeness_score", "affinity_score", "gnn_score", "sa_score"}
     sort_column = columns[sort_by if sort_by in sortable else "created_at"]
@@ -181,14 +210,10 @@ async def list_evaluations(
     offset = (page - 1) * page_size
     query = query.order_by(order.nullslast(), columns.task_id.asc(), columns.molecule_id.asc()).offset(offset).limit(page_size)
     page_rows = (await db.execute(query)).mappings().all()
-    # Los recibos añadidos posteriormente también pertenecen a su task_id.
+    # El sello posterior vive en los addenda de la corrida. Sólo se leen sus
+    # columnas ligeras para la página: no se materializa `snapshot_json` entero.
     run_ids = [row["run_id"] for row in page_rows if row["run_id"] is not None]
-    receipts = {}
-    if run_ids:
-        runs = (await db.execute(select(EvaluationRunORM).where(EvaluationRunORM.id.in_(run_ids)))).scalars()
-        repo = Repository(db)
-        for run in runs:
-            receipts[run.id] = (await repo.materialize_run_snapshot(run)).get("blockchain_tx_id")
+    receipts = await blockchain_tx_ids_for_runs(db, run_ids)
     items = []
     for row in page_rows:
         data = {key: row[key] for key in EvaluationSummary.model_fields if key not in {"protocolo_vigente"}}
@@ -198,8 +223,8 @@ async def list_evaluations(
         for key in ("created_at", "evaluated_at"):
             data[key] = instante_utc(data[key])
         data["created_at"] = data["created_at"] or ""
-        if row["run_id"] is not None:
-            data["blockchain_tx_id"] = receipts.get(row["run_id"])
+        if row["run_id"] is not None and row["run_id"] in receipts:
+            data["blockchain_tx_id"] = receipts[row["run_id"]]
         data["protocolo_vigente"] = describir_protocolo(
             row["docking_protocol"], row["weights_calibration_id"], row["target_family"],
         )["vigente"]
@@ -219,14 +244,16 @@ async def get_stats(
 ) -> StatsResponse:
     """Devuelve estadísticas agregadas de las evaluaciones del usuario."""
 
-    rows = history_rows(current_user.id)
+    rows = history_rows(
+        current_user.id, columnas={"status", "total_score", "target_id"}
+    )
     c = rows.c
     from sqlalchemy import case
     result = (await db.execute(select(
         func.count(), func.sum(case((c.status == "evaluated", 1), else_=0)),
         func.sum(case((c.status == "failed", 1), else_=0)),
         func.max(c.total_score), func.avg(c.total_score), func.count(func.distinct(c.target_id)),
-    ))).one()
+    ).select_from(rows))).one()
     return StatsResponse(
         total_evaluations=result[0], completed_evaluations=result[1] or 0,
         failed_evaluations=result[2] or 0, best_score=result[3],

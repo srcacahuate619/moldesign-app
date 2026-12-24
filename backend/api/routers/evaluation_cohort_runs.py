@@ -202,9 +202,7 @@ async def _legacy_task_ids(
 
 async def _leer(db: AsyncSession, corrida) -> CohortRunRead:
     filas = await run_repo.list_rows(db, corrida.id)
-    conteo: dict[str, int] = {}
-    for fila in filas:
-        conteo[fila.status] = conteo.get(fila.status, 0) + 1
+    conteo = await run_repo.count_by_status(db, corrida.id)
 
     # BATCH-AUD-02: en v31+ `fila.task_id` ya vive en `cohort_run_rows`. Sólo
     # para filas históricas v30 (`result_id != None` y `task_id is None`) se

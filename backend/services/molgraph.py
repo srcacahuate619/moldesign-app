@@ -413,6 +413,32 @@ def invalidar_cache_de_huellas() -> None:
         _migracion_hecha.clear()
 
 
+def _actualizar_cache_de_huellas(
+    user_id: str | None, node_id: str, fp_blob: bytes
+) -> None:
+    """Actualiza en sitio las cachés activas donde el nodo escrito es visible.
+
+    Insertar una molécula no invalida las huellas de las demás: antes se hacía
+    `_fp_cache.clear()` y la siguiente consulta volvía a leer y deserializar
+    todo el corpus. Si la molécula no produjo huella (`fp_blob` vacío), la
+    tabla privada conserva la anterior y la caché se deja intacta.
+    """
+    if not fp_blob:
+        return
+    try:
+        huella = pickle.loads(fp_blob)
+    except Exception:
+        return
+    with _fp_cache_lock:
+        for (cuenta, incluir_heredadas), cache in _fp_cache.items():
+            visible = (
+                (cuenta is not None and user_id == cuenta)
+                or (user_id is None and incluir_heredadas)
+            )
+            if visible:
+                cache[node_id] = huella
+
+
 def _load_fingerprint_cache(
     user_id: str | None = None,
     incluir_heredadas: bool = False,
@@ -510,7 +536,7 @@ def add_molecule_node(
         conn.commit()
     finally:
         conn.close()
-    invalidar_cache_de_huellas()
+    _actualizar_cache_de_huellas(user_id, node_id, fp_blob)
     return node_id
 
 

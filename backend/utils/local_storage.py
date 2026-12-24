@@ -24,8 +24,10 @@ en discos de usuarios existentes.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import tempfile
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path, PureWindowsPath
 from typing import AsyncGenerator
@@ -37,11 +39,24 @@ from utils.logger import get_logger
 log = get_logger(__name__)
 settings = get_settings()
 
+#: Rutas que ya se aseguraron con `mkdir(parents=True, exist_ok=True)`. Se
+#: vuelve a comprobar que siguen existiendo en disco: un test con `tmp_path` o
+#: un usuario pueden borrar la carpeta entre dos llamadas, y no recrearla haría
+#: fallar la siguiente escritura.
+_dirs_asegurados: set[str] = set()
+_dirs_asegurados_lock = threading.Lock()
+
 
 def data_dir() -> Path:
     """Directorio raíz de datos local (settings.local_data_dir)."""
     d = Path(getattr(settings, "local_data_dir", str(Path.home() / "MolDesign" / "data")))
-    d.mkdir(parents=True, exist_ok=True)
+    clave = str(d)
+    if clave in _dirs_asegurados and d.is_dir():
+        return d
+    with _dirs_asegurados_lock:
+        if clave not in _dirs_asegurados or not d.is_dir():
+            d.mkdir(parents=True, exist_ok=True)
+            _dirs_asegurados.add(clave)
     return d
 
 
@@ -65,12 +80,7 @@ def path_for(object_name: str) -> Path:
 # ── Lectura ────────────────────────────────────────────────────────────────────
 
 
-async def read_bytes(object_name: str) -> bytes:
-    """
-    Lee un objeto del almacenamiento local y retorna sus bytes.
-
-    Lanza LocalFileNotFound si la ruta lógica no existe en disco.
-    """
+def _read_bytes_sync(object_name: str) -> bytes:
     path = path_for(object_name)
     if not path.exists():
         raise LocalFileNotFound(
@@ -78,6 +88,15 @@ async def read_bytes(object_name: str) -> bytes:
             detail=f"Archivo no encontrado en disco local: {path}"
         )
     return path.read_bytes()
+
+
+async def read_bytes(object_name: str) -> bytes:
+    """
+    Lee un objeto del almacenamiento local y retorna sus bytes.
+
+    Lanza LocalFileNotFound si la ruta lógica no existe en disco.
+    """
+    return await asyncio.to_thread(_read_bytes_sync, object_name)
 
 
 async def read_text(object_name: str, encoding: str = "utf-8") -> str:
@@ -89,12 +108,7 @@ async def read_text(object_name: str, encoding: str = "utf-8") -> str:
 # ── Escritura ──────────────────────────────────────────────────────────────────
 
 
-async def write_bytes(data: bytes, object_name: str) -> str:
-    """
-    Escribe bytes en el almacenamiento local y retorna el object_name.
-
-    Crea los directorios intermedios necesarios (ej. ligands/{hash}/).
-    """
+def _write_bytes_sync(data: bytes, object_name: str) -> str:
     path = path_for(object_name)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Un lector ve la versión anterior o la nueva completa, nunca un truncado.
@@ -113,9 +127,26 @@ async def write_bytes(data: bytes, object_name: str) -> str:
     return object_name
 
 
+async def write_bytes(data: bytes, object_name: str) -> str:
+    """
+    Escribe bytes en el almacenamiento local y retorna el object_name.
+
+    Crea los directorios intermedios necesarios (ej. ligands/{hash}/).
+    """
+    return await asyncio.to_thread(_write_bytes_sync, data, object_name)
+
+
 async def write_text(object_name: str, content: str, encoding: str = "utf-8") -> str:
     """Escribe un string en el almacenamiento local (conveniencia sobre write_bytes)."""
     return await write_bytes(content.encode(encoding), object_name)
+
+
+def _write_file_sync(local_path: str | Path, object_name: str) -> str:
+    local_path = Path(local_path)
+    if not local_path.exists():
+        raise FileNotFoundError(f"Archivo local no encontrado: {local_path}")
+
+    return _write_bytes_sync(local_path.read_bytes(), object_name)
 
 
 async def write_file(local_path: str | Path, object_name: str) -> str:
@@ -125,14 +156,14 @@ async def write_file(local_path: str | Path, object_name: str) -> str:
     Usado después de que AutoDock Vina escribe su output (.sdf de poses)
     en un directorio temporal.
     """
-    local_path = Path(local_path)
-    if not local_path.exists():
-        raise FileNotFoundError(f"Archivo local no encontrado: {local_path}")
-
-    return await write_bytes(local_path.read_bytes(), object_name)
+    return await asyncio.to_thread(_write_file_sync, local_path, object_name)
 
 
 # ── Consultas de existencia / eliminación ─────────────────────────────────────
+
+
+def _exists_sync(object_name: str) -> bool:
+    return path_for(object_name).exists()
 
 
 async def exists(object_name: str) -> bool:
@@ -144,12 +175,10 @@ async def exists(object_name: str) -> bool:
         if await exists(StoragePath.target_prepared(pdb_id)):
             return  # ya está listo
     """
-    return path_for(object_name).exists()
+    return await asyncio.to_thread(_exists_sync, object_name)
 
 
-async def delete(object_name: str) -> bool:
-    """Elimina un objeto del almacenamiento local. Retorna True si se eliminó
-    (o no existía) y False ante un error del filesystem."""
+def _delete_sync(object_name: str) -> bool:
     path = path_for(object_name)
     try:
         path.unlink(missing_ok=True)
@@ -159,7 +188,23 @@ async def delete(object_name: str) -> bool:
         return False
 
 
+async def delete(object_name: str) -> bool:
+    """Elimina un objeto del almacenamiento local. Retorna True si se eliminó
+    (o no existía) y False ante un error del filesystem."""
+    return await asyncio.to_thread(_delete_sync, object_name)
+
+
 # ── Archivos temporales ────────────────────────────────────────────────────────
+
+
+def _crear_temporal_sync(data: bytes, suffix: str, directory: str) -> Path:
+    with tempfile.NamedTemporaryFile(
+        suffix=suffix,
+        delete=False,
+        dir=directory,
+    ) as tmp:
+        tmp.write(data)
+        return Path(tmp.name)
 
 
 @asynccontextmanager
@@ -178,20 +223,15 @@ async def temp_file(object_name: str, suffix: str = "") -> AsyncGenerator[Path, 
         # el archivo ya fue eliminado aquí
     """
     data = await read_bytes(object_name)
-
-    with tempfile.NamedTemporaryFile(
-        suffix=suffix,
-        delete=False,
-        dir=settings.vina_temp_dir,
-    ) as tmp:
-        tmp.write(data)
-        tmp_path = Path(tmp.name)
+    tmp_path = await asyncio.to_thread(
+        _crear_temporal_sync, data, suffix, settings.vina_temp_dir
+    )
 
     try:
         yield tmp_path
     finally:
         try:
-            tmp_path.unlink(missing_ok=True)
+            await asyncio.to_thread(tmp_path.unlink, missing_ok=True)
         except OSError as e:
             log.warning(
                 "no se pudo eliminar archivo temporal",
