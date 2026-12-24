@@ -21,12 +21,14 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 
 AUDIENCIA = "molchat"
 PREFIJO = "mh1"
+# A4 (auditoría 1.0.4): «credential» existe como scope dedicado, excluido de PERMISOS_DE_UI.
 PERMISOS_CONOCIDOS = frozenset({
-    "read", "chat", "plan", "approve", "cancel", "transcribe",
+    "read", "chat", "plan", "approve", "cancel", "transcribe", "credential",
 })
 
 
@@ -40,6 +42,44 @@ def nuevo_secreto() -> bytes:
 
 
 _SECRETO_HOST: bytes | None = None
+# A5 (auditoría 1.0.4): registro en memoria de JTIs revocados (jti -> exp).
+# El secreto del host rota por proceso, así que la revocación en memoria cubre
+# toda la vida útil posible de los tokens mh1 emitidos en este arranque.
+_REVOCADOS_LOCK = threading.Lock()
+_REVOCADOS: dict[str, int] = {}
+
+
+def revocar_jti(jti: str, exp: int | None = None, *, ahora: float | None = None) -> None:
+    """Revoca un `jti` en la plataforma y purga entradas ya expiradas."""
+    if not jti or not isinstance(jti, str):
+        return
+    momento = int(ahora if ahora is not None else time.time())
+    limite = int(exp) if isinstance(exp, int) and exp > momento else momento + 7200
+    with _REVOCADOS_LOCK:
+        for k, v in list(_REVOCADOS.items()):
+            if v <= momento:
+                del _REVOCADOS[k]
+        _REVOCADOS[jti] = limite
+
+
+def esta_revocado(jti: str, *, ahora: float | None = None) -> bool:
+    if not jti:
+        return False
+    momento = int(ahora if ahora is not None else time.time())
+    with _REVOCADOS_LOCK:
+        exp = _REVOCADOS.get(jti)
+        if exp is None:
+            return False
+        if exp <= momento:
+            del _REVOCADOS[jti]
+            return False
+        return True
+
+
+def limpiar_revocados() -> None:
+    """Limpia el registro de revocación (pruebas o rotación de secreto)."""
+    with _REVOCADOS_LOCK:
+        _REVOCADOS.clear()
 
 
 def fijar_secreto_host(secreto: bytes) -> None:
@@ -48,6 +88,7 @@ def fijar_secreto_host(secreto: bytes) -> None:
     if not secreto:
         raise SesionMolChatError("sin secreto de firma")
     _SECRETO_HOST = bytes(secreto)
+    limpiar_revocados()
 
 
 def secreto_host() -> bytes | None:
@@ -123,5 +164,7 @@ def verificar_para_plataforma(token: str, *, ahora: float | None = None) -> dict
         return None
     momento = int(ahora if ahora is not None else time.time())
     if exp <= momento:
+        return None
+    if esta_revocado(jti, ahora=momento):
         return None
     return {"sub": sub, "scopes": sorted(permisos), "exp": exp, "jti": jti}

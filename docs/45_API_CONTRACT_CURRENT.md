@@ -6,10 +6,10 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 
 ## Identidad del snapshot
 
-- Paths: **147**
-- Operaciones HTTP: **155**
+- Paths: **148**
+- Operaciones HTTP: **156**
 - Versión declarada: `1.0.4`
-- SHA-256: `481c7ea081f74947c7f6347ba97bd5ca2971d837e020162bd5f0e1d342ad2dbe`
+- SHA-256: `436f55eba4071c5232d15c9f1345e3e81da940ab70cda9bffabf60f447b17ab3`
 - Schema completo: [api/openapi-current.json](api/openapi-current.json)
 - Regenerar: `python scripts/generate_openapi_contract.py --write`
 - Verificar en CI: `python scripts/generate_openapi_contract.py --check`
@@ -110,6 +110,7 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 | `PUT` | `/molchat-host/proveedores/{proveedor}/modelo` | `elegir_modelo_molchat_host_proveedores__proveedor__modelo_put` | Elegir Modelo | MolChatHost |
 | `POST` | `/molchat-host/proveedores/{proveedor}/modelos/sincronizar` | `sincronizar_modelos_de_proveedor_molchat_host_proveedores__proveedor__modelos_sincronizar_post` | Sincronizar Modelos De Proveedor | MolChatHost |
 | `POST` | `/molchat-host/session` | `sesion_nueva_molchat_host_session_post` | Sesion Nueva | MolChatHost |
+| `POST` | `/molchat-host/session/revoke` | `revocar_sesion_molchat_host_session_revoke_post` | Revocar Sesion | MolChatHost |
 | `GET` | `/molchat-host/status` | `estado_molchat_host_status_get` | Estado | MolChatHost |
 | `GET` | `/molcy/addon` | `estado_addon_molcy_addon_get` | Estado Addon | Molcy |
 | `POST` | `/molcy/addon` | `instalar_addon_molcy_addon_post` | Instalar Addon | Molcy |

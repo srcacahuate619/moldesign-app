@@ -16,14 +16,20 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
+from api.dependencies import get_current_user
 from utils.logger import get_logger
 
 log = get_logger(__name__)
 
-router = APIRouter(prefix="/proteins/surgery", tags=["Protein Surgery"])
+# M-3 (auditoría 1.0.4): todos los endpoints de cirugía estructural exigen sesión autenticada.
+router = APIRouter(
+    prefix="/proteins/surgery",
+    tags=["Protein Surgery"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 # ── Request / Response Models ────────────────────────────────────────────────

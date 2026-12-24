@@ -203,6 +203,18 @@ export function rutaPara(mensaje: HostMessage): string | null {
 
 type Sesion = { url: string; token: string; expiraEnS: number; desde: number; owner: string };
 
+/**
+ * A1/A2 (auditoría 1.0.4): toda acción mutante que llega por el puente desde el
+ * iframe de MolChat exige confirmación explícita en una tarjeta del host (fuera
+ * del iframe) antes de escribir en un caso o lanzar docking.
+ */
+type AccionMutantePendiente = {
+  id: string;
+  resumen: string;
+  ejecutar: () => void;
+  rechazar: () => void;
+};
+
 export default function MolChatHostMount() {
   const { t, locale } = useLanguage();
   const { theme } = useTheme();
@@ -218,6 +230,7 @@ export default function MolChatHostMount() {
   const [fase, setFase] = useState<"cargando" | "ausente" | "error" | "listo">("cargando");
   const [motivo, setMotivo] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
+  const [accionesPendientes, setAccionesPendientes] = useState<AccionMutantePendiente[]>([]);
   // Minimizado, el panel se oculta pero el chat sigue trabajando; la burbuja dice en qué está.
   const [estadoChat, setEstadoChat] = useState<EstadoChat | null>(null);
   // El plan que maneja la aplicación, si hay uno: lo enseñan el piloto automático y la burbuja.
@@ -447,22 +460,34 @@ export default function MolChatHostMount() {
           terminado = true;
           ventana.postMessage({ type: "molchat-evaluation-result", request_id: resto.request_id, ...result }, origenEsperado);
         };
-        const detalle = { caseName: resto.case_name, owner: actual.owner, requestId: resto.request_id,
-          deadline: Date.now() + 120000, handled: false, respond: responder };
-        window.dispatchEvent(new CustomEvent("molchat-evaluate-case", { detail: detalle }));
-        if (!detalle.handled) {
-          router.push("/evaluation");
-          let intentos = 0;
-          const espera = window.setInterval(() => {
-            if (terminado || ++intentos > 40) {
-              window.clearInterval(espera);
-              if (!terminado) responder({ status: "failed" });
-              return;
-            }
-            window.dispatchEvent(new CustomEvent("molchat-evaluate-case", { detail: detalle }));
-            if (detalle.handled) window.clearInterval(espera);
-          }, 250);
-        }
+        const ejecutar = () => {
+          const detalle = { caseName: resto.case_name, owner: actual.owner, requestId: resto.request_id,
+            deadline: Date.now() + 120000, handled: false, respond: responder };
+          window.dispatchEvent(new CustomEvent("molchat-evaluate-case", { detail: detalle }));
+          if (!detalle.handled) {
+            router.push("/evaluation");
+            let intentos = 0;
+            const espera = window.setInterval(() => {
+              if (terminado || ++intentos > 40) {
+                window.clearInterval(espera);
+                if (!terminado) responder({ status: "failed" });
+                return;
+              }
+              window.dispatchEvent(new CustomEvent("molchat-evaluate-case", { detail: detalle }));
+              if (detalle.handled) window.clearInterval(espera);
+            }, 250);
+          }
+        };
+        setAbierto(true);
+        setAccionesPendientes((prev) => [
+          ...prev,
+          {
+            id: resto.request_id,
+            resumen: t("molchat_confirm_evaluate_case", { caseName: resto.case_name }),
+            ejecutar,
+            rechazar: () => responder({ status: "failed", reason: "rejected_by_user" }),
+          },
+        ]);
         return;
       }
       if (resto.kind === "audit_case_preparation") {
@@ -598,22 +623,34 @@ export default function MolChatHostMount() {
           terminado = true;
           ventana.postMessage({ type: "molchat-receptor-result", request_id: resto.request_id, status }, origenEsperado);
         };
-        const detalle = { caseName: resto.case_name, pdbId: resto.pdb_id, owner: actual.owner,
-          requestId: resto.request_id, deadline: Date.now() + 40000, handled: false, respond: responder };
-        window.dispatchEvent(new CustomEvent("molchat-assign-receptor", { detail: detalle }));
-        if (!detalle.handled) {
-          router.push("/evaluation");
-          let intentos = 0;
-          const espera = window.setInterval(() => {
-            if (terminado || ++intentos > 40) {
-              window.clearInterval(espera);
-              if (!terminado) responder("failed");
-              return;
-            }
-            window.dispatchEvent(new CustomEvent("molchat-assign-receptor", { detail: detalle }));
-            if (detalle.handled) window.clearInterval(espera);
-          }, 250);
-        }
+        const ejecutar = () => {
+          const detalle = { caseName: resto.case_name, pdbId: resto.pdb_id, owner: actual.owner,
+            requestId: resto.request_id, deadline: Date.now() + 40000, handled: false, respond: responder };
+          window.dispatchEvent(new CustomEvent("molchat-assign-receptor", { detail: detalle }));
+          if (!detalle.handled) {
+            router.push("/evaluation");
+            let intentos = 0;
+            const espera = window.setInterval(() => {
+              if (terminado || ++intentos > 40) {
+                window.clearInterval(espera);
+                if (!terminado) responder("failed");
+                return;
+              }
+              window.dispatchEvent(new CustomEvent("molchat-assign-receptor", { detail: detalle }));
+              if (detalle.handled) window.clearInterval(espera);
+            }, 250);
+          }
+        };
+        setAbierto(true);
+        setAccionesPendientes((prev) => [
+          ...prev,
+          {
+            id: resto.request_id,
+            resumen: t("molchat_confirm_assign_receptor", { caseName: resto.case_name, pdbId: resto.pdb_id }),
+            ejecutar,
+            rechazar: () => responder("failed"),
+          },
+        ]);
         return;
       }
       if (resto.kind === "load_case_smiles") {
@@ -623,28 +660,40 @@ export default function MolChatHostMount() {
             peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
         peticiones.current.add(resto.request_id);
         let terminado = false;
-        const deadline = Date.now() + 40000;
         const responder = (status: "applied" | "not_found" | "ambiguous" | "busy" | "failed" | "unknown") => {
           if (terminado) return;
           terminado = true;
           ventana.postMessage({ type: "molchat-smiles-result", request_id: resto.request_id, status }, origenEsperado);
         };
-        const detalle = { caseName: resto.case_name, smiles: resto.smiles, owner: actual.owner,
-          requestId: resto.request_id, deadline, handled: false, respond: responder };
-        window.dispatchEvent(new CustomEvent("molchat-load-smiles", { detail: detalle }));
-        if (!detalle.handled) {
-          router.push("/evaluation");
-          let intentos = 0;
-          const espera = window.setInterval(() => {
-            if (terminado || ++intentos > 40) {
-              window.clearInterval(espera);
-              if (!terminado) responder("failed");
-              return;
-            }
-            window.dispatchEvent(new CustomEvent("molchat-load-smiles", { detail: detalle }));
-            if (detalle.handled) window.clearInterval(espera);
-          }, 250);
-        }
+        const ejecutar = () => {
+          const deadline = Date.now() + 40000;
+          const detalle = { caseName: resto.case_name, smiles: resto.smiles, owner: actual.owner,
+            requestId: resto.request_id, deadline, handled: false, respond: responder };
+          window.dispatchEvent(new CustomEvent("molchat-load-smiles", { detail: detalle }));
+          if (!detalle.handled) {
+            router.push("/evaluation");
+            let intentos = 0;
+            const espera = window.setInterval(() => {
+              if (terminado || ++intentos > 40) {
+                window.clearInterval(espera);
+                if (!terminado) responder("failed");
+                return;
+              }
+              window.dispatchEvent(new CustomEvent("molchat-load-smiles", { detail: detalle }));
+              if (detalle.handled) window.clearInterval(espera);
+            }, 250);
+          }
+        };
+        setAbierto(true);
+        setAccionesPendientes((prev) => [
+          ...prev,
+          {
+            id: resto.request_id,
+            resumen: t("molchat_confirm_load_smiles", { caseName: resto.case_name, smiles: resto.smiles.slice(0, 80) }),
+            ejecutar,
+            rechazar: () => responder("failed"),
+          },
+        ]);
         return;
       }
       if (resto.kind === "create_case") {
@@ -658,21 +707,33 @@ export default function MolChatHostMount() {
           terminado = true;
           ventana.postMessage({ type: "molchat-case-result", request_id: resto.request_id, status }, origenEsperado);
         };
-        const detalle = { name: resto.name, owner: actual.owner, handled: false, respond: responder };
-        window.dispatchEvent(new CustomEvent("molchat-create-case", { detail: detalle }));
-        if (!detalle.handled) {
-          router.push("/evaluation");
-          let intentos = 0;
-          const espera = window.setInterval(() => {
-            if (terminado || ++intentos > 40) {
-              window.clearInterval(espera);
-              if (!terminado) responder("failed");
-              return;
-            }
-            window.dispatchEvent(new CustomEvent("molchat-create-case", { detail: detalle }));
-            if (detalle.handled) window.clearInterval(espera);
-          }, 250);
-        }
+        const ejecutar = () => {
+          const detalle = { name: resto.name, owner: actual.owner, handled: false, respond: responder };
+          window.dispatchEvent(new CustomEvent("molchat-create-case", { detail: detalle }));
+          if (!detalle.handled) {
+            router.push("/evaluation");
+            let intentos = 0;
+            const espera = window.setInterval(() => {
+              if (terminado || ++intentos > 40) {
+                window.clearInterval(espera);
+                if (!terminado) responder("failed");
+                return;
+              }
+              window.dispatchEvent(new CustomEvent("molchat-create-case", { detail: detalle }));
+              if (detalle.handled) window.clearInterval(espera);
+            }, 250);
+          }
+        };
+        setAbierto(true);
+        setAccionesPendientes((prev) => [
+          ...prev,
+          {
+            id: resto.request_id,
+            resumen: t("molchat_confirm_create_case", { name: resto.name }),
+            ejecutar,
+            rechazar: () => responder("failed"),
+          },
+        ]);
         return;
       }
       const ruta = rutaPara(resto);
@@ -838,6 +899,63 @@ export default function MolChatHostMount() {
                 display: "grid", placeItems: "center", border: 0, borderRadius: 8,
                 background: "var(--bg-secondary)", color: "var(--text-secondary)", cursor: "pointer" }}
             ><Minus size={18} aria-hidden="true" /></button>
+            {accionesPendientes.length > 0 && (
+              <div
+                role="region"
+                aria-label={t("molchat_confirm_titulo")}
+                data-testid="molchat-host-confirm-card"
+                style={{
+                  padding: "12px 14px",
+                  margin: "48px 12px 8px",
+                  borderRadius: 10,
+                  border: "1px solid var(--accent, #7c3aed)",
+                  background: "var(--bg-primary)",
+                  fontSize: 13,
+                }}
+              >
+                <p style={{ fontWeight: 600, marginBottom: 6 }}>{t("molchat_confirm_titulo")}</p>
+                <p style={{ marginBottom: 10, wordBreak: "break-word" }}>{accionesPendientes[0].resumen}</p>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const actualAccion = accionesPendientes[0];
+                      setAccionesPendientes((prev) => prev.slice(1));
+                      actualAccion?.ejecutar();
+                    }}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: 6,
+                      border: "none",
+                      background: "var(--molchat-violeta, #7c3aed)",
+                      color: "#fff",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {t("molchat_confirm_aprobar")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const actualAccion = accionesPendientes[0];
+                      setAccionesPendientes((prev) => prev.slice(1));
+                      actualAccion?.rechazar();
+                    }}
+                    style={{
+                      padding: "6px 10px",
+                      borderRadius: 6,
+                      border: "1px solid var(--border)",
+                      background: "transparent",
+                      color: "var(--text-primary)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {t("molchat_confirm_rechazar")}
+                  </button>
+                </div>
+              </div>
+            )}
             {aviso && (
               <div role="status" style={{ padding: "8px 16px", fontSize: 13 }}>
                 {aviso}{" "}

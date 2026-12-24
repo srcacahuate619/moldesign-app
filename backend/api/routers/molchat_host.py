@@ -155,8 +155,63 @@ def _responder(operacion):
         raise HTTPException(exc.estado, exc.detalle) from exc
 
 
-def _sesion_de_sidecar(request: Request) -> bool:
-    return request.headers.get("authorization", "").startswith("Bearer mh1.")
+def _extraer_bearer_mh1(request: Request) -> str | None:
+    auth = request.headers.get("authorization", "")
+    if not auth.startswith("Bearer mh1."):
+        return None
+    return auth[len("Bearer "):].strip()
+
+
+def _cabeceras_de_navegador(request: Request) -> bool:
+    """Las peticiones desde el navegador/WebView/iframe llevan cabeceras prohibidas
+    por Fetch que el JS no puede eliminar (`Origin`, `Sec-Fetch-*`, `Referer`);
+    el cliente httpx del sidecar Python no envía ninguna de ellas (A4)."""
+    for cabecera in ("origin", "referer", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-dest"):
+        if request.headers.get(cabecera):
+            return True
+    return False
+
+
+def _sesion_autorizada_para_credencial(request: Request, user: UserORM) -> bool:
+    """Verifica A4: nunca desde navegador/iframe, token mh1 firmado y vigente con
+    scope `credential` o `chat` (excluye tokens de sólo lectura `read`) y mismo `sub`."""
+    if _cabeceras_de_navegador(request):
+        return False
+    token = _extraer_bearer_mh1(request)
+    if not token:
+        return False
+    claims = sesion.verificar_para_plataforma(token)
+    if claims is None:
+        return False
+    if claims.get("sub") != str(user.id):
+        return False
+    scopes = set(claims.get("scopes") or [])
+    return bool(scopes & {"credential", "chat"})
+
+
+class RevocarSesionSolicitud(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str | None = Field(default=None, max_length=2048)
+
+
+@router.post("/session/revoke")
+def revocar_sesion(
+    request: Request,
+    payload: RevocarSesionSolicitud | None = None,
+    user: UserORM = Depends(get_current_user),
+) -> dict:
+    """A5 (auditoría 1.0.4): revoca una sesión mh1 también en la plataforma."""
+    candidato = (payload.token if payload and payload.token else None) or _extraer_bearer_mh1(request)
+    if not candidato:
+        raise HTTPException(400, "se requiere una sesión mh1 para revocar")
+    claims = sesion.verificar_para_plataforma(candidato)
+    if claims is None:
+        # Idempotente si ya caducó o ya estaba revocado, sin filtrar identidad ajena.
+        return {"revoked": True}
+    if claims.get("sub") != str(user.id):
+        raise HTTPException(403, "no puedes revocar una sesión de otra cuenta")
+    sesion.revocar_jti(claims["jti"], claims["exp"])
+    return {"revoked": True, "jti": claims["jti"]}
 
 
 @router.get("/proveedores")
@@ -204,7 +259,7 @@ def sincronizar_modelos_de_proveedor(proveedor: str, user: UserORM = Depends(get
 @router.post("/credencial")
 def credencial(payload: CredencialSolicitud, request: Request,
                user: UserORM = Depends(get_current_user)) -> dict:
-    """Clave y modelo para una llamada del sidecar. Sólo con sesión mh1; nunca desde la interfaz."""
-    if not _sesion_de_sidecar(request):
+    """Clave y modelo para una llamada del sidecar. Sólo con sesión mh1 verificada del sidecar; nunca desde la interfaz ni con scope de sólo lectura."""
+    if not _sesion_autorizada_para_credencial(request, user):
         raise HTTPException(403, "las credenciales sólo se entregan al sidecar")
     return _responder(lambda: proveedores.credencial(str(user.id), payload.proveedor, payload.host))

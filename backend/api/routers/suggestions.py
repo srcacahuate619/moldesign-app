@@ -11,14 +11,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from api.dependencies import get_current_user
 from utils.logger import get_logger
 
 log = get_logger(__name__)
 
-router = APIRouter(prefix="/suggestions", tags=["Generación de novo"])
+# M-3 (auditoría 1.0.4): generación de sugerencias exige sesión autenticada.
+router = APIRouter(
+    prefix="/suggestions",
+    tags=["Generación de novo"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 class SuggestionRequest(BaseModel):

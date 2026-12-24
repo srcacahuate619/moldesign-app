@@ -7269,6 +7269,25 @@
         "title": "ResolveTargetNameResponse",
         "type": "object"
       },
+      "RevocarSesionSolicitud": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "title": "RevocarSesionSolicitud",
+        "type": "object"
+      },
       "RunReceiptResponse": {
         "properties": {
           "filename": {
@@ -14009,7 +14028,7 @@
     },
     "/molchat-host/credencial": {
       "post": {
-        "description": "Clave y modelo para una llamada del sidecar. Sólo con sesión mh1; nunca desde la interfaz.",
+        "description": "Clave y modelo para una llamada del sidecar. Sólo con sesión mh1 verificada del sidecar; nunca desde la interfaz ni con scope de sólo lectura.",
         "operationId": "credencial_molchat_host_credencial_post",
         "parameters": [
           {
@@ -14601,6 +14620,75 @@
           }
         },
         "summary": "Sesion Nueva",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/session/revoke": {
+      "post": {
+        "description": "A5 (auditoría 1.0.4): revoca una sesión mh1 también en la plataforma.",
+        "operationId": "revocar_sesion_molchat_host_session_revoke_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RevocarSesionSolicitud"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Revocar Sesion Molchat Host Session Revoke Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revocar Sesion",
         "tags": [
           "MolChatHost"
         ]
@@ -17031,6 +17119,24 @@
       "post": {
         "description": "Escanea un archivo PDB en busca de atomos de metales de transicion (Zn, Fe, Mg, Mn, Ca, Co, Ni, Cu, Cd, Hg).",
         "operationId": "detect_metals_endpoint_proteins_surgery_detect_metals_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -17073,6 +17179,24 @@
       "post": {
         "description": "Calcula el centro de masa y el tamano de caja de Vina a partir de las coordenadas 3D de un ligando cocristalizado.",
         "operationId": "dynamic_box_endpoint_proteins_surgery_dynamic_box_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -17115,6 +17239,24 @@
       "post": {
         "description": "Analiza un SMILES en busca de grupos funcionales con afinidad por cationes metalicos (Zn, Fe, Mg). Ideal para predecir actividad en metaloenzimas.",
         "operationId": "metal_features_endpoint_proteins_surgery_metal_features_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -17157,6 +17299,24 @@
       "post": {
         "description": "Orquesta la preparacion completa de un receptor: analisis de cadenas, deteccion de metales, calculo de pocket, trimming de cadenas y generacion de PDBQT. Requiere el PDB de la proteina. El sitio sólo se deriva de coordenadas presentes en el PDB.",
         "operationId": "prepare_target_endpoint_proteins_surgery_prepare_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -17199,6 +17359,24 @@
       "post": {
         "description": "Verifica si todos los atomos en un SMILES son compatibles con AutoDock Vina (H, C, N, O, F, P, S, Cl, Br, I).",
         "operationId": "validate_vina_atoms_endpoint_proteins_surgery_validate_atoms_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -17505,6 +17683,24 @@
       "post": {
         "description": "Genera sugerencias de modificación molecular usando reglas de química medicinal.\n\nLas sugerencias consideran:\n- Propiedades fisicoquímicas actuales (si se proporcionan)\n- Scores de evaluación (si se proporcionan)\n- Transformaciones bioisostéricas conocidas\n- Reglas de optimización de Lipinski/Veber\n\nCada sugerencia incluye tipo, razonamiento y nivel de confianza.",
         "operationId": "generate_suggestions_suggestions_generate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

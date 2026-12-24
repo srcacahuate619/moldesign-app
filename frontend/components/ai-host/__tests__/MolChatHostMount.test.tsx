@@ -147,8 +147,29 @@ describe("ciclo del panel", () => {
     expect(listener).not.toHaveBeenCalled();
     mensaje(SESION.url, req);
     mensaje(SESION.url, req);
+    // A1/A2: no se ejecuta hasta confirmar explícitamente en la tarjeta del host.
+    expect(listener).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "molchat_confirm_aprobar" }));
     expect(listener).toHaveBeenCalledTimes(1);
     expect(postea).toHaveBeenCalledWith({ type: "molchat-evaluation-result", request_id: "e".repeat(32), status: "started", task_id: "task-123" }, SESION.url);
+    window.removeEventListener("molchat-evaluate-case", listener);
+  });
+
+  it("rechaza una evaluación solicitada por el iframe si el usuario pulsa Rechazar (A1/A2)", async () => {
+    await abrir();
+    const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+    const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+    const listener = vi.fn();
+    window.addEventListener("molchat-evaluate-case", listener);
+    const req = { type: "molchat-host-message", kind: "evaluate_case", request_id: "1".repeat(32), case_name: "caso-inyectado" };
+    mensaje(SESION.url, req);
+    expect(listener).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "molchat_confirm_rechazar" }));
+    expect(listener).not.toHaveBeenCalled();
+    expect(postea).toHaveBeenCalledWith(
+      { type: "molchat-evaluation-result", request_id: "1".repeat(32), status: "failed", reason: "rejected_by_user" },
+      SESION.url,
+    );
     window.removeEventListener("molchat-evaluate-case", listener);
   });
   it("pide la auditoría de Preparación una sola vez, enseña la pestaña y devuelve sólo molécula, estado y proyección", async () => {
@@ -264,6 +285,8 @@ describe("ciclo del panel", () => {
     expect(listener).not.toHaveBeenCalled();
     mensaje(SESION.url, req);
     mensaje(SESION.url, req);
+    expect(listener).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "molchat_confirm_aprobar" }));
     expect(listener).toHaveBeenCalledTimes(1);
     expect(postea).toHaveBeenCalledWith({ type: "molchat-receptor-result", request_id: "d".repeat(32), status: "locked" }, SESION.url);
     window.removeEventListener("molchat-assign-receptor", listener);
@@ -293,6 +316,8 @@ describe("ciclo del panel", () => {
     expect(receptor).not.toHaveBeenCalled();
     mensaje(SESION.url, req);
     mensaje(SESION.url, req);
+    expect(receptor).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "molchat_confirm_aprobar" }));
     expect(receptor).toHaveBeenCalledTimes(1);
     expect(postea).toHaveBeenCalledWith({ type: "molchat-smiles-result", request_id: "b".repeat(32), status: "applied" }, SESION.url);
     window.removeEventListener("molchat-load-smiles", receptor);
@@ -312,6 +337,8 @@ describe("ciclo del panel", () => {
     expect(receptor).not.toHaveBeenCalled();
     mensaje(SESION.url, solicitud);
     mensaje(SESION.url, solicitud);
+    expect(receptor).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "molchat_confirm_aprobar" }));
     expect(receptor).toHaveBeenCalledTimes(1);
     expect(postea).toHaveBeenCalledWith({ type: "molchat-case-result", request_id: "a".repeat(32), status: "created" }, SESION.url);
     window.removeEventListener("molchat-create-case", receptor);

@@ -216,12 +216,28 @@ def test_la_api_no_devuelve_la_clave_en_ningun_paso(cliente):
 
 
 def test_credencial_solo_con_sesion_del_sidecar(cliente):
+    from services.molchat_host import sesion as mh_sesion
+
+    mh_sesion.fijar_secreto_host(b"secreto-prueba-proveedores-32bytes!")
+    token_sidecar = mh_sesion.acunar(str(cliente.usuario.id), {"credential"}, 300)
+    token_solo_lectura = mh_sesion.acunar(str(cliente.usuario.id), {"read"}, 300)
+
     cliente.put("/molchat-host/proveedores/openai/clave",
                 json={"api_key": CLAVE, "host_visto": "api.openai.com"})
     cuerpo = {"proveedor": "openai", "host": "api.openai.com"}
     assert cliente.post("/molchat-host/credencial", json=cuerpo).status_code == 403
+    # Un prefijo falso sin firma válida ya no pasa (A4).
+    assert cliente.post("/molchat-host/credencial", json=cuerpo,
+                        headers={"Authorization": "Bearer mh1.sesion-de-prueba"}).status_code == 403
+    # Un token de sólo lectura sin scope `credential`/`chat` se rechaza (A4).
+    assert cliente.post("/molchat-host/credencial", json=cuerpo,
+                        headers={"Authorization": f"Bearer {token_solo_lectura}"}).status_code == 403
+    # Una petición desde navegador/iframe (con Origin o Sec-Fetch-Mode) se rechaza (A4).
+    assert cliente.post("/molchat-host/credencial", json=cuerpo,
+                        headers={"Authorization": f"Bearer {token_sidecar}",
+                                 "Origin": "http://127.0.0.1:52368"}).status_code == 403
     desde_sidecar = cliente.post("/molchat-host/credencial", json=cuerpo,
-                                 headers={"Authorization": "Bearer mh1.sesion-de-prueba"})
+                                 headers={"Authorization": f"Bearer {token_sidecar}"})
     assert desde_sidecar.status_code == 200
     assert desde_sidecar.json()["api_key"] == CLAVE
 

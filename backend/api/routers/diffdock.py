@@ -16,15 +16,21 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 
+from api.dependencies import get_current_user
 from utils.logger import get_logger
 from services.diffdock.service import get_diffdock_service
 
 log = get_logger(__name__)
 
-router = APIRouter(prefix="/docking/diffdock", tags=["DiffDock"])
+# M-3 (auditoría 1.0.4): el proxy externo de DiffDock exige sesión autenticada.
+router = APIRouter(
+    prefix="/docking/diffdock",
+    tags=["DiffDock"],
+    dependencies=[Depends(get_current_user)],
+)
 
 
 # ── Request / Response Models ────────────────────────────────────────────────
