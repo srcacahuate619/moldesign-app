@@ -37,31 +37,45 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PYTHON_EMBED = ROOT / "python-embed" / "python.exe"
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from rutas_plataforma import ES_WINDOWS, OBABEL_MANIFIESTO, python_de  # noqa: E402
+
+PYTHON_EMBED = python_de(ROOT / "python-embed")
 LOCKFILE = ROOT / "frontend" / "package-lock.json"
 CARGO_MANIFEST = ROOT / "frontend" / "src-tauri" / "Cargo.toml"
 CARGO_LOCK = ROOT / "frontend" / "src-tauri" / "Cargo.lock"
-SALIDA = ROOT / "docs" / "api" / "sbom.json"
+SALIDA = ROOT / "docs" / "api" / ("sbom.json" if ES_WINDOWS else "sbom.linux.json")
 
 #: Plataforma del instalador. Un `Cargo.lock` lista también las crates que sólo
-#: se compilan para Linux, macOS o Android (222 de 575 hoy); el binario de
-#: Windows no las lleva, y pedir su licencia hacía fallar `cargo metadata
-#: --offline` porque no están en la caché. De ahí que el inventario cayera al
-#: lockfile, que no trae licencias, y las 575 salieran en blanco.
-PLATAFORMA_RUST = "x86_64-pc-windows-msvc"
+#: se compilan para otras plataformas; el binario de esta plataforma no las lleva,
+#: y pedir su licencia hacía fallar `cargo metadata --offline` porque no están en
+#: la caché. De ahí que el inventario cayera al lockfile, que no trae licencias.
+PLATAFORMA_RUST = "x86_64-pc-windows-msvc" if ES_WINDOWS else "x86_64-unknown-linux-gnu"
 
 #: Herramienta (directorio de `tools/`) → (ejecutable principal, fila de
 #: THIRD_PARTY_NOTICES.md que declara su licencia). Las claves deben ser
 #: exactamente `bundle_helper.HERRAMIENTAS_EMPAQUETADAS`: lo comprueba una
 #: prueba. `smina` salió de aquí: nunca se empaquetó.
-BINARIOS: dict[str, tuple[str, str | None]] = {
-    "vina": ("tools/vina/vina.exe", "AutoDock Vina"),
-    "xtb": ("tools/xtb/xtb.exe", "xTB"),
-    "llama": ("tools/llama/llama-server.exe", "llama.cpp"),
-    "openbabel": ("tools/openbabel/bin/obabel.exe", None),  # manifiesto propio
-    "molcy": ("tools/molcy/scripts/maestro.py", None),  # programa propio del producto; manifiesto propio
-    "molchat": ("tools/molchat/src/molchat_agent/__main__.py", None),  # programa propio; manifiesto propio
-}
+BINARIOS: dict[str, tuple[str, str | None]] = (
+    {
+        "vina": ("tools/vina/vina.exe", "AutoDock Vina"),
+        "xtb": ("tools/xtb/xtb.exe", "xTB"),
+        "llama": ("tools/llama/llama-server.exe", "llama.cpp"),
+        "openbabel": ("tools/openbabel/bin/obabel.exe", None),  # manifiesto propio
+        "molcy": ("tools/molcy/scripts/maestro.py", None),  # programa propio del producto; manifiesto propio
+        "molchat": ("tools/molchat/src/molchat_agent/__main__.py", None),  # programa propio; manifiesto propio
+    }
+    if ES_WINDOWS
+    else {
+        "vina": ("tools/vina/vina", "AutoDock Vina"),
+        "xtb": ("tools/xtb/xtb-6.7.1/bin/xtb", "xTB"),
+        "llama": ("tools/llama/llama-server", "llama.cpp"),
+        "openbabel": ("tools/openbabel/bin/obabel", None),  # manifiesto propio
+        "molcy": ("tools/molcy/scripts/maestro.py", None),  # programa propio del producto; manifiesto propio
+        "molchat": ("tools/molchat/src/molchat_agent/__main__.py", None),  # programa propio; manifiesto propio
+    }
+)
 
 #: Dependencias sin licencia comprobable. Debe permanecer vacío para release.
 SIN_RESOLVER: dict[str, str] = {}
@@ -393,7 +407,11 @@ def _binarios(raiz: Path | None = None) -> tuple[list[dict], list[dict]]:
             "bytes": ruta.stat().st_size,
             "sha256": _hash_de_archivo(ruta),
         }
-        if herramienta == "vina" and (raiz / "tools/vina/vina-trace-manifest.json").is_file():
+        if (
+            herramienta == "vina"
+            and (raiz / "tools/vina/vina-trace-manifest.json").is_file()
+            and (raiz / "tools/vina/vina_trace.exe").is_file()
+        ):
             trace = json.loads((raiz / "tools/vina/vina-trace-manifest.json").read_text(encoding="utf-8"))
             companion = raiz / "tools/vina/vina_trace.exe"
             entrada["instrumentacion"] = {"ruta": "tools/vina/vina_trace.exe",
@@ -405,16 +423,15 @@ def _binarios(raiz: Path | None = None) -> tuple[list[dict], list[dict]]:
             # Open Babel lleva un manifiesto propio con licencia y procedencia
             # verificada. Se lee de ahí en vez de repetirlo: una segunda copia de
             # la licencia es una segunda copia que se puede quedar vieja.
-            manifiesto = json.loads(
-                (raiz / "tools" / "openbabel" / "openbabel-manifest.json").read_text(
-                    encoding="utf-8"
-                )
-            )
+            ruta_manifiesto = raiz / "tools" / "openbabel" / OBABEL_MANIFIESTO
+            if not ruta_manifiesto.is_file():
+                ruta_manifiesto = raiz / "tools" / "openbabel" / "openbabel-manifest.json"
+            manifiesto = json.loads(ruta_manifiesto.read_text(encoding="utf-8"))
             entrada.update({
                 "programa": manifiesto["programa"],
                 "version": manifiesto["version_paquete"],
                 "licencia": manifiesto["licencia_spdx"],
-                "licencia_origen": "tools/openbabel/openbabel-manifest.json",
+                "licencia_origen": f"tools/openbabel/{ruta_manifiesto.name}",
                 "invocacion": "subproceso CLI (programa independiente)",
                 "procedencia": manifiesto["procedencia"],
             })

@@ -149,8 +149,8 @@ class ResourceManager:
             return False, (
                 f"RAM insuficiente: {ram_free:.1f} GB libres "
                 f"(se necesita ≥{MIN_RAM_FREE_GB:.0f} GB). "
-                "Windows ya consume 2-3 GB. Cerrá otras aplicaciones "
-                "o configurá un proveedor cloud en Opciones > Intérprete IA."
+                "El sistema operativo y otras aplicaciones ya consumen varios GB. "
+                "Cierra otras aplicaciones o configura un proveedor externo en Opciones > Intérprete IA."
             )
 
         vram_free = self._get_vram_free_gb()
@@ -233,6 +233,9 @@ class ResourceManager:
             "gpu_name": gpu_name,
             "gpu_vram_total_gb": gpu_vram_total,
             "vram_free_gb": round(vram_free, 1) if vram_free >= 0 else -1,
+            "gpu_backend_estado": (
+                "cuda_monitorizable" if vram_free >= 0 else "sin_cuda_o_no_monitorizable"
+            ),
         }
 
     # ── Background idle checker ─────────────────────────────────────

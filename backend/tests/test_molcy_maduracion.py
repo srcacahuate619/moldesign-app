@@ -170,10 +170,20 @@ def test_status_always_reports_a_path_even_without_an_install_folder(monkeypatch
 
 
 def test_installer_blocks_insufficient_disk_before_network(monkeypatch, isolated):
+    monkeypatch.setattr(installation, "plataforma_soportada", lambda: True)
     monkeypatch.setattr(disk, "free_bytes", lambda _: disk.GIB)
     with installation._lock: installation._state.update(estado="inactivo")
     monkeypatch.setattr(installation._pool, "submit", lambda *_: pytest.fail("no network"))
     with pytest.raises(ValueError, match="Espacio insuficiente"): installation.start()
+
+
+def test_molcy_se_abstiene_explicitamente_en_linux(monkeypatch, isolated):
+    monkeypatch.setattr(installation, "plataforma_soportada", lambda: False)
+    estado = installation.status()
+    assert estado["disponible_en_plataforma"] is False
+    assert "Windows x64" in estado["motivo_plataforma"]
+    with pytest.raises(ValueError, match="Windows x64"):
+        installation.start()
 
 
 def test_every_video_budgets_its_outro_and_photos_budget_by_resolution():

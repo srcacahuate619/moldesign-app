@@ -28,7 +28,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SITE_PACKAGES = ROOT / "frontend" / "src-tauri" / "resources" / "python" / "Lib" / "site-packages"
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from rutas_plataforma import site_packages_de  # noqa: E402
+
+SITE_PACKAGES = site_packages_de(ROOT / "frontend" / "src-tauri" / "resources" / "python")
 AVISOS = ROOT / "frontend" / "public" / "legal" / "THIRD_PARTY_NOTICES.md"
 
 # Firmas del texto de licencia, no del metadato: el metadato es justo lo que
@@ -44,10 +48,21 @@ FIRMA_LGPL = "GNU LESSER GENERAL PUBLIC LICENSE"
 NOMBRES_DE_LICENCIA = ("license", "licence", "copying", "licenses")
 
 # Paquetes con copyleft que SI se distribuyen y estan declarados. Cada entrada
-# exige su justificacion en los avisos; la prueba lo comprueba.
+# exige su seccion o fila explicita en THIRD_PARTY_NOTICES.md: una mencion en
+# prosa (p. ej. una nota historica sobre por que se retiro `padelpy`) NUNCA
+# autoriza un paquete con copyleft fuerte.
 DECLARADOS: dict[str, str] = {
-    # nombre de paquete -> como aparece en THIRD_PARTY_NOTICES.md
+    "reportlab": "La tipografía DarkGarden que ReportLab empaqueta",
 }
+
+
+def esta_declarado(nombre_paquete: str, avisos_texto: str) -> bool:
+    """True sólo si el paquete figura en DECLARADOS y su aviso existe en THIRD_PARTY_NOTICES.md."""
+    clave = nombre_paquete.lower()
+    marca = DECLARADOS.get(clave)
+    if not marca:
+        return False
+    return marca.lower() in avisos_texto.lower()
 
 
 def textos_de_licencia(paquete: Path) -> list[Path]:
@@ -85,11 +100,23 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runtime", type=Path, default=SITE_PACKAGES)
+    ap.add_argument(
+        "--permitir-ausente",
+        action="store_true",
+        help="salir 0 si el runtime staged no existe todavía (p. ej. en CI sin bundle).",
+    )
     args = ap.parse_args()
 
     if not args.runtime.is_dir():
-        print(f"No hay runtime staged en {args.runtime}; nada que comprobar.")
-        return 0
+        if args.permitir_ausente:
+            print(f"No hay runtime staged en {args.runtime}; omitido por --permitir-ausente.")
+            return 0
+        print(
+            f"ABORTADO: no existe el runtime staged en {args.runtime}. "
+            "Usa --permitir-ausente sólo en entornos sin bundle.",
+            file=sys.stderr,
+        )
+        return 1
 
     avisos = AVISOS.read_text(encoding="utf-8", errors="replace") if AVISOS.is_file() else ""
 
@@ -103,7 +130,7 @@ def main() -> int:
         if not hallazgos:
             continue
         etiquetas = ",".join(sorted(hallazgos))
-        declarado = paquete.name in DECLARADOS or paquete.name.lower() in avisos.lower()
+        declarado = esta_declarado(paquete.name, avisos)
         marca = "declarado" if declarado else "SIN DECLARAR"
         ejemplo = hallazgos[sorted(hallazgos)[0]][0]
         try:

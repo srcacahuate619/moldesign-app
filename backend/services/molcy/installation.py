@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import threading
 import urllib.request
 import urllib.parse
@@ -36,6 +37,17 @@ _cancel = threading.Event()
 _state: dict[str, Any] = {"estado": "inactivo"}
 
 
+MOTIVO_PLATAFORMA_NO_SOPORTADA = (
+    "La instalación administrada de Blender de Molcy está soportada hoy en Windows x64; "
+    "en esta plataforma debes configurar un binario de Blender existente o renderizar en Windows."
+)
+
+
+def plataforma_soportada() -> bool:
+    """True sólo donde existe distribución oficial administrada por MolDesign (Windows x64)."""
+    return sys.platform == "win32"
+
+
 def blender_path() -> Path:
     """Dónde vive el Blender administrado: siempre en la carpeta de datos del usuario, que siempre es escribible."""
     return data_dir() / "molcy" / "blender" / ARCHIVE_ROOT / "blender.exe"
@@ -58,8 +70,10 @@ def configure(mode: str, blender: str | None, engine: str | None) -> None:
         raise ValueError("Modo de Blender inválido")
     if mode == "existente":
         path = Path(blender or "")
-        if not path.is_absolute() or not path.is_file() or path.name.lower() != "blender.exe":
-            raise ValueError("Elige el blender.exe existente con su ruta absoluta.")
+        nombres_validos = {"blender.exe"} if sys.platform == "win32" else {"blender", "blender.exe"}
+        if not path.is_absolute() or not path.is_file() or path.name.lower() not in nombres_validos:
+            esperado = "blender.exe" if sys.platform == "win32" else "blender"
+            raise ValueError(f"Elige el ejecutable {esperado} existente con su ruta absoluta.")
         blender = str(path.resolve())
     if engine:
         if not motor.motor_propio_permitido():
@@ -101,9 +115,20 @@ def status() -> dict[str, Any]:
     with _lock:
         value = dict(_state)
     path = blender_path()
-    return {**value, "version": VERSION, "descarga_bytes": DOWNLOAD_BYTES,
-            "reserva_bytes": MAX_UNPACKED + DOWNLOAD_BYTES + disk.RESERVE_BYTES,
-            "ruta": str(path), "instalado": path.is_file(), "configuracion": settings()}
+    soportada = plataforma_soportada()
+    respuesta = {
+        **value,
+        "version": VERSION,
+        "descarga_bytes": DOWNLOAD_BYTES,
+        "reserva_bytes": MAX_UNPACKED + DOWNLOAD_BYTES + disk.RESERVE_BYTES,
+        "ruta": str(path),
+        "instalado": path.is_file(),
+        "configuracion": settings(),
+        "disponible_en_plataforma": soportada,
+    }
+    if not soportada:
+        respuesta["motivo_plataforma"] = MOTIVO_PLATAFORMA_NO_SOPORTADA
+    return respuesta
 
 
 def _update(**fields: Any) -> None:
@@ -112,6 +137,8 @@ def _update(**fields: Any) -> None:
 
 
 def start() -> dict[str, Any]:
+    if not plataforma_soportada():
+        raise ValueError(MOTIVO_PLATAFORMA_NO_SOPORTADA)
     path = blender_path()
     with _lock:
         if _state.get("estado") == "instalando":

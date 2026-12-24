@@ -437,12 +437,20 @@ def _clave(ruta: Path) -> str:
         return os.path.normcase(str(ruta))
 
 
+def soportado_en_plataforma() -> bool:
+    """La autodetección de registro/Steam/Tienda/unidades fijas es específica de Windows."""
+    return sys.platform == "win32"
+
+
 def buscar(entorno: Entorno | None = None) -> list[Candidato]:
     """Todas las instalaciones de Blender que hay rastro de que existen, SIN duplicados, de mejor a peor.
 
     «Mejor»: la versión más alta primero (las de versión desconocida, después de las conocidas); a igual versión, el origen más fiable
     (`ORIGENES`). El mismo `blender.exe` hallado por varias pistas aparece una vez, con las demás en `tambien`.
+    En sistemas distintos de Windows sin un entorno inyectado se abstiene de forma explícita y devuelve `[]`.
     """
+    if entorno is None and not soportado_en_plataforma():
+        return []
     entorno = entorno or Entorno()
     halladas: dict[str, Candidato] = {}
     for origen in _ORIGENES:

@@ -167,7 +167,8 @@ def test_cargo_metadata_se_pide_filtrado_a_la_plataforma_del_instalador(monkeypa
     resultado = sbom_mod._paquetes_rust()
     assert "--filter-platform" in llamadas[0]
     assert sbom_mod.PLATAFORMA_RUST in llamadas[0]
-    assert sbom_mod.PLATAFORMA_RUST == "x86_64-pc-windows-msvc"
+    esperada = "x86_64-pc-windows-msvc" if sys.platform == "win32" else "x86_64-unknown-linux-gnu"
+    assert sbom_mod.PLATAFORMA_RUST == esperada
     assert resultado["licencias_verificadas"] is True
     assert resultado["plataforma"] == sbom_mod.PLATAFORMA_RUST
 
@@ -272,7 +273,8 @@ def test_los_binarios_del_sbom_son_las_herramientas_que_empaqueta_bundle_helper(
 def test_un_binario_opcional_ausente_se_declara_en_vez_de_callarse(tmp_path):
     raiz = _arbol(tmp_path, con=("vina", "openbabel", "molcy"))
     presentes, ausentes = sbom_mod._binarios(raiz)
-    assert [b["nombre"] for b in presentes] == ["vina.exe", "obabel.exe", "maestro.py"]
+    esperados = [Path(sbom_mod.BINARIOS[h][0]).name for h in ("vina", "openbabel", "molcy")]
+    assert [b["nombre"] for b in presentes] == esperados
     assert sorted(a["herramienta"] for a in ausentes) == ["llama", "molchat", "xtb"]
     assert all("no viaja" in a["consecuencia"] for a in ausentes)
 
@@ -325,13 +327,17 @@ def test_los_binarios_toman_su_licencia_del_aviso_del_producto(tmp_path):
     presentes, ausentes = sbom_mod._binarios(raiz)
     assert not ausentes
     por_nombre = {b["nombre"]: b for b in presentes}
-    assert por_nombre["vina.exe"]["licencia"] == "Apache-2.0"
-    assert por_nombre["xtb.exe"]["licencia"] == "LGPL-3.0-or-later"
-    assert por_nombre["llama-server.exe"]["licencia"] == "MIT"
-    assert por_nombre["obabel.exe"]["licencia"] == "GPL-2.0-only"
+    vina = Path(sbom_mod.BINARIOS["vina"][0]).name
+    xtb = Path(sbom_mod.BINARIOS["xtb"][0]).name
+    llama = Path(sbom_mod.BINARIOS["llama"][0]).name
+    obabel = Path(sbom_mod.BINARIOS["openbabel"][0]).name
+    assert por_nombre[vina]["licencia"] == "Apache-2.0"
+    assert por_nombre[xtb]["licencia"] == "LGPL-3.0-or-later"
+    assert por_nombre[llama]["licencia"] == "MIT"
+    assert por_nombre[obabel]["licencia"] == "GPL-2.0-only"
     # Una declaración del producto no es un archivo de licencia leído del binario:
     # el SBOM lo dice, en vez de dejar que parezca más de lo que es.
-    for nombre in ("vina.exe", "xtb.exe", "llama-server.exe"):
+    for nombre in (vina, xtb, llama):
         assert "THIRD_PARTY_NOTICES" in por_nombre[nombre]["licencia_origen"]
     assert all(len(b["sha256"]) == 64 for b in presentes)
 
@@ -340,7 +346,7 @@ def test_un_binario_sin_fila_en_los_avisos_queda_sin_licencia(tmp_path):
     sin_xtb = AVISOS_FALSOS.replace("| xTB | 6.7.1 | Semiempírico | LGPL-3.0-or-later | https://x |\n", "")
     raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy"), avisos=sin_xtb)
     presentes, _ = sbom_mod._binarios(raiz)
-    assert [b["nombre"] for b in sbom_mod._sin_licencia(presentes)] == ["xtb.exe"]
+    assert [b["nombre"] for b in sbom_mod._sin_licencia(presentes)] == [Path(sbom_mod.BINARIOS["xtb"][0]).name]
 
 
 # ── la cobertura bloquea la afirmación global ────────────────────────────
