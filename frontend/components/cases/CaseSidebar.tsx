@@ -86,12 +86,18 @@ export function formatEvaluationActivity(entry: CaseIndexEntry, now: number, t: 
   if (!entry.activeRun) return t("ca_case_activity_no_evaluations");
   const relative = formatRelative(entry.activeRun.startedAt, now, t, locale);
   if (relative === "—") return t("ca_case_activity_undated");
-  return t(
-    isTerminalRunState(entry.activeRun.executionState)
+  const state = entry.activeRun.executionState;
+  const key =
+    state === "completed"
       ? "ca_case_activity_evaluated"
-      : "ca_case_activity_started",
-    { time: relative },
-  );
+      : state === "cancelled"
+        ? "ca_case_activity_cancelled"
+        : state === "failed"
+          ? "ca_case_activity_failed"
+          : isTerminalRunState(state)
+            ? "ca_case_activity_evaluated"
+            : "ca_case_activity_started";
+  return t(key, { time: relative });
 }
 
 export function CaseSidebar({
@@ -199,7 +205,7 @@ export function CaseSidebar({
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <span className="block truncate text-sm text-zinc-300">{entry.name}</span>
-            <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-wider text-amber-400/90">
+            <span className="mt-0.5 block font-mono text-[10px] uppercase tracking-wider text-[var(--status-warning-text)]">
               {t("c_no_disponible")}
             </span>
           </div>
@@ -271,8 +277,8 @@ export function CaseSidebar({
               aria-describedby={lockedForThis ? "case-work-lock-reason" : undefined}
               className="min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-950 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <span className="block truncate text-sm text-zinc-200">{entry.name}</span>
-              <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+              <span className="block truncate text-sm text-[var(--text)]">{entry.name}</span>
+              <span className="mt-0.5 block truncate font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
                 {t(`ca_case_status_${entry.status}`)} · {formatEvaluationActivity(entry, now, t, locale)}
                 {entry.recoveredFromBackup ? t("auto_53678bc8e56b") : ""}
               </span>
@@ -342,7 +348,7 @@ export function CaseSidebar({
         <label htmlFor="case-search" className="sr-only">{t("ca_sidebar_search_cases")}</label>
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-600"
+            className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]"
             aria-hidden="true"
           />
           <input
@@ -367,7 +373,7 @@ export function CaseSidebar({
           <>
             {pinned.length > 0 && (
               <>
-                <h3 className="flex items-center justify-between px-2 pb-1 pt-1 font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+                <h3 className="flex items-center justify-between px-2 pb-1 pt-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                   <span>{t("ca_sidebar_pinned")}</span>
                   <span aria-label={t("ca_sidebar_count", { n: pinned.length })}>{pinned.length}</span>
                 </h3>
@@ -376,7 +382,7 @@ export function CaseSidebar({
             )}
             {active.length > 0 && (
               <>
-                <h3 className={`flex items-center justify-between px-2 pb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-600 ${pinned.length > 0 ? "pt-4" : "pt-1"}`}>
+                <h3 className={`flex items-center justify-between px-2 pb-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] ${pinned.length > 0 ? "pt-4" : "pt-1"}`}>
                   <span>{t("ca_sidebar_active_cases")}</span>
                   <span aria-label={t("ca_sidebar_count", { n: active.length })}>{active.length}</span>
                 </h3>
@@ -385,7 +391,7 @@ export function CaseSidebar({
             )}
             {archived.length > 0 && (
               <>
-                <h3 className="px-2 pb-1 pt-4 font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+                <h3 className="px-2 pb-1 pt-4 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
                   {t("ca_sidebar_archived")}
                 </h3>
                 <ul aria-label={t("ca_sidebar_archived")} className="space-y-0.5 opacity-70">{archived.map(renderRow)}</ul>
@@ -398,7 +404,7 @@ export function CaseSidebar({
       {workLocked && workLockedReason && (
         <p
           id="case-work-lock-reason"
-          className="border-t border-surface-800 px-3 py-2 text-[11px] leading-relaxed text-amber-400/90"
+          className="border-t border-surface-800 px-3 py-2 text-[11px] leading-relaxed text-[var(--status-warning-text)]"
         >
           {workLockedReason}
         </p>

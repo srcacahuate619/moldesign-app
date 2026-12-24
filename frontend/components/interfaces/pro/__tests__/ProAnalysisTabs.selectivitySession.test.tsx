@@ -9,7 +9,7 @@ vi.mock("../ProParametersTab", () => ({ ProParametersTab: () => <p>Propiedades</
 vi.mock("../EstadoDelLigando", () => ({ EstadoDelLigando: () => null }));
 vi.mock("../ProAlertsTab", () => ({ ProAlertsTab: () => null }));
 vi.mock("../ProXaiTab", () => ({ ProXaiTab: () => null }));
-vi.mock("../ProSarTab", () => ({ ProSarTab: () => <p>SAR</p> }));
+vi.mock("../ProSarTab", () => ({ ProSarTab: () => <p>SAR</p>, cohorteDelProtocolo: () => null }));
 vi.mock("../StructuralEvidencePanel", () => ({ PosePhysicalDetails: () => null, StructuralEvidencePanel: () => null }));
 const api = vi.hoisted(() => ({ dock: vi.fn(), save: vi.fn(), result: vi.fn() }));
 vi.mock("../../../../lib/proApi", () => ({ dockSingleAntiTarget: api.dock, saveSelectivityResults: api.save }));

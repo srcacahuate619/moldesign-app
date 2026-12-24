@@ -300,4 +300,31 @@ describe("KetcherEditorInner", () => {
     expect(() => unmount()).not.toThrow();
     expect(currentEditorReader("caso-vivo")).toBeUndefined();
   });
+
+  it("no vuelve a suscribirse ni emite ecos cuando cambia el cierre onSmilesChange o cambia initialSmiles (EV-02)", async () => {
+    const getSmiles = vi.fn(async () => "CCN");
+    const { ketcher, editor, cambiar } = conEditor({
+      setSettings: vi.fn(),
+      setMolecule: vi.fn(async () => {}),
+      getSmiles,
+    });
+    const cb1 = vi.fn();
+    const cb2 = vi.fn();
+    const { rerender } = render(<KetcherEditorInner initialSmiles="CCO" onSmilesChange={cb1} />);
+    await act(async () => {
+      await editorHarness.onInit!(ketcher);
+    });
+    expect(editor.subscribe).toHaveBeenCalledTimes(1);
+
+    // Nuevo closure de onSmilesChange NO debe desuscribir/resuscribir el editor.
+    rerender(<KetcherEditorInner initialSmiles="CCO" onSmilesChange={cb2} />);
+    expect(editor.subscribe).toHaveBeenCalledTimes(1);
+
+    // Un evento 'change' pendiente se cancela si el padre cambia initialSmiles (p. ej. volver del historial).
+    cambiar();
+    rerender(<KetcherEditorInner initialSmiles="CCC" onSmilesChange={cb2} />);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(cb1).not.toHaveBeenCalled();
+    expect(cb2).not.toHaveBeenCalled();
+  });
 });

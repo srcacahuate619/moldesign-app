@@ -5,7 +5,6 @@ import { useLanguage } from "@/context/LanguageContext";
 import dynamic from "next/dynamic";
 import { useCallback, useRef, useState, useEffect } from "react";
 import type { PreparacionDeLaCorrida } from "../lib/elevacion";
-import { VIEWER_SWITCH_BUTTON_CLASS } from "./interfaces/pro/viewerOverlayStyles";
 
 const VisorElevacionEditor = dynamic(() => import("./elevacion/VisorElevacionEditor"), { ssr: false });
 
@@ -51,6 +50,50 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
   // El dibujo de Ketcher se lee al abrir el visor: el levantamiento parte de él.
   const leerDibujo = useRef<(() => Promise<string | null>) | null>(null);
   const [molfile, setMolfile] = useState<string | null>(null);
+  const editorBoxRef = useRef<HTMLDivElement>(null);
+  // Acoplamos el botón 3D al borde superior de la barra derecha de Ketcher (misma filosofía
+  // que los botones nativos acoplados a `.msp-viewport-controls-buttons` en Mol*).
+  const [ketcherDock, setKetcherDock] = useState<{ top: number; right: number }>({ top: 56, right: 54 });
+
+  useEffect(() => {
+    const box = editorBoxRef.current;
+    if (!box || vista !== "ketcher") return;
+
+    const measure = () => {
+      const boxRect = box.getBoundingClientRect();
+      if (boxRect.width === 0 || boxRect.height === 0) return;
+      const rightBar = box.querySelector<HTMLElement>('[class*="RightToolbar-module_root"]');
+      if (rightBar) {
+        const r = rightBar.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) {
+          const top = Math.max(44, Math.round(r.top - boxRect.top));
+          const right = Math.max(46, Math.round(boxRect.right - r.left + 8));
+          setKetcherDock((prev) => (prev.top === top && prev.right === right ? prev : { top, right }));
+          return;
+        }
+      }
+      const topBar = box.querySelector<HTMLElement>('[class*="TopToolbar"], header');
+      if (topBar) {
+        const t = topBar.getBoundingClientRect();
+        if (t.height > 0) {
+          const top = Math.max(44, Math.round(t.bottom - boxRect.top + 10));
+          setKetcherDock((prev) => (prev.top === top ? prev : { top, right: 54 }));
+        }
+      }
+    };
+
+    const raf = window.requestAnimationFrame(measure);
+    const resizeObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    resizeObs?.observe(box);
+    const mutObs = typeof MutationObserver !== "undefined" ? new MutationObserver(measure) : null;
+    mutObs?.observe(box, { childList: true, subtree: true });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      resizeObs?.disconnect();
+      mutObs?.disconnect();
+    };
+  }, [vista]);
+
   const abrirVisor = useCallback(async () => {
     setVisorUsado(true);
     setVista("elevacion");
@@ -100,7 +143,7 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
           // `isolate`: el visor 3D y su botón se apilan sólo dentro del editor.
           // Sin él, su z-index competía con la cabecera fija del caso
           // (Evaluación / Informe, `sticky z-20`) y la tapaba al desplazar.
-          <div className="relative isolate rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white">
+          <div ref={editorBoxRef} className="relative isolate rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white">
             {/* Ketcher sigue montado bajo el visor 3D: volver no lo reinicia ni pierde el dibujo. */}
             <KetcherEditorInner
               caseId={caseId}
@@ -120,14 +163,36 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
               />
             )}
             {vista === "ketcher" && (
-              <div className="pointer-events-auto absolute bottom-3 right-3 z-10">
+              <div
+                className="pointer-events-auto absolute z-10"
+                style={{ top: `${ketcherDock.top}px`, right: `${ketcherDock.right}px` }}
+              >
                 <button
                   type="button"
                   onClick={() => { void abrirVisor(); }}
-                  className={VIEWER_SWITCH_BUTTON_CLASS}
+                  aria-label={t("pr_viewer_switch_label", { viewer: "3D" })}
                   title={t("pr_viewer_switch_to", { viewer: "3D" })}
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[4px] border border-[#e6eaef] bg-white text-[#333333] shadow-[0_2px_5px_rgba(103,104,132,0.18)] transition-colors hover:bg-[#eff2f5] hover:text-[#188794] active:bg-[#e1f1f3] active:text-[#167782] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#188794]"
                 >
-                  {t("pr_viewer_switch_label", { viewer: "3D" })}
+                  {/* Cubo isométrico + ejes con el mismo trazo limpio que los iconos nativos de Ketcher. */}
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2.8 4.5 7.1v8.6L12 20l7.5-4.3V7.1L12 2.8Z" />
+                    <path d="M4.5 7.1 12 11.4l7.5-4.3" />
+                    <path d="M12 11.4V20" />
+                    <circle cx="12" cy="2.8" r="1.2" fill="currentColor" stroke="none" />
+                    <circle cx="4.5" cy="15.7" r="1.2" fill="currentColor" stroke="none" />
+                    <circle cx="19.5" cy="15.7" r="1.2" fill="currentColor" stroke="none" />
+                  </svg>
                 </button>
               </div>
             )}

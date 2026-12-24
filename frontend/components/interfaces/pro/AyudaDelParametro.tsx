@@ -44,7 +44,7 @@ export function BotonAyuda({
       aria-haspopup="dialog"
       aria-label={t("op_ayuda_sobre", { tema: tema.titulo })}
       onClick={(event) => onAbrir(tema, event.currentTarget)}
-      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 font-mono text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-purple-500/40 hover:text-[var(--text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-purple-400"
+      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-raised)] font-mono text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-strong)] hover:text-[var(--text)] cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--accent-strong)]"
     >
       <span aria-hidden="true">{SIGNO_DE_AYUDA}</span>
     </button>
@@ -80,7 +80,7 @@ export function DialogoDeAyuda({
         role="dialog"
         aria-modal="true"
         aria-labelledby={idTitulo}
-        className="relative w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-purple-500/30 bg-zinc-950 p-5 shadow-2xl"
+        className="relative w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-[var(--border-light)] bg-[var(--surface-panel)] p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id={idTitulo} className="text-base font-bold font-mono uppercase tracking-wider text-[var(--text)]">
@@ -91,14 +91,14 @@ export function DialogoDeAyuda({
             type="button"
             onClick={onCerrar}
             aria-label={t("op_ayuda_cerrar")}
-            className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:text-[var(--text)] cursor-pointer"
+            className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-1.5 text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-strong)] hover:text-[var(--text)] cursor-pointer"
           >
             <X size={14} />
           </button>
         </div>
         <div className="mt-3 space-y-3">
           {tema.parrafos.map((parrafo, i) => (
-            <p key={i} className="text-sm font-mono leading-relaxed text-zinc-300">
+            <p key={i} className="text-sm font-mono leading-relaxed text-[var(--text-secondary)]">
               {parrafo}
             </p>
           ))}
@@ -107,7 +107,7 @@ export function DialogoDeAyuda({
           <div className="mt-4 border-t border-zinc-800/80 pt-3">
             <ExternalLink
               href={tema.enlace.href}
-              className="inline-flex items-center gap-1.5 font-mono text-sm font-semibold text-purple-300 underline decoration-purple-400/50 underline-offset-4 transition-colors hover:text-purple-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400"
+              className="inline-flex items-center gap-1.5 font-mono text-sm font-bold text-[var(--accent-strong)] underline decoration-current/50 underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
             >
               {tema.enlace.texto}
               <ArrowUpRight size={14} aria-hidden="true" />

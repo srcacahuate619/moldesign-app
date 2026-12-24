@@ -25,7 +25,8 @@ const archivo = (nombre: string) => new File(["ATOM\n"], nombre, { type: "text/p
 
 function montar() {
   const onSuccess = vi.fn();
-  const view = render(<CustomReceptorModal onClose={() => {}} onSuccess={onSuccess} />);
+  const onClose = vi.fn();
+  const view = render(<CustomReceptorModal onClose={onClose} onSuccess={onSuccess} />);
   const principal = () => view.container.querySelectorAll('input[type="file"]')[0] as HTMLInputElement;
   const camino = (id: "A" | "B" | "C") => view.container.querySelector(`[data-camino="${id}"]`) as HTMLElement;
   const nombrar = (valor = "Mi receptor") =>
@@ -38,7 +39,7 @@ function montar() {
     fireEvent.change(screen.getByLabelText("Z"), { target: { value: z } });
   };
   const alerta = () => screen.queryByRole("alert")?.textContent ?? null;
-  return { view, onSuccess, principal, camino, nombrar, elegir, enviar, caja, alerta };
+  return { view, onSuccess, onClose, principal, camino, nombrar, elegir, enviar, caja, alerta };
 }
 
 describe("las extensiones de cada camino", () => {
@@ -460,5 +461,19 @@ describe("un archivo que no dice de dónde viene (el PDB de Boltz no trae cabece
     await screen.findByTestId("rp-fuente");
     fireEvent.click(screen.getByText("pr_rp_origen_quitar"));
     expect(screen.queryByTestId("rp-fuente")).toBeNull();
+  });
+
+  it("muestra ayuda «?» junto a «Compartir con la comunidad» explicando el alcance local sin red", () => {
+    const { onClose } = montar();
+    const botonAyuda = screen.getByRole("button", { name: /op_ayuda_sobre/ });
+    fireEvent.click(botonAyuda);
+
+    expect(screen.getByText("pr_compartir_comunidad_ayuda_p1")).toBeTruthy();
+    expect(screen.getByText("pr_compartir_comunidad_ayuda_p2")).toBeTruthy();
+    expect(screen.getByText("pr_compartir_comunidad_ayuda_p3")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "op_ayuda_cerrar" }));
+    expect(screen.queryByText("pr_compartir_comunidad_ayuda_p1")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

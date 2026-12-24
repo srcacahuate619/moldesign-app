@@ -105,18 +105,31 @@ export function cohorteDelProtocolo(
   if (!taskId || !caseRuns) return null;
   const referencia = caseRuns.find((run) => run.taskId === taskId);
   if (!referencia?.protocol) return null;
-  const { dockingEngine, exhaustiveness, numPoses, conformers } = referencia.protocol;
+  const {
+    dockingEngine,
+    exhaustiveness,
+    numPoses,
+    conformers,
+    protonationPh,
+    tautomerMode,
+  } = referencia.protocol;
+  const phRef = protonationPh != null ? Math.round(protonationPh * 10) / 10 : undefined;
   const taskIds = caseRuns
-    .filter(
-      (run) =>
-        run.executionState === "completed" &&
-        run.moleculeId &&
-        run.protocol &&
+    .filter((run) => {
+      if (run.executionState !== "completed" || !run.moleculeId || !run.protocol) return false;
+      const phRun =
+        run.protocol.protonationPh != null
+          ? Math.round(run.protocol.protonationPh * 10) / 10
+          : undefined;
+      return (
         run.protocol.dockingEngine === dockingEngine &&
         run.protocol.exhaustiveness === exhaustiveness &&
         run.protocol.numPoses === numPoses &&
-        run.protocol.conformers === conformers,
-    )
+        run.protocol.conformers === conformers &&
+        phRun === phRef &&
+        run.protocol.tautomerMode === tautomerMode
+      );
+    })
     .map((run) => run.taskId);
   return taskIds.length >= 2 ? { taskIds, k: conformers } : null;
 }
@@ -218,12 +231,15 @@ export function ProSarTab({
   moleculeId,
   taskId = null,
   caseRuns,
+  onAnalogsCountChange,
 }: {
   moleculeId?: string | null;
   /** Corrida que la evaluación muestra. Base de la cohorte explícita. */
   taskId?: string | null;
   /** Libro de corridas del caso: de aquí sale la cohorte histórica. */
   caseRuns?: readonly CaseRun[];
+  /** Informa al contenedor cuántos análogos reales encontró la consulta. */
+  onAnalogsCountChange?: (count: number) => void;
 }) {
   const { t, locale } = useLanguage();
   const [selected, setSelected] = useState<SarAnalog | null>(null);
@@ -294,6 +310,9 @@ export function ProSarTab({
   const porSimilitud = [...comparaciones].sort((x, y) => (y.similarity ?? -1) - (x.similarity ?? -1));
   const analogosReales = porSimilitud.filter((a) => a.similarity != null && a.similarity >= UMBRAL_ANALOGO_PCT);
   const otras = porSimilitud.filter((a) => !(a.similarity != null && a.similarity >= UMBRAL_ANALOGO_PCT));
+  useEffect(() => {
+    onAnalogsCountChange?.(analogosReales.length);
+  }, [analogosReales.length, onAnalogsCountChange]);
   const otrasCorridas = useMemo(() => otrasCorridasDeLaMolecula(moleculeId, taskId, caseRuns), [moleculeId, taskId, caseRuns]);
   // Todas las corridas del caso: el comparador 3D deja cambiar de corrida en cada lado (mismo receptor sellado).
   const delCaso = useMemo(

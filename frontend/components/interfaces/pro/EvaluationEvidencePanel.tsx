@@ -12,11 +12,10 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import type { Target } from "../../../lib/api";
-import type { EvaluationResult, ValidationResult } from "../../../lib/types";
+import type { EvaluationResult } from "../../../lib/types";
 import { normalizarAvisos, ordenarPorSeveridad } from "../../../lib/avisos";
 import {
   deriveEvaluationEvidence,
-  deriveEvaluationReadiness,
   fraseDeMuestreoTraducida,
   type CheckStatus,
   type EvidenceStatus,
@@ -48,63 +47,6 @@ function StatusIcon({ status, size = 16 }: { status: CheckStatus; size?: number 
   if (status === "review") return <AlertTriangle size={size} aria-hidden="true" />;
   if (status === "missing") return <ShieldAlert size={size} aria-hidden="true" />;
   return <CircleDashed size={size} aria-hidden="true" />;
-}
-
-/**
- * ESTADO ACTUAL: el workspace ya NO lo monta.
- *
- * Respondía a «¿qué va a entrar en la corrida?» conjeturando desde el
- * navegador —«SMILES presente; se validará al ejecutar»— sin abrir el receptor
- * ni conocer la política de preparación. Desde el sprint de preflight, ese
- * hueco lo ocupa `components/evaluation/PreparationPanel`, que enseña lo que
- * el backend midió sobre los archivos reales. Dos respuestas a la misma
- * pregunta, y ésta era la que no había mirado.
- *
- * Se conserva —con `deriveEvaluationReadiness` y sus pruebas— porque sigue
- * siendo la lectura correcta cuando no hay backend con el que comprobar nada.
- */
-export function EvaluationReadinessPanel({
-  smiles,
-  target,
-  validation,
-}: {
-  smiles: string;
-  target: Target | null;
-  validation?: ValidationResult | null;
-}) {
-  const { t } = useLanguage();
-  const readiness = deriveEvaluationReadiness(smiles, target, validation);
-
-  return (
-    <section className="w-full max-w-[1600px] border-y border-zinc-800 bg-zinc-950/55 px-4 py-5 md:px-6" aria-labelledby="evaluation-readiness-title">
-      <div className="grid gap-5 lg:grid-cols-[minmax(220px,0.72fr)_minmax(0,1.8fr)] lg:items-start">
-        <div className="min-w-0">
-          <div className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 font-sans text-sm font-bold uppercase tracking-wider ${STATUS_STYLES[readiness.status]}`}>
-            <StatusIcon status={readiness.status === "ready" ? "available" : readiness.status === "review" ? "review" : "missing"} />
-            {readiness.label}
-          </div>
-          <h2 id="evaluation-readiness-title" className="mt-3 font-display text-xl font-bold tracking-tight text-[var(--text)]">
-            {t("pr_preparacion_titulo")}
-          </h2>
-          <p className="mt-2 max-w-[58ch] text-base leading-6 text-zinc-400 font-sans">{readiness.summary}</p>
-        </div>
-
-        <div className="grid min-w-0 gap-x-6 sm:grid-cols-2">
-          {readiness.checks.map((check) => (
-            <div key={check.id} className="flex min-w-0 gap-3 border-b border-white/[0.07] py-3 first:pt-0 sm:[&:nth-child(2)]:pt-0">
-              <span className={`mt-0.5 shrink-0 ${CHECK_STYLES[check.status]}`}>
-                <StatusIcon status={check.status} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-base font-bold text-zinc-100 font-sans leading-6">{check.label}</p>
-                <p className="mt-1 text-base leading-6 text-zinc-300 font-sans">{check.detail}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
 }
 
 export function EvaluationEvidencePanel({

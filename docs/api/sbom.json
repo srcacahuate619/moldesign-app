@@ -1059,47 +1059,47 @@
       {
         "licencia": "MIT",
         "nombre": "@next/env",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-darwin-arm64",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-darwin-x64",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-linux-arm64-gnu",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-linux-arm64-musl",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-linux-x64-gnu",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-linux-x64-musl",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-win32-arm64-msvc",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
         "nombre": "@next/swc-win32-x64-msvc",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "MIT",
@@ -5270,7 +5270,7 @@
       {
         "licencia": "MIT",
         "nombre": "next",
-        "version": "16.4.3"
+        "version": "16.4.6"
       },
       {
         "licencia": "ISC",

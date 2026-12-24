@@ -1,0 +1,33 @@
+{
+  "catalog_version": "identidad-csv-aliases-2026-12-22",
+  "based_on_commit": "bfe627f3",
+  "supersedes": {
+    "curated_targets_json_sha256": "f66cd263f2a20ac548bf2ee5492e17a28ba04a898c7b6f124bba86c4f24e4593",
+    "curated_targets_csv_sha256": "2b49cd98e20258a17467067a5ab204b2ed7cb647c0d21634d57fb152694c1303"
+  },
+  "active": {
+    "curated_targets_json_sha256": "f66cd263f2a20ac548bf2ee5492e17a28ba04a898c7b6f124bba86c4f24e4593",
+    "curated_targets_csv_sha256": "72278c3ed59ed02ac840286edbe4680fe09b8b4e69029c522746f3ab3c264110"
+  },
+  "cambio": "55 de las 80 filas de curated_targets.csv declaraban nombres de otra proteína (p. ej., 6CM4 figuraba como «mu-Opioid Receptor» cuando el depósito real es el receptor humano de dopamina D2 DRD2_HUMAN unido a risperidona) porque la reclasificación previa (pdb_overrides.json) solo se aplicó a curated_targets.json y en audit-phase-1 únicamente se enmendaron 3PP0, 6MVW y 1SO2 en el CSV. Se corrigen las 55 identidades en curated_targets.csv y se sincronizan sus 12 cadenas (incluida 7DFL B->R y 6WHA C->A), 39 familias estructurales, conteos de hotspots y 12 cajas/centros (8 desplazados 10,25-34,07 A) con curated_targets.json. Además se corrigen 49 claves envenenadas en TARGET_ALIASES_ES de backend/scripts/build_target_aliases.py (incluidas 6B3J=GLP-1R rotulada como serotonina, 6MVW=NavAb como nav1.5 y 1SO2=PDE3B como pde3a), se añade lectura de .pdb.gz al generador y se regenera backend/data/target_aliases.json sobre los 381 PDBs vigentes (57 entradas envenenadas limpiadas, se añade 7SRQ y se retiran 7 PDBs obsoletos). curated_targets.json y disponibilidad_catalogo.json no cambian, ni se altera ningún experimento sellado en scripts/artifacts_science/.",
+  "corregidas": [
+    "1HVY", "1NHY", "1X7R", "2JDI", "2NNJ", "3DZY", "3G0E", "3GEN",
+    "3KJF", "3L54", "3O96", "3QXX", "3SRW", "3WZE", "4AUA", "4BCF",
+    "4BVN", "4CVL", "4DQC", "4E4N", "4EJJ", "4I5H", "4JPS", "4OIV",
+    "4PXZ", "4W1V", "4ZUD", "4ZZZ", "5EPN", "5F4W", "5HYK", "5I3T",
+    "5L2I", "5LSH", "5NDD", "5NN5", "5QTS", "5RFY", "5TBO", "5TY1",
+    "5WIU", "5Z2R", "5ZBH", "6BOS", "6CM4", "6FBQ", "6G2O", "6GUE",
+    "6MEO", "6N7B", "6NTW", "6P3D", "6WHA", "6Y5E", "7BVQ"
+  ],
+  "aliases_corregidos_extra": [
+    "1SO2",
+    "6B3J",
+    "6MVW",
+    "7SRQ"
+  ],
+  "pendientes": {
+    "curated_targets_json": "Cuatro ajustes menores fuera del alcance de esta revisión para no invalidar disponibilidad_catalogo.json sin barrido Meeko: nombre literal '6B3J' (GLP-1R), structural_family de 4ZZZ (PARP1 figura como methyltransferase), revisión de cadena de 6MEO (G=gp160) y 6Y5E (J=ADN)."
+  },
+  "herramienta": "sincronización determinista de curated_targets.csv desde curated_targets.json y cabeceras PDB (TITLE/COMPND/DBREF) + regeneración de backend/data/target_aliases.json con backend/scripts/build_target_aliases.py",
+  "evidencia": "docs/auditorias/identidad-curated-targets-csv-2026-12-22.md; cabeceras PDB en data/targets/*.pdb.gz; backend/tests/test_identidad_csv_y_aliases.py."
+}

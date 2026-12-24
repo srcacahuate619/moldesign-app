@@ -257,7 +257,7 @@ async def run_selectivity(
 
     persistido = False
     try:
-        persistido = await repository.update_evaluation_for_task(
+        persistido = await repository.guardar_selectividad_de_la_corrida(
             mol_uuid, evaluation.task_id,
             selectivity_ratio=result.selectivity_ratio,
             selectivity_delta_delta_g=result.delta_delta_g_kcal,
@@ -532,7 +532,7 @@ async def run_selectivity_stream(
             from core.database import commit_with_retry, get_db_session
             async with get_db_session() as db2:
                 repo2 = Repository(db2)
-                persistido = await repo2.update_evaluation_for_task(
+                persistido = await repo2.guardar_selectividad_de_la_corrida(
                     mol_uuid, evaluation.task_id, selectivity_ratio=selectivity_ratio,
                     selectivity_delta_delta_g=delta_delta_g, selectivity_ran=True,
                     selectivity_verdict=verdict_str, anti_target_results=off_target_results,

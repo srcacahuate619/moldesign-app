@@ -7,7 +7,6 @@ import { fichasDeModelos, type IdDeModelo } from "../../../lib/fichasDeModelos";
 import { Ayuda } from "../../ui/Ayuda";
 import resultStyles from "./ResultPanels.module.css";
 import styles from "./ProModelsTab.module.css";
-import { ShapContributionChart } from "./ShapContributionChart";
 
 /**
  * «Modelos»: una ficha por modelo con lo que guardó esta evaluación.
@@ -51,7 +50,13 @@ function FilaDePeso({ peso, t }: { peso: number | null; t: Traducir }) {
   return <Hecho etiqueta={t("mod_row_weight")}>{peso == null ? t("mod_unknown") : dosDecimales(peso)}</Hecho>;
 }
 
-export function ProModelsTab({ result }: { result: EvaluationResult | null | undefined }) {
+export function ProModelsTab({
+  result,
+  onOpenExplainability,
+}: {
+  result: EvaluationResult | null | undefined;
+  onOpenExplainability?: () => void;
+}) {
   const { t } = useLanguage();
   const fichas = useMemo(() => fichasDeModelos(result), [result]);
   const { regresor, clasificador, clgnn, sinSalida } = fichas;
@@ -109,9 +114,23 @@ export function ProModelsTab({ result }: { result: EvaluationResult | null | und
             ? <p className={resultStyles.note}>{t("mod_reg_no_pki")}</p>
             : <p className={resultStyles.note}>{t("mod_reg_out_note")}</p>}
           {regresor.enDominio === false && <p className={resultStyles.warning} role="note" data-model-domain="out">{t("mod_reg_domain_out")}</p>}
-          {regresor.shap
-            ? <ShapContributionChart values={regresor.shap} shapOutput={regresor.salidaDelShap} inApplicabilityDomain={regresor.enDominio} mostrarAvisoDeDominio={false} />
-            : <p className={resultStyles.note} data-model-shap="absent">{t("mod_reg_no_shap")}</p>}
+          {regresor.shap ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2">
+              <p className={resultStyles.note}>{t("rx_xai_models_link")}</p>
+              {onOpenExplainability && (
+                <button
+                  type="button"
+                  onClick={onOpenExplainability}
+                  data-open-explainability="true"
+                  className={resultStyles.action}
+                >
+                  {t("pr_tab_explainability")}
+                </button>
+              )}
+            </div>
+          ) : (
+            <p className={resultStyles.note} data-model-shap="absent">{t("mod_reg_no_shap")}</p>
+          )}
         </Ficha>
       </div>}
 

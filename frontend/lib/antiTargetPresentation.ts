@@ -22,6 +22,12 @@ const KEYS: Readonly<Record<string, Partial<Record<AntiTargetTextField, string>>
   }
 };
 const textosOficiales: Readonly<Record<string, string>> = pro.es;
+// Variantes literales enviadas por el backend (incluye la redacción previa de hERG con anglicismo).
+const ALIAS_OFICIALES: Readonly<Record<string, readonly string[]>> = {
+  pr_anti_riesgo_oficial_5VA1: [
+    "Arritmia cardiaca (QT prolongation). Retiro de Terfenadina, Cisaprida, Grepafloxacino.",
+  ],
+};
 
 export function antiTargetFieldMessage(
   pdbId: string,
@@ -32,7 +38,10 @@ export function antiTargetFieldMessage(
   if (origin === "backend") {
     // El mismo PDB puede tener una descripción propia o heredada de otra receta.
     const key = `pr_anti_riesgo_oficial_${pdbId}`;
-    return field === "risk" && textosOficiales[key] === fallback ? frontendMessage(key) : fallback;
+    const coincide =
+      textosOficiales[key] === fallback ||
+      (ALIAS_OFICIALES[key]?.includes(fallback) ?? false);
+    return field === "risk" && coincide ? frontendMessage(key) : fallback;
   }
   const key = KEYS[pdbId]?.[field];
   return key ? frontendMessage(key) : fallback;

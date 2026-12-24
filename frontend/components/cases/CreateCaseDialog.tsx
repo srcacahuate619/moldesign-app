@@ -276,7 +276,7 @@ export function CreateCaseDialog({
               placeholder={t("ca_ejemplo_nombre")}
             />
             {nameProblem && (
-              <p id={nameErrorId} className="mt-2 text-xs text-amber-400">
+              <p id={nameErrorId} className="mt-2 text-xs text-[var(--status-warning-text)]">
                 {nameProblem}
               </p>
             )}
@@ -320,21 +320,21 @@ export function CreateCaseDialog({
                   <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   {directory ? t("ca_cambiar_carpeta") : t("auto_47126a480945")}
                 </button>
-                <p className="mt-2 break-all font-mono text-[11px] text-zinc-500">
+                <p className="mt-2 break-all font-mono text-[11px] text-[var(--text-secondary)]">
                   {directory
                     ? `${directory.displayPath}${folderPreview ? ` › ${folderPreview}` : ""}`
                     : t("auto_440fc8f92285")}
                 </p>
                 {directory?.porDefecto && (
-                  <p className="mt-1 text-[11px] text-zinc-500">{t("ca_carpeta_por_defecto")}</p>
+                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{t("ca_carpeta_por_defecto")}</p>
                 )}
                 {directory && /onedrive/i.test(directory.displayPath) && (
-                  <p role="note" className="mt-1 text-[11px] leading-relaxed text-amber-400">
+                  <p role="note" className="mt-1 text-[11px] leading-relaxed text-[var(--status-warning-text)]">
                     {t("ca_aviso_onedrive")}
                   </p>
                 )}
                 {!directory && defaultFailed && (
-                  <p className="mt-1 text-[11px] leading-relaxed text-amber-400">{t("ca_carpeta_por_defecto_fallo")}</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[var(--status-warning-text)]">{t("ca_carpeta_por_defecto_fallo")}</p>
                 )}
                 {folderPreview && folderPreview !== trimmed && (
                   <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
@@ -348,7 +348,7 @@ export function CreateCaseDialog({
           </div>
 
           {errorVisible && (
-            <p role="alert" className="rounded border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            <p role="alert" className="rounded border border-red-500/30 bg-[var(--status-error-bg)] px-3 py-2 text-xs text-[var(--status-error-text)]">
               {errorVisible}
             </p>
           )}

@@ -126,6 +126,26 @@ describe("EstadoDelLigando: declaración del tautómero", () => {
     expect(aviso).toHaveTextContent(/antes de un cálculo de energía libre/);
   });
 
+  it("con modo «entrada» no dice «se eligió el canónico» (EV-15)", () => {
+    render(
+      <EstadoDelLigando
+        result={comoResultado({
+          ligand_state: {
+            ...CAFEINA.ligand_state,
+            tautomeria: {
+              ...CAFEINA.ligand_state.tautomeria,
+              modo: "entrada",
+              declaracion: { estado: "MULTIESTADO_REQUERIDO", n_candidatos: 3, motivo: "x" },
+            },
+          },
+        })}
+      />,
+    );
+    const aviso = screen.getByText(/3 candidatos y ninguno descartado con evidencia/);
+    expect(aviso).toHaveTextContent(/se conservó el tautómero de entrada/i);
+    expect(aviso).not.toHaveTextContent(/se eligió el canónico/i);
+  });
+
   it("uno solo: lo declara sin alarma", () => {
     render(<EstadoDelLigando result={conDeclaracion({ estado: "RESUELTO_UNICO", n_candidatos: 1 })} />);
     expect(screen.getByText(/uno solo enumerable/)).toBeInTheDocument();

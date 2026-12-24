@@ -3,7 +3,7 @@ import { useLanguage } from "@/context/LanguageContext";
 /* Hallmark · pre-emit critique: P4 H5 E4 S5 R5 V4 */
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Bell, CheckCircle2, CircleAlert, Download, Inbox, LoaderCircle, PackageOpen, X } from "lucide-react";
 
@@ -233,19 +233,6 @@ export function DownloadNotifications() {
   const unreadCount = activity.filter((item) => !item.read).length;
   const enCurso = activity.some((item) => item.status === "in_progress");
   const itemDelAviso = aviso && !open ? activity.find((item) => item.id === aviso.id) : undefined;
-  const [avisoPosicion, setAvisoPosicion] = useState({ top: 0, right: 0 });
-  const avisoId = itemDelAviso?.id;
-  useLayoutEffect(() => {
-    if (!avisoId) return;
-    const posicionar = () => {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect) return;
-      setAvisoPosicion({ top: rect.bottom + 10, right: window.innerWidth - rect.right });
-    };
-    posicionar();
-    window.addEventListener("resize", posicionar);
-    return () => window.removeEventListener("resize", posicionar);
-  }, [avisoId, user?.username, t]);
 
   // El aviso se va solo; pasar el ratón por encima o enfocarlo lo detiene.
   useEffect(() => {
@@ -365,10 +352,8 @@ export function DownloadNotifications() {
             onMouseEnter={() => setPausado(true)} onMouseLeave={() => setPausado(false)}
             onFocus={() => setPausado(true)}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPausado(false); }}
-            style={{ ...avisoPosicion, "--aviso-duracion": `${duracionDelAviso(itemDelAviso.status)}ms` } as React.CSSProperties}
-            className="fixed z-[100000] w-[min(92vw,340px)] motion-safe:animate-aviso-entra">
-            {/* Apunta a la campana: el aviso sale de ella. */}
-            <span aria-hidden="true" className="absolute -top-[5px] right-[17px] h-2.5 w-2.5 rotate-45 border-l border-t border-[var(--border)] bg-[var(--surface-panel)]" />
+            style={{ "--aviso-duracion": `${duracionDelAviso(itemDelAviso.status)}ms` } as React.CSSProperties}
+            className="fixed bottom-4 left-4 z-[100000] w-[min(92vw,340px)] motion-safe:animate-aviso-entra">
             <div className={`relative overflow-hidden rounded-xl border border-[var(--border)] border-l-2 bg-[var(--surface-panel)] shadow-2xl shadow-black/60 ${bordeDelEstado(itemDelAviso.status)}`}>
               <div className="flex items-start gap-1 py-2.5 pl-3 pr-1">
                 {itemDelAviso.fileId

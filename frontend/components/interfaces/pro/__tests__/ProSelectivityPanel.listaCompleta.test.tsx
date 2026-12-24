@@ -219,3 +219,25 @@ describe("«Saber más» de una anti-diana sin ficha propia", () => {
     expect(screen.queryByText(/Estrategias de Optimización SAR/)).not.toBeInTheDocument();
   });
 });
+
+describe("cancelación de tanda de selectividad (EV-12)", () => {
+  it("detiene la tanda tras completar la anti-diana en curso y conserva el resultado ya acoplado", async () => {
+    conApi(filas);
+    let resolverPrimera!: (v: unknown) => void;
+    dockSingleAntiTarget.mockImplementationOnce(
+      () => new Promise((resolve) => { resolverPrimera = resolve; }),
+    );
+    render(<ProSelectivityPanel moleculeId={MOLECULA} />);
+    await waitFor(() => expect(tarjetas()).toHaveLength(2));
+
+    fireEvent.click(screen.getByRole("button", { name: /evaluar seleccionadas/i }));
+    const cancelar = await screen.findByRole("button", { name: /cancelar tanda/i });
+    fireEvent.click(cancelar);
+    expect(screen.getByText(/tanda detenida/i)).toBeInTheDocument();
+
+    resolverPrimera({ target: { pdb_id: "5VA1", name: "hERG (KCNH2)", affinity: -6.4, status: "ok", threshold: -7.0 } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /cancelar tanda/i })).toBeNull());
+    expect(dockSingleAntiTarget).toHaveBeenCalledTimes(1);
+    expect(saveSelectivityResults).toHaveBeenCalledTimes(1);
+  });
+});

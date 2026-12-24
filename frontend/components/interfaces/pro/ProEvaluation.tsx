@@ -1202,11 +1202,11 @@ export default function ProEvaluation({
         
         {/* Left Column: 2D Ketcher Visor & Standalone SMILES Element */}
         <div className="space-y-4">
-          <div ref={editorVisible} data-testid="editor-del-caso" className="h-[var(--alto-editor)] [--alto-editor:max(320px,min(56vh,480px))] sm:[--alto-editor:max(320px,min(62vh,560px))] md:[--alto-editor:640px] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col justify-center">
+          <div ref={editorVisible} data-testid="editor-del-caso" className="h-[var(--alto-editor)] [--alto-editor:clamp(320px,50vh,460px)] sm:[--alto-editor:clamp(340px,52vh,520px)] xl:[--alto-editor:clamp(420px,56vh,560px)] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col justify-center">
             <KetcherEditor
               caseId={caseId}
               initialSmiles={smiles}
-              onSmilesChange={(newSmiles: string) => setSmiles(newSmiles)}
+              onSmilesChange={setSmiles}
               height="calc(var(--alto-editor) - 4px)"
               showSmilesInput={false}
               preparacion={{ ph: advancedOpts.protonationPh, tautomero: advancedOpts.tautomerMode ?? "entrada" }}
@@ -1252,7 +1252,7 @@ export default function ProEvaluation({
 
         {/* Right Column: 3D Visor (MolStar ↔ Web3D) & Standalone Receptor Element */}
         <div className="space-y-4">
-          <div className="h-[var(--alto-visor)] [--alto-visor:max(320px,min(56vh,480px))] sm:[--alto-visor:max(320px,min(62vh,560px))] md:[--alto-visor:640px] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl relative flex items-center justify-center">
+          <div className="h-[var(--alto-visor)] [--alto-visor:clamp(320px,50vh,460px)] sm:[--alto-visor:clamp(340px,52vh,520px)] xl:[--alto-visor:clamp(420px,56vh,560px)] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl relative flex items-center justify-center">
             {/* Sólo se monta el visor activo: evita dos motores WebGL consumiendo
                 memoria y contexto GPU a la vez. La cámara de cada modo se
                 conserva en el estado del contenedor al cambiar. */}
@@ -1398,9 +1398,9 @@ export default function ProEvaluation({
         </ConfigurationPresentation>
       </details>}
 
-      {/* ── Botonera de Control ── */}
-      <div className="w-full max-w-[1600px] flex flex-wrap items-center justify-center gap-4 p-4 border border-zinc-800/80 rounded-2xl bg-[var(--bg-card)] backdrop-blur-xl">
-        {displayResult && <div className="flex items-center gap-3">
+      {/* ── Botonera de Control (1 fila balanceada en escritorio, EV-17) ── */}
+      <div className="w-full max-w-[1600px] flex flex-wrap items-center justify-center gap-3 p-3.5 border border-zinc-800/80 rounded-2xl bg-[var(--bg-card)] backdrop-blur-xl">
+        {displayResult && (
           <button
             ref={evaluarRef}
             onClick={() => setShowResults((v) => !v)}
@@ -1413,9 +1413,8 @@ export default function ProEvaluation({
             <Activity size={15} className="text-purple-400" />
             {showResults ? t("ev_ocultar_resultados") : t("ev_ver_resultados")}
           </button>
-        </div>}
+        )}
 
-        <div className="flex min-w-0 flex-wrap items-center justify-center gap-3">
           <button
             onClick={() => setShowOptionsModal(true)}
             title={
@@ -1423,7 +1422,7 @@ export default function ProEvaluation({
                 ? t("ev_opciones_fijadas")
                 : undefined
             }
-            className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer"
+            className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer"
           >
             <Settings size={14} />
             {t("ev_parametros_corrida")}
@@ -1443,7 +1442,7 @@ export default function ProEvaluation({
                   ? t("ev_sin_evaluaciones_aun")
                   : t("ev_ver_evaluaciones_anteriores")
               }
-              className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-2.5 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 font-sans text-sm font-bold uppercase tracking-wider text-[var(--text-secondary)] transition-colors hover:border-purple-500/30 hover:bg-zinc-800 hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-400 cursor-pointer disabled:cursor-not-allowed disabled:opacity-45"
             >
               <History size={14} />
               {t("ev_evaluaciones_anteriores")}
@@ -1535,7 +1534,6 @@ export default function ProEvaluation({
               {t("c_cancelar")}
             </button>
           )}
-        </div>
       </div>
 
       {/* La razón del bloqueo se ENSEÑA, no sólo se anuncia en un `title`:
@@ -1886,13 +1884,8 @@ export default function ProEvaluation({
                           </div>
                           {i < arr.length - 1 && (
                             <div
-                              className="flex-1 h-px min-w-[20px]"
-                              style={{
-                                background:
-                                  node.post_hoc || dimmed
-                                    ? "#ffffff0a"
-                                    : "#ffffff1a",
-                              }}
+                              className="flex-1 h-px min-w-[20px] bg-[var(--border)]"
+                              style={{ opacity: node.post_hoc || dimmed ? 0.45 : 0.9 }}
                             />
                           )}
                         </React.Fragment>
@@ -1913,6 +1906,7 @@ export default function ProEvaluation({
                   ? {
                       off_targets: realResult?.anti_target_results ?? [],
                       selectivity_ratio: realResult?.selectivity_ratio,
+                      selectivity_delta_delta_g: realResult?.selectivity_delta_delta_g,
                       selectivity_verdict: realResult?.selectivity_verdict,
                     }
                   : null

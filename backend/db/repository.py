@@ -16,11 +16,11 @@ import uuid
 import enum
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from types import SimpleNamespace
 
-from sqlalchemy import select, update, or_, JSON
+from sqlalchemy import func, select, update, or_, JSON
 from sqlalchemy.orm import joinedload
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -1030,9 +1030,21 @@ class Repository:
         ))
         if previous is not None:
             return previous
+        latest_ts = await self.db.scalar(select(func.max(EvaluationRunAddendumORM.created_at)).where(
+            EvaluationRunAddendumORM.molecule_id == molecule_id,
+            EvaluationRunAddendumORM.task_id == str(task_id),
+        ))
+        created_at = datetime.now(UTC)
+        if isinstance(latest_ts, str):
+            latest_ts = datetime.fromisoformat(latest_ts)
+        if latest_ts is not None:
+            if latest_ts.tzinfo is None:
+                latest_ts = latest_ts.replace(tzinfo=UTC)
+            if created_at <= latest_ts:
+                created_at = latest_ts + timedelta(microseconds=1)
         row = EvaluationRunAddendumORM(
             molecule_id=molecule_id, task_id=str(task_id), kind=kind,
-            payload_json=payload, sha256=digest,
+            payload_json=payload, sha256=digest, created_at=created_at,
         )
         self.db.add(row)
         await self.db.flush()
@@ -1141,6 +1153,63 @@ class Repository:
         await self.append_run_addendum(molecule_id, task_id, "admet", payload)
         return True
 
+    async def _anexar_selectividad(
+        self, molecule_id, task_id, anti_target_results, **values,
+    ) -> bool:
+        """Registra la selectividad como addendum de la corrida congelada.
+
+        Mirror de `_anexar_admet`: `GET /evaluation/result/{id}?task_id=` lee el
+        snapshot de `EvaluationRunORM` + sus addenda, no la fila de proyección.
+        Sin esto, las anti-dianas acopladas y guardadas desaparecían al reabrir
+        el caso o consultar el historial (EV-01).
+        """
+        if await self.get_evaluation_run(task_id, molecule_id) is None:
+            return False
+        campos_permitidos = (
+            "selectivity_ratio",
+            "selectivity_delta_delta_g",
+            "selectivity_ran",
+            "selectivity_verdict",
+        )
+        payload: dict[str, Any] = {
+            "anti_target_results": list(anti_target_results or []),
+        }
+        for campo in campos_permitidos:
+            if campo in values:
+                payload[campo] = values[campo]
+        await self.append_run_addendum(molecule_id, task_id, "selectivity", payload)
+        return True
+
+    async def guardar_selectividad_de_la_corrida(
+        self,
+        molecule_id,
+        task_id,
+        *,
+        anti_target_results,
+        selectivity_ratio=None,
+        selectivity_delta_delta_g=None,
+        selectivity_ran: bool = True,
+        selectivity_verdict: str | None = None,
+    ) -> bool:
+        """Guarda selectividad en la proyección y en el addendum de la corrida."""
+        valores = {
+            "selectivity_ratio": selectivity_ratio,
+            "selectivity_delta_delta_g": selectivity_delta_delta_g,
+            "selectivity_ran": selectivity_ran,
+            "selectivity_verdict": selectivity_verdict,
+        }
+        proyectado = await self.update_evaluation_for_task(
+            molecule_id,
+            task_id,
+            anti_target_results=anti_target_results,
+            **valores,
+        )
+        if proyectado:
+            await self._anexar_selectividad(
+                molecule_id, task_id, anti_target_results, **valores,
+            )
+        return proyectado
+
     async def merge_selectivity_for_task(self, molecule_id, task_id, entries, **values):
         """Fusiona anti-dianas con CAS: ni otra corrida ni otro escritor se pierden.
 
@@ -1162,12 +1231,16 @@ class Repository:
                     merged[entry["pdb_id"]] = entry
             expected = (or_(table.anti_target_results.is_(None), table.anti_target_results == JSON.NULL)
                         if previous is None else table.anti_target_results == previous)
+            merged_list = list(merged.values())
             result = await self.db.execute(update(table).where(
                 table.molecule_id == molecule_id, table.task_id == task_id, expected,
-            ).values(anti_target_results=list(merged.values()), **values)
+            ).values(anti_target_results=merged_list, **values)
               .execution_options(synchronize_session=False))
             if result.rowcount == 1:
-                return list(merged.values())
+                await self._anexar_selectividad(
+                    molecule_id, task_id, merged_list, **values,
+                )
+                return merged_list
         return None
 
     async def set_selectivity_results(

@@ -72,14 +72,16 @@ export function EstimacionDeCorrida({
   ligandos,
   visible = true,
 }: EstimacionDeCorridaProps) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const configuration = useConfigurationPresentation();
   const [estimacion, setEstimacion] = useState<Estimacion | null>(null);
 
   // La clave de las dependencias se serializa: `gridSize` es un array nuevo en
   // cada render del padre y volvería a pedir la estimación en cada tecla.
+  // `locale` entra en la clave para re-pedir el resumen traducido al cambiar
+  // de idioma en vivo (EV-04).
   const clave = JSON.stringify([
-    exhaustiveness, conformers, targetPdbId, gridSize, antiTargets, mmgbsa, ligandos,
+    exhaustiveness, conformers, targetPdbId, gridSize, antiTargets, mmgbsa, ligandos, locale,
   ]);
 
   useEffect(() => {

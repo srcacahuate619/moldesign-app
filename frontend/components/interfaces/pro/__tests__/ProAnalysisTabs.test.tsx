@@ -11,11 +11,15 @@ vi.mock("../../../../context/LanguageContext", async () => {
 beforeEach(() => { language.locale = "es"; });
 afterEach(cleanup);
 
-vi.mock("../ProParametersTab", () => ({ ProParametersTab: ({ abrirAdmet = 0 }: { abrirAdmet?: number }) => <div>parámetros reales · abrirAdmet={abrirAdmet}</div> }));
+vi.mock("../ProParametersTab", () => ({
+  ProParametersTab: ({ abrirAdmet = 0, onRequestAdmet }: { abrirAdmet?: number; onRequestAdmet?: () => void }) => (
+    <div>parámetros reales · abrirAdmet={abrirAdmet} · admetAction={Boolean(onRequestAdmet) ? "si" : "no"}</div>
+  ),
+}));
 vi.mock("../ProAlertsTab", () => ({ ProAlertsTab: () => <div>alertas reales</div> }));
 vi.mock("../ProXaiTab", () => ({ ProXaiTab: () => <div>explicabilidad real</div> }));
 vi.mock("../ProSelectivityPanel", () => ({ ProSelectivityPanel: () => <div>selectividad real</div> }));
-vi.mock("../ProSarTab", () => ({ ProSarTab: () => <div>SAR existente</div> }));
+vi.mock("../ProSarTab", () => ({ ProSarTab: () => <div>SAR existente</div>, cohorteDelProtocolo: () => null }));
 vi.mock("../ProDockingTab", () => ({
   ProDockingTab: ({ activePose, onSelectPose, poseDetails }: { activePose?: number; onSelectPose?: (rank: number) => void; poseDetails?: ReactNode }) => (
     <div>
@@ -140,10 +144,10 @@ describe("Análisis · pestaña «Modelos»", () => {
     expect(screen.getByText("explicabilidad real")).toBeVisible();
   });
 
-  it("N01 va entre SAR y Explicabilidad y abre las fichas de la corrida, no el mapa de contactos", () => {
+  it("N01 va entre SAR y Explicabilidad en 4 subpestañas simétricas y abre las fichas de la corrida, no el mapa de contactos", () => {
     const metodos = abrirAnalisis({ ...RESULT, ml_pki: 6.3, xgb_score: 0.05, in_applicability_domain: true });
     expect(metodos.getAllByRole("tab").map(tab => tab.id.replace("advanced-tab-", ""))).toEqual([
-      "selectivity", "admet", "sar", "models", "xai",
+      "selectivity", "sar", "models", "xai",
     ]);
     fireEvent.click(metodos.getByRole("tab", { name: /^Modelos:/ }));
     expect(screen.getByRole("tabpanel", { name: /Modelos/ })).toBeInTheDocument();
@@ -152,21 +156,27 @@ describe("Análisis · pestaña «Modelos»", () => {
     expect(screen.queryByText("explicabilidad real")).not.toBeInTheDocument();
   });
 
-  it("N04 con ADMET calculado, «Ver resultados» lleva a Propiedades; sin ADMET no hay botón", () => {
-    const con = abrirAnalisis({ ...RESULT, blood_viability_score: 0.5 });
-    fireEvent.click(con.getByRole("tab", { name: /^ADMET:/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Ver resultados" }));
-    expect(screen.getByRole("tab", { name: /Propiedades y estado químico/ })).toHaveAttribute("aria-selected", "true");
-    // Además pide abrir la sección «Predicciones ADMET», no sólo la pestaña.
-    expect(screen.getByText(/abrirAdmet=1/)).toBeInTheDocument();
-    // Salir y volver a mano no repite la petición.
-    fireEvent.click(screen.getByRole("tab", { name: /Poses y controles/ }));
+  it("N04 ADMET ya no ocupa subpestaña en Análisis: vive en Propiedades y el enlace SHAP salta a Explicabilidad", () => {
+    const onRequestAdmet = vi.fn();
+    render(
+      <ProAnalysisTabs
+        status={{ result: { ...RESULT, ml_pki: 6.3, shap_values: { mw: 0.1 } } } as any}
+        selectivityResult={null}
+        moleculeId="mol-1"
+        onRequestAdmet={onRequestAdmet}
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /^Análisis$/ }));
+    const metodos = within(screen.getByRole("tablist", { name: "Métodos de análisis avanzado" }));
+    expect(metodos.queryByRole("tab", { name: /^ADMET:/ })).toBeNull();
+    // Desde Modelos, el enlace a SHAP abre Explicabilidad dentro de la misma Área 3.
+    fireEvent.click(metodos.getByRole("tab", { name: /^Modelos:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Explicabilidad" }));
+    expect(metodos.getByRole("tab", { name: /^Explicabilidad:/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("explicabilidad real")).toBeVisible();
+    // El disparador post-docking de ADMET se entrega directamente al Área 2 (Propiedades).
     fireEvent.click(screen.getByRole("tab", { name: /Propiedades y estado químico/ }));
-    expect(screen.getByText(/abrirAdmet=0/)).toBeInTheDocument();
-    cleanup();
-    const sin = abrirAnalisis({ ...RESULT });
-    fireEvent.click(sin.getByRole("tab", { name: /^ADMET:/ }));
-    expect(screen.queryByRole("button", { name: "Ver resultados" })).toBeNull();
+    expect(screen.getByText(/admetAction=si/)).toBeInTheDocument();
   });
 
   it("N02 «Modelos» dice «Con resultado» sólo si algún modelo guardó salida", () => {
@@ -177,13 +187,16 @@ describe("Análisis · pestaña «Modelos»", () => {
     expect(sin.getByRole("tab", { name: /^Modelos: Sin resultado guardado/ })).toBeInTheDocument();
   });
 
-  it("N03 el SHAP ya no enciende «Explicabilidad»: sólo lo hacen las poses de las que sale el mapa", () => {
+  it("N03 «Explicabilidad» reúne el mapa 2D de contactos y SHAP: cualquiera de los dos marca «Con resultado»", () => {
     const conShapSinPoses = abrirAnalisis({ docking_poses: [], shap_values: { mw: 0.1 }, ml_pki: 6 });
-    expect(conShapSinPoses.getByRole("tab", { name: /^Explicabilidad: Sin resultado guardado/ })).toBeInTheDocument();
+    expect(conShapSinPoses.getByRole("tab", { name: /^Explicabilidad: Con resultado/ })).toBeInTheDocument();
     expect(conShapSinPoses.getByRole("tab", { name: /^Modelos: Con resultado/ })).toBeInTheDocument();
     cleanup();
     const conPoses = abrirAnalisis({ ...RESULT });
     expect(conPoses.getByRole("tab", { name: /^Explicabilidad: Con resultado/ })).toBeInTheDocument();
+    cleanup();
+    const sinNada = abrirAnalisis({ docking_poses: [], shap_values: null });
+    expect(sinNada.getByRole("tab", { name: /^Explicabilidad: Sin resultado guardado/ })).toBeInTheDocument();
   });
 });
 

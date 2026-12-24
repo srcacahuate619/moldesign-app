@@ -4,9 +4,17 @@ import { presentError } from "../lib/frontendError";
 
 
 import { useLanguage } from "@/context/LanguageContext";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { fetchCertificateBlobUrl, downloadCertificate } from "../lib/api";
-import { Download, Maximize, FileText, Loader2, ShieldCheck, AlertCircle } from "lucide-react";
+import {
+  buildPdfIframeKey,
+  buildPdfIframeSrc,
+  nextPdfZoom,
+  PDF_ZOOM_MAX,
+  PDF_ZOOM_MIN,
+  type PdfViewMode,
+} from "../lib/pdfViewerUrl";
+import { Download, Maximize, Minimize2, FileText, Loader2, ShieldCheck, AlertCircle, ZoomIn, ZoomOut } from "lucide-react";
 import { CertificationModal, type CertificationSuccess } from "./CertificationModal";
 
 interface PDFReportViewerProps {
@@ -29,6 +37,75 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
   const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
+  const [fallbackFullscreen, setFallbackFullscreen] = useState(false);
+  const fullscreen = nativeFullscreen || fallbackFullscreen;
+  const [pdfViewMode, setPdfViewMode] = useState<PdfViewMode>("fitH");
+  const [pdfZoom, setPdfZoom] = useState<number>(100);
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setNativeFullscreen(document.fullscreenElement === containerRef.current);
+    };
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  useEffect(() => {
+    if (!fallbackFullscreen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setFallbackFullscreen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape, true);
+    };
+  }, [fallbackFullscreen]);
+
+  // Al entrar a pantalla completa mostramos la hoja completa (`view=Fit`) con barra y zoom;
+  // al salir restauramos el ajuste al ancho incrustado (`view=FitH`).
+  useEffect(() => {
+    if (fullscreen) {
+      setPdfViewMode("fitPage");
+      setPdfZoom(100);
+    } else {
+      setPdfViewMode("fitH");
+    }
+  }, [fullscreen]);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (fallbackFullscreen) {
+      setFallbackFullscreen(false);
+      return;
+    }
+    if (nativeFullscreen) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setFallbackFullscreen(false);
+      }
+      return;
+    }
+    const element = containerRef.current;
+    if (!element) return;
+    try {
+      if (typeof element.requestFullscreen !== "function") throw new Error("Fullscreen unavailable");
+      await element.requestFullscreen();
+    } catch {
+      setFallbackFullscreen(true);
+    }
+  }, [fallbackFullscreen, nativeFullscreen]);
+
+  const stepZoom = useCallback((direction: "in" | "out") => {
+    setPdfZoom((current) => nextPdfZoom(current, pdfViewMode, direction));
+    setPdfViewMode("zoom");
+  }, [pdfViewMode]);
 
   // DOC 71, DEFECTO E1. La versión anterior tenía dos fugas encadenadas:
   //
@@ -86,6 +163,21 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
     if (urlActual.current) URL.revokeObjectURL(urlActual.current);
   }, []);
 
+  // EV-07: esperar un fotograma antes de montar el iframe PDF para que el
+  // contenedor del modal tenga ancho real y FitH escale la página sin recortarla.
+  const [iframeMounted, setIframeMounted] = useState(false);
+  useEffect(() => {
+    if (isLoading || !blobUrl) {
+      setIframeMounted(false);
+      return;
+    }
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      const id = window.requestAnimationFrame(() => setIframeMounted(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+    setIframeMounted(true);
+  }, [isLoading, blobUrl]);
+
   if (isLoading) {
     return (
       <div className="w-full h-full min-h-[400px] flex flex-col items-center justify-center bg-[var(--surface-raised)] border border-[var(--border)] rounded-lg">
@@ -107,9 +199,15 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
 
   return (
     <>
-      <div ref={containerRef} className="flex flex-col w-full h-full min-h-[500px] bg-[var(--surface-panel)] border border-[var(--border)] rounded-lg overflow-hidden relative">
+      <div
+        ref={containerRef}
+        data-pdf-fullscreen={fullscreen || undefined}
+        className={fullscreen
+          ? "fixed inset-0 z-[200] flex h-[100dvh] w-screen flex-col overflow-hidden bg-[var(--surface-panel)]"
+          : "flex flex-col w-full h-full min-h-[500px] bg-[var(--surface-panel)] border border-[var(--border)] rounded-lg overflow-hidden relative"}
+      >
         {/* Dossier toolbar */}
-        <div className="flex items-center justify-between px-4 py-3 bg-[var(--surface-raised)] border-b border-[var(--border)] z-10 shadow-sm relative">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[var(--surface-raised)] border-b border-[var(--border)] z-10 shadow-sm relative">
           <div className="flex items-center gap-3">
             <FileText className="w-4 h-4 text-[var(--accent-strong)]" />
             <span className="font-mono text-xs text-[var(--text)] tracking-wider">
@@ -117,28 +215,78 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
             </span>
           </div>
           
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {fullscreen && (
+              <div
+                role="group"
+                aria-label={t("pn_pdf_zoom_controls")}
+                className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--surface-panel)] p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => stepZoom("out")}
+                  disabled={pdfViewMode === "zoom" && pdfZoom <= PDF_ZOOM_MIN}
+                  aria-label={t("pn_pdf_zoom_out")}
+                  title={t("pn_pdf_zoom_out")}
+                  className="grid h-9 w-9 place-items-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  <ZoomOut className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfViewMode("fitPage")}
+                  aria-pressed={pdfViewMode === "fitPage"}
+                  title={t("pn_pdf_fit_page")}
+                  className={`h-9 rounded px-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                    pdfViewMode === "fitPage"
+                      ? "bg-[var(--surface-raised)] text-[var(--accent-strong)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {pdfViewMode === "zoom" ? `${pdfZoom}%` : t("pn_pdf_fit_page")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepZoom("in")}
+                  disabled={pdfViewMode === "zoom" && pdfZoom >= PDF_ZOOM_MAX}
+                  aria-label={t("pn_pdf_zoom_in")}
+                  title={t("pn_pdf_zoom_in")}
+                  className="grid h-9 w-9 place-items-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                >
+                  <ZoomIn className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfViewMode("fitH")}
+                  aria-pressed={pdfViewMode === "fitH"}
+                  className={`h-9 rounded px-2.5 font-sans text-xs font-semibold transition-colors cursor-pointer ${
+                    pdfViewMode === "fitH"
+                      ? "bg-[var(--surface-raised)] text-[var(--accent-strong)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)]"
+                  }`}
+                >
+                  {t("pn_pdf_fit_width")}
+                </button>
+              </div>
+            )}
+
             <button
-              onClick={() => {
-                if (containerRef.current) {
-                  if (document.fullscreenElement) {
-                    document.exitFullscreen();
-                  } else {
-                    containerRef.current.requestFullscreen();
-                  }
-                }
-              }}
-              className="grid h-11 w-11 place-items-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-raised)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
-              title={t("pn_pdf_fullscreen")}
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-pressed={fullscreen}
+              aria-label={t(fullscreen ? "pn_pdf_exit_fullscreen" : "pn_pdf_fullscreen")}
+              className="grid h-11 w-11 place-items-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-panel)] hover:text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] cursor-pointer"
+              title={t(fullscreen ? "pn_pdf_exit_fullscreen" : "pn_pdf_fullscreen")}
             >
-              <Maximize className="w-4 h-4" />
+              {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
             </button>
             
-            <div className="w-px h-4 bg-[var(--surface-raised)] mx-1" />
+            <div className="w-px h-4 bg-[var(--border)] mx-1" />
             
             <button
+              type="button"
               onClick={() => downloadCertificate(moleculeId, "general", taskId)}
-              className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-raised)] px-3 font-mono text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+              className="flex h-11 items-center gap-2 whitespace-nowrap rounded bg-[var(--surface-panel)] border border-[var(--border)] px-3 font-mono text-xs font-bold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] cursor-pointer"
             >
               <Download className="w-3 h-3" />
               <span className="hidden sm:inline">{t(isCertified ? "pn_pdf_download_receipt" : "pn_pdf_download_run")}</span>
@@ -147,7 +295,7 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
         </div>
 
         {/* El aviso ocupa su altura real antes del PDF, incluso si el texto envuelve. */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0f1015]">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-secondary)]">
           {!isCertified && (
             <div className="shrink-0 bg-[var(--status-warning-bg)] border-b border-[var(--status-warning-text)] px-4 py-2 flex items-center justify-between backdrop-blur-md">
               <div className="flex items-center gap-2 text-[var(--status-warning-text)] text-sm font-medium">
@@ -168,9 +316,10 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
           )}
           
           <div className="relative min-h-0 flex-1">
-            {blobUrl && (
-              <iframe 
-                src={`${blobUrl}#toolbar=0&view=FitH`} 
+            {blobUrl && iframeMounted && (
+              <iframe
+                key={buildPdfIframeKey(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
+                src={buildPdfIframeSrc(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
                 className="absolute inset-0 h-full w-full border-none bg-transparent"
                 title={t("pn_dossier_vista_previa")}
               />

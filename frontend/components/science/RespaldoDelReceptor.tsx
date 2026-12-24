@@ -63,10 +63,10 @@ const ETIQUETA_EN: Record<NivelDeCalibracion, string> = {
 };
 
 const COLOR: Record<NivelDeCalibracion, string> = {
-  calibrado: "#34D399",
-  pipeline_de_familia: "#60A5FA",
-  curado_estructural: "#F59E0B",
-  sin_curar: "#F87171",
+  calibrado: "var(--status-ok-text)",
+  pipeline_de_familia: "var(--accent-strong)",
+  curado_estructural: "var(--status-warning-text)",
+  sin_curar: "var(--status-error-text)",
 };
 
 const SIN_COMPROBAR = "Respaldo sin comprobar";
@@ -96,7 +96,7 @@ export function necesitaAdvertencia(calibracion: Calibracion | null | undefined)
 }
 
 function colorDe(calibracion: Calibracion | null | undefined): string {
-  if (!calibracion || !(calibracion.nivel in COLOR)) return "#94A3B8";
+  if (!calibracion || !(calibracion.nivel in COLOR)) return "var(--text-secondary)";
   return COLOR[calibracion.nivel];
 }
 
@@ -158,7 +158,7 @@ export function RespaldoDelReceptor({
           }}
         />
         {etiqueta}
-        <span style={{ opacity: 0.75 }}>· {rho}</span>
+        <span style={{ opacity: 0.9 }}>· {rho}</span>
         {!compacto && (
           <span style={{ opacity: 0.001, position: "absolute", left: -9999 }}>
             {detalle}

@@ -42,15 +42,17 @@ describe("ADMET · petición «ver resultados» desde el panel de Análisis", ()
     expect(seccion().open).toBe(false);
   });
 
-  it("V02 con petición se abre sola y lleva la vista hasta ella; las demás secciones no se tocan", () => {
+  it("V02 con petición se abre sola y lleva la vista hasta ella; Reglas y alertas sigue cerrada", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
     render(conPeticion(1));
     expect(seccion().open).toBe(true);
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(seccion());
-    const otras = [...document.querySelectorAll("details")].filter((d) => d !== seccion() && d.parentElement?.parentElement === seccion().parentElement);
-    expect(otras.every((d) => d.open === false)).toBe(true);
+    const reglas = screen.getByText("Reglas de cribado y alertas").closest("details")!;
+    expect(reglas.open).toBe(false);
+    const descriptores = screen.getByText("Descriptores de la molécula").closest("details")!;
+    expect(descriptores.open).toBe(true);
   });
 
   it("V03 una segunda petición con la sección cerrada a mano la vuelve a abrir", () => {
@@ -63,12 +65,14 @@ describe("ADMET · petición «ver resultados» desde el panel de Análisis", ()
 });
 
 describe("ADMET en la presentación equilibrada · contrato anterior y procedencia", () => {
-  it("conserva todos los valores, fuentes, motivo BBB y alertas guardadas", () => {
+  it("conserva todos los valores, fuentes, motivo BBB y alertas guardadas sin duplicar SA Score", () => {
     render(view(populated));
     const panel = openAdmet();
-    for (const text of ["76 / 100", "-2.75 logS", "Alta (>90 %)", "✓ Alta", "✗ No permeable", "3.21 / 6", "2.4 / 10", populated.blood_bbb_motivo!, ...populated.blood_systemic_reactivity!]) {
+    for (const text of ["76 / 100", "-2.75 logS", "Alta (>90 %)", "✓ Alta", "✗ No permeable", "3.21 / 6", populated.blood_bbb_motivo!, ...populated.blood_systemic_reactivity!]) {
       expect(panel.getByText(text)).toBeVisible();
     }
+    expect(panel.queryByText("2.4 / 10")).not.toBeInTheDocument();
+    expect(screen.getByText("2.40")).toBeVisible();
     expect(panel.getByText("ADMET-AI · heurístico")).toBeVisible();
     expect(panel.getByText("ADMET-AI", { exact: true })).toBeVisible();
     expect(panel.getByText(/no equivalen a toxicidad clínica/)).toBeVisible();
@@ -79,9 +83,10 @@ describe("ADMET en la presentación equilibrada · contrato anterior y procedenc
     render(view({ ...populated, sa_score: 0, blood_viability_score: 0,
       blood_solubility_logs: 0, blood_cns_mpo: 0, blood_hia_permeable: false }));
     const panel = openAdmet();
-    for (const text of ["0 / 100", "0.00 logS", "0.00 / 6", "0.0 / 10", "✗ Baja", "✗ No permeable"]) {
+    for (const text of ["0 / 100", "0.00 logS", "0.00 / 6", "✗ Baja", "✗ No permeable"]) {
       expect(panel.getByText(text)).toBeVisible();
     }
+    expect(screen.getByText("0.00")).toBeVisible();
     expect(panel.queryByRole("status")).not.toBeInTheDocument();
   });
 
@@ -92,7 +97,7 @@ describe("ADMET en la presentación equilibrada · contrato anterior y procedenc
     expect(panel.getByRole("status")).toHaveTextContent(/desactivado/);
     expect(panel.getByRole("status")).toHaveTextContent(/cargar el modelo/);
     expect(panel.getByRole("status")).toHaveTextContent(/no es un resultado desfavorable/);
-    expect(panel.getByText("2.4 / 10")).toBeVisible();
+    expect(screen.getByText("2.40")).toBeVisible();
     expect(panel.getAllByText("ADMET-AI no se ejecutó en esta corrida")).toHaveLength(2);
     expect(panel.queryByText("✗ Baja")).not.toBeInTheDocument();
     expect(panel.queryByText("✗ No permeable")).not.toBeInTheDocument();

@@ -31,8 +31,8 @@ export const PROPERTIES_ADMET_LABEL = "Propiedades / ADMET";
 // descriptores, y decir «ADMET» ahí sería atribuirle a la corrida un modelo
 // que no llegó a cargarse.
 export const DEFAULT_STAGES: Stage[] = [
-  { id: "validation",  label: "Curación",         color: "#94a3b8" },
-  { id: "properties",  label: PROPERTIES_LABEL,   color: "#818cf8" },
+  { id: "validation",  label: "Curación",         labelKey: "auto_e8ce83629e9c", color: "#94a3b8" },
+  { id: "properties",  label: PROPERTIES_LABEL,   labelKey: "pr_tab_properties", color: "#818cf8" },
   { id: "conformer",   label: "3D ETKDG",         color: "#22d3ee" },
   { id: "vina",        label: "Vina",             color: "#a78bfa" },
   { id: "xgb",         label: "XGBoost",          color: "#60a5fa" },
@@ -61,7 +61,7 @@ export function stagesForPipeline(config?: {
     return enabled.has(stage.id);
   }).map((stage) =>
     stage.id === "properties"
-      ? { ...stage, label: admet ? PROPERTIES_ADMET_LABEL : PROPERTIES_LABEL, labelKey: admet ? "pr_properties_admet" : undefined }
+      ? { ...stage, label: admet ? PROPERTIES_ADMET_LABEL : PROPERTIES_LABEL, labelKey: admet ? "pr_properties_admet" : "pr_tab_properties" }
       : stage,
   );
 }

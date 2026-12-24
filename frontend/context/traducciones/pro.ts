@@ -37,7 +37,7 @@ export const pro: ModuloDeTraduccion = {
     pr_anti_7SRQ_bioDetails: "El agonismo prolongado de 5-HT2B estimula la mitogénesis y proliferación aberrante de fibroblastos en las válvulas del corazón, produciendo fibrosis valvular irreversible y regurgitación aórtica/mitral (caso histórico Fenfluramina / Dexfenfluramina), así como hipertensión arterial pulmonar.",
     pr_anti_7SRQ_mitigationSar: "Estrategias de Optimización SAR: Eliminar o modificar farmacóforos triptamínicos básicos; sustituir aminas secundarias por grupos voluminosos o amidas no protonables; verificar el modo de enlace para asegurar comportamiento como antagonista neutro en lugar de agonista.",
     // Textos de riesgo del panel por defecto y de Bowes 2012 tal como los envía la API.
-    pr_anti_riesgo_oficial_5VA1: "Arritmia cardiaca (QT prolongation). Retiro de Terfenadina, Cisaprida, Grepafloxacino.",
+    pr_anti_riesgo_oficial_5VA1: "Arritmia cardíaca (prolongación QT). Retiro de Terfenadina, Cisaprida, Grepafloxacino.",
     pr_anti_riesgo_oficial_7SRQ: "Agonismo 5-HT2B causa valvulopatia cardiaca. Fenfluramina, Pergolida retirados.",
     pr_anti_riesgo_oficial_5NM4: "Receptor de adenosina: efectos cardiovasculares y sobre el sistema nervioso central.",
     pr_anti_riesgo_oficial_8THK: "Receptor adrenérgico: hipotensión ortostática y taquicardia refleja.",
@@ -340,6 +340,12 @@ export const pro: ModuloDeTraduccion = {
       "El servidor rastreará la estructura PDB y computará un centro espacial en "
       + "el ligando cocristalizado principal.",
     pr_compartir_comunidad: "Compartir con la comunidad",
+    pr_compartir_comunidad_ayuda_p1:
+      "Al marcar esta opción, el receptor deja de ser privado y queda visible para otras cuentas de MolDesign en esta misma computadora (aparecerá en «Tus receptores» con tu nombre de usuario como autor y en la sección local de Comunidad).",
+    pr_compartir_comunidad_ayuda_p2:
+      "MolDesign funciona sin red: activar esta casilla no sube el archivo ni tus datos a internet ni a servidores externos; todo permanece en la base de datos local de este equipo.",
+    pr_compartir_comunidad_ayuda_p3:
+      "Si la dejas desmarcada, sólo la cuenta con la que subiste la estructura podrá verla y usarla.",
     pr_cerrar_subida: "Cerrar subida de receptor",
     // ── Subida de un receptor propio: tres caminos ──
     pr_rp_camino_titulo:
@@ -1165,6 +1171,12 @@ export const pro: ModuloDeTraduccion = {
       "The server will scan the PDB structure and compute a spatial center on the "
       + "main co-crystallised ligand.",
     pr_compartir_comunidad: "Share with the community",
+    pr_compartir_comunidad_ayuda_p1:
+      "When checked, this receptor is no longer private and becomes visible to other MolDesign accounts on this same computer (it appears under 'Your receptors' credited to your username and in the local Community section).",
+    pr_compartir_comunidad_ayuda_p2:
+      "MolDesign works offline: enabling this option does not upload the file or your data to the internet or external servers; everything stays in this computer's local database.",
+    pr_compartir_comunidad_ayuda_p3:
+      "If left unchecked, only the account that uploaded the structure can see and use it.",
     pr_cerrar_subida: "Close receptor upload",
     // ── Subida de un receptor propio: tres caminos ──
     pr_rp_camino_titulo:
