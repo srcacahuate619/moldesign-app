@@ -1,5 +1,5 @@
 {
- "generado_en": "2026-12-23T16:16:34.894481+00:00",
+ "generado_en": "2026-12-24T09:46:04.740023+00:00",
  "generador": "scripts/build_registro_cientifico.py",
  "advertencia": "El cociente GO/NO_GO del manifest NO es una tasa de aciertos: mezcla prerregistros -sellados GO al declararse-, mediciones sin gate y experimentos con gate real. Esta vista separa las tres poblaciones.",
  "categorias": {
@@ -13,12 +13,12 @@
  "conteo": {
   "hallazgo": 33,
   "refutacion": 34,
-  "medicion": 47,
+  "medicion": 48,
   "prerregistro": 42,
   "corrigendum": 13,
   "inconcluso": 24
  },
- "total": 193,
+ "total": 194,
  "con_paper": 104,
  "destacados": {
   "hallazgo": [
@@ -7557,6 +7557,44 @@
    "tiene_paper": true,
    "titulo": "¿Deciden por el usuario los cortes de 8 y 6 Å de Preparación? Faltó denominador para saberlo",
    "entradilla": "Preparación se abstiene ante un hueco a 8 Å del ligando y pide revisión ante una especie a 6 Å, dos números elegidos a mano. Se midió cuántas decisiones cambian al moverlos un ångström; 109 entradas del catálogo no tienen ligando del cristal y el experimento no llegó a su mínimo."
+  },
+  {
+   "id": "VINA-DET-01",
+   "categoria": "medicion",
+   "etiquetas": [],
+   "decision": "GO",
+   "hipotesis": "Con el mismo receptor preparado (5TUN), ligando preparado (E6C), caja y semilla 42, AutoDock Vina 1.2.7 produce salidas idénticas byte a byte independientemente de --cpu en {0, 1, 12} para exhaustividad 8 y 32.",
+   "protocolo": "backend/audits/VALIDACION_EN_SERVIDOR.md (Bloque 2) y scripts/artifacts_science/VINA-DET-01/README.md — 60 corridas: exh in {8, 32} x cpu in {0, 1, 12}, 10 repeticiones por celda, semilla 42.",
+   "gate": "Medición descriptiva sin gates de decisión: verifica reproducibilidad byte a byte de AutoDock Vina 1.2.7 en 60 corridas (exh in {8, 32} x cpu in {0, 1, 12}, semilla 42).",
+   "razonamiento": "SELLO RETROACTIVO (2026-12-24, remediación auditoría 1.0.4 C15) sobre artefactos intactos medidos el 2026-09-19 (commit c73303fc4b3f02d37e9ad15d782ef8f702425b22). Ningún byte de los artefactos originales fue modificado. Resultado medido: 60/60 corridas válidas reducidas exactamente a 2 hashes SHA-256 distintos (uno para exh=8, otro para exh=32; rango top-1 = 0.0 kcal/mol), idénticos byte a byte para --cpu in {0, 1, 12}. Límite declarado: un único ligando (E6C), un único receptor (5TUN), Windows 11 AMD64 12 hilos y Vina 1.2.7; no generaliza sin remedir a Linux ni a otros sistemas.",
+   "sellado_en": "2026-12-24T09:50:00+00:00",
+   "creado_en": "2026-09-19T16:22:33.223890+00:00",
+   "duracion_s": 3538.58,
+   "semillas": 42,
+   "git": {
+    "rama": "main",
+    "commit": "c73303fc4b",
+    "sucio": false
+   },
+   "entorno": {
+    "os": "Windows",
+    "cpu": 12,
+    "ram_mb": 0,
+    "gpu": "unknown"
+   },
+   "n_hashes": 5,
+   "n_complejos": 60,
+   "n_fallos": 0,
+   "metricas": {
+    "experimento": "VINA-DET-01",
+    "pregunta": "¿Produce Vina la misma salida con la misma entrada y semilla?",
+    "fin_utc": "2026-09-19T17:21:31.802438+00:00"
+   },
+   "mantenimiento_sello": 0,
+   "reemplazado_por": null,
+   "tiene_paper": false,
+   "titulo": "VINA-DET-01",
+   "entradilla": null
   },
   {
    "id": "VISION-MOLECULAR-01",

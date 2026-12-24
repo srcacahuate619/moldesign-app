@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "experiment_id": "VINA-DET-01",
+  "hypothesis": "Con el mismo receptor preparado (5TUN), ligando preparado (E6C), caja y semilla 42, AutoDock Vina 1.2.7 produce salidas idénticas byte a byte independientemente de --cpu en {0, 1, 12} para exhaustividad 8 y 32.",
+  "protocol": "backend/audits/VALIDACION_EN_SERVIDOR.md (Bloque 2) y scripts/artifacts_science/VINA-DET-01/README.md — 60 corridas: exh in {8, 32} x cpu in {0, 1, 12}, 10 repeticiones por celda, semilla 42.",
+  "created_at": "2026-09-19T16:22:33.223890+00:00",
+  "started_at": "2026-09-19T16:22:33.223890+00:00",
+  "finished_at": "2026-09-19T17:21:31.802438+00:00",
+  "duration_seconds": 3538.58,
+  "status": "finished",
+  "git_state": {
+    "branch": "main",
+    "commit": "c73303fc4b3f02d37e9ad15d782ef8f702425b22",
+    "dirty": false
+  },
+  "environment": {
+    "os": "Windows",
+    "arch": "AMD64",
+    "cpu_count": 12,
+    "total_ram_mb": 0,
+    "gpu": "unknown"
+  },
+  "seeds": 42,
+  "dependencies": {
+    "python_version": "3.11.9",
+    "packages": []
+  },
+  "gate": {
+    "description": "Medición descriptiva sin gates de decisión: verifica reproducibilidad byte a byte de AutoDock Vina 1.2.7 en 60 corridas (exh in {8, 32} x cpu in {0, 1, 12}, semilla 42)."
+  },
+  "decision": "GO",
+  "decision_rationale": "SELLO RETROACTIVO (2026-12-24, remediación auditoría 1.0.4 C15) sobre artefactos intactos medidos el 2026-09-19 (commit c73303fc4b3f02d37e9ad15d782ef8f702425b22). Ningún byte de los artefactos originales fue modificado. Resultado medido: 60/60 corridas válidas reducidas exactamente a 2 hashes SHA-256 distintos (uno para exh=8, otro para exh=32; rango top-1 = 0.0 kcal/mol), idénticos byte a byte para --cpu in {0, 1, 12}. Límite declarado: un único ligando (E6C), un único receptor (5TUN), Windows 11 AMD64 12 hilos y Vina 1.2.7; no generaliza sin remedir a Linux ni a otros sistemas.",
+  "assets_hashes": {
+    "scripts/artifacts_science/VINA-DET-01/README.md": "fb0f73c57b3b504328ab5770f1213444227922d4e406cf5032add692e9c87b26",
+    "scripts/artifacts_science/VINA-DET-01/entorno.json": "6df7de6ae1a215deafe1c4c4fd8bd63973e2077c20152f2a1db5aef3e3ae6ed9",
+    "scripts/artifacts_science/VINA-DET-01/metrics.json": "8b16594cd18e96b826085a81f2bef2f604db66c46f56e1cffe105b56034bd5ca",
+    "scripts/artifacts_science/VINA-DET-01/per_complex.jsonl": "2463c9e297722f60a059965b6f8bcd95e124a5d40b60ebbd49ce2860674277e4",
+    "scripts/run_vinadet01_determinismo.py": "b6307a5b975f63c36cc8ba797563c836a589fdf73dfa3e6f9ba04e77a47b1bb5"
+  },
+  "sealed": true,
+  "sealed_at": "2026-12-24T09:50:00+00:00"
+}

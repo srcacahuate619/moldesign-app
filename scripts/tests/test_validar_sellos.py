@@ -146,3 +146,62 @@ def test_una_copia_conservada_que_git_convierte_es_un_fallo(arbol):
     arbol.escribir_gitattributes()
     assert f"{copia} -text" in (raiz / ".gitattributes").read_text(encoding="utf-8")
     assert arbol.con_conversion(arbol._activos_de_texto_fuera()) == []
+
+
+def test_c15_directorio_sin_manifest_no_declarado_falla(arbol):
+    """C15: una carpeta en artifacts_science/ sin manifest.json ya no pasa en silencio."""
+    huerfano = arbol.ARTEFACTOS / "EXP-SIN-SELLO"
+    huerfano.mkdir()
+    (huerfano / "metrics.json").write_bytes(b"{}\n")
+
+    totales, info = arbol.revisar()
+
+    assert totales["SIN_MANIFEST"] == 1
+    assert any(m.startswith("SIN_MANIFEST:") for m in info["fallos"]["EXP-SIN-SELLO"])
+
+
+def test_c15_directorio_sin_manifest_declarado_verifica_hashes_y_detecta_extras(arbol):
+    """Una carpeta histórica declarada valida si sus bytes coinciden y falla si cambia o añade archivos."""
+    hist = arbol.ARTEFACTOS / "PILOT-HIST"
+    hist.mkdir()
+    (hist / "metrics.json").write_bytes(b'{"ok": true}\n')
+    tabla = json.loads(arbol.TABLA.read_text(encoding="utf-8"))
+    tabla["directorios_sin_manifest"] = {
+        "PILOT-HIST": {
+            "categoria": "PILOTO_HISTORICO",
+            "motivo": "prueba",
+            "hashes_congelados": {
+                "artifacts/PILOT-HIST/metrics.json": _sha(b'{"ok": true}\n'),
+            },
+        }
+    }
+    arbol.TABLA.write_text(json.dumps(tabla), encoding="utf-8")
+
+    totales, info = arbol.revisar()
+    assert totales["SIN_MANIFEST_DECLARADO"] == 1
+    assert "PILOT-HIST" not in info["fallos"]
+
+    # Alterar un byte del archivo histórico falla.
+    (hist / "metrics.json").write_bytes(b'{"ok": false}\n')
+    _, info = arbol.revisar()
+    assert "DISTINTO: artifacts/PILOT-HIST/metrics.json" in info["fallos"]["PILOT-HIST"]
+
+    # Restaurar y añadir un fichero no declarado también falla.
+    (hist / "metrics.json").write_bytes(b'{"ok": true}\n')
+    (hist / "colado.txt").write_bytes(b"extra\n")
+    _, info = arbol.revisar()
+    assert "ARCHIVO_NO_DECLARADO: artifacts/PILOT-HIST/colado.txt" in info["fallos"]["PILOT-HIST"]
+
+
+def test_c15_excepcion_obsoleta_si_aparece_manifest_o_desaparece_directorio(arbol):
+    tabla = json.loads(arbol.TABLA.read_text(encoding="utf-8"))
+    tabla["directorios_sin_manifest"] = {
+        "EXP-1": {"categoria": "PILOTO_HISTORICO", "motivo": "obsoleta", "hashes_congelados": {}},
+        "FANTASMA": {"categoria": "PILOTO_HISTORICO", "motivo": "borrada", "hashes_congelados": {}},
+    }
+    arbol.TABLA.write_text(json.dumps(tabla), encoding="utf-8")
+
+    _, info = arbol.revisar()
+
+    assert any("EXCEPCION_OBSOLETA" in m for m in info["fallos"]["EXP-1"])
+    assert any("EXCEPCION_OBSOLETA" in m for m in info["fallos"]["FANTASMA"])

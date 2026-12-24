@@ -204,11 +204,6 @@ scripts/dedup_pose_union_medoid.py -text
 scripts/discover_dev_pids.py -text
 scripts/estadistica_fnd04.py -text
 scripts/experiment_manifest.py -text
-scripts/fep06pre/adjudicar.py -text
-scripts/fep06pre/generar_paquetes.py -text
-scripts/fep06pre2/adjudicar.py -text
-scripts/fep06pre2/comprobar_declaraciones.py -text
-scripts/fep06pre2/generar_paquetes.py -text
 scripts/fep09_analyze.py -text
 scripts/fep09_check_inputs.py -text
 scripts/fep09_finalize.py -text
@@ -295,12 +290,12 @@ scripts/run_rs14_selector_v2.py -text
 scripts/run_rs14r1_selector_sym.py -text
 scripts/run_vina_exh4.py -text
 scripts/run_vina_exh4_val.py -text
+scripts/run_vinadet01_determinismo.py -text
 scripts/ruta_c_fase1_5_v05.py -text
 scripts/sup02_total_score/medir.py -text
 scripts/sup03_validador/medir.py -text
 scripts/sup04_exhaustividad/campana.sh -text
 scripts/sup04_exhaustividad/medir.py -text
-scripts/fep06hum/generar_paquetes.py -text
 scripts/sup05_cortes/medir.py -text
 scripts/test_build_confirm_cohort.py -text
 scripts/test_dedup_pose_union.py -text

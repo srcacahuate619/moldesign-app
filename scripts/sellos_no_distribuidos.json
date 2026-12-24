@@ -127,5 +127,104 @@
       "motivo": "La remediación de fase 1 cambió preparer.py. La copia conserva exactamente el hash del activo re-sellado por PREP-01; se recuperó del commit 94c21b8. El productor anterior al mantenimiento sigue declarado en seal_maintenance[].previous_hash."
     }
   ],
-  "_doc_divergencias": "Ficheros sellados que siguen versionados pero cambiaron después del sello y no admiten maintain (se sellaron como dataset o modelo). El validador los comprueba contra la copia conservada, que tiene los bytes exactos del sello."
+  "_doc_divergencias": "Ficheros sellados que siguen versionados pero cambiaron después del sello y no admiten maintain (se sellaron como dataset o modelo). El validador los comprueba contra la copia conservada, que tiene los bytes exactos del sello.",
+  "_doc_directorios_sin_manifest": "Directorios históricos dentro de scripts/artifacts_science/ que no son experimentos sellados independientes (shards ya hasheados por un manifiesto padre, corridas parciales preservadas en otro manifiesto o pilotos exploratorios sin gate). Cualquier directorio nuevo sin manifest.json fuera de esta tabla falla scripts/validar_sellos.py --check; cada fichero listado en hashes_congelados se verifica por SHA-256 para impedir deriva silenciosa.",
+  "directorios_sin_manifest": {
+    "ENS-PILOT-01": {
+      "categoria": "PILOTO_HISTORICO",
+      "motivo": "Piloto exploratorio de diversidad del ensemble (2026-09-19, Bloque 1, sin gate ni ventaja medida; estado previo al arreglo de Meeko/macrociclos). Se conservan los bytes intactos sin promoverlo a registro sellado.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/ENS-PILOT-01/README.md": "f1dfb0221c21477d3e8e4bc861094a5850fa319c02142faa110a81f59624279e",
+        "scripts/artifacts_science/ENS-PILOT-01/entorno.json": "12b7b1fdf32d52476e907cebd90a2274e369c7e384e7c982136ddd310f378ed1",
+        "scripts/artifacts_science/ENS-PILOT-01/metrics.json": "65834003caf083e96be1a4b086db14ecde1f099868cad5715eb3b649d252f8b4",
+        "scripts/artifacts_science/ENS-PILOT-01/per_complex.jsonl": "32e3433f24ab1a5b6eb6e26b7e28a4f78bc9183c2cc437c834c1dc9de2100b5d"
+      }
+    },
+    "ENS-PILOT-02-POSTFIX": {
+      "categoria": "PILOTO_HISTORICO",
+      "motivo": "Repetición exploratoria del piloto ENS-PILOT-01 tras corregir el parseo de Meeko (sin gate confirmatorio; previo a ENS-PROD-01). Conservado por trazabilidad histórica.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/ENS-PILOT-02-POSTFIX/entorno.json": "2b85c85b0a1de59181a6efec1b84a9e14ef3224a8ed0eacd0d504e44bc448731",
+        "scripts/artifacts_science/ENS-PILOT-02-POSTFIX/metrics.json": "1cb70a1b835e1c6bd02e523f2b214e3230b6c4d4c25dd91882559140c53b5f9e",
+        "scripts/artifacts_science/ENS-PILOT-02-POSTFIX/per_complex.jsonl": "4f9c3e3c55040f5c96ab2fb80f71a74bf532ddd58506b0eed7e3c137e14e9e3f"
+      }
+    },
+    "MF-33-B-RET": {
+      "categoria": "PARCIAL_PRESERVADO_EN_PARTIAL",
+      "sellado_por": "MF-33-B-RET-PARTIAL",
+      "motivo": "Corrida incompleta (43/48 registros) cuyo registro forense sellado vive en MF-33-B-RET-PARTIAL y cuya repetición válida es MF-33-B-RET-R1.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/MF-33-B-RET/per_complex.jsonl": "e49f45cceb7fa015d344ef7343a2596ecf1dfad89745af77223c9588169c7d43"
+      }
+    },
+    "PROD-PV-H-01-COBERTURA": {
+      "categoria": "INSUMO_SELLADO_EN_PADRE",
+      "sellado_por": "PROD-PV-H-01",
+      "motivo": "Salida auxiliar de cobertura cuyo metrics.json ya está sellado como dataset_hashes en PROD-PV-H-01 y PROD-PV-H-01-PRE.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/PROD-PV-H-01-COBERTURA/failures.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "scripts/artifacts_science/PROD-PV-H-01-COBERTURA/metrics.json": "29529a4761ccfd07b6255edf986d325e4e84ff9d88977b0b6aef7695ca9d0aaa",
+        "scripts/artifacts_science/PROD-PV-H-01-COBERTURA/per_complex.jsonl": "70212db22ce98c30f8d1974a46de5b32b5151eea9947f2cd75e2500fb8f5ccce"
+      }
+    },
+    "PROD-PV-H-01-TECNICO": {
+      "categoria": "PRUEBA_TECNICA_HISTORICA",
+      "sellado_por": "PROD-PV-H-01",
+      "motivo": "Prueba técnica intermedia previa al cierre sellado de PROD-PV-H-01 (2026-08-23).",
+      "hashes_congelados": {
+        "scripts/artifacts_science/PROD-PV-H-01-TECNICO/failures.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "scripts/artifacts_science/PROD-PV-H-01-TECNICO/metrics.json": "49b034127a921ce3848b0b21cd838701a474e3fe771c8fc9775f9111ebc17962",
+        "scripts/artifacts_science/PROD-PV-H-01-TECNICO/per_complex.jsonl": "3716afe85411f8afd3bd245b134d481003a25ef09c351c8428cd9189d70a980d"
+      }
+    },
+    "RS-03-PARAM-B-RE": {
+      "categoria": "REINTENTO_PARCIAL_HISTORICO",
+      "sellado_por": "RS-03-PARAM-B",
+      "motivo": "Carpeta intermedia de reintento de RS-03-PARAM-B conservada por trazabilidad histórica.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/RS-03-PARAM-B-RE/failures.jsonl": "da75c2eecf11ca53951033874f7ae1e622d9d801d432a5734f4fa1f0c3cf723d",
+        "scripts/artifacts_science/RS-03-PARAM-B-RE/per_complex.jsonl": "cd43dea45ebcac490c9b6edaf01a34271175f4baad1045b003c0d816515f4638"
+      }
+    },
+    "RS-03-PARAM-B-S1": {
+      "categoria": "SHARD_SELLADO_EN_PADRE",
+      "sellado_por": "RS-03-PARAM-B",
+      "motivo": "Shard 1 de 4 de RS-03-PARAM-B; sus 3 ficheros están sellados en RS-03-PARAM-B/manifest.json.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/RS-03-PARAM-B-S1/failures.jsonl": "7916e2a533ea5fdca6cfb31ec4920c34e594b5a4b233126b21479259f368abe4",
+        "scripts/artifacts_science/RS-03-PARAM-B-S1/metrics.json": "37e8160682cddfde04ea06bda8ff43bc5f3ef1a2e761ea065609044af93b561e",
+        "scripts/artifacts_science/RS-03-PARAM-B-S1/per_complex.jsonl": "6ade38cf9913f68fa97b140280b38d166a2e4ad83afc16d8719e11f5699b05a9"
+      }
+    },
+    "RS-03-PARAM-B-S2": {
+      "categoria": "SHARD_SELLADO_EN_PADRE",
+      "sellado_por": "RS-03-PARAM-B",
+      "motivo": "Shard 2 de 4 de RS-03-PARAM-B; sus 3 ficheros están sellados en RS-03-PARAM-B/manifest.json.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/RS-03-PARAM-B-S2/failures.jsonl": "3adaf105399f7d612c7ea7d81071a9f4d26fd8e8ea8b3ecb7fbac2979f0fcd7d",
+        "scripts/artifacts_science/RS-03-PARAM-B-S2/metrics.json": "f9bace0ca7dc4f36f3d74fd41b6ba0fc89ab51781b7e216768b9bfae05eba8e0",
+        "scripts/artifacts_science/RS-03-PARAM-B-S2/per_complex.jsonl": "5a6fcf662a989ef7bce44fdee9c4f34891bf40f8d66974e94b1ef729ac68d8bb"
+      }
+    },
+    "RS-03-PARAM-B-S3": {
+      "categoria": "SHARD_SELLADO_EN_PADRE",
+      "sellado_por": "RS-03-PARAM-B",
+      "motivo": "Shard 3 de 4 de RS-03-PARAM-B; sus 3 ficheros están sellados en RS-03-PARAM-B/manifest.json.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/RS-03-PARAM-B-S3/failures.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "scripts/artifacts_science/RS-03-PARAM-B-S3/metrics.json": "5e49a2561866b6cfaf3f3e682b34c8451f75c0d4b78a912fdc71797e66e39ed7",
+        "scripts/artifacts_science/RS-03-PARAM-B-S3/per_complex.jsonl": "e7d171acf1a8882f58d9df4dda119c2c0ac7561b7622a6cb0efceea9c04d12a3"
+      }
+    },
+    "RS-03-PARAM-B-S4": {
+      "categoria": "SHARD_SELLADO_EN_PADRE",
+      "sellado_por": "RS-03-PARAM-B",
+      "motivo": "Shard 4 de 4 de RS-03-PARAM-B; sus 3 ficheros están sellados en RS-03-PARAM-B/manifest.json.",
+      "hashes_congelados": {
+        "scripts/artifacts_science/RS-03-PARAM-B-S4/failures.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "scripts/artifacts_science/RS-03-PARAM-B-S4/metrics.json": "4134689274c40a5c6140ffc4ffe7220b11dde3822206d4303e28414fa0962835",
+        "scripts/artifacts_science/RS-03-PARAM-B-S4/per_complex.jsonl": "b7f06dd249564f8d1242c512422515d9002c89395233413438b98cd276f7c568"
+      }
+    }
+  }
 }

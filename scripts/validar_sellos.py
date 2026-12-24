@@ -83,14 +83,55 @@ def revisar(detalle: bool = False) -> tuple[Counter, dict]:
     declaracion = json.loads(TABLA.read_text(encoding="utf-8"))
     tabla = declaracion["entradas"]
     divergencias = {(d["experimento"], d["ruta"]): d for d in declaracion.get("divergencias_declaradas", [])}
+    sin_manifest_declarados: dict[str, dict] = declaracion.get("directorios_sin_manifest", {})
     esquema = em._load_schema()
     base = em._git_toplevel()
     totales: Counter = Counter()
     fallos: dict = defaultdict(list)
     no_distribuidos: Counter = Counter()
     maintained_experiments: set[str] = set()
-    for manifest_path in sorted(ARTEFACTOS.glob("*/manifest.json")):
-        exp = manifest_path.parent.name
+    vistos_sin_manifest: set[str] = set()
+    # C15 (auditoría 1.0.4): iterar TODOS los subdirectorios de artifacts_science/,
+    # no sólo los que tienen manifest.json, para que una carpeta sin sellar nunca
+    # quede en punto ciego.
+    for exp_dir in sorted(p for p in ARTEFACTOS.iterdir() if p.is_dir()):
+        exp = exp_dir.name
+        manifest_path = exp_dir / "manifest.json"
+        if not manifest_path.is_file():
+            vistos_sin_manifest.add(exp)
+            decl = sin_manifest_declarados.get(exp)
+            if decl is None:
+                totales["SIN_MANIFEST"] += 1
+                fallos[exp].append(
+                    "SIN_MANIFEST: directorio en artifacts_science/ sin manifest.json ni declaración explícita"
+                )
+                continue
+            totales["SIN_MANIFEST_DECLARADO"] += 1
+            congelados = decl.get("hashes_congelados") or {}
+            rutas_en_disco = {
+                f.relative_to(RAIZ).as_posix()
+                for f in exp_dir.rglob("*")
+                if f.is_file()
+            }
+            for guardada, esperado in congelados.items():
+                norm = guardada.replace("\\", "/")
+                resuelta = RAIZ / norm
+                if not resuelta.is_file():
+                    totales["AUSENTE"] += 1
+                    fallos[exp].append(f"AUSENTE: {norm}")
+                elif em._sha256_file(str(resuelta)) == esperado:
+                    totales["VERIFICADO"] += 1
+                else:
+                    totales["DISTINTO"] += 1
+                    fallos[exp].append(f"DISTINTO: {norm}")
+            for extra in sorted(rutas_en_disco - {k.replace("\\", "/") for k in congelados}):
+                totales["DISTINTO"] += 1
+                fallos[exp].append(f"ARCHIVO_NO_DECLARADO: {extra}")
+            continue
+        if exp in sin_manifest_declarados:
+            fallos[exp].append(
+                "EXCEPCION_OBSOLETA: declarado en directorios_sin_manifest pero ya tiene manifest.json"
+            )
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         errores: list[str] = []
         em._validate(manifest, esquema, "$", errores)
@@ -151,6 +192,11 @@ def revisar(detalle: bool = False) -> tuple[Counter, dict]:
                 else:
                     totales["DISTINTO"] += 1
                     fallos[exp].append(f"DISTINTO: {guardada}")
+    for exp_decl in sorted(set(sin_manifest_declarados) - vistos_sin_manifest):
+        if not (ARTEFACTOS / exp_decl).is_dir():
+            fallos[exp_decl].append(
+                "EXCEPCION_OBSOLETA: declarado en directorios_sin_manifest pero el directorio no existe"
+            )
     return totales, {
         "fallos": dict(fallos), "no_distribuidos": dict(no_distribuidos),
         "experimentos_mantenidos": len(maintained_experiments),
@@ -223,7 +269,9 @@ def main() -> int:
     # Un fichero sellado que git convierte valida aquí y falla en un clon con otro core.autocrlf.
     for ruta in con_conversion(_activos_de_texto_fuera()):
         fallos.setdefault("(.gitattributes)", []).append(f"SIN_-text: {ruta} (python scripts/validar_sellos.py --gitattributes)")
-    print(f"sellados {totales['sellados']} (sin sellar {totales['sin_sellar']}); ficheros: "
+    print(f"sellados {totales['sellados']} (sin sellar {totales['sin_sellar']}, "
+          f"sin manifest declarados {totales['SIN_MANIFEST_DECLARADO']}, "
+          f"sin manifest sin declarar {totales['SIN_MANIFEST']}); ficheros: "
           f"verificados {totales['VERIFICADO']}, mantenidos {totales['MANTENIDO']} "
           f"({totales['eventos_mantenimiento']} eventos en {info['experimentos_mantenidos']} experimentos), "
           f"verificados vía gz {totales['VERIFICADO_GZ']}, "
