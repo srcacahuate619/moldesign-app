@@ -205,3 +205,151 @@ async def test_startup_never_stamps_schema_after_a_failed_migration(tmp_path, mo
         await db_mod.create_all_tables()
 
     assert engine_requested is False
+
+
+def test_migration_creates_readable_pre_migration_backup_and_rotates(tmp_path):
+    """BD-1: antes de alterar el esquema se crea un respaldo SQLite íntegro y rotado."""
+    db_path = tmp_path / "legacy-backup.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE evaluation_results (id TEXT, celery_task_id TEXT)")
+        conn.execute("INSERT INTO evaluation_results VALUES ('r1', 'job-1')")
+
+    # Pre-poblar 4 backups antiguos para comprobar rotación a máximo 3.
+    for i in range(4):
+        stale = tmp_path / f"{db_path.name}.pre-v0-to-v31-2026010{i}T000000Z.bak"
+        stale.write_bytes(b"old")
+
+    db_mod._migrate_sqlite_db(db_path)
+
+    backups = sorted(tmp_path.glob(f"{db_path.name}.pre-*.bak"))
+    assert len(backups) == db_mod._MIGRATION_BACKUP_KEEP
+    newest = max(backups, key=lambda p: (p.stat().st_mtime, p.name))
+    with sqlite3.connect(newest) as bconn:
+        cols = {row[1] for row in bconn.execute("PRAGMA table_info(evaluation_results)")}
+        rows = bconn.execute("SELECT id, celery_task_id FROM evaluation_results").fetchall()
+    assert "task_id" not in cols
+    assert rows == [("r1", "job-1")]
+
+
+def test_migration_rolls_back_alter_table_atomically_on_mid_migration_failure(tmp_path):
+    """BD-1: con isolation_level=None + BEGIN IMMEDIATE un fallo revierte también el ALTER TABLE."""
+    db_path = tmp_path / "atomic-rollback.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE evaluation_results (id TEXT, celery_task_id TEXT)")
+        conn.execute("INSERT INTO evaluation_results VALUES ('r1', 'job-1')")
+        # Un trigger que dispara durante el backfill posterior al ALTER TABLE.
+        conn.execute(
+            "CREATE TRIGGER fail_backfill BEFORE UPDATE ON evaluation_results "
+            "BEGIN SELECT RAISE(ABORT, 'fallo simulado en backfill'); END;"
+        )
+
+    with pytest.raises(RuntimeError, match="No se pudo migrar"):
+        db_mod._migrate_sqlite_db(db_path)
+
+    with sqlite3.connect(db_path) as conn:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(evaluation_results)")}
+        steps_table = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='migration_steps'"
+        ).fetchone()
+    # El ALTER TABLE de task_id también se revirtió por completo.
+    assert "task_id" not in cols
+    assert steps_table is None
+
+
+def test_v29_recovers_if_column_existed_from_interrupted_v28_and_stays_idempotent(tmp_path):
+    """BD-1: si v28 tenía `saved_at` sin `migration_steps`, el relleno se ejecuta y se sella."""
+    from tests.test_moldex_guarda_corridas import _base_v28
+
+    db_path = tmp_path / "interrupted-v28.db"
+    _base_v28(db_path)
+    # Simula un fallo previo al parche: ALTER TABLE dejó las columnas pero schema_version sigue en 28.
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("ALTER TABLE evaluation_runs ADD COLUMN saved_at TEXT DEFAULT NULL")
+        conn.execute("ALTER TABLE evaluation_runs ADD COLUMN saved_name TEXT DEFAULT NULL")
+        conn.execute("CREATE TABLE schema_meta (schema_version INTEGER NOT NULL, applied_at TEXT NOT NULL)")
+        conn.execute("INSERT INTO schema_meta VALUES (28, '2026-10-01T00:00:00+00:00')")
+        conn.commit()
+
+    db_mod._migrate_sqlite_db(db_path)
+
+    with sqlite3.connect(db_path) as conn:
+        guardadas = dict(conn.execute(
+            "SELECT task_id, saved_name FROM evaluation_runs WHERE saved_at IS NOT NULL"
+        ).fetchall())
+        steps = {row[0] for row in conn.execute("SELECT step_name FROM migration_steps")}
+    assert guardadas == {"vigente-guardada": "guardada"}
+    assert db_mod._STEP_V29_MOLDEX_FICHAS in steps
+
+    # El usuario borra la ficha en Moldex; un segundo arranque NO debe resucitarla.
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE evaluation_runs SET saved_at = NULL, saved_name = NULL")
+        conn.commit()
+    db_mod._migrate_sqlite_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        restored = conn.execute(
+            "SELECT COUNT(*) FROM evaluation_runs WHERE saved_at IS NOT NULL"
+        ).fetchone()[0]
+    assert restored == 0
+
+
+def test_v29_already_migrated_db_without_migration_steps_does_not_resurrect(tmp_path):
+    """Una base ya sellada en v29+ antes de existir migration_steps no resucita fichas borradas."""
+    from tests.test_moldex_guarda_corridas import _base_v28
+
+    db_path = tmp_path / "already-v31.db"
+    _base_v28(db_path)
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("ALTER TABLE evaluation_runs ADD COLUMN saved_at TEXT DEFAULT NULL")
+        conn.execute("ALTER TABLE evaluation_runs ADD COLUMN saved_name TEXT DEFAULT NULL")
+        conn.execute("CREATE TABLE schema_meta (schema_version INTEGER NOT NULL, applied_at TEXT NOT NULL)")
+        conn.execute(
+            "INSERT INTO schema_meta VALUES (?, '2026-12-01T00:00:00+00:00')",
+            (db_mod.SCHEMA_VERSION,),
+        )
+        conn.commit()
+
+    db_mod._migrate_sqlite_db(db_path)
+
+    with sqlite3.connect(db_path) as conn:
+        n = conn.execute(
+            "SELECT COUNT(*) FROM evaluation_runs WHERE saved_at IS NOT NULL"
+        ).fetchone()[0]
+        steps = {row[0] for row in conn.execute("SELECT step_name FROM migration_steps")}
+    assert n == 0
+    assert db_mod._STEP_V29_MOLDEX_FICHAS in steps
+
+
+def test_future_schema_version_refuses_to_open_or_migrate(tmp_path):
+    """BD-1: una base más nueva que SCHEMA_VERSION falla cerrado sin crear backups ni migrar."""
+    db_path = tmp_path / "future.db"
+    future_version = db_mod.SCHEMA_VERSION + 5
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE schema_meta (schema_version INTEGER NOT NULL, applied_at TEXT NOT NULL)")
+        conn.execute(
+            "INSERT INTO schema_meta VALUES (?, '2027-01-01T00:00:00+00:00')",
+            (future_version,),
+        )
+        conn.commit()
+
+    with pytest.raises(RuntimeError, match="más nueva que la soportada"):
+        db_mod._migrate_sqlite_db(db_path)
+
+    assert list(tmp_path.glob(f"{db_path.name}.pre-*.bak")) == []
+
+
+@pytest.mark.asyncio
+async def test_stamp_schema_version_rejects_future_version(tmp_path):
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'future_stamp.db'}")
+    try:
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql(
+                "CREATE TABLE schema_meta (schema_version INTEGER NOT NULL, applied_at TEXT NOT NULL)"
+            )
+            await conn.exec_driver_sql(
+                f"INSERT INTO schema_meta VALUES ({db_mod.SCHEMA_VERSION + 2}, '2027-01-01T00:00:00+00:00')"
+            )
+        with pytest.raises(RuntimeError, match="más nueva que la soportada"):
+            async with engine.begin() as conn:
+                await db_mod._stamp_schema_version(conn)
+    finally:
+        await engine.dispose()

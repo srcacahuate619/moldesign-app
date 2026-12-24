@@ -478,11 +478,96 @@ async def check_database_health() -> dict[str, Any]:
         ) from e
 
 
+_MIGRATION_BACKUP_KEEP = 3
+_STEP_V29_MOLDEX_FICHAS = "v29_moldex_fichas_por_corrida"
+
+
+def _backup_sqlite_before_migration(
+    src_conn,
+    db_path: Path,
+    stored_version: int | None,
+) -> Path:
+    """Crea una copia consistente (API .backup de SQLite) antes de alterar el esquema.
+
+    La escritura es atómica (archivo temporal en la misma carpeta + os.replace) y
+    conserva como máximo ``_MIGRATION_BACKUP_KEEP`` copias previas para no llenar disco.
+    """
+    import sqlite3
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    from_tag = f"v{stored_version}" if stored_version is not None else "v0"
+    backup_path = db_path.parent / f"{db_path.name}.pre-{from_tag}-to-v{SCHEMA_VERSION}-{stamp}.bak"
+    tmp_path = db_path.parent / f".{backup_path.name}.tmp.{os.getpid()}"
+
+    dst_conn = sqlite3.connect(str(tmp_path))
+    try:
+        src_conn.backup(dst_conn)
+    except Exception:
+        dst_conn.close()
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    else:
+        dst_conn.close()
+
+    os.replace(tmp_path, backup_path)
+
+    existing_backups = sorted(
+        db_path.parent.glob(f"{db_path.name}.pre-*.bak"),
+        key=lambda p: (p.stat().st_mtime, p.name),
+    )
+    for stale in existing_backups[:-_MIGRATION_BACKUP_KEEP]:
+        try:
+            stale.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    log.info(
+        "sqlite_backup_previo_a_migracion",
+        db_path=str(db_path),
+        backup_path=str(backup_path),
+    )
+    return backup_path
+
+
+def _read_stored_schema_version(cursor) -> int | None:
+    """Lee schema_meta.schema_version si la tabla existe; None si aún no está sellada."""
+    cursor.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_meta'"
+    )
+    if not cursor.fetchone():
+        return None
+    cursor.execute("SELECT schema_version FROM schema_meta LIMIT 1")
+    row = cursor.fetchone()
+    return int(row[0]) if row is not None and row[0] is not None else None
+
+
+def _read_completed_migration_steps(cursor) -> set[str]:
+    """Lee los pasos de migración registrados en migration_steps (si la tabla existe)."""
+    cursor.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='migration_steps'"
+    )
+    if not cursor.fetchone():
+        return set()
+    cursor.execute("SELECT step_name FROM migration_steps")
+    return {str(row[0]) for row in cursor.fetchall()}
+
+
 def _migrate_sqlite_db(db_path: Path) -> None:
     """
     Compara las columnas de los modelos SQLAlchemy (Base.metadata) con las tablas
-    reales de SQLite y añade de forma dinámica cualquier columna faltante.
-    Esto previene caídas por desincronización de esquemas locales sin Alembic en desktop.
+    reales de SQLite y añade de forma atómica cualquier columna faltante.
+
+    Garantías (auditoría 1.0.4 · BD-1):
+    - Rechaza abrir/migrar una base con ``schema_version > SCHEMA_VERSION``.
+    - Crea copia de seguridad atómica antes de aplicar cambios estructurales.
+    - Ejecuta DDL (``ALTER TABLE``) y rellenos de datos dentro de una única
+      transacción ``BEGIN IMMEDIATE`` (``isolation_level=None``) para que un
+      fallo revierta tanto columnas como datos.
+    - Persiste pasos no idempotentes (v29) en la tabla ``migration_steps`` para
+      recuperarse de interrupciones sin resucitar fichas en arranques posteriores.
     """
     import json
     import sqlite3
@@ -492,34 +577,43 @@ def _migrate_sqlite_db(db_path: Path) -> None:
         return
 
     log.info("Iniciando verificación de esquema SQLite", db_path=str(db_path))
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), isolation_level=None)
     cursor = conn.cursor()
-    # Columnas que ESTA migración acaba de crear. Un relleno de datos que no es
-    # idempotente (v29) sólo debe correr cuando su columna es nueva: repetirlo en
-    # cada arranque resucitaría fichas que el usuario ya no guardó.
-    added_columns: set[tuple[str, str]] = set()
 
     try:
+        stored_version = _read_stored_schema_version(cursor)
+        if stored_version is not None and stored_version > SCHEMA_VERSION:
+            log.error(
+                "schema_version_mas_nueva_rechazada",
+                version_en_db=stored_version,
+                version_soportada=SCHEMA_VERSION,
+                db_path=str(db_path),
+            )
+            raise RuntimeError(
+                f"La base SQLite tiene versión de esquema {stored_version}, más nueva que la "
+                f"soportada por esta versión de MolDesign ({SCHEMA_VERSION}). Actualiza la "
+                f"aplicación antes de abrirla para no corromper datos."
+            )
+
+        completed_steps = _read_completed_migration_steps(cursor)
+
+        # Inspección previa (sólo lectura) para decidir si hace falta backup y migración.
+        pending_alters: list[tuple[str, str, str]] = []
+        existing_tables: set[str] = set()
         for table_name, table_obj in Base.metadata.tables.items():
-            # Verificar si la tabla existe
             cursor.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
                 (table_name,),
             )
             if not cursor.fetchone():
                 continue
-
-            # Obtener columnas existentes en SQLite
+            existing_tables.add(table_name)
             cursor.execute(f"PRAGMA table_info({table_name})")
             existing_cols = {row[1].lower() for row in cursor.fetchall()}
-
-            # Verificar si faltan columnas del modelo
             for col in table_obj.columns:
                 col_name = col.name
                 if col_name.lower() in existing_cols:
                     continue
-
-                # Determinar tipo SQLite
                 sqlite_type = "TEXT"
                 if isinstance(col.type, (Integer, Boolean)):
                     sqlite_type = "INTEGER"
@@ -527,16 +621,43 @@ def _migrate_sqlite_db(db_path: Path) -> None:
                     sqlite_type = "REAL"
                 elif isinstance(col.type, LargeBinary):
                     sqlite_type = "BLOB"
+                pending_alters.append((table_name, col_name, sqlite_type))
 
-                alter_query = f"ALTER TABLE {table_name} ADD COLUMN {col_name} {sqlite_type} DEFAULT NULL"
-                log.warning(
-                    "Migrando esquema SQLite: agregando columna faltante",
-                    table=table_name,
-                    column=col_name,
-                    type=sqlite_type,
-                )
-                cursor.execute(alter_query)
-                added_columns.add((table_name, col_name))
+        adding_saved_at = any(
+            t == "evaluation_runs" and c == "saved_at" for t, c, _ in pending_alters
+        )
+        v29_pending = (
+            "evaluation_runs" in existing_tables
+            and _STEP_V29_MOLDEX_FICHAS not in completed_steps
+            and (
+                adding_saved_at
+                or (stored_version is not None and stored_version < 29)
+            )
+        )
+        needs_backup = bool(pending_alters or v29_pending or (stored_version is not None and stored_version < SCHEMA_VERSION))
+        if needs_backup and db_path.stat().st_size > 0:
+            _backup_sqlite_before_migration(conn, db_path, stored_version)
+
+        cursor.execute("BEGIN IMMEDIATE")
+        cursor.execute(
+            "CREATE TABLE IF NOT EXISTS migration_steps ("
+            " step_name TEXT PRIMARY KEY,"
+            " applied_at TEXT NOT NULL"
+            ")"
+        )
+
+        # Columnas que ESTA migración acaba de crear dentro de esta transacción atómica.
+        added_columns: set[tuple[str, str]] = set()
+        for table_name, col_name, sqlite_type in pending_alters:
+            alter_query = f"ALTER TABLE {table_name} ADD COLUMN {col_name} {sqlite_type} DEFAULT NULL"
+            log.warning(
+                "Migrando esquema SQLite: agregando columna faltante",
+                table=table_name,
+                column=col_name,
+                type=sqlite_type,
+            )
+            cursor.execute(alter_query)
+            added_columns.add((table_name, col_name))
 
         # C-08 / schema v3: ``celery_task_id`` sólo era el ID del dispatcher
         # local. SQLite no tiene RENAME COLUMN portable para todas las bases
@@ -574,26 +695,43 @@ def _migrate_sqlite_db(db_path: Path) -> None:
             # v29: lo que Moldex mostraba hasta ahora era la proyección vigente
             # de cada molécula guardada. Se conserva exactamente eso, ahora como
             # una ficha de corrida: la corrida cuyo task_id es el de la
-            # proyección. Una molécula guardada cuya proyección no tiene
-            # snapshot (anterior a v11) sigue apareciendo por la vía heredada.
+            # proyección. El guardia vive en `migration_steps` (persistente y
+            # dentro de la misma transacción) para recuperarse si falló tras el
+            # ALTER, sin resucitar fichas quitadas en arranques posteriores.
             cursor.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table' "
                 "AND name IN ('molecules', 'evaluation_results')"
             )
-            if ("evaluation_runs", "saved_at") in added_columns and cursor.fetchone()[0] == 2:
-                cursor.execute(
-                    "UPDATE evaluation_runs SET "
-                    "saved_at = COALESCE((SELECT m.updated_at FROM molecules m "
-                    "WHERE m.id = evaluation_runs.molecule_id), CURRENT_TIMESTAMP), "
-                    "saved_name = (SELECT m.name FROM molecules m "
-                    "WHERE m.id = evaluation_runs.molecule_id) "
-                    "WHERE saved_at IS NULL AND status = 'SUCCESS' AND EXISTS ("
-                    "SELECT 1 FROM evaluation_results r "
-                    "JOIN molecules m ON m.id = r.molecule_id "
-                    "WHERE r.molecule_id = evaluation_runs.molecule_id "
-                    "AND m.is_saved = 1 AND r.task_id = evaluation_runs.task_id)"
+            has_moldex_tables = cursor.fetchone()[0] == 2
+            if _STEP_V29_MOLDEX_FICHAS not in completed_steps:
+                should_run_v29 = (
+                    ("evaluation_runs", "saved_at") in added_columns
+                    or (stored_version is not None and stored_version < 29)
                 )
-                log.info("sqlite_moldex_fichas_por_corrida", filas=cursor.rowcount)
+                if should_run_v29 and has_moldex_tables:
+                    cursor.execute(
+                        "UPDATE evaluation_runs SET "
+                        "saved_at = COALESCE((SELECT m.updated_at FROM molecules m "
+                        "WHERE m.id = evaluation_runs.molecule_id), CURRENT_TIMESTAMP), "
+                        "saved_name = (SELECT m.name FROM molecules m "
+                        "WHERE m.id = evaluation_runs.molecule_id) "
+                        "WHERE saved_at IS NULL AND status = 'SUCCESS' AND EXISTS ("
+                        "SELECT 1 FROM evaluation_results r "
+                        "JOIN molecules m ON m.id = r.molecule_id "
+                        "WHERE r.molecule_id = evaluation_runs.molecule_id "
+                        "AND m.is_saved = 1 AND r.task_id = evaluation_runs.task_id)"
+                    )
+                    log.info("sqlite_moldex_fichas_por_corrida", filas=cursor.rowcount)
+                    cursor.execute(
+                        "INSERT INTO migration_steps (step_name, applied_at) VALUES (?, ?)",
+                        (_STEP_V29_MOLDEX_FICHAS, datetime.now(UTC).isoformat()),
+                    )
+                elif stored_version is not None and stored_version >= 29 and "saved_at" in run_columns:
+                    # Base ya migrada a v29+ antes de existir `migration_steps`: sellar el paso sin re-ejecutar.
+                    cursor.execute(
+                        "INSERT INTO migration_steps (step_name, applied_at) VALUES (?, ?)",
+                        (_STEP_V29_MOLDEX_FICHAS, datetime.now(UTC).isoformat()),
+                    )
 
         # Sprint 3 / contrato receptor: una recalibración histórica escribió
         # para 7E2Y la cadena A y el centro de la proteína G, aunque el target
@@ -656,10 +794,16 @@ def _migrate_sqlite_db(db_path: Path) -> None:
                 "La migración dejó columnas pendientes: " + ", ".join(missing_columns)
             )
 
-        conn.commit()
+        cursor.execute("COMMIT")
         log.info("Migración de esquema SQLite completada exitosamente")
     except Exception as e:
-        conn.rollback()
+        if conn.in_transaction:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
+        if isinstance(e, RuntimeError) and "más nueva que la soportada" in str(e):
+            raise
         log.error("Error durante la migración del esquema SQLite", error=str(e))
         raise RuntimeError(
             "No se pudo migrar la base SQLite; no se actualizará su versión de esquema."
@@ -676,9 +820,8 @@ async def _stamp_schema_version(conn: AsyncConnection) -> None:
 
     - DB nueva o sin sello: INSERT de SCHEMA_VERSION con timestamp.
     - DB con sello menor: log.warning con el delta y actualiza el sello.
-      NO auto-migra datos arbitrarios — desktop no tiene runner de
-      migraciones; los cambios estructurales pasan por create_all
-      (columnas aditivas) o SQL manual documentado (ver SCHEMA_VERSION).
+    - DB con sello mayor que SCHEMA_VERSION: error explícito (fail closed) para
+      impedir abrir o degradar silenciosamente una base creada por una versión posterior.
     """
     await conn.execute(text(
         "CREATE TABLE IF NOT EXISTS schema_meta ("
@@ -699,6 +842,17 @@ async def _stamp_schema_version(conn: AsyncConnection) -> None:
         log.info("schema_version_sellada", version=SCHEMA_VERSION)
         return
     stored = int(row[0])
+    if stored > SCHEMA_VERSION:
+        log.error(
+            "schema_version_mas_nueva_rechazada",
+            version_en_db=stored,
+            version_soportada=SCHEMA_VERSION,
+        )
+        raise RuntimeError(
+            f"La base SQLite tiene versión de esquema {stored}, más nueva que la "
+            f"soportada por esta versión de MolDesign ({SCHEMA_VERSION}). Actualiza la "
+            f"aplicación antes de abrirla para no corromper datos."
+        )
     if stored < SCHEMA_VERSION:
         log.warning(
             "schema_version_anterior",
