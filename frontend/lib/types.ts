@@ -14,6 +14,12 @@ export type ValidationResult = {
   warnings: string[];
   heavy_atom_count: number | null;
   molecular_formula: string | null;
+  cumple_ro3?: boolean | null;
+  identity_hash_v2?: string | null;
+  motor_canonico?: string | null;
+  regimen?: string | null;
+  regimen_criterio?: string | null;
+  regimen_etiqueta?: string | null;
 };
 
 export type EvaluationSubmitResponse = {
@@ -26,8 +32,11 @@ export type EvaluationSubmitResponse = {
 export type DockingPose = {
   rank: number;
   affinity: number; // backend truth: JSON key "affinity" (DockingPose, not top-level result)
-  rmsd_lb: number;
-  rmsd_ub: number;
+  rmsd_lb: number | null;
+  rmsd_ub: number | null;
+  conformer_index?: number | null;
+  pdbqt_block?: string | null;
+  source_provenance?: Record<string, unknown> | null;
 };
 
 /** Protocolo 3D sellado con la corrida; campos opcionales para datos legacy. */

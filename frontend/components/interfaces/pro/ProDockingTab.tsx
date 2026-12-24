@@ -10,15 +10,8 @@ import readingStyles from "./ResultReadingPresentation.module.css";
 import styles from "./ResultPanels.module.css";
 import type {PoseComparisonRow} from "@/lib/structuralEvidence";
 
-import type { ReferenceResidues } from "../../../lib/types";
-
-interface DockingPose {
-  rank: number;
-  affinity: number;
-  rmsd_lb: number;
-  rmsd_ub: number;
-  conformer_index?: number;
-}
+import type { DockingPose, ReferenceResidues } from "../../../lib/types";
+import { numeroOGuion } from "../../../lib/formatoNumerico";
 
 interface Hotspot {
   name: string;
@@ -117,8 +110,8 @@ export function ProDockingTab({
               aria-expanded={poseDetails?isExpanded:undefined} aria-controls={poseDetails?`${detailId}-pose-${p.rank}`:undefined}
               aria-label={t("z_ver_controles_pose",{rank:p.rank})}>
               <span className={styles.poseNumber}>#{p.rank}</span>
-              <span className={styles.poseValue}><span className={styles.cellCaption}>{t("ux_vina_score")}</span>{p.affinity.toFixed(reading.enabled?2:1)} <span className={styles.source}>kcal/mol</span></span>
-              <span className={styles.poseValue}><span className={styles.cellCaption}>RMSD</span>{p.rmsd_lb.toFixed(1)} / {p.rmsd_ub.toFixed(1)} <span className={styles.source}>Å</span>
+              <span className={styles.poseValue}><span className={styles.cellCaption}>{t("ux_vina_score")}</span>{numeroOGuion(p.affinity, reading.enabled?2:1)} <span className={styles.source}>kcal/mol</span></span>
+              <span className={styles.poseValue}><span className={styles.cellCaption}>RMSD</span>{numeroOGuion(p.rmsd_lb,1)} / {numeroOGuion(p.rmsd_ub,1)} <span className={styles.source}>Å</span>
                 {typeof p.conformer_index==="number"&&<span className={styles.poseSource}>{t("ux_conformer",{index:p.conformer_index})}</span>}
               </span>
               <span className={styles.poseStatus} data-status={physical}><span className={styles.cellCaption}>{t("ux_checks")}</span>{t(`ux_checks_${physical}`)}</span>

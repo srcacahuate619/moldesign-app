@@ -128,3 +128,37 @@ describe("residuos de referencia usados", () => {
     expect(fila("A:R2").dataset.usado).toBe("no");
   });
 });
+
+describe("poses de péptido sin RMSD medido", () => {
+  it("renderiza sin lanzar cuando rmsd_lb y rmsd_ub son null", () => {
+    expect(() =>
+      render(
+        <ProDockingTab
+          poses={[{ rank: 1, affinity: -5.2, rmsd_lb: null, rmsd_ub: null }]}
+          hotspots={[]}
+          hotspots_hit={[]}
+        />,
+      ),
+    ).not.toThrow();
+    const pose = screen.getByRole("button", { name: "Ver controles físicos de la pose #1" });
+    expect(pose).toHaveTextContent(/— \/ — Å/);
+    expect(pose).toHaveTextContent(/-5\.2/);
+  });
+
+  it("formatea el lado numérico y muestra guion en el no medido", () => {
+    render(
+      <ProDockingTab
+        poses={[
+          { rank: 1, affinity: -5.2, rmsd_lb: 0, rmsd_ub: null },
+          { rank: 2, affinity: -4.8, rmsd_lb: null, rmsd_ub: 2.4 },
+        ]}
+        hotspots={[]}
+        hotspots_hit={[]}
+      />,
+    );
+    const poseOne = screen.getByRole("button", { name: "Ver controles físicos de la pose #1" });
+    const poseTwo = screen.getByRole("button", { name: "Ver controles físicos de la pose #2" });
+    expect(poseOne).toHaveTextContent(/0\.0 \/ — Å/);
+    expect(poseTwo).toHaveTextContent(/— \/ 2\.4 Å/);
+  });
+});
