@@ -48,15 +48,10 @@ import {
   saveMolecule,
   submitEvaluation,
   validateSmiles,
-  type Target,
 } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import {
-  catalogoEnMemoria,
-  invalidarCatalogo,
-  obtenerCatalogo,
-} from "../../lib/catalogoDeReceptores";
-import type { JobStatus, MolecularSuggestion, ValidationResult } from "../../lib/types";
+import { useCatalogoDeReceptoresConEstado } from "../../hooks/useCatalogoDeReceptores";
+import type { JobStatus, ValidationResult } from "../../lib/types";
 import { playSound } from "../../lib/sounds";
 import { notifyRunFinished } from "../../lib/activityNotifications";
 import type {
@@ -360,14 +355,14 @@ export default function CaseEvaluationRunner({
   const [target, setTarget] = useState(
     structuralSystem?.receptor.pdbId ?? inputs?.receptor?.pdbId ?? "",
   );
-  // El catálogo es GLOBAL: los mismos 380 receptores para todos los casos. Si
-  // ya está en memoria se arranca con él, y entonces no hay ni parpadeo de
-  // «cargando» ni 1,2 MB de descarga al cambiar de caso. Ver
-  // `lib/catalogoDeReceptores.ts` para la medición que lo motiva.
-  const catalogoInicial = catalogoEnMemoria();
-  const [targets, setTargets] = useState<Target[]>(() => [...(catalogoInicial ?? [])]);
-  const [loadingTargets, setLoadingTargets] = useState(catalogoInicial === null);
-  const [catalogFailed, setCatalogFailed] = useState(false);
+  // El catálogo es GLOBAL: compartido por `useCatalogoDeReceptoresConEstado`
+  // entre el runner y `ProEvaluation`, con invalidación reactiva tras subida.
+  const {
+    targets,
+    loading: loadingTargets,
+    failed: catalogFailed,
+    error: catalogError,
+  } = useCatalogoDeReceptoresConEstado();
 
   const viewingRun = selectedRun ?? activeRun;
   const isHistoricalView = Boolean(selectedRun && activeRun && selectedRun.taskId !== activeRun.taskId);
@@ -433,7 +428,7 @@ export default function CaseEvaluationRunner({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isControl, setIsControl] = useState(false);
+  const isControl = false;
   // «Guardada en Moldex» es un hecho de la EVALUACIÓN que se está viendo, no del
   // caso ni de la molécula: una molécula se reevalúa varias veces en el mismo
   // caso y cada evaluación se guarda por separado. Un booleano suelto dejaba
@@ -441,10 +436,6 @@ export default function CaseEvaluationRunner({
   const [savedTaskIds, setSavedTaskIds] = useState<ReadonlySet<string>>(() => new Set());
   const resultTaskId = status?.result?.task_id ?? null;
   const isSaved = resultTaskId !== null && savedTaskIds.has(resultTaskId);
-  const setIsSaved = (saved: boolean) => {
-    if (!saved) setSavedTaskIds(new Set());
-    else if (resultTaskId) setSavedTaskIds((prev) => new Set(prev).add(resultTaskId));
-  };
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /**
    * Invalida respuestas HTTP que salieron antes de detener/cambiar el polling.
@@ -459,8 +450,6 @@ export default function CaseEvaluationRunner({
 
   const [proteinData, setProteinData] = useState<string | null>(null);
   const [poseData, setPoseData] = useState<string | null>(null);
-  const [suggestions, setSuggestions] = useState<MolecularSuggestion[]>([]);
-  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   // ── Trabajo vivo ──────────────────────────────────────────────────
   //
@@ -946,24 +935,11 @@ export default function CaseEvaluationRunner({
     />
   );
 
-  /**
-   * `forzar` es para el botón de recargar, que existe para volver a preguntar
-   * de verdad; el montaje normal se queda con lo que haya en memoria.
-   *
-   * La pantalla NO se pone en «cargando» si ya hay receptores: hacerlo
-   * vaciaría un selector que está lleno para volver a llenarlo con lo mismo.
-   */
-  const loadTargets = useCallback((forzar = false) => {
-    setLoadingTargets((previo) => previo || forzar);
-    obtenerCatalogo({ forzar })
-      .then((receptores) => { setTargets([...receptores]); setCatalogFailed(false); })
-      .catch((err) => { setCatalogFailed(true); setError(t("ev_frontend_072", { v0: presentError((err as Error), t) })); })
-      .finally(() => setLoadingTargets(false));
-  }, [t]);
-
   useEffect(() => {
-    loadTargets();
-  }, [loadTargets]);
+    if (catalogFailed && catalogError) {
+      setError(t("ev_frontend_072", { v0: presentError(catalogError as Error, t) }));
+    }
+  }, [catalogFailed, catalogError, t]);
 
   const stopPolling = useCallback(() => {
     // Invalida también la petición que ya esté en vuelo. `clearTimeout` por sí
@@ -1313,7 +1289,6 @@ export default function CaseEvaluationRunner({
     setError(null);
     setValidation(null);
     setBusy(false);
-    setSuggestions([]);
     setPoseData(null);
     setProteinData(null);
 
@@ -1418,7 +1393,6 @@ export default function CaseEvaluationRunner({
       }
       // Se limpian los RESULTADOS, que pueden pertenecer a otra cuenta y cuyo
       // `molecule_id` no se puede guardar con la sesión nueva.
-      setSuggestions([]);
       setProteinData(null);
       setPoseData(null);
       setSavedTaskIds(new Set());
@@ -1639,7 +1613,6 @@ export default function CaseEvaluationRunner({
 
       setBusy(true);
       setError(null);
-      setSuggestions([]);
       stopPolling();
       setPollingInterrupted(false);
       // La corrida terminal anterior sólo se reemplaza cuando el backend entrega
@@ -1807,25 +1780,9 @@ export default function CaseEvaluationRunner({
     setTaskId(null);
     setStatus(null);
     setError(null);
-    setSuggestions([]);
     setPoseData(null);
     setProteinData(null);
     setSavedTaskIds(new Set());
-  };
-
-  const handleUseSuggestion = async (sug: MolecularSuggestion) => {
-    if (!sug.smiles) return;
-    setSmiles(sug.smiles);
-    handleReset();
-    setBusy(true);
-    try {
-      const result = await validateSmiles(sug.smiles);
-      setValidation(result);
-    } catch (e) {
-      setError(presentError((e as Error), t));
-    } finally {
-      setBusy(false);
-    }
   };
 
   // Si el backend derivó una caja efectiva durante el preflight, ésa es la
@@ -1977,23 +1934,8 @@ export default function CaseEvaluationRunner({
       setSmiles={escribirSmiles}
       target={target}
       setTarget={seleccionarReceptor}
-      targets={targets}
-      loadingTargets={loadingTargets}
-      catalogFailed={catalogFailed}
-      onRetryCatalog={() => loadTargets(true)}
-      // Subir un receptor propio cambia el catálogo para TODA la aplicación:
-      // se invalida lo guardado antes de volver a pedirlo, o los demás casos
-      // seguirían mostrando un catálogo sin el receptor recién subido. Se
-      // envuelve en una lambda a propósito: pasar `loadTargets` directo le
-      // entregaría el argumento del llamador como si fuera `forzar`.
-      onTargetUploadSuccess={() => {
-        invalidarCatalogo();
-        loadTargets(true);
-      }}
       validation={validation}
-      setValidation={setValidation}
       taskId={taskId}
-      setTaskId={setTaskId}
       status={status}
       cancelled={
         Boolean(taskId) &&
@@ -2017,17 +1959,11 @@ export default function CaseEvaluationRunner({
       }}
       setStatus={setStatus}
       busy={busy}
-      setBusy={setBusy}
       error={error}
       setError={setError}
-      isControl={isControl}
-      setIsControl={setIsControl}
       isSaved={isSaved}
-      setIsSaved={setIsSaved}
       proteinData={proteinData}
       poseData={poseData}
-      suggestions={suggestions}
-      loadingSuggestions={loadingSuggestions}
       handleSave={async (customName) => {
         if (!status?.result?.molecule_id) return;
         // FIX (Tauri): el endpoint /history/save/{id} exige sesión
@@ -2105,9 +2041,6 @@ export default function CaseEvaluationRunner({
         onInvoke: () => { solicitudChatEnCurso.current = evaluacionDesdeChat; } } : undefined}
       handleReset={handleReset}
       handleCancel={handleCancel}
-      handleUseSuggestion={handleUseSuggestion}
-      startPolling={startPolling}
-      stopPolling={stopPolling}
       onLongRunningWorkChange={setAnalysisBusy}
       structuralSystem={structuralSystem}
       structuralSystemSealed={structuralSystemSealed}

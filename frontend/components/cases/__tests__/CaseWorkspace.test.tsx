@@ -25,7 +25,7 @@ import { createBrowserCaseRepository } from "../../../lib/cases/browserCaseRepos
 import { CASE_KEY_PREFIX, CASES_INDEX_KEY } from "../../../lib/cases/browserCaseRepository";
 import { CaseError, type ReportableResult, type ReportRecoveryState } from "../../../lib/cases/types";
 import { casos } from "../../../context/traducciones/casos";
-import { describePendingDetails } from "../CaseDetailsDrawer";
+import { describePendingDetails } from "../caseContextLabels";
 import { olvidarPeticionesDeEvaluacion, pedirEvaluacion } from "../../../lib/peticionDeEvaluacion";
 import { registerEditorReader } from "../../../lib/editorSnapshot";
 

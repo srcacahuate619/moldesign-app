@@ -253,7 +253,6 @@ describe("la interfaz no puede tener más castellano fijo que ayer", () => {
       "app/moldex/page.tsx",
       "components/CertificationModal.tsx",
       "components/cases/CaseContextPanel.tsx",
-      "components/cases/CaseDetailsDrawer.tsx",
       "components/cases/CaseDispositionPanel.tsx",
       "components/cases/CaseDossierViewer.tsx",
       "components/cases/CaseEmptyState.tsx",

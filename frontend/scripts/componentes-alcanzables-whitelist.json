@@ -1,0 +1,13 @@
+{
+  "descripcion": "Lista blanca de componentes/contextos no alcanzables desde frontend/app/ ni frontend/proxy.ts (Eje 5A). Cada entrada requiere una línea de motivo explícita; si el archivo se borra o vuelve a ser alcanzable, el guardián exige retirarlo de aquí.",
+  "excepciones": {
+    "components/cases/CaseRunTracker.tsx": "Conservado intencionalmente con sus pruebas para destinos de caso que no monten el runner (ver comentario L20-26).",
+    "components/interfaces/pro/ProConfigPanel.tsx": "Conservado por decisión EV-22 y suite contractual ProConfigPanelAntiDianas.test.ts / antiDianas.test.ts.",
+    "components/ui/primitives.tsx": "Primitivos del sistema de diseño documentados en docs/25_FRONTEND_UNIFICATION_PLAN.md.",
+    "components/MoleculeTechViewer.tsx": "Pendiente de retiro coordinado con lib/__tests__/visor3d.test.ts (que valida fugas de visor sobre su fuente).",
+    "components/RequireModel.tsx": "Guardia reutilizable de disponibilidad de modelos con suite propia (RequireModel.test.tsx).",
+    "components/science/InsigniaDemostracion.tsx": "Alias de compatibilidad sobre InsigniaDelCatalogo con suite dedicada (InsigniaDemostracion.test.tsx).",
+    "components/ui/Toast.tsx": "Componente de diseño actualizado recientemente (bb4b89fb), pendiente de adopción o retiro explícito.",
+    "context/motivoDeTurno.ts": "Helper de localización de motivos de turno con pruebas activas (motivoDeTurno.test.ts e i18nPresentationsB.test.ts)."
+  }
+}

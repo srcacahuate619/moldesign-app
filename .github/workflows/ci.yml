@@ -221,6 +221,8 @@ jobs:
 
       - name: Validate production CSP
         run: npm --prefix frontend run check:csp
+      - name: Check production component reachability
+        run: npm --prefix frontend run check:componentes
       - name: Type-check frontend
         run: npm --prefix frontend run typecheck
       - name: Run frontend contracts

@@ -19,6 +19,7 @@
     "check:runtime-arbol": "node scripts/check-runtime-arbol.mjs",
     "provision:runtime": "python ../scripts/provision_python_embed.py --fetch",
     "check:csp": "node scripts/check-prod-csp.js",
+    "check:componentes": "node scripts/check-componentes-alcanzables.mjs",
     "check:exported-api-url": "node scripts/check-exported-api-url.js",
     "check:no-remote-assets": "node scripts/check-no-remote-assets.js",
     "check:external-links": "node scripts/check-external-links.mjs",

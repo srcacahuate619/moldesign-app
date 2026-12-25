@@ -57,13 +57,13 @@ import { etiquetaDeCorrida, fuentesDelCaso } from "../../../lib/comparadorDePose
 import { PipelineTimeline, stagesForPipeline } from "./PipelineTimeline";
 import { getTargetPdb, getPoseFile, getProteinFile, getInteractions, validateSmiles } from "../../../lib/api";
 import { leerSelloDelResultado } from "../../../lib/moldex";
-import type { Target } from "../../../lib/api";
+import { useCatalogoDeReceptoresConEstado } from "@/hooks/useCatalogoDeReceptores";
 import { runAdmet } from "../../../lib/proApi";
 import { subscribeToPipelineEvents, stageEventToOrbUpdate } from "../../../lib/pipelineStream";
 import type { PipelineEvent } from "../../../lib/pipelineStream";
 import { PIPELINES_BY_FAMILY, FAMILY_LABELS, FAMILY_LABEL_KEYS, localizePipeline } from "../../../lib/pipelineDefinitions";
 import { describirEtapa, etapasAusentes, pesosRegistrados, protocoloRegistrado, tieneSalidaUms } from "../../../lib/procedenciaDeSenales";
-import type { JobStatus, MolecularSuggestion, ValidationResult, EvaluationResult, InteractionDatum } from "../../../lib/types";
+import type { JobStatus, ValidationResult, EvaluationResult, InteractionDatum } from "../../../lib/types";
 import type { StageState } from "./PipelineTimeline";
 import type { CasePipelineConfig, CaseRun, CaseStructuralSystem } from "../../../lib/cases/types";
 
@@ -78,14 +78,8 @@ interface ProEvaluationProps {
   setSmiles: (smiles: string) => void;
   target: string;
   setTarget: (target: string) => void;
-  targets: Target[];
-  loadingTargets?: boolean;
-  catalogFailed?: boolean;
-  onRetryCatalog?: () => void;
   validation?: ValidationResult | null;
-  setValidation?: (validation: ValidationResult | null) => void;
   taskId?: string | null;
-  setTaskId?: (taskId: string | null) => void;
   status?: JobStatus | null;
   /**
    * La corrida la canceló quien la lanzó. El backend la cierra como `FAILURE`
@@ -101,17 +95,11 @@ interface ProEvaluationProps {
   onRetryResultRecovery?: () => void;
   setStatus?: (status: JobStatus | null) => void;
   busy?: boolean;
-  setBusy?: (busy: boolean) => void;
   error?: string | null;
   setError?: (error: string | null) => void;
-  isControl?: boolean;
-  setIsControl?: (isControl: boolean) => void;
   isSaved?: boolean;
-  setIsSaved?: (isSaved: boolean) => void;
   proteinData?: string | null;
   poseData?: string | null;
-  suggestions?: MolecularSuggestion[];
-  loadingSuggestions?: boolean;
   handleSave?: (customName?: string) => Promise<void>;
   /** Persiste en el resultado la firma que ya produjo el modal de Solana. */
   handleCertify?: (signature: string) => Promise<void> | void;
@@ -135,10 +123,6 @@ interface ProEvaluationProps {
     onResult: (result: { status: string; task_id?: string; reason?: string }) => void };
   handleReset?: () => void;
   handleCancel?: () => Promise<void>;
-  handleUseSuggestion?: (sug: MolecularSuggestion) => Promise<void>;
-  startPolling?: (tid: string) => void;
-  stopPolling?: () => void;
-  onTargetUploadSuccess?: () => void;
   /** Ancla reproducible del caso después de su primera corrida registrada. */
   structuralSystem?: CaseStructuralSystem;
   /**
@@ -258,13 +242,8 @@ export default function ProEvaluation({
   setSmiles,
   target,
   setTarget,
-  targets,
-  loadingTargets,
-  catalogFailed,
-  onRetryCatalog,
   proteinData,
   poseData,
-  onTargetUploadSuccess,
   structuralSystem,
   structuralSystemSealed = false,
   onOpenRunHistory,
@@ -422,6 +401,13 @@ export default function ProEvaluation({
   // texto visible pasa por `t()`; una cadena escrita a mano aqui se veria en
   // castellano con el idioma en English, que es motivo de rechazo en Store.
   const { t, locale } = useLanguage();
+  const {
+    targets,
+    loading: loadingTargets,
+    failed: catalogFailed,
+    retry: onRetryCatalog,
+    trasSubida: onTargetUploadSuccess,
+  } = useCatalogoDeReceptoresConEstado();
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const pdfPreviewOpener = useRef<HTMLButtonElement | null>(null);

@@ -58,6 +58,25 @@ interface Entrada {
 
 let entrada: Entrada | null = null;
 let enVuelo: { identidad: string; promesa: Promise<readonly Target[]> } | null = null;
+const oyentes = new Set<() => void>();
+
+/** Suscribe un oyente para enterarse de invalidaciones o refrescos del catálogo. */
+export function suscribirseAlCatalogo(fn: () => void): () => void {
+  oyentes.add(fn);
+  return () => {
+    oyentes.delete(fn);
+  };
+}
+
+function avisarOyentes(): void {
+  for (const fn of oyentes) {
+    try {
+      fn();
+    } catch {
+      // Un oyente fallido no debe bloquear la notificación al resto.
+    }
+  }
+}
 
 /**
  * Con qué credencial se está pidiendo.
@@ -82,6 +101,7 @@ function identidadActual(): string {
 export function invalidarCatalogo(): void {
   entrada = null;
   enVuelo = null;
+  avisarOyentes();
 }
 
 /**
@@ -111,6 +131,7 @@ export async function obtenerCatalogo(
   const promesa = getTargets()
     .then((receptores) => {
       entrada = { identidad, recibidoEn: Date.now(), receptores };
+      avisarOyentes();
       return entrada.receptores;
     })
     .finally(() => {
