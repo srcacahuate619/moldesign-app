@@ -18,11 +18,21 @@ def sin_configuracion(monkeypatch, tmp_path):
     return tmp_path
 
 
-def test_descubrimiento_blender_solo_en_instalacion_estandar(sin_configuracion):
+def test_descubrimiento_blender_solo_en_instalacion_estandar(monkeypatch, sin_configuracion):
+    # La autodetección sobre Program Files aplica en Windows; simularla permite probarla también en Linux.
+    monkeypatch.setattr(renderer.autodeteccion, "soportado_en_plataforma", lambda: True)
     standard = sin_configuracion / "Program Files" / "Blender Foundation" / "Blender 5.2" / "blender.exe"
     standard.parent.mkdir(parents=True)
     standard.touch()
     assert renderer._blender_candidatos() == [standard]
+
+
+def test_descubrimiento_blender_se_abstiene_fuera_de_windows(monkeypatch, sin_configuracion):
+    monkeypatch.setattr(renderer.autodeteccion, "soportado_en_plataforma", lambda: False)
+    standard = sin_configuracion / "Program Files" / "Blender Foundation" / "Blender 5.2" / "blender.exe"
+    standard.parent.mkdir(parents=True)
+    standard.touch()
+    assert renderer._blender_candidatos() == []
 
 
 def test_blender_explicito_conservado(monkeypatch, sin_configuracion):
