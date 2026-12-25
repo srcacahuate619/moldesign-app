@@ -105,10 +105,13 @@ for (const { title, opener } of [
 ]) {
   test(`SH-09 teclado en ${title}`, async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: /^Opciones$/i }).click();
+    const optionsOpener = page.getByRole("button", { name: /^Opciones$/i });
+    await optionsOpener.click();
+    const options = page.locator('[aria-labelledby="options-panel-title"]');
     const button = page.getByRole("button", { name: opener }).first();
     await button.click();
-    await comprobarDialogo(page, page.locator(`[aria-labelledby="${title}"]`), button);
+    await comprobarDialogo(page, page.locator(`[aria-labelledby="${title}"]`), button, options);
+    await comprobarDialogo(page, options, optionsOpener);
   });
 }
 
