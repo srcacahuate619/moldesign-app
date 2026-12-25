@@ -30,12 +30,16 @@ ASPIRINA = "CC(=O)Oc1ccccc1C(=O)O"
 CAFEINA = "Cn1cnc2c1c(=O)n(C)c(=O)n2C"
 
 
+FOSFATO = "OP(=O)(O)O"
+
+
 @pytest.mark.parametrize(
     ("smiles", "esperado"),
     [
         (CLOROQUINA, {"Cl"}),
         (FLUOXETINA, {"F"}),
         (LEVOTIROXINA, {"I"}),
+        (FOSFATO, {"P"}),
         (ASPIRINA, set()),
         (CAFEINA, set()),
     ],
@@ -59,7 +63,8 @@ def test_el_motivo_nombra_los_elementos_y_la_causa():
 
 
 def test_los_elementos_soportados_son_los_que_tienen_tipo_de_proteina():
-    assert ELEMENTOS_PARAMETRIZABLES == frozenset({"C", "H", "O", "N", "S", "P"})
+    # P NO tiene tipo en la biblioteca de proteína AMBER14 y queda excluido (cierre C3).
+    assert ELEMENTOS_PARAMETRIZABLES == frozenset({"C", "H", "O", "N", "S"})
 
 
 def test_la_condicion_dice_para_que_sirve_y_para_que_no():

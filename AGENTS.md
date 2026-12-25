@@ -585,6 +585,8 @@ backend/          FastAPI + pipeline científico (Python).
   api/            routers y main
   chem/           propiedades, conformers, validación
   services/       docking, pipeline, motores, IA, blockchain
+                  (services/diffdock/ y services/colabfold/ son integraciones dormidas,
+                  no montadas por defecto; ver backend/api/main.py §Integraciones dormidas)
   scoring/        rescoring y calibración
 frontend/         Next.js 16 (export estático) + Tauri v2.
   src-tauri/      contenedor Rust: supervisa el backend, ventana, descargas

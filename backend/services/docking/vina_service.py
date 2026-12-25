@@ -689,6 +689,39 @@ async def _prepare_ligand_pdbqt(
     return object_name
 
 
+VINA_CAJA_LADO_MAX_A: float = 120.0
+VINA_CAJA_CENTRO_MAX_A: float = 10000.0
+
+
+def validar_caja_vina(
+    center: tuple[float, float, float],
+    size: tuple[float, float, float],
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Valida que la caja de búsqueda enviada a AutoDock Vina sea finita y física.
+
+    Guardia defensiva previa al subproceso: impide que llamadas directas (sin
+    preflight) pasen NaN, Inf, lados no positivos o cajas fuera de rango físico.
+    """
+    if len(center) != 3 or len(size) != 3:
+        raise ValueError(
+            f"La caja de Vina requiere ternas (x, y, z) para centro y tamaño; "
+            f"recibido center={center!r}, size={size!r}."
+        )
+    c = tuple(float(v) for v in center)
+    s = tuple(float(v) for v in size)
+    if any(not math.isfinite(v) or abs(v) > VINA_CAJA_CENTRO_MAX_A for v in c):
+        raise ValueError(
+            f"Centro de caja Vina inválido ({center!r}): debe ser finito y estar "
+            f"entre -{VINA_CAJA_CENTRO_MAX_A:g} y {VINA_CAJA_CENTRO_MAX_A:g} Å."
+        )
+    if any(not math.isfinite(v) or v <= 0.0 or v > VINA_CAJA_LADO_MAX_A for v in s):
+        raise ValueError(
+            f"Tamaño de caja Vina inválido ({size!r}): cada lado debe ser finito, "
+            f"estrictamente positivo y <= {VINA_CAJA_LADO_MAX_A:g} Å."
+        )
+    return c, s
+
+
 async def _run_vina_subprocess(
     receptor_path: Path,
     ligand_path: Path,
@@ -703,6 +736,7 @@ async def _run_vina_subprocess(
     num_poses: int | None = None,
     seed: int | None = None,
 ) -> str:
+    center, size = validar_caja_vina(center, size)
     # ── Select executable based on docking engine ──
     if docking_engine == "qvina2":
         vina_executable = _resolve_executable(settings.qvina2_executable_path)

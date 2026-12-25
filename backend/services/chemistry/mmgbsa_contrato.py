@@ -10,7 +10,9 @@ El reemplazo científico está autorizado, pero aún debe superar sus controles.
 from __future__ import annotations
 
 #: Elementos con tipo de átomo asignable en la biblioteca de proteína AMBER14.
-ELEMENTOS_PARAMETRIZABLES: frozenset[str] = frozenset({"C", "H", "O", "N", "S", "P"})
+#: El fósforo (P) NO tiene tipo de átomo en la biblioteca de proteína y antes
+#: caía silenciosamente en ``protein-CT`` (carbono alifático); queda excluido.
+ELEMENTOS_PARAMETRIZABLES: frozenset[str] = frozenset({"C", "H", "O", "N", "S"})
 
 #: La condición bajo la cual el número significa algo. Viaja con el número:
 #: a la pantalla, a la respuesta del endpoint y al dossier.
@@ -55,10 +57,12 @@ def motivo_de_no_parametrizable(elementos: set[str]) -> str:
     """El mensaje que lee quien pulsó el botón. Nombra la causa, no el síntoma."""
     lista = ", ".join(sorted(elementos))
     return (
-        f"MM-GBSA no puede parametrizar esta molécula: contiene {lista}. "
-        f"El cálculo asigna al ligando tipos de átomo de la biblioteca de proteína "
-        f"de AMBER14, que no tiene ninguno para esos elementos. Hacen falta "
-        f"parámetros de ligando (GAFF2 vía antechamber, u OpenFF), que no forman "
+        f"El motor MM-GBSA legacy (retirado de producción) no puede parametrizar "
+        f"esta molécula: contiene {lista}. "
+        f"Este motor asigna al ligando tipos de átomo de la biblioteca de proteína "
+        f"de AMBER14, que no tiene ninguno para esos elementos (a diferencia de los "
+        f"campos de ligando del cálculo externo de destino, como OpenFF 2 Sage o GAFF2). "
+        f"Hacen falta parámetros de ligando (GAFF2 vía antechamber, u OpenFF), que no forman "
         f"parte de esta instalación. El resto de la evaluación —acoplamiento, "
         f"poses y controles físicos— no depende de MM-GBSA y sigue siendo válido."
     )

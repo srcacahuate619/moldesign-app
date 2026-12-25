@@ -21,6 +21,8 @@ deliberado:
 | `26_UNIVERSAL_METAL_SCORE_RESULTS`, `28_CONSOLIDATED_RESULTS`, `MULTI_TARGET_FINAL_REPORT`, `CL_GNN_MULTITARGET_RESULTS` | Son los resultados que sostienen esos manuscritos. |
 | `DECK_EJECUTIVO_INSTITUCIONAL`, `MILESTONE_1`–`MILESTONE_4` | Material de inversión; no le sirve a quien usa la aplicación. |
 | `35_GRID_APO_5TUN_PENDIENTE`, `36_POR_ARREGLAR_Y_VALIDAR`, `86_AUDITORIA_LEGAL_RELEASE_PUBLICO_Y_STORE` | Registros internos con hallazgos abiertos. |
+| `docs/papers/FEP-06-PRE.md`, `FEP-06-PRE-2.md` y rutas en `scripts/retenidos_del_publico.txt` | Material retenido del árbol público (ver motivo por línea en ese fichero). |
+| `docs/auditorias/frontend-ux-1.0.4/`, `docs/encargos/`, `docs/entregas/`, `docs/verificacion/`, `docs/61_*`, `SESSION_SUMMARY_*` y rutas en `scripts/omitidos_del_arbol_publico.txt` | Material de desarrollo interno omitido de la punta pública (lista autoritativa en ese fichero). |
 
 **`77_CORRIGENDUM_SITIO_DEL_BENCHMARK_M5_ZN` sí se distribuye**, y conviene decir
 por qué se revisó esa decisión. Corrige los §4.2 y §4.3 de

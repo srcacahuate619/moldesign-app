@@ -101,10 +101,33 @@ def lineas_en_bloques_de_codigo(lineas: list[str]) -> set[int]:
     return dentro
 
 
+def _documentos_a_comprobar() -> list[Path]:
+    """Todos los Markdown de documentación: `docs/`, raíz, `site/` y `frontend/public/legal/`."""
+    candidatos: list[Path] = []
+    if DOCS.is_dir():
+        candidatos.extend(sorted(DOCS.rglob("*.md")))
+    for nombre in (
+        "README.md",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "BUILD_GUIDE.md",
+        "SECURITY.md",
+        "PRIVACY.md",
+        "ROADMAP.md",
+    ):
+        ruta = ROOT / nombre
+        if ruta.is_file():
+            candidatos.append(ruta)
+    for carpeta in (ROOT / "site", ROOT / "frontend" / "public" / "legal"):
+        if carpeta.is_dir():
+            candidatos.extend(sorted(carpeta.rglob("*.md")))
+    return sorted(set(candidatos))
+
+
 def find_broken_links() -> list[tuple[Path, int, str]]:
     broken: list[tuple[Path, int, str]] = []
     excluidos_f, excluidos_c = _fuera_del_publico()
-    for source in sorted(DOCS.rglob("*.md")):
+    for source in _documentos_a_comprobar():
         lineas = source.read_text(encoding="utf-8").splitlines()
         en_codigo = lineas_en_bloques_de_codigo(lineas)
         for line_number, line in enumerate(lineas, start=1):

@@ -16,11 +16,17 @@ MolDesign no incorpora analítica de uso propia, publicidad, seguimiento entre a
 
 ## 2. Credenciales
 
-Las claves de proveedores configuradas por el usuario se cifran en reposo mediante una clave local de la instalación. El cifrado reduce la exposición accidental, pero no protege frente a una persona o programa que ya controle la cuenta de Windows o el dispositivo. El usuario es responsable de limitar el acceso al equipo y revocar las credenciales comprometidas.
+Las claves de proveedores configuradas por el usuario se cifran en reposo mediante una clave local de la instalación. El cifrado reduce la exposición accidental, pero no protege frente a una persona o programa que ya controle la cuenta del sistema operativo o el dispositivo. El usuario es responsable de limitar el acceso al equipo y revocar las credenciales comprometidas.
 
 ## 3. Comunicaciones externas opcionales
 
-El funcionamiento básico y AutoDock Vina son locales. Sólo cuando el usuario activa una función externa, MolDesign puede comunicar los datos necesarios al proveedor correspondiente:
+El funcionamiento básico y AutoDock Vina son locales. Toda salida de red pasa por la puerta de consentimiento `backend/services/red.py`, que impone tres garantías verificables en código:
+
+- **Consentimiento por cuenta y destino (`servicio@host`)**: antes de autorizar se muestra la finalidad y qué datos salen; si el destino cambia de host, el permiso deja de aplicar.
+- **Catálogo cerrado de destinos declarados**: cualquier host fuera del catálogo configurado se rechaza por defecto.
+- **Modo offline verificable (`MOLDESIGN_OFFLINE=1`)**: bloquea cualquier petición saliente incluso si existían permisos previos.
+
+Sólo cuando el usuario activa y autoriza una función externa, MolDesign puede comunicar los datos necesarios al proveedor correspondiente:
 
 - **Blender y Molecular Nodes:** al solicitar su instalación para Molcy se descargan Blender desde `download.blender.org` y el catálogo y la extensión desde `extensions.blender.org`, mediante el gestor de Blender. Las peticiones identifican los archivos o paquetes solicitados; no envían los casos científicos.
 - **AlphaFold DB (`alphafold.ebi.ac.uk`):** identificadores UniProt para consultar y descargar estructuras predichas; las búsquedas por gen consultan también UniProt.

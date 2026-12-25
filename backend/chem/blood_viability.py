@@ -1,6 +1,8 @@
 import gc
+import json
 import threading
 import time
+from pathlib import Path
 from typing import Dict, Any, List
 
 from core.models import PhysicochemicalProperties
@@ -233,6 +235,70 @@ _ADMET_CACHE_MAX_SIZE = 500
 # El clasificador queda retirado; el estado distingue ausencia de evaluación.
 _tabpfn_estado = "no_evaluado"
 
+_RUTA_POLITICA_ADMET = (
+    Path(__file__).resolve().parent.parent / "data" / "admet_politica_abstencion.json"
+)
+#: Mapa de endpoint principal → claves derivadas (p. ej. probabilidades crudas)
+#: que deben anularse juntas cuando un endpoint queda en abstención declarada.
+_CLAVES_DERIVADAS_ADMET: dict[str, tuple[str, ...]] = {
+    "hERG": ("hERG", "hERG_prob"),
+    "BBB": ("BBB", "BBB_prob"),
+}
+
+
+def cargar_abstenciones_admet() -> dict[str, dict[str, str]]:
+    """Lee ``backend/data/admet_politica_abstencion.json``.
+
+    Permite abstener explícitamente cualquier endpoint ADMET (p. ej. ``hERG``)
+    el mismo día en que un experimento externo pre-registrado concluya ``NO_GO``,
+    sin fabricar etiquetas benignas ni requerir reescritura del pipeline.
+    """
+    try:
+        if not _RUTA_POLITICA_ADMET.is_file():
+            return {}
+        raw = json.loads(_RUTA_POLITICA_ADMET.read_text(encoding="utf-8"))
+        entries = raw.get("endpoints_abstenidos") if isinstance(raw, dict) else None
+        if not isinstance(entries, dict):
+            return {}
+        return {
+            str(k): dict(v)
+            for k, v in entries.items()
+            if isinstance(v, dict)
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("admet_politica_abstencion_ilegible", error=str(exc)[:200])
+        return {}
+
+
+def aplicar_politica_abstencion_admet(
+    result: Dict[str, Any],
+    abstenciones: dict[str, dict[str, str]] | None = None,
+) -> Dict[str, Any]:
+    """Aplica la política de abstención declarada sobre una salida de ADMET-AI.
+
+    Si un endpoint está abstenido, sus campos (y probabilidades asociadas) pasan
+    a ``None`` y se registra ``abstained_endpoints`` con la causa y el ID del
+    experimento sellado. Cuando no hay endpoints abstenidos, devuelve ``result``
+    sin claves extra para conservar compatibilidad exacta con consumidores previos.
+    """
+    activas = cargar_abstenciones_admet() if abstenciones is None else abstenciones
+    if not activas:
+        return result
+    out = dict(result)
+    registradas: dict[str, dict[str, str]] = {}
+    for endpoint, meta in activas.items():
+        claves = _CLAVES_DERIVADAS_ADMET.get(endpoint, (endpoint,))
+        for clave in claves:
+            if clave in out:
+                out[clave] = None
+        registradas[endpoint] = {
+            "status": "abstained",
+            "experimento": str(meta.get("experimento") or ""),
+            "motivo": str(meta.get("motivo") or "Endpoint en abstención por política científica."),
+        }
+    out["abstained_endpoints"] = registradas
+    return out
+
 
 def predict_admet_ai(smiles: str) -> Dict[str, Any]:
     """Predice propiedades ADMET usando el ensamble Chemprop de ADMET-AI."""
@@ -393,6 +459,7 @@ def predict_admet_ai(smiles: str) -> Dict[str, Any]:
                 disponibles=sorted(res.keys())[:20],
                 efecto="esos campos quedan en None, no se sustituyen por un valor típico",
             )
+        result = aplicar_politica_abstencion_admet(result)
         # LRU eviction: si excedemos el límite, borrar la entrada más antigua
         if len(_admet_cache) >= _ADMET_CACHE_MAX_SIZE:
             oldest = next(iter(_admet_cache))

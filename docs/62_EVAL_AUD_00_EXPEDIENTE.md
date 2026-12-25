@@ -1,5 +1,7 @@
 # EVAL-AUD-00 — Expediente de auditoría de la pestaña Evaluación
 
+> **Estado: histórico.** Este documento conserva el corte y las rutas originales del 2026-08-29; no es una guía del árbol actual. Desde ese corte, **`TRANS-NET-001` quedó cerrado** en `backend/services/red.py` (puerta de consentimiento por cuenta y destino `servicio@host` para RCSB, UniProt y el resto del catálogo de salida), y `backend/services/ai/` fue retirado al externalizar MolChat (`docs/100_ADR_MOLCHAT_EXTERNO.md`).
+
 **Fecha:** 2026-08-29
 **Plan de referencia:** [61_PLAN_CIERRE_APP_ORQUESTACION_CLAUDE.md](61_PLAN_CIERRE_APP_ORQUESTACION_CLAUDE.md)
 **Paso del método:** 1 (AUD, sólo lectura) y primeros paquetes de escritura.
@@ -76,8 +78,8 @@ o **aceptado con limitación**.
 | EVAL-FE-009 | P2 | Frontend | `context/EvaluationContext.tsx`, `components/interfaces/pro/ProResults.tsx` | corregido |
 | EVAL-EFF-010 | P2 | Eficiencia | `api/routers/evaluation.py` (`poseData` en el polling) | corregido |
 | BATCH-BE-002 | P1 | Backend | `api/routers/batch.py` (`GET /batch/{id}`, `/export`, `/csv`) | corregido |
-| MOLCHAT-INT-001 | P1 | Intersección | `services/ai/tools/docking_tools.py:59` | abierto |
-| TRANS-NET-001 | P1 | Transversal | `evaluation_files.py`, `ingestion_manager` | abierto |
+| MOLCHAT-INT-001 | P1 | Intersección | `services/ai/tools/docking_tools.py:59` (retirado al externalizar MolChat, ver doc 100) | histórico (externalizado) |
+| TRANS-NET-001 | P1 | Transversal | `backend/services/red.py` (`exigir_permiso`, 9 destinos) | cerrado |
 | EVAL-SCI-012 | P0 | Ciencia/intersección | `api/routers/sar.py`, `components/interfaces/pro/ProSarTab.tsx` | corregido |
 | EVAL-UX-013 | P1 | UX | `components/interfaces/pro/TargetSelectorModal.tsx` | corregido |
 

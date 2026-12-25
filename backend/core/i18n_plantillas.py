@@ -390,6 +390,14 @@ PLANTILLAS_ES_EN: tuple[tuple[str, str], ...] = (
     # {frase1}: detrás puede venir la frase del radical, y con {n1} se copiaría en castellano.
     ("Elementos sin parámetros en OpenFF 2 (Sage) ni en GAFF2: {frase1}.",
      "Elements without parameters in OpenFF 2 (Sage) or GAFF2: {frase1}."),
+    ("Todos sus elementos están en los campos de ligando de uso común del cálculo de destino "
+     "(OpenFF 2 Sage y GAFF2: {n1}).",
+     "All its elements are in common ligand force fields of the target calculation "
+     "(OpenFF 2 Sage and GAFF2: {n1})."),
+    ("Es cobertura por elemento del cálculo externo, no del motor MM-GBSA legacy (retirado): "
+     "tipos de átomo y cargas se asignan al parametrizar.",
+     "This is per-element coverage of the external target calculation, not the retired legacy MM-GBSA engine: "
+     "atom types and charges are assigned during parameterization."),
     ("Todos sus elementos están en OpenFF 2 (Sage) y en GAFF2 ({n1}).",
      "All its elements are in OpenFF 2 (Sage) and GAFF2 ({n1})."),
     ("No estándar: {frase1}.", "Non-standard: {frase1}."),

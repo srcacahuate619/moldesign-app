@@ -1805,8 +1805,10 @@ def _requisito_campo_del_ligando(smiles: Any) -> Requisito:
                                "describen.")
     return Requisito("ligando.campo_de_fuerzas", Campo(
         "Cobertura del campo de fuerzas del ligando", ", ".join(presentes), Estado.REGISTRADO,
-        f"Todos sus elementos están en OpenFF 2 (Sage) y en GAFF2 ({', '.join(ELEMENTOS_CUBIERTOS)}). "
-        + "Es cobertura por elemento: tipos de átomo y cargas se asignan al parametrizar.",
+        f"Todos sus elementos están en los campos de ligando de uso común del cálculo de destino "
+        f"(OpenFF 2 Sage y GAFF2: {', '.join(ELEMENTOS_CUBIERTOS)}). "
+        + "Es cobertura por elemento del cálculo externo, no del motor MM-GBSA legacy (retirado): "
+        + "tipos de átomo y cargas se asignan al parametrizar.",
     ), fuente, False)
 
 

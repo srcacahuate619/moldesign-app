@@ -1,5 +1,7 @@
 # MOLCHAT-AUD-00 — Expediente de auditoría de la pestaña MolChat
 
+> **Estado: histórico.** Este documento conserva el corte y las rutas originales del 2026-08-30; no es una guía del árbol actual. `backend/services/ai/` fue eliminado al externalizar MolChat (`docs/100_ADR_MOLCHAT_EXTERNO.md`), y **`MOLCHAT-BE-009` / `D-10` quedó cerrado** en `backend/services/molgraph.py` (separación en `molgraph.db` público inmutable + `molgraph_private.db` particionado por `user_id`, vigilado por `backend/tests/test_molgraph_publico_y_privado.py`).
+
 **Fecha:** 2026-08-30
 **Plan de referencia:** [61_PLAN_CIERRE_APP_ORQUESTACION_CLAUDE.md](61_PLAN_CIERRE_APP_ORQUESTACION_CLAUDE.md) §8
 **Paso del método:** 1 (AUD, sólo lectura).
@@ -653,7 +655,7 @@ Se suman a las cuatro del expediente de Moldex ([65](65_MOLDEX_AUD_00_EXPEDIENTE
 | D-07 | Qué se hace con las conversaciones existentes, que no tienen dueño | MOLCHAT-BE-004 | **resuelta**: las hereda el invitado |
 | D-08 | Si MolChat debe poder lanzar evaluaciones | MOLCHAT-INT-001 | **resuelta 2026-08-31**: sí, en segundo plano |
 | D-09 | Si el proveedor y sus claves son por máquina o por cuenta | MOLCHAT-BE-003 | **resuelta 2026-08-31**: por cuenta |
-| D-10 | Qué es MolGraph: corpus compartido o memoria por cuenta | MOLCHAT-BE-009 | **abierta** |
+| D-10 | Qué es MolGraph: corpus compartido o memoria por cuenta | MOLCHAT-BE-009 | **cerrada** (`backend/services/molgraph.py`: público inmutable + privado por `user_id`) |
 
 ### D-07 · Conversaciones sin dueño
 

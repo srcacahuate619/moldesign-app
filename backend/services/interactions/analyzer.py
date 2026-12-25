@@ -43,7 +43,7 @@ class Interaction:
     residue_chain: str
     ligand_atom: str         # e.g. "O4"
     protein_atom: str        # e.g. "OD2"
-    distance: float          # Angstroms
+    distance: float | None   # Angstroms (None si no se pudo medir)
     angle: float | None = None  # degrees (for H-bonds only)
     strength: str = "weak"   # "weak", "moderate", "strong"
     # 3D coordinates for 3D viewer rendering (fix #6)
@@ -397,7 +397,7 @@ def _classify_interaction(
         residue_chain=residue_info.get("chain", "?"),
         ligand_atom=ligand_info.get("atom", "?"),
         protein_atom=residue_info.get("atom", "?"),
-        distance=round(distance, 2) if distance else 0.0,
+        distance=round(distance, 2) if distance is not None else None,
         angle=round(angle, 1) if angle else None,
         strength=strength_map.get(itype, "weak"),
         lig_x=lig_xyz[0] if lig_xyz else 0.0,
@@ -409,14 +409,21 @@ def _classify_interaction(
     )
 
 
-def _estimate_distance(protein, res_key, ligand, lig_key) -> float:
-    """Estimate distance between interacting atoms."""
+def _estimate_distance(protein, res_key, ligand, lig_key) -> float | None:
+    """Estimate distance between interacting atoms.
+
+    Devuelve ``None`` cuando las coordenadas no están disponibles o no son
+    finitas, en lugar de fabricar ``0.0`` Å (que aparentaría un contacto nulo).
+    """
     try:
         res_xyz = protein[res_key].xyz
         lig_xyz = ligand[lig_key].xyz
-        return float(np.linalg.norm(res_xyz - lig_xyz))
+        dist = float(np.linalg.norm(res_xyz - lig_xyz))
+        if not np.isfinite(dist):
+            return None
+        return dist
     except Exception:
-        return 0.0
+        return None
 
 
 def _estimate_hbond_angle(protein, res_key, ligand, lig_key) -> None:

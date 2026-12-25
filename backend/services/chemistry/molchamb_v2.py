@@ -1,23 +1,31 @@
 """
-MolChamb v2.0 — Full MM-GBSA engine with custom residue templates.
+MolChamb v2.0 — Motor MM-GBSA legacy con plantillas de residuo XML.
 
-Replaces openmmforcefields/GAFF in the MM-GBSA pipeline.
-Architecture:
-  1. PDBFixer → clean protein (disulfides, H, missing atoms)  
-  2. RDKit → ligand 3D conformer
-  3. MolChamb → GFN2-xTB partial charges
-  4. Custom XML → Amber residue template for ligand
-  5. OpenMM → amber14-all.xml + gbn2.xml → energía potencial GBn2+ACE sin entropía
+RETIRADO DE PRODUCCIÓN (fase 6, 2026-09-25; ver `docs/molchamb_v2.md` y
+`services/chemistry/mmgbsa_contrato.py::MMGBSA_NO_DISPONIBLE`). Las rutas
+públicas y el pipeline mantienen la guardia dura `MMGBSA_CONDICION` hasta que
+un experimento `GO` sellado valide un protocolo de reemplazo contra datos
+experimentales.
+
+Nota técnica (cierre C3): este módulo exige `ELEMENTOS_PARAMETRIZABLES`
+(`C, H, O, N, S`, sin fósforo), mapea las cargas parciales por isomorfismo de
+grafo (incluyendo hidrógenos) al XML del residuo para mantener coherencia entre
+Nonbonded, excepciones 1-4 y GBn2, distingue `charge_source` (`gfn2-xtb` vs
+`gasteiger`) y evalúa los subsistemas aislados en single-trajectory sin
+re-minimización asimétrica. Corregir la fontanería NO valida científicamente el
+campo de fuerzas de proteína aplicado a ligandos orgánicos.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+from services.chemistry.mmgbsa_contrato import ELEMENTOS_PARAMETRIZABLES
 from utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -102,21 +110,110 @@ def _amber_atom_type(mol: Chem.Mol, atom) -> str:
     elif elem == "H":
         return "protein-HC"
     else:
-        # Halogens (F, Cl, Br, I) / P: no protein types exist, use CT as fallback
-        return "protein-CT"
+        raise ValueError(
+            f"Elemento sin tipo AMBER14 de proteína en MolChamb v2: {elem!r}. "
+            f"Permitidos: {sorted(ELEMENTOS_PARAMETRIZABLES)}."
+        )
 
 
-def _register_ligand_template(ff: ForceField, mol: Chem.Mol, name: str = "LIG"):
-    """Register a custom Amber ResidueTemplate via XML temp file."""
+def _map_charges_by_graph(
+    source_mol_h: Chem.Mol,
+    source_charges: list[float],
+    target_mol_h: Chem.Mol,
+    *,
+    charge_tol: float = 0.05,
+) -> list[float]:
+    """Mapea cargas parciales (incluidos H) desde `source_mol_h` a `target_mol_h` por grafo.
+
+    Nunca asigna por posición de índice: verifica igualdad de conteo atómico,
+    finitud, conservación de carga formal y correspondencia biyectiva átomo a
+    átomo con coincidencia exacta de símbolo químico.
+    """
+    n_src = source_mol_h.GetNumAtoms()
+    n_tgt = target_mol_h.GetNumAtoms()
+    if n_src == 0 or n_src != n_tgt:
+        raise ValueError(
+            f"Conteo atómico incompatible al mapear cargas: origen={n_src}, destino={n_tgt}."
+        )
+    if len(source_charges) != n_src:
+        raise ValueError(
+            f"Número de cargas ({len(source_charges)}) distinto del número de átomos ({n_src})."
+        )
+    parsed: list[float] = []
+    for idx, val in enumerate(source_charges):
+        fval = float(val)
+        if not math.isfinite(fval):
+            raise ValueError(f"Carga parcial no finita en índice {idx}: {val!r}.")
+        parsed.append(fval)
+
+    expected_charge = float(Chem.GetFormalCharge(source_mol_h))
+    total_charge = sum(parsed)
+    if abs(total_charge - expected_charge) > charge_tol:
+        raise ValueError(
+            f"Suma de cargas parciales ({total_charge:.4f} e) incompatible con la "
+            f"carga formal esperada ({expected_charge:.4f} e; tol={charge_tol})."
+        )
+
+    match = target_mol_h.GetSubstructMatch(source_mol_h)
+    if len(match) != n_src:
+        # El SDF de la pose puede llegar con sanitize=False: intentar sobre copias saneadas.
+        src_copy = Chem.Mol(source_mol_h)
+        tgt_copy = Chem.Mol(target_mol_h)
+        try:
+            Chem.SanitizeMol(src_copy)
+            Chem.SanitizeMol(tgt_copy)
+            match = tgt_copy.GetSubstructMatch(src_copy)
+        except Exception:
+            match = ()
+
+    if len(match) != n_src or len(set(match)) != n_src:
+        raise ValueError(
+            "No se encontró isomorfismo de grafo exacto entre la topología de cargas "
+            "y la topología de la pose del ligando."
+        )
+
+    mapped = [0.0] * n_tgt
+    for src_idx, tgt_idx in enumerate(match):
+        src_sym = source_mol_h.GetAtomWithIdx(src_idx).GetSymbol()
+        tgt_sym = target_mol_h.GetAtomWithIdx(tgt_idx).GetSymbol()
+        if src_sym != tgt_sym:
+            raise ValueError(
+                f"Discrepancia de elemento al mapear cargas: origen[{src_idx}]={src_sym} "
+                f"vs destino[{tgt_idx}]={tgt_sym}."
+            )
+        mapped[tgt_idx] = parsed[src_idx]
+    return mapped
+
+
+def _register_ligand_template(
+    ff: ForceField,
+    mol: Chem.Mol,
+    name: str = "LIG",
+    charges: list[float] | None = None,
+):
+    """Register a custom Amber ResidueTemplate via XML temp file.
+
+    Cuando ``charges`` se proporciona, las cargas por átomo (incluyendo H) se
+    escriben directamente en el XML del residuo para que OpenMM construya
+    NonbondedForce, excepciones 1-4 y CustomGBForce de forma consistente.
+    """
+    if charges is not None and len(charges) != mol.GetNumAtoms():
+        raise ValueError(
+            f"Número de cargas ({len(charges)}) distinto de los átomos de la plantilla ({mol.GetNumAtoms()})."
+        )
     lines = [
         "<ForceField>",
         "  <Residues>",
         f'    <Residue name="{name}">',
     ]
     for atom in mol.GetAtoms():
-        a_name = f"{atom.GetSymbol()}{atom.GetIdx() + 1}"
+        idx = atom.GetIdx()
+        a_name = f"{atom.GetSymbol()}{idx + 1}"
         a_type = _amber_atom_type(mol, atom)
-        lines.append(f'      <Atom name="{a_name}" type="{a_type}" charge="0.0"/>')
+        q = float(charges[idx]) if charges is not None else 0.0
+        if not math.isfinite(q):
+            raise ValueError(f"Carga no finita para el átomo {a_name}: {q!r}.")
+        lines.append(f'      <Atom name="{a_name}" type="{a_type}" charge="{q:.8f}"/>')
 
     for bond in mol.GetBonds():
         i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
@@ -151,20 +248,26 @@ def _parameterize_ligand(smiles: str) -> dict:
     AllChem.MMFFOptimizeMolecule(mol)
 
     charges = None
+    charge_source = "gasteiger"
     try:
         xtb = compute_xtb_features(smiles)
-        # FIX (Bug C): la clave correcta es "xtb_charges" (lista completa por
-        # atomo, incl. H), expuesta por compute_quantum_features.py. Antes
-        # buscaba "xtb_charges_mulliken" que nunca existio => caia siempre al
-        # fallback Gasteiger y has_molchamb quedaba False.
-        charges = xtb.get("xtb_charges", None)
+        cand = xtb.get("xtb_charges", None) if isinstance(xtb, dict) else None
+        if cand and len(cand) == mol.GetNumAtoms():
+            charges = [float(c) for c in cand]
+            charge_source = "gfn2-xtb"
     except Exception:
         pass
     if not charges:
         AllChem.ComputeGasteigerCharges(mol)
         charges = [float(a.GetProp("_GasteigerCharge")) for a in mol.GetAtoms()]
+        charge_source = "gasteiger"
 
-    return {"mol": mol, "charges": charges, "n_atoms": mol.GetNumAtoms()}
+    return {
+        "mol": mol,
+        "charges": charges,
+        "charge_source": charge_source,
+        "n_atoms": mol.GetNumAtoms(),
+    }
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -218,21 +321,26 @@ def _find_ligand_atoms(topology) -> list[int]:
 
 
 def _override_charges(system, atom_ids: list[int], charges: list[float]):
+    if len(atom_ids) != len(charges):
+        raise ValueError(
+            f"_override_charges requiere longitudes iguales: atom_ids={len(atom_ids)}, charges={len(charges)}."
+        )
     nb = None
     for f in system.getForces():
         if isinstance(f, NonbondedForce):
             nb = f
             break
     if nb is None:
-        return
+        raise ValueError("El sistema OpenMM no contiene NonbondedForce.")
+    n_particles = system.getNumParticles()
     for idx, chg in zip(atom_ids, charges):
-        if idx >= system.getNumParticles():
-            continue
-        try:
-            _, sigma, epsilon = nb.getParticleParameters(idx)
-            nb.setParticleParameters(idx, chg * unit.elementary_charge, sigma, epsilon)
-        except Exception:
-            pass
+        if idx < 0 or idx >= n_particles:
+            raise ValueError(f"Índice de partícula fuera de rango: {idx} (total={n_particles}).")
+        fchg = float(chg)
+        if not math.isfinite(fchg):
+            raise ValueError(f"Carga no finita en partícula {idx}: {chg!r}.")
+        _, sigma, epsilon = nb.getParticleParameters(idx)
+        nb.setParticleParameters(idx, fchg * unit.elementary_charge, sigma, epsilon)
 
 
 def _compute_isolated(modeller, positions, ff, lig_ids, which, max_iter, charges=None):
@@ -260,6 +368,11 @@ def compute_mmgbsa(protein_pdb: str, ligand_smiles: str, max_iter: int = 500) ->
     lig_data = _parameterize_ligand(ligand_smiles)
     lig_mol = lig_data["mol"]
     charges = lig_data["charges"]
+    charge_source = lig_data["charge_source"]
+    unsupported = {a.GetSymbol() for a in lig_mol.GetAtoms()} - ELEMENTOS_PARAMETRIZABLES
+    if unsupported:
+        os.unlink(prep_pdb)
+        raise ValueError(f"Elementos no parametrizables en MolChamb v2: {sorted(unsupported)}")
 
     # 3. Build complex in memory (Modeller.add, not PDB merge)
     from openmm.app.topology import Topology
@@ -290,24 +403,18 @@ def compute_mmgbsa(protein_pdb: str, ligand_smiles: str, max_iter: int = 500) ->
     # Add ligand to complex
     modeller.add(lig_top, lig_positions)
 
-    # 4. OpenMM system
+    # 4. OpenMM system (cargas completas en el XML: Nonbonded, 1-4 y GBn2 coherentes)
+    mapped_charges = _map_charges_by_graph(lig_mol, charges, lig_mol)
     ff = ForceField("amber14-all.xml", "implicit/gbn2.xml")
-    _register_ligand_template(ff, lig_mol, name="LIG")
+    _register_ligand_template(ff, lig_mol, name="LIG", charges=mapped_charges)
 
     system = ff.createSystem(
         modeller.topology, nonbondedMethod=NoCutoff,
         constraints=HBonds, hydrogenMass=1.5 * unit.amu,
     )
 
-    # 4. Override ligand charges
     lig_ids = _find_ligand_atoms(modeller.topology)
-    has_molchamb = False
-    if lig_ids and charges:
-        atoms_list = list(modeller.topology.atoms())
-        heavy_ids = [i for i in lig_ids if atoms_list[i].element.symbol != "H"]
-        if len(charges) >= len(heavy_ids):
-            _override_charges(system, heavy_ids, charges[:len(heavy_ids)])
-            has_molchamb = True
+    has_molchamb = charge_source == "gfn2-xtb"
 
     from services.chemistry.mmgbsa_integrity import validate_ligand_system
     try:
@@ -348,7 +455,7 @@ def compute_mmgbsa(protein_pdb: str, ligand_smiles: str, max_iter: int = 500) ->
     min_pos = sim.context.getState(getPositions=True).getPositions()
 
     g_protein = _compute_isolated(modeller, min_pos, ff, lig_ids, "protein", max_iter)
-    g_ligand = _compute_isolated(modeller, min_pos, ff, lig_ids, "ligand", max_iter, charges)
+    g_ligand = _compute_isolated(modeller, min_pos, ff, lig_ids, "ligand", max_iter)
 
     # Cleanup
     for f in [prep_pdb]:
@@ -365,6 +472,7 @@ def compute_mmgbsa(protein_pdb: str, ligand_smiles: str, max_iter: int = 500) ->
         "energy_change": round(energy_change, 4),
         "time_sec": round(time.time() - t0, 2),
         "has_molchamb": has_molchamb,
+        "charge_source": charge_source,
         "platform": platform.getName(),
     }
 
@@ -458,18 +566,24 @@ def compute_mmgbsa_from_pose(
                 "error": "No se dispone de una pose acoplada válida; MM-GBSA no evaluado.",
             }
 
-        # Cargas: desde SMILES original (independiente de la topología con H)
+        # Cargas sobre la topología completa con H (nunca zip ciego por posición).
+        source_mol_h = Chem.AddHs(mol)
         charges = None
+        charge_source = "gasteiger"
         try:
             xtb = compute_xtb_features(ligand_smiles)
-            charges = xtb.get("xtb_charges", None)
+            cand = xtb.get("xtb_charges", None) if isinstance(xtb, dict) else None
+            if cand and len(cand) == source_mol_h.GetNumAtoms():
+                charges = [float(c) for c in cand]
+                charge_source = "gfn2-xtb"
         except Exception:
             pass
         if not charges:
             from rdkit.Chem import AllChem
-            AllChem.ComputeGasteigerCharges(mol)
-            charges = [float(a.GetProp("_GasteigerCharge")) for a in mol.GetAtoms()]
-        has_molchamb = charges is not None
+            AllChem.ComputeGasteigerCharges(source_mol_h)
+            charges = [float(a.GetProp("_GasteigerCharge")) for a in source_mol_h.GetAtoms()]
+            charge_source = "gasteiger"
+        has_molchamb = charge_source == "gfn2-xtb"
 
         # 3. Build ligand topology (with pose coordinates from mol_with_h)
         from openmm.app.topology import Topology
@@ -524,11 +638,10 @@ def compute_mmgbsa_from_pose(
         modeller.add(lig_top, lig_positions)
 
         # 5. OpenMM system with custom template (skip if unsupported atoms)
-        _SUPPORTED_ELEMENTS = {"C", "H", "O", "N", "S", "P"}
         ligand_elements = {a.GetSymbol() for a in mol_with_h.GetAtoms()}
-        unsupported = ligand_elements - _SUPPORTED_ELEMENTS
+        unsupported = ligand_elements - ELEMENTOS_PARAMETRIZABLES
         if unsupported:
-            # Fallback: skip MM-GBSA for molecules with halogens/metals
+            # Fallback: skip MM-GBSA for molecules with halogens/phosphorus/metals
             try:
                 os.unlink(prep_pdb)
             except OSError as e:
@@ -538,26 +651,35 @@ def compute_mmgbsa_from_pose(
                 "mmgbsa": None,
                 "time_sec": 0.0,
                 "has_molchamb": False,
+                "charge_source": None,
                 "platform": platform.getName(),
-                "error": f"Unsupported elements: {unsupported}",
+                "error": f"Unsupported elements: {sorted(unsupported)}",
+            }
+
+        try:
+            mapped_charges = _map_charges_by_graph(source_mol_h, charges, mol_with_h)
+        except ValueError as map_err:
+            return {
+                "g_complex": 0.0, "g_protein": 0.0, "g_ligand": 0.0,
+                "mmgbsa": None,
+                "status": "not_evaluated",
+                "time_sec": round(time.time() - t0, 2),
+                "has_molchamb": False,
+                "charge_source": charge_source,
+                "platform": platform.getName(),
+                "error": f"MM-GBSA no evaluado: {map_err}",
             }
 
         ff = ForceField("amber14-all.xml", "implicit/gbn2.xml")
-        _register_ligand_template(ff, mol_with_h, name="LIG")
+        _register_ligand_template(ff, mol_with_h, name="LIG", charges=mapped_charges)
 
         system = ff.createSystem(
             modeller.topology, nonbondedMethod=NoCutoff,
             constraints=HBonds, hydrogenMass=1.5 * unit.amu,
         )
 
-        # 6. Override ligand charges with MolChamb
+        # 6. Verificar integridad electrostática/GB/1-4 sobre el ligando
         lig_ids = _find_ligand_atoms(modeller.topology)
-        if lig_ids and charges:
-            atoms_list = list(modeller.topology.atoms())
-            heavy_ids = [i for i in lig_ids if atoms_list[i].element.symbol != "H"]
-            if len(charges) >= len(heavy_ids):
-                _override_charges(system, heavy_ids, charges[:len(heavy_ids)])
-
         from services.chemistry.mmgbsa_integrity import validate_ligand_system
         validate_ligand_system(system, modeller.topology, lig_ids)
 
@@ -570,9 +692,9 @@ def compute_mmgbsa_from_pose(
         g_complex = state.getPotentialEnergy().value_in_unit(unit.kilocalories_per_mole)
         min_pos = state.getPositions()
 
-        # 8. Protein only + Ligand only
+        # 8. Protein only + Ligand only (single-trajectory, sin re-minimización asimétrica)
         g_protein = _compute_isolated_fast(modeller, min_pos, ff, lig_ids, "protein", max_iter, platform)
-        g_ligand = _compute_isolated_fast(modeller, min_pos, ff, lig_ids, "ligand", max_iter, platform, charges)
+        g_ligand = _compute_isolated_fast(modeller, min_pos, ff, lig_ids, "ligand", max_iter, platform)
 
         # Cleanup
         try:
@@ -587,6 +709,7 @@ def compute_mmgbsa_from_pose(
             "mmgbsa": round(g_complex - g_protein - g_ligand, 3),
             "time_sec": round(time.time() - t0, 2),
             "has_molchamb": has_molchamb,
+            "charge_source": charge_source,
             "platform": platform.getName(),
         }
     finally:
@@ -598,15 +721,25 @@ def compute_mmgbsa_from_pose(
             log.warning("cleanup_failed", stage="compute_mmgbsa_from_pose", error=str(exc))
 
 
-def _compute_isolated_fast(modeller, positions, ff, lig_ids, which, max_iter, platform, charges=None):
-    """Energía de un subsistema aislado (proteína o ligando).
+def _compute_isolated_fast(
+    modeller,
+    positions,
+    ff,
+    lig_ids,
+    which,
+    max_iter,
+    platform,
+    charges=None,
+    *,
+    minimize: bool = False,
+):
+    """Energía de un subsistema aislado (proteína o ligando) en protocolo single-trajectory.
 
-    FIX 2026-08-04 (g_ligand = +9000 kcal/mol): antes se usaba el sistema
-    completo (complejo) y se anulaban cargas/LJ del otro grupo, pero los
-    términos BONDED (enlaces/ángulos/torsiones) de la proteína NO se anulan
-    → el g_ligand incluía la energía bonded de toda la proteína → absurdo.
-    Solución: usar Modeller.delete() para eliminar el otro grupo — OpenMM
-    mantiene la estructura de residuos (templates AMBER intactos).
+    Usa las mismas coordenadas del complejo minimizado (``minimize=False`` por
+    defecto) para que los términos internos se cancelen consistentemente en
+    ``ΔE = E(complejo) - E(proteína) - E(ligando)``. Cuando ``which == 'ligand'``,
+    las cargas ya viven en la plantilla XML de ``ff`` y se valida la integridad
+    del subsistema igual que en el complejo.
     """
     from openmm.app import Modeller as _Modeller
 
@@ -630,7 +763,7 @@ def _compute_isolated_fast(modeller, positions, ff, lig_ids, which, max_iter, pl
         log.warning("isolated_modeller_delete_failed", which=which, error=str(e)[:200])
         raise ValueError(f"MM-GBSA no evaluado: fallo del subsistema {which}: {e}") from e
 
-    # Crear sistema sobre la topología reducida (templates AMBER intactos)
+    # Crear sistema sobre la topología reducida (templates AMBER con cargas ya incrustadas)
     try:
         system = ff.createSystem(
             sub_top, nonbondedMethod=NoCutoff, constraints=HBonds,
@@ -640,18 +773,13 @@ def _compute_isolated_fast(modeller, positions, ff, lig_ids, which, max_iter, pl
         log.warning("isolated_system_failed", which=which, error=str(e)[:200])
         raise ValueError(f"MM-GBSA no evaluado: fallo del subsistema {which}: {e}") from e
 
-    # Aplicar cargas MolChamb al ligando (solo átomos pesados)
-    if which == "ligand" and charges:
-        nb = next((f for f in system.getForces() if isinstance(f, NonbondedForce)), None)
-        if nb:
-            sub_atoms = list(sub_top.atoms())
-            heavy = [i for i in range(sub_top.getNumAtoms())
-                     if sub_atoms[i].element.symbol != "H"]
-            if len(charges) >= len(heavy):
-                _override_charges(system, heavy, charges[:len(heavy)])
+    if which == "ligand":
+        from services.chemistry.mmgbsa_integrity import validate_ligand_system
+        validate_ligand_system(system, sub_top, list(range(sub_top.getNumAtoms())))
 
     integrator = LangevinMiddleIntegrator(300 * unit.kelvin, 1.0 / unit.picosecond, 0.002 * unit.picoseconds)
     sim = Simulation(sub_top, system, integrator, platform)
     sim.context.setPositions(sub_pos)
-    sim.minimizeEnergy(maxIterations=max_iter // 2)
+    if minimize and max_iter > 0:
+        sim.minimizeEnergy(maxIterations=max_iter)
     return sim.context.getState(getEnergy=True).getPotentialEnergy().value_in_unit(unit.kilocalories_per_mole)

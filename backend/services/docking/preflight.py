@@ -2072,12 +2072,17 @@ def _geometria_caja_receptor(
     size: tuple[float, float, float],
     filtered_text: str | None,
 ) -> tuple[tuple[tuple[float, float, float], tuple[float, float, float]] | None, float | None]:
-    """La extensión del receptor y la separación entre la caja y esa extensión.
+    """La extensión del receptor y la separación entre la caja y el átomo más cercano.
 
-    SOL-07. Devuelve `(None, None)` cuando no hay estructura que comparar o
-    el texto no contiene coordenadas interpretables: la relación geométrica
-    no se inventa. La separación es 0.0 cuando la caja y el receptor se tocan
-    o solapan — la forma canónica de decir que la búsqueda tiene algo delante.
+    SOL-07 + cierre de auditoría 01 (#8). Devuelve ``(None, None)`` cuando no
+    hay estructura que comparar o el texto no contiene coordenadas
+    interpretables: la relación geométrica no se inventa.
+
+    La separación es ``0.0`` cuando al menos un átomo del receptor cae dentro o
+    en el borde de la caja de búsqueda, y la distancia euclídea al átomo más
+    cercano cuando la caja está en espacio vacío. Medir contra los átomos (y no
+    sólo contra la caja envolvente AABB) evita falsos «pasa» en receptores con
+    geometría cóncava o en L donde la envolvente abarca vacío.
 
     Coordenadas por columnas fijas del formato PDB (x 31-38, y 39-46, z
     47-54, 1-indexadas): la misma convención que lee la ruta de preparación.
@@ -2090,9 +2095,13 @@ def _geometria_caja_receptor(
     for line in filtered_text.splitlines():
         if line.startswith(("ATOM", "HETATM")):
             try:
-                xs.append(float(line[30:38]))
-                ys.append(float(line[38:46]))
-                zs.append(float(line[46:54]))
+                x = float(line[30:38])
+                y = float(line[38:46])
+                z = float(line[46:54])
+                if math.isfinite(x) and math.isfinite(y) and math.isfinite(z):
+                    xs.append(x)
+                    ys.append(y)
+                    zs.append(z)
             except ValueError:
                 continue
     if not xs:
@@ -2101,18 +2110,28 @@ def _geometria_caja_receptor(
         (min(xs), min(ys), min(zs)),
         (max(xs), max(ys), max(zs)),
     )
-    # Separación por eje entre el ortoedro de la caja y el del receptor; 0
-    # cuando se solapan. La distancia es la norma euclídea de los huecos.
-    gaps = []
-    for axis in range(3):
-        box_min = float(center[axis]) - float(size[axis]) / 2.0
-        box_max = float(center[axis]) + float(size[axis]) / 2.0
-        gaps.append(max(
-            extension[0][axis] - box_max,
-            box_min - extension[1][axis],
-            0.0,
-        ))
-    return extension, math.sqrt(sum(g * g for g in gaps))
+    box_min = (
+        float(center[0]) - float(size[0]) / 2.0,
+        float(center[1]) - float(size[1]) / 2.0,
+        float(center[2]) - float(size[2]) / 2.0,
+    )
+    box_max = (
+        float(center[0]) + float(size[0]) / 2.0,
+        float(center[1]) + float(size[1]) / 2.0,
+        float(center[2]) + float(size[2]) / 2.0,
+    )
+    # Distancia euclídea mínima de cualquier átomo del receptor al ortoedro de la caja.
+    min_dist_sq = math.inf
+    for x, y, z in zip(xs, ys, zs):
+        dx = box_min[0] - x if x < box_min[0] else (x - box_max[0] if x > box_max[0] else 0.0)
+        dy = box_min[1] - y if y < box_min[1] else (y - box_max[1] if y > box_max[1] else 0.0)
+        dz = box_min[2] - z if z < box_min[2] else (z - box_max[2] if z > box_max[2] else 0.0)
+        dist_sq = dx * dx + dy * dy + dz * dz
+        if dist_sq == 0.0:
+            return extension, 0.0
+        if dist_sq < min_dist_sq:
+            min_dist_sq = dist_sq
+    return extension, math.sqrt(min_dist_sq)
 
 
 def _hotspot_chain_controls(hotspots: list[str], prepared_chains: list[str]) -> list[Control]:

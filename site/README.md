@@ -83,14 +83,14 @@ demuestra con controles negativos que cada guarda detecta su fallo.
 
 ## Contenido y estado de publicación
 
-Las novedades resumen `docs/versions/1.0.2_cambios.md`, sección 1, y las
-restricciones de producto de `AGENTS.md`, con corte al **11 de octubre de 2026**.
-**La web da por hecho que 1.0.2 es la versión actual en Microsoft Store** (decisión del
-propietario, 2026-10-11): la descarga, la etiqueta «Versión actual» de las novedades, la
-pregunta «¿Qué versión es la actual?» y las descripciones para buscadores y redes. El
-11 de octubre la Store todavía tenía la 1.0.1 y el instalador de 1.0.2 no se había
-construido: **no publicar esta web antes de que 1.0.2 esté en la Store**, o dirá algo
-falso.
+El contenido y las cifras de `site/` los genera y sincroniza
+`scripts/build_sitio_publico.py` a partir del registro científico
+(`frontend/public/registro/`), del catálogo (`backend/data/curated_targets.json`,
+`backend/data/receptores_verificados.json`, `backend/data/disponibilidad_catalogo.json`
+y `backend/data/avisos_catalogo.json`) y de la portada. La portada ya no fija una
+versión estática de la Store («La versión distribuida se consulta en Microsoft Store,
+que firma el paquete»); las cifras vigentes se verifican con
+`python scripts/build_sitio_publico.py --check` y `python scripts/validar_sellos.py --check`.
 
 La banda bajo el recorrido desfila con diez mensajes (dos copias de la lista, la segunda
 oculta a los lectores de pantalla), se para al pasar el ratón o con su botón y, con
@@ -103,24 +103,26 @@ oculta a los lectores de pantalla), se para al pasar el ratón o con su botón y
   y hashes; no se declara paquete FEP.
 - Receptores propios: tres caminos de preparación, decisiones conservadas y
   límites de protonación y coordinación metálica declarados.
-- Moldex, Lotes, anti-dianas, idioma y MolChat: cambios de la versión.
+- Moldex, Lotes, anti-dianas, idioma y MolChat: cambios de la serie 1.0.x.
 
-`/ciencia/` publica **los 171 experimentos sellados** al 11 de octubre de 2026, 77
-con artículo; lo último sellado va primero. Separa hallazgos y refutaciones del
-resto de poblaciones (mediciones, prerregistros, correcciones, inconclusos) porque
-el cociente crudo de decisiones del manifest mezcla prerregistros, sellados GO por
-convención, con experimentos que tenían un umbral real. Los textos científicos se
-publican en español, su idioma original; la interfaz está en los dos idiomas. Los
-enlaces de un artículo a otro pasan a ser anclas de la página; los enlaces a
-documentos del repositorio que la web no publica quedan como texto.
+`/ciencia/` publica todos los experimentos sellados del registro público (el recuento
+exacto lo inyecta `build_sitio_publico.py` en `data-dato="registro-total"`), ordenados
+con lo último sellado primero. Separa hallazgos y refutaciones del resto de poblaciones
+(mediciones, prerregistros, correcciones, inconclusos) porque el cociente crudo de
+decisiones del manifest mezcla prerregistros, sellados GO por convención, con
+experimentos que tenían un umbral real. Los textos científicos se publican en español,
+su idioma original; la interfaz está en los dos idiomas. Los enlaces de un artículo a
+otro pasan a ser anclas de la página; los enlaces a documentos del repositorio que la
+web no publica quedan como texto.
 
-El catálogo se deriva de `curated_targets.json`: 381 registros. `receptors.json`
-conserva su SHA-256, fecha, campos y estados. La disponibilidad procede de
+El catálogo se deriva de `curated_targets.json` (381 registros) y **lo regenera
+automáticamente `scripts/build_sitio_publico.py`** al escribir `site/receptors.json`
+con su SHA-256, fecha, campos y estados (incluyendo la sección Verificados desde
+`backend/data/receptores_verificados.json`, donde `8T69` entró en 1.0.4 por
+`CAL-D-01-R4-2-VMAT2-8T69`). La disponibilidad procede de
 `backend/data/disponibilidad_catalogo.json` y los avisos de ensamblaje de
 `backend/data/avisos_catalogo.json`. Son 13 preparaciones no disponibles con receta
-7/Meeko 0.7.1. Todas las entradas son Demostración; Verificados tiene cero entradas.
-Ningún script del repositorio regenera `receptors.json` (comprobado el 2026-10-11):
-si cambia el catálogo, hay que rehacerlo y después correr `build_sitio_publico.py`.
+7/Meeko 0.7.1.
 
 ## Diseño y recursos
 

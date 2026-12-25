@@ -541,9 +541,9 @@ class TargetNotFound(MolDesignError):
             message=f"Target biologico '{pdb_id}' no encontrado",
             detail=(
                 "Verifica que el PDB ID sea valido (4 caracteres alfanumericos). "
-                "Usa GET /targets/ para ver los 19+ targets pre-cargados, o "
+                "Usa GET /targets/ para ver el catalogo de receptores disponibles, o "
                 "POST /targets/upload para agregar un receptor personalizado. "
-                "Si el target existe en RCSB (https://www.rcsb.org), el sistema "
-                "lo descargara automaticamente en el primer uso."
+                "Si el target existe en RCSB (https://www.rcsb.org) y autorizas "
+                "RCSB en Opciones > Red, podras descargarlo desde la aplicacion."
             ),
         )

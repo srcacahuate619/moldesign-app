@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "descripcion": "Política declarativa de abstención por endpoint ADMET-AI. Si un experimento externo pre-registrado (p. ej. holdout TDC de hERG) concluye NO_GO, el endpoint se registra aquí con su experimento sellado y motivo; predict_admet_ai devuelve None (nunca un valor benigno) para ese endpoint y su probabilidad cruda.",
+  "endpoints_abstenidos": {}
+}
