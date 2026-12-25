@@ -2422,49 +2422,6 @@ ENGLISH_MESSAGES: dict[str, str] = {
                                                                                                                                    'install '
                                                                                                                                    'Vina.',
  'Verifica que el PDB ID sea valido (4 caracteres alfanumericos). Usa GET /targets/ para ver el catalogo de receptores disponibles, o POST /targets/upload para agregar un receptor personalizado. Si el target existe en RCSB (https://www.rcsb.org) y autorizas RCSB en Opciones > Red, podras descargarlo desde la aplicacion.': 'Check that the PDB ID is valid (4 alphanumeric characters). Use GET /targets/ to view the catalog of available receptors, or POST /targets/upload to add a custom receptor. If the target exists in RCSB (https://www.rcsb.org) and you authorize RCSB in Options > Network, you can download it from the application.',
- 'Verifica que el PDB ID sea valido (4 caracteres alfanumericos). Usa GET /targets/ para ver los 19+ targets pre-cargados, o POST /targets/upload para agregar un receptor personalizado. Si el target existe en RCSB (https://www.rcsb.org), el sistema lo descargara automaticamente en el primer uso.': 'Check '
-                                                                                                                                                                                                                                                                                                           'that '
-                                                                                                                                                                                                                                                                                                           'the '
-                                                                                                                                                                                                                                                                                                           'PDB '
-                                                                                                                                                                                                                                                                                                           'ID '
-                                                                                                                                                                                                                                                                                                           'is '
-                                                                                                                                                                                                                                                                                                           'valid '
-                                                                                                                                                                                                                                                                                                           '(4 '
-                                                                                                                                                                                                                                                                                                           'Alphanumeric '
-                                                                                                                                                                                                                                                                                                           'characters). '
-                                                                                                                                                                                                                                                                                                           'Use '
-                                                                                                                                                                                                                                                                                                           'GET '
-                                                                                                                                                                                                                                                                                                           '/targets/ '
-                                                                                                                                                                                                                                                                                                           'to '
-                                                                                                                                                                                                                                                                                                           'view '
-                                                                                                                                                                                                                                                                                                           'the '
-                                                                                                                                                                                                                                                                                                           '19+ '
-                                                                                                                                                                                                                                                                                                           'pre-loaded '
-                                                                                                                                                                                                                                                                                                           'targets, '
-                                                                                                                                                                                                                                                                                                           'or '
-                                                                                                                                                                                                                                                                                                           'POST '
-                                                                                                                                                                                                                                                                                                           '/targets/upload '
-                                                                                                                                                                                                                                                                                                           'to '
-                                                                                                                                                                                                                                                                                                           'add '
-                                                                                                                                                                                                                                                                                                           'a '
-                                                                                                                                                                                                                                                                                                           'custom '
-                                                                                                                                                                                                                                                                                                           'receptor. '
-                                                                                                                                                                                                                                                                                                           'If '
-                                                                                                                                                                                                                                                                                                           'the '
-                                                                                                                                                                                                                                                                                                           'target '
-                                                                                                                                                                                                                                                                                                           'exists '
-                                                                                                                                                                                                                                                                                                           'in '
-                                                                                                                                                                                                                                                                                                           'RCSB '
-                                                                                                                                                                                                                                                                                                           '(https://www.rcsb.org), '
-                                                                                                                                                                                                                                                                                                           'the '
-                                                                                                                                                                                                                                                                                                           'system '
-                                                                                                                                                                                                                                                                                                           'will '
-                                                                                                                                                                                                                                                                                                           'automatically '
-                                                                                                                                                                                                                                                                                                           'download '
-                                                                                                                                                                                                                                                                                                           'it '
-                                                                                                                                                                                                                                                                                                           'in '
-                                                                                                                                                                                                                                                                                                           'first '
-                                                                                                                                                                                                                                                                                                           'use.',
  'Versión de MolDesign': 'MolDesign version',
  'Versión de RDKit': 'RDKit version',
  'Versión del Motor de Docking': 'Version of the Docking Engine',
@@ -3826,8 +3783,8 @@ ENGLISH_MESSAGES.update({
     "VALIDAR GEOMETRÍA ANTES DE CONTINUAR": "VALIDATE GEOMETRY BEFORE PROCEEDING",
     "RESOLVER RESERVAS ANTES DE COMPARAR": "RESOLVE CAVEATS BEFORE COMPARING",
     "APTA PARA ANÁLISIS POSTERIOR": "SUITABLE FOR FURTHER ANALYSIS",
-    "RTMScore, deprecada. Conserva peso en algunas familias del artefacto vigente.": (
-        "RTMScore is deprecated. It retains weight in some families in the current artifact."
+    "RTMScore, deprecada. Peso 0.0 en todas las familias del artefacto vigente (M4).": (
+        "RTMScore is deprecated. Weight 0.0 across all families in the current artifact (M4)."
     ),
     "Un valor nulo significa que la etapa no se ejecuto o no serializo su salida. No se sustituye por cero ni por un neutro: eso convertiria una ausencia en una prediccion.": (
         "A null value means the step did not run or did not serialize an output. It is not replaced with zero or a neutral value: that would turn a missing result into a prediction."
@@ -4467,7 +4424,7 @@ ENGLISH_MESSAGES.update({
     'No se consultaron los enlaces del depósito.': 'The deposition links were not consulted.',
     'El ligando es un radical: los campos de fuerzas de uso común no tienen tipos de átomo para electrones desapareados.': 'The ligand is a radical: common force fields have no atom types for unpaired electrons.',
     'Declara qué campo de fuerzas cubre estos elementos o con qué parámetros propios se describen.': 'Declare which force field covers these elements or which custom parameters describe them.',
-    'Es cobertura por elemento: tipos de átomo y cargas se asignan al parametrizar.': 'This is coverage by element: atom types and charges are assigned during parametrization.',
+    'Es cobertura por elemento del cálculo externo, no del motor MM-GBSA legacy (retirado): tipos de átomo y cargas se asignan al parametrizar.': 'This is per-element coverage of the external target calculation, not the retired legacy MM-GBSA engine: atom types and charges are assigned during parameterization.',
     'El receptor de la corrida no se pudo leer por su SHA-256.': 'The run receptor could not be read by its SHA-256.',
     'Sólo aminoácidos estándar': 'Standard amino acids only',
     'Los 20 aminoácidos y sus estados de protonación están en los campos de proteína de uso común (AMBER ff14SB y ff19SB, CHARMM36m, OPLS).': 'The 20 amino acids and their protonation states are in common protein force fields (AMBER ff14SB and ff19SB, CHARMM36m, OPLS).',
@@ -4692,9 +4649,123 @@ ENGLISH_MESSAGES.update({
     ),
     "en total": "total",
     "Calibración del receptor": "Receptor calibration",
-    "En espera de turno: hay otra evaluación en curso.": "Waiting for turn: another evaluation is currently running.",
     " (Demostración)": " (Demo)",
     " (Demostración · peso 0)": " (Demo · weight 0)",
+    # ── Eje 5B: detalles HTTP de routers, dependencias y middleware ──────
+    "Usuario no encontrado": "User not found",
+    "Usuario desactivado": "User disabled",
+    "Sesión MolChat no válida": "Invalid MolChat session",
+    "Tipo de token inválido": "Invalid token type",
+    "Origen no autorizado": "Unauthorized origin",
+    "La petición de propuesta no es válida.": "The proposal request is invalid.",
+    "El preflight del servidor bloquea esta evaluación: no se creó ninguna propuesta aprobable.": (
+        "Server preflight blocks this evaluation: no approvable proposal was created."
+    ),
+    "Clave de idempotencia no encontrada.": "Idempotency key not found.",
+    "Identidad reservada por la aplicación": "Identity reserved by the application",
+    "Usuario no encontrado o desactivado": "User not found or disabled",
+    "Sesión invitada caducada": "Guest session expired",
+    "OAuth externo no disponible en modo escritorio": "External OAuth is not available in desktop mode",
+    "Se requiere prueba de la sesión invitada": "Guest session proof is required",
+    "Prueba invitada inválida": "Invalid guest proof",
+    "Solo disponible en modo DESKTOP": "Only available in DESKTOP mode",
+    "Lanzamiento de escritorio no autorizado": "Unauthorized desktop launch",
+    "Backend sin secreto de lanzamiento": "Backend has no launch secret configured",
+    "CSV malformado: columnas extra sin encabezado": "Malformed CSV: extra columns without header",
+    "Excel supera el límite de expansión de 80 MB o 2000 entradas": (
+        "Excel file exceeds the 80 MB expansion limit or 2000 entries"
+    ),
+    "Archivo Excel inválido; se requiere .xlsx": "Invalid Excel file; .xlsx is required",
+    "Excel supera 256 columnas o 10000 filas de datos": "Excel file exceeds 256 columns or 10000 data rows",
+    "Excel supera el límite de filas o columnas": "Excel file exceeds the row or column limit",
+    "Máximo 500 moléculas por batch": "Maximum 500 molecules per batch",
+    "El archivo batch supera el límite de 20 MB": "The batch file exceeds the 20 MB limit",
+    "Etiqueta active inválida en archivo SMILES": "Invalid active label in SMILES file",
+    "Batch aun en progreso": "Batch still in progress",
+    "Batch no encontrado": "Batch not found",
+    "El batch supera 10000 filas de entrada": "The batch exceeds 10000 input rows",
+    "Molecula no encontrada": "Molecule not found",
+    "Las dos evaluaciones son de moléculas distintas: para comparar análogos usa /evaluation/analog-pose-comparison.": (
+        "The two evaluations belong to different molecules: use /evaluation/analog-pose-comparison to compare analogs."
+    ),
+    "El snapshot no corresponde a la corrida solicitada.": "The snapshot does not match the requested run.",
+    "La evaluación todavía no tiene un resultado terminado con poses que comparar.": (
+        "The evaluation does not yet have a completed result with poses to compare."
+    ),
+    "No existe resultado para esta molécula.": "No result exists for this molecule.",
+    "No existe una corrida guardada con ese identificador.": "No saved run exists with that identifier.",
+    "La corrida solicitada no conserva un resultado válido.": "The requested run does not retain a valid result.",
+    "No se pudo leer el snapshot verificable de la corrida.": "Could not read the verifiable run snapshot.",
+    "El snapshot no corresponde a esta molécula.": "The snapshot does not match this molecule.",
+    "La corrida no conserva receptor preparado verificable.": "The run does not retain a verifiable prepared receptor.",
+    "Falta el receptor preparado de esta corrida.": "The prepared receptor for this run is missing.",
+    "No se pudo leer el receptor preparado de esta corrida.": "Could not read the prepared receptor for this run.",
+    "El hash del receptor preparado no coincide con la corrida.": (
+        "The prepared receptor hash does not match the run."
+    ),
+    "El receptor preparado no contiene átomos analizables.": (
+        "The prepared receptor contains no analyzable atoms."
+    ),
+    "La molécula no tiene un target asociado.": "The molecule has no associated target.",
+    "Sin permiso": "Permission denied",
+    "No tienes permiso para analizar esta evaluación.": "You do not have permission to analyze this evaluation.",
+    "El mapa requiere identificar explícitamente la corrida guardada.": (
+        "The contact map requires explicitly identifying the saved run."
+    ),
+    "No se pudo leer el receptor de esta corrida.": "Could not read the receptor for this run.",
+    "La pose solicitada no se puede interpretar; no se sustituye por otra.": (
+        "The requested pose cannot be interpreted; it is not substituted with another."
+    ),
+    "se requiere una sesión mh1 para revocar": "An mh1 session is required to revoke",
+    "no puedes revocar una sesión de otra cuenta": "You cannot revoke another account's session",
+    "las credenciales sólo se entregan al sidecar": "Credentials are only delivered to the sidecar",
+    "No tienes permiso para operar esta evaluacion.": "You do not have permission to operate on this evaluation.",
+    "Selectividad no evaluada: falta una afinidad medida de la corrida principal.": (
+        "Selectivity not evaluated: a measured affinity from the primary run is missing."
+    ),
+    "La corrida seleccionada ya no es la vigente; no se calcula sobre otra evaluación.": (
+        "The selected run is no longer current; calculation is not performed on another evaluation."
+    ),
+    "No tienes permiso para modificar esta evaluación.": "You do not have permission to modify this evaluation.",
+    "El guardado requiere el task_id de la corrida vigente; recargue la evaluación.": (
+        "Saving requires the task_id of the current run; reload the evaluation."
+    ),
+    "La corrida cambió durante el guardado; el resultado no se sobrescribió.": (
+        "The run changed while saving; the result was not overwritten."
+    ),
+    "MM-GBSA no evaluado: la corrida no conserva su pose acoplada.": (
+        "MM-GBSA not evaluated: the run does not retain its docked pose."
+    ),
+    "MM-GBSA no evaluado: no se puede leer la pose de esta corrida.": (
+        "MM-GBSA not evaluated: could not read the pose for this run."
+    ),
+    "MM-GBSA no evaluado: pose solicitada ausente o inválida.": (
+        "MM-GBSA not evaluated: requested pose is missing or invalid."
+    ),
+    "MM-GBSA no evaluado: coordenadas no finitas.": "MM-GBSA not evaluated: non-finite coordinates.",
+    "MM-GBSA no evaluado: se requiere una pose tridimensional.": (
+        "MM-GBSA not evaluated: a three-dimensional pose is required."
+    ),
+    "No se pudieron calcular los grupos quelantes": "Could not compute chelating groups",
+    "No se pudo detectar metales en la estructura": "Could not detect metals in the structure",
+    "No hay coordenadas válidas de ligando para calcular la caja": (
+        "No valid ligand coordinates available to compute the box"
+    ),
+    "Las coordenadas del ligando deben ser finitas": "Ligand coordinates must be finite",
+    "El componente de análisis estructural no está disponible": (
+        "The structural analysis component is not available"
+    ),
+    "No se pudo calcular la caja del ligando": "Could not compute the ligand box",
+    "No se pudo validar compatibilidad atómica": "Could not validate atomic compatibility",
+    "No se pudo preparar el receptor": "Could not prepare the receptor",
+    "No tienes permiso para consultar esta evaluación.": "You do not have permission to view this evaluation.",
+    "RCSB no está disponible para la búsqueda.": "RCSB is not available for search.",
+    "Salida de red no autorizada.": "Outbound network request not authorized.",
+    "AlphaFold DB no está disponible.": "AlphaFold DB is not available.",
+    "PDB ID inválido": "Invalid PDB ID",
+    "El servicio de estructuras no está disponible.": "The structure service is not available.",
+    "Identificador de receptor inválido": "Invalid receptor identifier",
+    "Molécula no accesible": "Molecule not accessible",
 })
 # Receptores propios: subida, modos de preparación y su auditoría.
 from core.i18n_receptores_propios import MENSAJES as _MENSAJES_RECEPTORES_PROPIOS  # noqa: E402

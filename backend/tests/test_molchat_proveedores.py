@@ -364,48 +364,47 @@ def test_el_catalogo_de_la_copia_real_trae_openai_primero():
 
 @pytest.mark.skipif(not (Path(__file__).resolve().parents[2] / "tools" / "molchat" / "src").is_dir(),
                     reason="sin copia de MolChat vendorizada")
-@pytest.mark.asyncio
-async def test_sidecar_molchat_no_envia_cabeceras_de_navegador_a_credencial():
+def test_sidecar_molchat_no_envia_cabeceras_de_navegador_a_credencial():
     """Guarda anti-regresión (segunda opinión 2026-12-24, §2.2):
     La frontera efectiva de /molchat-host/credencial contra el navegador descansa
     en que el cliente httpx del sidecar NO envíe Origin, Referer ni Sec-Fetch-*.
-    Si una actualización futura del sidecar añadiera alguna, esta prueba falla en CI."""
+    Se ejecuta en un subproceso aislado para respetar estrictamente la frontera
+    GPL (ningún módulo bajo backend/ importa el paquete del sidecar)."""
+    import json
+    import subprocess
     import sys
-    import httpx
     from types import SimpleNamespace
     from api.routers.molchat_host import _cabeceras_de_navegador
 
     src_dir = str(Path(__file__).resolve().parents[2] / "tools" / "molchat" / "src")
-    added = src_dir not in sys.path
-    if added:
-        sys.path.insert(0, src_dir)
-    try:
-        from molchat_agent.bridge import MolDesignBridge
-
-        captured_headers: dict[str, str] = {}
-
-        def _handler(request: httpx.Request) -> httpx.Response:
-            captured_headers.update({k.lower(): v for k, v in request.headers.items()})
-            return httpx.Response(200, json={"api_key": "sk-test", "modelo": "gpt-4.1"})
-
-        client = httpx.AsyncClient(
-            base_url="http://127.0.0.1:8000",
-            transport=httpx.MockTransport(_handler),
-        )
-        try:
-            bridge = MolDesignBridge(
-                base_url="http://127.0.0.1:8000",
-                token="mh1.payload.sig",
-                client=client,
-            )
-            data = await bridge.credencial("openai", "api.openai.com")
-        finally:
-            await client.aclose()
-
-        assert data["api_key"] == "sk-test"
-        for prohibida in ("origin", "referer", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-dest"):
-            assert prohibida not in captured_headers, f"El sidecar envió cabecera prohibida: {prohibida}"
-        assert _cabeceras_de_navegador(SimpleNamespace(headers=captured_headers)) is False
-    finally:
-        if added and src_dir in sys.path:
-            sys.path.remove(src_dir)
+    probe = (
+        "import asyncio, importlib, json, sys, httpx\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "bridge_mod = importlib.import_module('molchat_agent.bridge')\n"
+        "captured = {}\n"
+        "def handler(request):\n"
+        "    captured.update({k.lower(): v for k, v in request.headers.items()})\n"
+        "    return httpx.Response(200, json={'api_key': 'sk-test', 'modelo': 'gpt-4.1'})\n"
+        "async def run():\n"
+        "    client = httpx.AsyncClient(base_url='http://127.0.0.1:8000', transport=httpx.MockTransport(handler))\n"
+        "    try:\n"
+        "        bridge = bridge_mod.MolDesignBridge(base_url='http://127.0.0.1:8000', token='mh1.payload.sig', client=client)\n"
+        "        data = await bridge.credencial('openai', 'api.openai.com')\n"
+        "    finally:\n"
+        "        await client.aclose()\n"
+        "    print(json.dumps({'data': data, 'headers': captured}))\n"
+        "asyncio.run(run())\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe, src_dir],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert payload["data"]["api_key"] == "sk-test"
+    captured_headers = payload["headers"]
+    for prohibida in ("origin", "referer", "sec-fetch-mode", "sec-fetch-site", "sec-fetch-dest"):
+        assert prohibida not in captured_headers, f"El sidecar envió cabecera prohibida: {prohibida}"
+    assert _cabeceras_de_navegador(SimpleNamespace(headers=captured_headers)) is False

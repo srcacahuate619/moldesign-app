@@ -17,12 +17,19 @@ from __future__ import annotations
 
 import time
 from uuid import uuid4
+from core.http_errors import (
+    ERROR_CODE_HEADER,
+    codigo_error_http,
+    sanitizar_payload_error,
+)
 from core.i18n import (
+    iterate_in_threadpool,
     localize_json_response,
     parse_accept_language,
     reset_request_locale,
     set_request_locale,
 )
+from core.i18n_plantillas import traducir
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -47,7 +54,7 @@ def register_middleware(app: FastAPI) -> None:
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["X-Request-ID", "X-Process-Time", "Content-Disposition", "content-disposition",
-                        "X-Molcy-Fotograma", "X-Molcy-Orden", "X-Molcy-Total"],
+                        "X-Molcy-Fotograma", "X-Molcy-Orden", "X-Molcy-Total", ERROR_CODE_HEADER],
     )
 
     @app.middleware("http")
@@ -57,7 +64,12 @@ def register_middleware(app: FastAPI) -> None:
         origin = request.headers.get("origin")
         if (request.method.upper() not in {"GET", "HEAD", "OPTIONS"}
                 and origin and origin not in settings.cors_origins):
-            return JSONResponse(status_code=403, content={"detail": "Origen no autorizado"})
+            req_locale = parse_accept_language(request.headers.get("accept-language"))
+            return JSONResponse(
+                status_code=403,
+                content={"detail": traducir("Origen no autorizado", req_locale)},
+                headers={ERROR_CODE_HEADER: "FORBIDDEN_ORIGIN", "Content-Language": req_locale},
+            )
         request_id = request.headers.get("X-Request-ID") or str(uuid4())
         started = time.perf_counter()
         locale = parse_accept_language(request.headers.get("accept-language"))
@@ -73,6 +85,33 @@ def register_middleware(app: FastAPI) -> None:
         log.info("request iniciada")
         try:
             response = await call_next(request)
+            if (
+                response.status_code >= 400
+                and "application/json" in response.headers.get("content-type", "").lower()
+                and hasattr(response, "body_iterator")
+            ):
+                import json as _json
+                chunks = [chunk async for chunk in response.body_iterator]
+                body = b"".join(
+                    chunk.encode("utf-8") if isinstance(chunk, str) else chunk
+                    for chunk in chunks
+                )
+                try:
+                    err_payload = _json.loads(body)
+                except (UnicodeDecodeError, _json.JSONDecodeError):
+                    response.body_iterator = iterate_in_threadpool(iter([body]))
+                else:
+                    detail_val = err_payload.get("detail") if isinstance(err_payload, dict) else err_payload
+                    if ERROR_CODE_HEADER not in response.headers:
+                        response.headers[ERROR_CODE_HEADER] = codigo_error_http(
+                            response.status_code, detail_val
+                        )
+                    sanitized = sanitizar_payload_error(err_payload)
+                    encoded = _json.dumps(
+                        sanitized, ensure_ascii=False, separators=(",", ":")
+                    ).encode("utf-8")
+                    response.body_iterator = iterate_in_threadpool(iter([encoded]))
+                    response.headers["content-length"] = str(len(encoded))
             response = await localize_json_response(
                 response,
                 openapi=request.url.path == getattr(request.app, "openapi_url", None),

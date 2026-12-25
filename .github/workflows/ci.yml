@@ -86,6 +86,9 @@ jobs:
       - name: Verify local documentation links
         if: ${{ !cancelled() }}
         run: python ../scripts/check_docs_links.py --check
+      - name: Verify backend HTTP error details i18n ratchet
+        if: ${{ !cancelled() }}
+        run: python ../scripts/check_detalles_http_i18n.py --check
       # Cada experimento sellado tiene que validar desde un clon: un hash distinto
       # es un fallo; un fichero ausente sólo pasa si scripts/sellos_no_distribuidos.json
       # lo declara (PDBBind, runtime), con motivo y cómo obtenerlo. En septiembre
