@@ -983,11 +983,16 @@ def validate_copyleft_runtime(root: Path, resources: Path) -> None:
             f"Falta site-packages en el runtime staged para revisar licencias: {site_packages}"
         )
     script = root / "scripts" / "check_copyleft_en_runtime.py"
-    run_checked(
-        [sys.executable, str(script), "--runtime", str(site_packages)],
-        cwd=root,
-        timeout=120,
-    )
+    try:
+        run_checked(
+            [sys.executable, str(script), "--runtime", str(site_packages)],
+            cwd=root,
+            timeout=120,
+        )
+    except RuntimeError as exc:
+        raise RuntimeError(
+            f"Puerta de copyleft falló sobre el runtime staged ({site_packages}):\n{exc}"
+        ) from exc
 
 
 def main(root: Path) -> None:

@@ -79,8 +79,11 @@ EVAL_WATCHDOG_TIMEOUT_S = 20 * 60    # límite total de ejecución
 # - Cuando NO hay ninguna corrida activa dueña del semáforo (bloqueo huérfano),
 #   se falla rápido tras `EVAL_QUEUE_STUCK_TIMEOUT_S` para evitar carga infinita.
 EVAL_QUEUE_STUCK_TIMEOUT_S = 45
+EVAL_QUEUE_HEARTBEAT_STALE_S = 120
 EVAL_QUEUE_WAIT_TIMEOUT_S = EVAL_WATCHDOG_TIMEOUT_S + 60
 _active_eval_holders: set[str] = set()
+_active_eval_heartbeats: dict[str, float] = {}
+_queued_eval_order: list[str] = []
 # FIX (deadlock desktop): antes era asyncio.Semaphore(1). Ese semáforo se usaba
 # desde DOS event loops distintos: el principal de FastAPI (via create_task) y
 # el loop NUEVO del ThreadPoolExecutor fallback (executor.submit(lambda:
@@ -1586,37 +1589,78 @@ def _submit_evaluation_desktop(
                 "timestamp": datetime.now(UTC).isoformat(),
             })
 
+        async def _heartbeat_loop():
+            intervalo = max(0.02, min(5.0, EVAL_QUEUE_HEARTBEAT_STALE_S / 3.0))
+            while True:
+                with _desktop_lock:
+                    if task_id in _active_eval_holders:
+                        _active_eval_heartbeats[task_id] = time.monotonic()
+                    else:
+                        return
+                await asyncio.sleep(intervalo)
+
+        def _reclamar_holders_muertos(ahora: float) -> int:
+            """Reclama permisos de holders cuya tarea murió o cuyo heartbeat venció
+            sin liberar el semáforo (revisión 2026-12-24, segunda opinión §2.1)."""
+            muertos: list[str] = []
+            with _desktop_lock:
+                for holder_id in list(_active_eval_holders):
+                    holder_job = _desktop_jobs.get(holder_id)
+                    holder_task = holder_job.get("async_task") if holder_job else None
+                    last_hb = _active_eval_heartbeats.get(holder_id)
+                    task_dead = holder_task is not None and holder_task.done()
+                    hb_stale = last_hb is not None and (ahora - last_hb) > EVAL_QUEUE_HEARTBEAT_STALE_S
+                    if holder_job is None or task_dead or hb_stale:
+                        _active_eval_holders.discard(holder_id)
+                        _active_eval_heartbeats.pop(holder_id, None)
+                        muertos.append(holder_id)
+            for holder_id in muertos:
+                log.warning("desktop_eval_slot_reclaimed_dead_holder", dead_task_id=holder_id)
+                _desktop_eval_semaphore.release()
+            return len(muertos)
+
+        heartbeat_task: asyncio.Task | None = None
         try:
             # No dejar un acquire bloqueado en un hilo: cancelar to_thread no
             # cancela ese hilo y podía robar un permiso después de terminar el job.
             wait_start = time.monotonic()
             queue_deadline = wait_start + EVAL_QUEUE_WAIT_TIMEOUT_S
             orphan_since: float | None = None
-            announced_queued = False
+            last_announced_pos: int | None = None
             while not acquired:
                 if _is_desktop_job_cancelled(task_id):
                     await fail("Cancelado por el usuario")
                     return
+                now = time.monotonic()
+                _reclamar_holders_muertos(now)
                 acquired = _desktop_eval_semaphore.acquire(blocking=False)
                 if acquired:
                     with _desktop_lock:
+                        if task_id in _queued_eval_order:
+                            _queued_eval_order.remove(task_id)
                         _active_eval_holders.add(task_id)
+                        _active_eval_heartbeats[task_id] = time.monotonic()
                         job = _desktop_jobs.get(task_id)
                         if job is not None:
                             job.pop("queue_state", None)
+                            job.pop("queue_position", None)
                     break
-                now = time.monotonic()
                 with _desktop_lock:
+                    if task_id not in _queued_eval_order:
+                        _queued_eval_order.append(task_id)
+                    pos = _queued_eval_order.index(task_id) + 1
                     active_holders = len(_active_eval_holders)
                     job = _desktop_jobs.get(task_id)
-                    if job is not None and not announced_queued:
+                    if job is not None:
                         job["queue_state"] = "queued"
-                if not announced_queued:
-                    announced_queued = True
+                        job["queue_position"] = pos
+                if pos != last_announced_pos:
+                    last_announced_pos = pos
                     await cache.push_stage_event(task_id, {
                         "type": "stage_progress",
                         "stage": "queue",
-                        "message": "En espera de turno: hay otra evaluación en curso.",
+                        "queue_position": pos,
+                        "message": f"En espera de turno (posición {pos}): hay otra evaluación en curso.",
                         "timestamp": datetime.now(UTC).isoformat(),
                     })
                 if active_holders > 0:
@@ -1635,6 +1679,8 @@ def _submit_evaluation_desktop(
                         )
                         return
                 await asyncio.sleep(0.05)
+
+            heartbeat_task = asyncio.create_task(_heartbeat_loop())
 
             # El watchdog anterior ya medía tiempo total (no heartbeat). Se
             # conserva su límite, pero ahora cancela y espera la limpieza del hijo.
@@ -1677,15 +1723,23 @@ def _submit_evaluation_desktop(
             log.exception("Error en tarea DESKTOP", task_id=task_id)
             await fail(f"{type(exc).__name__}: {exc}")
         finally:
-            if acquired:
-                with _desktop_lock:
-                    _active_eval_holders.discard(task_id)
-                _desktop_eval_semaphore.release()
+            if heartbeat_task is not None and not heartbeat_task.done():
+                heartbeat_task.cancel()
+            release_needed = False
             with _desktop_lock:
+                if task_id in _queued_eval_order:
+                    _queued_eval_order.remove(task_id)
+                if acquired and task_id in _active_eval_holders:
+                    _active_eval_holders.discard(task_id)
+                    _active_eval_heartbeats.pop(task_id, None)
+                    release_needed = True
                 job = _desktop_jobs.get(task_id)
                 if job is not None:
                     job.pop("async_task", None)
                     job.pop("queue_state", None)
+                    job.pop("queue_position", None)
+            if release_needed:
+                _desktop_eval_semaphore.release()
 
 
     import asyncio as _asyncio

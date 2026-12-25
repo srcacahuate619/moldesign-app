@@ -9,7 +9,7 @@ vi.mock("../config", () => ({
   resetApiUrl: (...args: unknown[]) => config.resetApiUrl(...args),
 }));
 
-import { fetchBackend } from "../backendFetch";
+import { ADMET_FETCH_TIMEOUT_MS, BACKEND_FETCH_TIMEOUT_MS, fetchBackend } from "../backendFetch";
 import { setActiveLocale } from "../localeActivo";
 import { mockFetch } from "../../vitest.setup";
 
@@ -60,7 +60,6 @@ describe("timeouts de fetchBackend", () => {
       ["/evaluation/cohort-runs/r1/dossier/preview", {}],
       ["/molcy/trabajos/j1/fotograma", {}],
       ["/molcy/trabajos/j1/video/download", {}],
-      ["/pro/admet/mol-1", {}],
     ] as const) {
       mockFetch.mockReset();
       let abortada = false;
@@ -73,6 +72,27 @@ describe("timeouts de fetchBackend", () => {
       await vi.advanceTimersByTimeAsync(120_000);
       expect(abortada, ruta).toBe(false);
     }
+  });
+
+  it("/pro/admet usa un tope largo propio (no muere a 60s ni queda sin límite indefinido)", async () => {
+    vi.useFakeTimers();
+    nuevaPeticionQueEscuchaSenal();
+    expect(ADMET_FETCH_TIMEOUT_MS).toBeGreaterThan(BACKEND_FETCH_TIMEOUT_MS);
+
+    let settled = false;
+    const promesa = fetchBackend("/pro/admet/mol-1", { method: "POST" });
+    const rechazo = promesa.catch((error) => {
+      settled = true;
+      return error;
+    });
+
+    await vi.advanceTimersByTimeAsync(BACKEND_FETCH_TIMEOUT_MS + 10_000);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(ADMET_FETCH_TIMEOUT_MS - BACKEND_FETCH_TIMEOUT_MS - 10_000);
+    const error = await rechazo;
+    expect(settled).toBe(true);
+    expect(error).toMatchObject({ name: "TimeoutError" });
   });
 
   it("un timeout no dispara revalidateBackend", async () => {

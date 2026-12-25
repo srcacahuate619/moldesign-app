@@ -157,12 +157,20 @@ describe("lector PDB unificado · código de inserción (columna 27)", () => {
     expect(chainLower?.residueKey).toBe("a:10");
     expect(residueKeyOf("a", 10)).not.toBe(residueKeyOf("A", 10));
 
-    // Sin columnas 77-78: ATOM CA sigue siendo carbono alfa ("C"), mientras HETATM CA/NA/ZN son iones de 2 letras.
+    // Sin columnas 77-78: ATOM aplica convención PDB de columnas 13-14; HETATM infiere iones de 2 letras.
     const atomCaSinElem = lineaAtom(3, " CA ", "GLY", "A", 11, 1, 2, 3, "  ");
-    const ionCaSinElem = lineaAtom(4, "CA  ", "CA ", "A", 301, 1, 2, 3, "  ", { record: "HETATM" });
-    const ionNaSinElem = lineaAtom(5, "NA  ", "NA ", "A", 302, 1, 2, 3, "  ", { record: "HETATM" });
-    const ionZnSinElem = lineaAtom(6, "ZN  ", "ZN ", "A", 303, 1, 2, 3, "  ", { record: "HETATM" });
+    const atom1HbSinElem = lineaAtom(4, "1HB ", "ALA", "A", 11, 1, 2, 3, "  ");
+    const atomHg11SinElem = lineaAtom(5, "HG11", "VAL", "A", 11, 1, 2, 3, "  ");
+    const atomFeSinElem = lineaAtom(6, "FE  ", "HEM", "A", 12, 1, 2, 3, "  ");
+    const col77Manda = lineaAtom(7, " CA ", "CA ", "A", 12, 1, 2, 3, "CA");
+    const ionCaSinElem = lineaAtom(8, "CA  ", "CA ", "A", 301, 1, 2, 3, "  ", { record: "HETATM" });
+    const ionNaSinElem = lineaAtom(9, "NA  ", "NA ", "A", 302, 1, 2, 3, "  ", { record: "HETATM" });
+    const ionZnSinElem = lineaAtom(10, "ZN  ", "ZN ", "A", 303, 1, 2, 3, "  ", { record: "HETATM" });
     expect(parseAtomRecord(atomCaSinElem)?.element).toBe("C");
+    expect(parseAtomRecord(atom1HbSinElem)?.element).toBe("H");
+    expect(parseAtomRecord(atomHg11SinElem)?.element).toBe("H");
+    expect(parseAtomRecord(atomFeSinElem)?.element).toBe("FE");
+    expect(parseAtomRecord(col77Manda)?.element).toBe("CA");
     expect(parseAtomRecord(ionCaSinElem)?.element).toBe("CA");
     expect(parseAtomRecord(ionNaSinElem)?.element).toBe("NA");
     expect(parseAtomRecord(ionZnSinElem)?.element).toBe("ZN");

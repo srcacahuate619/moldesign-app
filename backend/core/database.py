@@ -525,20 +525,24 @@ def _backup_sqlite_before_migration(
     import time as _time
 
     last_perm_err: PermissionError | None = None
-    for intento in range(5):
+    for intento in range(3):
         try:
             os.replace(tmp_path, backup_path)
             last_perm_err = None
             break
         except PermissionError as exc:
             last_perm_err = exc
-            _time.sleep(0.15 * (intento + 1))
+            if intento < 2:
+                _time.sleep(0.1 * (intento + 1))
     if last_perm_err is not None:
         try:
             tmp_path.unlink(missing_ok=True)
         except OSError:
             pass
-        raise last_perm_err
+        raise RuntimeError(
+            f"No se pudo guardar el respaldo previo a la migración ({backup_path.name}): "
+            "el archivo está retenido por el antivirus, el indexador o permisos del sistema."
+        ) from last_perm_err
 
     existing_backups = sorted(
         db_path.parent.glob(f"{db_path.name}.pre-*.bak"),
@@ -873,6 +877,7 @@ def _migrate_sqlite_db(db_path: Path) -> None:
         if isinstance(e, RuntimeError) and (
             "más nueva que la soportada" in str(e)
             or "está bloqueada por otra instancia" in str(e)
+            or "respaldo previo a la migración" in str(e)
         ):
             raise
         log.error("Error durante la migración del esquema SQLite", error=str(e))

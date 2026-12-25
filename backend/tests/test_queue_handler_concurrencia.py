@@ -28,6 +28,8 @@ def cola_aislada(monkeypatch):
     monkeypatch.setattr(qh, "_desktop_jobs", {})
     monkeypatch.setattr(qh, "_molecule_job_owners", {})
     monkeypatch.setattr(qh, "_active_eval_holders", set())
+    monkeypatch.setattr(qh, "_active_eval_heartbeats", {})
+    monkeypatch.setattr(qh, "_queued_eval_order", [])
 
     eventos: dict[str, list[dict]] = {}
 
@@ -99,7 +101,10 @@ async def test_segunda_evaluacion_simultanea_espera_turno_y_completa(monkeypatch
     assert qh._desktop_jobs[t2.id]["status"] == "SUCCESS"
     assert max_simultaneos == 1
     assert orden == ["start:job-1", "end:job-1", "start:job-2", "end:job-2"]
-    assert any(ev.get("stage") == "queue" for ev in eventos.get("job-2", []))
+    queue_events = [ev for ev in eventos.get("job-2", []) if ev.get("stage") == "queue"]
+    assert queue_events
+    assert queue_events[0].get("queue_position") == 1
+    assert "posición 1" in (queue_events[0].get("message") or "")
     assert len(qh._active_eval_holders) == 0
 
 
@@ -163,3 +168,38 @@ async def test_semaforo_huerfano_sin_holder_falla_rapido(monkeypatch, cola_aisla
         assert "Cola de evaluaciones saturada" in (job["error"] or "")
     finally:
         sem.release()
+
+
+@pytest.mark.asyncio
+async def test_corrida_muerta_sin_liberar_semaforo_permite_arrancar_la_segunda(monkeypatch, cola_aislada):
+    """Revisión 2026-12-24, segunda opinión §2.1: si el holder muere o su heartbeat
+    expira sin liberar el semáforo, la segunda evaluación reclama el turno y completa."""
+    import time as _time
+
+    sem, _ = cola_aislada
+    monkeypatch.setattr(qh, "EVAL_QUEUE_STUCK_TIMEOUT_S", 0.15)
+    monkeypatch.setattr(qh, "EVAL_QUEUE_HEARTBEAT_STALE_S", 0.2)
+    monkeypatch.setattr(qh, "EVAL_QUEUE_WAIT_TIMEOUT_S", 10.0)
+    monkeypatch.setattr(qh, "EVAL_WATCHDOG_TIMEOUT_S", 5.0)
+
+    # Simular un holder anterior que adquirió el semáforo y cuyo heartbeat ya venció
+    # (sin liberar el semáforo).
+    assert sem.acquire(blocking=False) is True
+    qh._desktop_jobs["job-muerto"] = {"status": "STARTED", "progress": 10}
+    qh._active_eval_holders.add("job-muerto")
+    qh._active_eval_heartbeats["job-muerto"] = _time.monotonic() - 10.0
+
+    async def fake_eval(**kwargs):
+        return {"status": "ok", "task_id": kwargs["task_id"]}
+
+    monkeypatch.setattr(qh, "_run_full_evaluation_async", fake_eval)
+
+    t2 = qh._submit_evaluation_desktop(smiles="CCO", target_pdb_id="8T69", task_id="job-2-recupera")
+    for _ in range(40):
+        if qh._desktop_jobs[t2.id]["status"] in ("SUCCESS", "FAILURE"):
+            break
+        await asyncio.sleep(0.05)
+
+    assert qh._desktop_jobs[t2.id]["status"] == "SUCCESS"
+    assert "job-muerto" not in qh._active_eval_holders
+    assert len(qh._active_eval_holders) == 0

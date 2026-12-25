@@ -147,6 +147,11 @@ function mensajeDe(error: unknown, t: (clave: string) => string): string {
 // (requerido por TableVirtuoso para medir filas y cabecera en navegador real),
 // conservan la semántica de <table>/<thead>/<tbody>/<tr> y el `data-testid` que
 // esperan las pruebas, y no remontan con cada render de la página.
+// Por debajo de este umbral renderizamos <table> HTML nativa para conservar
+// Ctrl+F del navegador y overflow-x-auto natural; por encima activamos
+// TableVirtuoso (revisión 2026-12-24, segunda opinión §2.4).
+const UMBRAL_VIRTUALIZACION_TABLA_EVIDENCIA = 100;
+
 type ContextoTablaEvidencia = {
   readonly rowCount: number;
 };
@@ -1423,6 +1428,50 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                             {t("pg_lote_sin_estado")}
                           </td>
                         </tr>
+                      </tbody>
+                    </table>
+                  ) : filasVisibles.length <= UMBRAL_VIRTUALIZACION_TABLA_EVIDENCIA ? (
+                    <table
+                      aria-rowcount={filasVisibles.length + 1}
+                      className="w-full min-w-[46rem] text-left text-xs tabular-nums"
+                    >
+                      <thead className="bg-[var(--bg-secondary)] font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--text-dim)]">
+                        <tr>
+                          <th className="px-2 py-1.5 font-normal">#</th>
+                          <th className="px-2 py-1.5 font-normal">{t("c_nombre")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("c_estado")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_afinidad_vina")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_etiqueta")}</th>
+                          <th className="px-2 py-1.5 font-normal">{t("lo_th_control")}</th>
+                        </tr>
+                      </thead>
+                      <tbody data-testid="tabla-evidencia">
+                        {filasVisibles.map((m) => (
+                          <tr
+                            key={m.source_row_index}
+                            className="border-t border-[var(--border)] hover:bg-[var(--bg-secondary)]"
+                          >
+                            <td className="px-2 py-1.5 text-zinc-500 dark:text-white/60">{m.source_row_index + 1}</td>
+                            <td className="px-2 py-1.5">{m.source_name ?? "—"}{m.molecule_id && <BatchRowResult row={m} pdbId={cohorte?.preflight.normalized_study.receptor.pdb_id ?? pdbId} consultarResultado={consultarResultado} />}</td>
+                            <td className="px-2 py-1.5">
+                              {t(ROW_STATUS_KEYS[m.status])}
+                              {m.error_code && (
+                                <span className="mt-0.5 block max-w-xs text-xs leading-snug text-zinc-600 dark:text-white/60">
+                                  {m.error_detail || t("lo_evaluacion_no_completada")}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2 py-1.5 font-mono">
+                              {m.observed_vina_affinity_kcal_mol != null ? formatearAfinidad(m.observed_vina_affinity_kcal_mol) : (
+                                <span className="text-zinc-500 dark:text-white/60">{t("lo_no_disponible")}</span>
+                              )}
+                            </td>
+                            <td className="px-2 py-1.5">
+                              {m.active_label === null ? "—" : t(m.active_label ? "lo_etiqueta_activa" : "lo_etiqueta_inactiva")}
+                            </td>
+                            <td className="px-2 py-1.5">{etiquetaDeControl(m.control_role, t)}</td>
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   ) : (

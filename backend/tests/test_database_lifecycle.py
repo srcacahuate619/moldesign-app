@@ -415,3 +415,28 @@ def test_migration_locked_db_raises_clear_error_without_orphan_backup(tmp_path, 
         locker.close()
 
     assert list(tmp_path.glob(f"{db_path.name}.pre-*.bak")) == []
+
+
+def test_migration_backup_permission_error_distingue_antivirus_y_limpia_tmp(tmp_path, monkeypatch):
+    """Revisión 2026-12-24, segunda opinión §2.4: PermissionError en os.replace
+    reintenta 3 veces cortas, limpia el .tmp y distingue antivirus de otra instancia."""
+    db_path = tmp_path / "antivirus-lock.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE evaluation_results (id TEXT, celery_task_id TEXT)")
+        conn.execute("INSERT INTO evaluation_results VALUES ('r1', 'job-1')")
+        conn.commit()
+
+    intentos = {"n": 0}
+
+    def _replace_bloqueado(_src, _dst):
+        intentos["n"] += 1
+        raise PermissionError("WinError 32: file locked by antivirus")
+
+    monkeypatch.setattr(db_mod.os, "replace", _replace_bloqueado)
+
+    with pytest.raises(RuntimeError, match="antivirus"):
+        db_mod._migrate_sqlite_db(db_path)
+
+    assert intentos["n"] == 3
+    assert list(tmp_path.glob(f".{db_path.name}.pre-*.tmp.*")) == []
+    assert list(tmp_path.glob(f"{db_path.name}.pre-*.bak")) == []

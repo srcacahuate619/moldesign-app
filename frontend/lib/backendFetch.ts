@@ -30,13 +30,16 @@ async function revalidateBackend(failedBase: string): Promise<string | null> {
 
 /** Tiempo máximo por defecto de una petición JSON al backend local. */
 export const BACKEND_FETCH_TIMEOUT_MS = 60_000;
+/** Tope dedicado para `/pro/admet` (carga en frío de modelos ADMET-AI sin colgarse indefinidamente). */
+export const ADMET_FETCH_TIMEOUT_MS = 300_000;
 
 export type BackendFetchInit = RequestInit & { timeoutMs?: number | null };
 
 // Rutas que por naturaleza duran más que un timeout normal: streaming, descargas
 // largas, artefactos de Molcy y cómputo local en CPU (informes LLM, MM-GBSA,
-// panel de selectividad, carga en frío de modelos ADMET-AI y preparación Meeko
-// de receptores subidos). Se excluyen explícitamente del timeout automático de 60 s.
+// panel de selectividad y preparación Meeko de receptores subidos). Se excluyen
+// explícitamente del timeout automático de 60 s. `/pro/admet` tiene su propio
+// límite largo (`ADMET_FETCH_TIMEOUT_MS`) en vez de espera indefinida.
 const RUTAS_SIN_TIMEOUT = [
   "/stream",
   "/events",
@@ -48,15 +51,16 @@ const RUTAS_SIN_TIMEOUT = [
   "/video",
   "/molcy/trabajos/",
   "/ai-report",
-  "/pro/admet",
   "/pro/mmgbsa",
   "/pro/selectivity",
   "/targets/upload",
 ] as const;
 
-function esRutaSinTimeout(path: string): boolean {
+function timeoutPorDefectoPara(path: string): number | null {
   const ruta = (path.split("?")[0] ?? "").toLowerCase();
-  return RUTAS_SIN_TIMEOUT.some((fragmento) => ruta.includes(fragmento));
+  if (RUTAS_SIN_TIMEOUT.some((fragmento) => ruta.includes(fragmento))) return null;
+  if (ruta.includes("/pro/admet")) return ADMET_FETCH_TIMEOUT_MS;
+  return BACKEND_FETCH_TIMEOUT_MS;
 }
 
 function conIdioma(headers: HeadersInit | undefined): HeadersInit {
@@ -101,12 +105,14 @@ export async function fetchBackend(path: string, init?: BackendFetchInit): Promi
   const base = await getApiUrl();
   const { timeoutMs, signal: callerSignal, headers: callerHeaders, ...restInit } = init ?? {};
 
-  const usarTimeout =
-    timeoutMs === undefined
-      ? !esRutaSinTimeout(path)
-      : typeof timeoutMs === "number" && timeoutMs > 0;
+  const timeoutDefecto = timeoutPorDefectoPara(path);
   const duracionTimeout =
-    typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : BACKEND_FETCH_TIMEOUT_MS;
+    timeoutMs === undefined
+      ? timeoutDefecto
+      : typeof timeoutMs === "number" && timeoutMs > 0
+        ? timeoutMs
+        : null;
+  const usarTimeout = duracionTimeout !== null;
 
   let timeoutController: AbortController | null = null;
   let timeoutId: ReturnType<typeof setTimeout> | null = null;

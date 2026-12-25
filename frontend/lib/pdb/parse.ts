@@ -64,6 +64,7 @@ const ELEMENTOS_HETATM_DOS_LETRAS = new Set([
 
 function inferirElementoDesdeNombre(
   recordType: "ATOM" | "HETATM",
+  rawAtomField: string,
   name: string,
   resName: string,
 ): string {
@@ -76,6 +77,23 @@ function inferirElementoDesdeNombre(
     if (resName.length === 2 && ELEMENTOS_HETATM_DOS_LETRAS.has(resName)) {
       return resName;
     }
+    return letras.slice(0, 1) || "C";
+  }
+  // Convención PDB para ATOM cuando faltan columnas 77-78:
+  // el símbolo del elemento se alinea a la derecha en columnas 13-14 (rawAtomField[0..2]).
+  // Ej.: " CA " -> col 13 es espacio, col 14 es 'C' (carbono alfa); "1HB " -> 'H';
+  // "FE  " (dos letras desde col 13, no hidrógeno de 4 caracteres) -> "FE".
+  const col13 = rawAtomField[0] ?? " ";
+  const col14 = rawAtomField[1] ?? " ";
+  if (col13 === " " || /[0-9]/.test(col13)) {
+    const c14 = col14.toUpperCase();
+    if (/[A-Z]/.test(c14)) return c14;
+    return letras.slice(0, 1) || "C";
+  }
+  const par1314 = `${col13}${col14}`.toUpperCase();
+  if (par1314[0] === "H") return "H";
+  if (/^[A-Z]{2}$/.test(par1314) && ELEMENTOS_HETATM_DOS_LETRAS.has(par1314)) {
+    return par1314;
   }
   return letras.slice(0, 1) || "C";
 }
@@ -88,7 +106,8 @@ export function parseAtomRecord(line: string): ParsedAtomRecord | null {
 
   const serialParsed = Number.parseInt(line.slice(6, 11).trim(), 10);
   const serial = Number.isFinite(serialParsed) ? serialParsed : 0;
-  const name = line.slice(12, 16).trim();
+  const rawAtomField = line.slice(12, 16);
+  const name = rawAtomField.trim();
   const altLoc = (line[16] ?? "").trim();
   const resName = line.slice(17, 20).trim().toUpperCase();
   const chain = (line[21] ?? "").trim();
@@ -109,7 +128,7 @@ export function parseAtomRecord(line: string): ParsedAtomRecord | null {
   }
 
   const declarado = line.slice(76, 78).trim().toUpperCase();
-  const element = declarado || inferirElementoDesdeNombre(recordType, name, resName);
+  const element = declarado || inferirElementoDesdeNombre(recordType, rawAtomField, name, resName);
 
   return {
     recordType,
