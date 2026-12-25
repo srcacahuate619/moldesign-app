@@ -62,7 +62,14 @@ describe("fichasDeModelos · cada salida es de su modelo", () => {
     const f = fichasDeModelos(resultado({
       clgnn_score: 0.7, stacking_clgnn_weight: 0.25, stacking_gnn_weight: 0.9,
     }));
-    expect(f.clgnn).toEqual({ valor: 0.7, peso: 0.25, declaradoAusente: false });
+    expect(f.clgnn).toEqual({
+      valor: 0.7,
+      peso: 0.25,
+      declaradoAusente: false,
+      seccion: "demostracion",
+      modelo: null,
+      huellaDelModelo: null,
+    });
   });
 });
 

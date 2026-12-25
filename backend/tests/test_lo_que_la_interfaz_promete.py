@@ -35,7 +35,10 @@ import pytest
 RAIZ = Path(__file__).resolve().parents[2]
 FLOWCHART = RAIZ / "frontend" / "components" / "PipelineFlowchart.tsx"
 TECH_NETWORK = RAIZ / "frontend" / "components" / "TechNetwork3D.tsx"
-VISTAS = (FLOWCHART, TECH_NETWORK)
+# Tras retirar los componentes huérfanos en Eje 5A, los textos de interfaz viven
+# en los diccionarios de traducciones activas (p. ej. `generadas.ts`).
+TRADUCCIONES_GENERADAS = RAIZ / "frontend" / "context" / "traducciones" / "generadas.ts"
+VISTAS = (FLOWCHART, TECH_NETWORK, TRADUCCIONES_GENERADAS)
 
 
 def _texto(rutas) -> str:

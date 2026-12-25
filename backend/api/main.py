@@ -280,7 +280,7 @@ async def _lifespan_owned(app: FastAPI):
         except Exception as exc:
             log.debug("ots_upgrade_arranque_omitido", error=str(exc)[:160])
 
-    if not settings.is_testing:
+    if settings.environment != "testing":
         asyncio.create_task(_upgrade_ots_pendientes_bg())
 
     yield

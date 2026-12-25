@@ -414,7 +414,10 @@ describe("puerta de ejecución", () => {
       />,
     );
 
-    await waitFor(() => expect(latestProProps.targets).toHaveLength(1));
+    await waitFor(() => expect(getTargets).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
     fireEvent.click(screen.getByTestId("select-other-target"));
 
     expect(onInputsChange).toHaveBeenCalledWith(
