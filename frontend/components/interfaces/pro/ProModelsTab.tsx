@@ -3,7 +3,7 @@
 import React, { useId, useMemo } from "react";
 import { useLanguage } from "../../../context/LanguageContext";
 import type { EvaluationResult } from "../../../lib/types";
-import { fichasDeModelos, type IdDeModelo } from "../../../lib/fichasDeModelos";
+import { fichasDeModelos, type IdDeModelo, type SeccionDeModelo } from "../../../lib/fichasDeModelos";
 import { Ayuda } from "../../ui/Ayuda";
 import resultStyles from "./ResultPanels.module.css";
 import styles from "./ProModelsTab.module.css";
@@ -32,12 +32,21 @@ function Hecho({ etiqueta, children, titulo, ayuda }: { etiqueta: string; childr
   </div>;
 }
 
-function Ficha({ id, titulo, rol, estado, children }: { id: IdDeModelo; titulo: string; rol: string; estado: string; children: React.ReactNode }) {
+function etiquetaSeccion(seccion: SeccionDeModelo, t: Traducir): string {
+  if (seccion === "verificado") return t("mod_badge_verified");
+  if (seccion === "tus_modelos") return t("mod_badge_user");
+  return t("mod_badge_demo");
+}
+
+function Ficha({ id, titulo, rol, estado, seccion, t, children }: { id: IdDeModelo; titulo: string; rol: string; estado: string; seccion: SeccionDeModelo; t: Traducir; children: React.ReactNode }) {
   const uid = useId();
-  return <article className={resultStyles.section} data-model-card={id} aria-labelledby={`${uid}-titulo`}>
+  return <article className={resultStyles.section} data-model-card={id} data-model-section={seccion} aria-labelledby={`${uid}-titulo`}>
     <div className={resultStyles.sectionHeader}>
       <h4 id={`${uid}-titulo`}>{titulo}</h4>
-      <span className={resultStyles.badge}>{estado}</span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className={resultStyles.badge} data-model-section-badge={seccion}>{etiquetaSeccion(seccion, t)}</span>
+        <span className={resultStyles.badge}>{estado}</span>
+      </span>
     </div>
     <p className={resultStyles.intro}>{rol}</p>
     {children}
@@ -71,6 +80,11 @@ export function ProModelsTab({
     <header className="max-w-[78ch]">
       <h3 className="font-display text-lg font-bold tracking-tight text-zinc-100">{t("mod_title")}</h3>
       <p className={resultStyles.intro}>{t("mod_lead")}</p>
+      {fichas.conAlguna && (
+        <p className={resultStyles.note} role="note" data-models-demo-banner="true">
+          {t("mod_demo_banner")}
+        </p>
+      )}
     </header>
 
     {!fichas.conAlguna && <div className="py-8 px-4 border border-white/5 bg-black/20 rounded-2xl text-zinc-400" data-models-empty="true">
@@ -80,7 +94,7 @@ export function ProModelsTab({
 
     {fichas.conAlguna && <div className={`${styles.cuadricula} ${regresor && hayColumnaDerecha ? "" : styles.unaColumna}`} data-models-grid="true">
       {regresor && <div className={styles.columna}>
-        <Ficha id="regresor" titulo={t("mod_reg_title")} rol={t("mod_reg_role")} estado={t("mod_state_output")}>
+        <Ficha id="regresor" titulo={t("mod_reg_title")} rol={t("mod_reg_role")} estado={t("mod_state_output")} seccion={regresor.seccion} t={t}>
           <dl className={styles.hechos}>
             <Hecho etiqueta={t("mod_row_output")} titulo={regresor.pki == null ? undefined : String(regresor.pki)}>
               {regresor.pki == null ? t("mod_unknown") : `pKi ${dosDecimales(regresor.pki)}`}
@@ -135,21 +149,27 @@ export function ProModelsTab({
       </div>}
 
       {hayColumnaDerecha && <div className={styles.columna}>
-        {clasificador && <Ficha id="clasificador" titulo={t("mod_clf_title")} rol={t("mod_clf_role")} estado={t("mod_state_output")}>
+        {clasificador && <Ficha id="clasificador" titulo={t("mod_clf_title")} rol={t("mod_clf_role")} estado={t("mod_state_output")} seccion={clasificador.seccion} t={t}>
           <dl className={styles.hechos}>
             <Hecho etiqueta={t("mod_row_output")} titulo={String(clasificador.probabilidad)}>{dosDecimales(clasificador.probabilidad)}</Hecho>
             <FilaDePeso peso={clasificador.peso} t={t} />
-            <Hecho etiqueta={t("mod_row_model")}>{t("mod_no_id")}</Hecho>
+            <Hecho etiqueta={t("mod_row_model")}>{clasificador.modelo ?? t("mod_no_id")}</Hecho>
+            {clasificador.huellaDelModelo && <Hecho etiqueta={t("mod_row_sha")} titulo={clasificador.huellaDelModelo}>
+              <code className={styles.huella} data-model-sha={clasificador.huellaDelModelo}>{abreviarHuella(clasificador.huellaDelModelo)}</code>
+            </Hecho>}
           </dl>
           <p className={resultStyles.note}>{t("mod_prob_note")}</p>
           {clasificador.peso === 0 && <p className={resultStyles.note} data-model-weight="zero">{t("mod_weight_zero_note")}</p>}
         </Ficha>}
 
-        {clgnn && <Ficha id="clgnn" titulo={t("mod_clgnn_title")} rol={t("mod_clgnn_role")} estado={t("mod_state_output")}>
+        {clgnn && <Ficha id="clgnn" titulo={t("mod_clgnn_title")} rol={t("mod_clgnn_role")} estado={t("mod_state_output")} seccion={clgnn.seccion} t={t}>
           <dl className={styles.hechos}>
             <Hecho etiqueta={t("mod_row_output")} titulo={String(clgnn.valor)}>{dosDecimales(clgnn.valor)}</Hecho>
             <FilaDePeso peso={clgnn.peso} t={t} />
-            <Hecho etiqueta={t("mod_row_model")}>{t("mod_no_id")}</Hecho>
+            <Hecho etiqueta={t("mod_row_model")}>{clgnn.modelo ?? t("mod_no_id")}</Hecho>
+            {clgnn.huellaDelModelo && <Hecho etiqueta={t("mod_row_sha")} titulo={clgnn.huellaDelModelo}>
+              <code className={styles.huella} data-model-sha={clgnn.huellaDelModelo}>{abreviarHuella(clgnn.huellaDelModelo)}</code>
+            </Hecho>}
           </dl>
           <p className={resultStyles.note}>{t("mod_prob_note")}</p>
           {clgnn.peso === 0 && <p className={resultStyles.note} data-model-weight="zero">{t("mod_weight_zero_note")}</p>}

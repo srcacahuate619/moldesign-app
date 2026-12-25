@@ -1,20 +1,22 @@
 # Model Artifacts — MolDesign Rescoring
 
-> **Estado**: v1.3 (Julio 2026) — Modelos re-entrenados con 167 features (sin ProLIF), quality gate activo.
+> **Estado actual (1.0.4 · Ola 4A):** todos los modelos de rescoring incluidos de fábrica (`model_a_*`, `classifier_binder`, `gnn_v2_cl`) pertenecen a la sección **«Demostración»** (`backend/data/modelos_verificados.json` está vacío). En el contrato de release vigente (`M4_VINA_ONLY_PENDING_DOCKED_VALIDATION_V2`), su peso en el score compuesto es **0.0** (sólo Vina tiene peso 1.0) y sus salidas se muestran únicamente como señal exploratoria debidamente rotulada. El camino para decisiones reales sobre series congenéricas son modelos propios (BYOM) con calibración sellada.
+>
+> *Registro histórico (v1.3, julio 2026):* modelos entrenados con 167 features (sin ProLIF). Las métricas de la tabla inferior son históricas de entrenamiento/validación interna y **no** constituyen validación externa vigente sobre poses acopladas.
 
 ---
 
-## Modelos Disponibles
+## Modelos Incluidos (Sección Demostración)
 
-| Archivo | Descripción | Features | Uso |
+| Archivo | Descripción | Features | Uso en 1.0.4 (Demostración) |
 |---------|-------------|----------|-----|
-| `model_a_universal.json` + `.joblib` | **Modelo canónico producción** | 167 (A_EXT 8 + B 4 + C_EXT 3 + D 96 + E 56) | Default en ModelManager |
-| `model_a_gpcr.json` + `.joblib` | Familia GPCR (14 muestras) | 167 | Quality gate: ρ≥0.5 & p<0.05 → fallback a universal |
-| `model_a_kinase.json` + `.joblib` | Familia Kinase (76 muestras) | 167 | Quality gate: ρ≥0.5 & p<0.05 → fallback a universal |
-| `model_a_protease.json` + `.joblib` | Familia Protease (40 muestras) | 167 | Quality gate: ρ≥0.5 & p<0.05 → **PASA** (ρ=0.736) |
-| `model_a_soluble_enzyme.json` + `.joblib` | Familia Soluble Enzyme (542 muestras) | 167 | Quality gate: **PASA** (ρ=0.703) |
-| `model_a_nuclear_receptor.json` + `.joblib` | Familia Nuclear Receptor (15 muestras) | 167 | Quality gate → fallback a universal |
-| `classifier_binder.json` + `.joblib` | Clasificador binario pKi>7 | 160 (D+E+A_EXT) | ROC AUC 0.858, integrado en /rescore |
+| `model_a_universal.json` + `.joblib` | Regresor pKi universal (**Demostración**) | 167 (A_EXT 8 + B 4 + C_EXT 3 + D 96 + E 56) | Informativo (peso 0.0 en release) |
+| `model_a_gpcr.json` + `.joblib` | Familia GPCR (14 muestras, Demostración) | 167 | Fallback interno a universal; peso 0.0 |
+| `model_a_kinase.json` + `.joblib` | Familia Kinase (76 muestras, Demostración) | 167 | Fallback interno a universal; peso 0.0 |
+| `model_a_protease.json` + `.joblib` | Familia Protease (40 muestras, Demostración) | 167 | Histórico ρ=0.736 (interno); peso 0.0 |
+| `model_a_soluble_enzyme.json` + `.joblib` | Familia Soluble Enzyme (542 muestras, Demostración) | 167 | Histórico ρ=0.703 (interno); peso 0.0 |
+| `model_a_nuclear_receptor.json` + `.joblib` | Familia Nuclear Receptor (15 muestras, Demostración) | 167 | Fallback interno a universal; peso 0.0 |
+| `classifier_binder.json` + `.joblib` | Clasificador binario pKi>7 (**Demostración**) | 160 (D+E+A_EXT) | Holdout pequeño (n=328, ver `model-manifest.json`); peso 0.0 |
 | `model_null.joblib` | Ablación: solo features A_EXT (8) | 8 | Baseline para ablation studies |
 | `morgan_rescore_v1.joblib` | Morgan fingerprint baseline | 2048 | Comparativa legacy |
 
@@ -38,7 +40,7 @@
 
 **Decisión**: Mantener Vina = 0 en training. En inferencia, las 4 features llegan con valores reales pero el modelo les asigna peso ~0 (porque nunca las vio ≠0). **Esto es distribution shift conocido y aceptado** — el modelo universal se diseñó para features geométricas (Shell/ECIF) que SÍ transfieren entre proteínas.
 
-**Implicación**: El pipeline de producción usa Vina solo como **ranker primario** (EF@1% 14.92×) + XGBoost/CL-GNN como **rescorer post-docking**. No se espera que XGBoost use Vina como feature predictiva.
+**Implicación (vigente en 1.0.4):** El pipeline de producción usa únicamente AutoDock Vina como ranker (`vina=1.0`, contrato `M4_VINA_ONLY_PENDING_DOCKED_VALIDATION_V2`). XGBoost y CL-GNN se mantienen en sección **Demostración** con peso `0.0` (salidas exploratorias; los EF históricos de versiones anteriores no se citan como rendimiento de producción).
 
 ---
 

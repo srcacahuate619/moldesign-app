@@ -13,6 +13,7 @@ from typing import Any
 from core.i18n import translate_text
 from services.avisos import normalizar_avisos, textos
 from services.chemistry.mmgbsa_contrato import MMGBSA_CONDICION
+from services.rescoring.seccion_modelos import seccion_del_modelo as _seccion_modelo_rescoring
 
 _CAMPOS_DE_TEXTO_VISIBLE = frozenset({
     "label", "summary", "detail", "note", "nota", "assumptions",
@@ -858,6 +859,12 @@ def build_evidence_summary(
                 # el de rescoring; el selector de poses es un XGBRanker distinto,
                 # con su propia version, y vive en `pose_selection`.
                 "cual": "rescoring",
+                "seccion": _seccion_modelo_rescoring(
+                    getattr(eval_result, "model_used", None) or "classifier_binder",
+                    model_sha256=getattr(eval_result, "shap_model_id", None),
+                ),
+                "model_id": getattr(eval_result, "model_used", None),
+                "model_sha256": getattr(eval_result, "shap_model_id", None),
             },
             "cl_gnn": {
                 "salida": getattr(eval_result, "clgnn_score", None),
@@ -866,11 +873,18 @@ def build_evidence_summary(
                 # la GNN LEGACY. Para GPCR eso ponia «CL-GNN, peso 0.40» sobre
                 # un modelo cuyo peso real es 0.00.
                 "peso_en_el_stacking": getattr(eval_result, "stacking_clgnn_weight", None),
+                "seccion": _seccion_modelo_rescoring(
+                    getattr(eval_result, "clgnn_model_id", None) or "gnn_v2_cl",
+                    model_sha256=getattr(eval_result, "clgnn_model_sha256", None),
+                ),
+                "model_id": getattr(eval_result, "clgnn_model_id", None),
+                "model_sha256": getattr(eval_result, "clgnn_model_sha256", None),
             },
             "gnn_geometrico": {
                 "salida": getattr(eval_result, "gnn_score", None),
                 "peso_en_el_stacking": getattr(eval_result, "stacking_gnn_weight", None),
-                "nota": "RTMScore, deprecada. Conserva peso en algunas familias del artefacto vigente.",
+                "seccion": "demostracion",
+                "nota": "RTMScore, deprecada. Peso 0.0 en todas las familias del artefacto vigente (M4).",
             },
             "cuantico": {"salida": getattr(eval_result, "quantum_score", None)},
             "mmgbsa": {

@@ -299,6 +299,28 @@ def _resolve_stacking_weights(weights: dict) -> dict:
     (stacking_factor = 1.0), con log explícito — antes se hardcodeaban
     (0.3, 0.5, 0.0, 0.2) de forma silenciosa.
     """
+    # Protección Ola 4A (segunda opinión 2026-12-24, §2.3): un juego de pesos
+    # etiquetado explícitamente como «demostracion» nunca puede asignar peso
+    # distinto de 0 a señales ML en el score compuesto de producción.
+    seccion_pesos = str(weights.get("seccion") or weights.get("_seccion") or "").strip().lower()
+    if seccion_pesos == "demostracion" and (
+        float(weights.get("xgb", 0.0) or 0.0) > 0.0
+        or float(weights.get("gnn", 0.0) or 0.0) > 0.0
+        or float(weights.get("clgnn", 0.0) or 0.0) > 0.0
+    ):
+        log.warning(
+            "stacking_pesos_demostracion_rechazados",
+            weights=weights,
+            motivo="Un juego de pesos marcado como demostración no puede asignar peso > 0 a modelos ML.",
+        )
+        return {
+            "vina": 1.0,
+            "xgb": 0.0,
+            "gnn": 0.0,
+            "clgnn": 0.0,
+            "quantum_sign": float(weights.get("quantum_sign", STACKING_WEIGHTS.get("default", {}).get("quantum_sign", 1.0))),
+        }
+
     fam_weights = STACKING_WEIGHTS.get("default", {})
     vina = float(weights.get("vina", fam_weights.get("vina", 0.3)))
     xgb = float(weights.get("xgb", fam_weights.get("xgb", 0.5)))

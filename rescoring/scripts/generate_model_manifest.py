@@ -79,12 +79,12 @@ MODEL_REGISTRY: dict[str, dict[str, Any]] = {
         "metadata_file": "classifier_binder.metadata.json",
         "scientific_status": "HOLDOUT_SCAFFOLD_DISJOINT__COHORTE_PEQUENA",
         "note": (
-            "Produce `xgb_score`. Es el componente de mayor peso del stacking "
-            "(0.60 por defecto, 0.40 en GPCR). El umbral de binder es pKi>=7.0: "
-            "la etiqueta es una DICOTOMIZACION de una afinidad continua, no una "
-            "medida experimental de union. Cohorte pequena -108 de validacion y "
-            "328 de holdout- asi que los intervalos son anchos y el AUC no debe "
-            "citarse sin ellos."
+            "Produce `xgb_score` (modelo incluido de demostracion; peso 0.0 en el "
+            "stacking de release M4_VINA_ONLY_PENDING_DOCKED_VALIDATION_V2). El "
+            "umbral de binder es pKi>=7.0: la etiqueta es una DICOTOMIZACION de "
+            "una afinidad continua, no una medida experimental de union. Cohorte "
+            "pequena -108 de validacion y 328 de holdout- asi que los intervalos "
+            "son anchos y el AUC no debe citarse sin ellos."
         ),
     },
     "pose_selector_v06": {

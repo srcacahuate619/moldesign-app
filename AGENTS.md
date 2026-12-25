@@ -383,6 +383,26 @@ Sigue abierto: la coordinación con metales no aparece en las interacciones (la 
 ProLIF del producto no la incluye). El supuesto del dossier de cohorte ya conoce el modo de preparación de un
 receptor propio (`3ea8bb97`).
 
+### Modelos de rescoring: Verificados, Tus modelos y Demostración
+
+Siguiendo la misma arquitectura de confianza del catálogo de receptores, **todos los
+modelos de rescoring ML incluidos de fábrica** (`model_a_universal`, modelos por familia,
+`classifier_binder`, `CL-GNN` y `GNN` legacy) pertenecen a la sección **Demostración**
+(`backend/services/rescoring/seccion_modelos.py`, `backend/data/modelos_verificados.json`):
+
+- **Verificados**: vacía en 1.0.4. Ningún modelo promociona editando el JSON a mano;
+  `tests/test_seccion_modelos.py` exige un experimento `GO` sellado y SHA-256 coincidente.
+- **Tus modelos (contrato BYOM)**: fija el contrato seguro de procedencia y carga para
+  modelos propios del investigador sobre su serie congenérica (`validar_contrato_modelo_usuario`):
+  sólo JSON/UBJ nativo para XGBoost (nunca `pickle`/`joblib`), `safetensors` de lista cerrada
+  u `ONNX` versionado y aislado para GNN, contrato de características con SHA-256, y calibración
+  sellada para afectar el score.
+- **Demostración**: los modelos incluidos siguen calculándose como referencia exploratoria con
+  **peso 0** en el score de release (`Vina = 1.0`, `ML = 0.0`). `_resolve_stacking_weights`
+  (`backend/scoring/engine.py`) rechaza cualquier bloque etiquetado `seccion: "demostracion"`
+  que intente asignar peso ML distinto de 0, y la etiqueta «Demostración» / «Demo» viaja a
+  `ProModelsTab`, al dossier JSON y al PDF (ES/EN).
+
 ---
 
 ## Primer caso de uso: preparación **FEP-ready**

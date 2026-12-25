@@ -1654,9 +1654,9 @@ def generate_certificate_pdf(
         # B12: es QED×100, como lo llama el dossier; antes «de reglas» y no mide ninguna regla.
         ("Índice de similitud a fármaco heredado", eval_result.druglikeness_score, " (escala histórica 0-100)"),
         ("Índice MPO heredado", eval_result.blood_viability_score, " (escala histórica 0-100)"),
-        ("Salida GNN geométrica", eval_result.gnn_score, ""),
-        ("Salida CL-GNN", eval_result.clgnn_score, ""),
-        ("Salida XGBoost", eval_result.xgb_score, ""),
+        ("Salida GNN geométrica", eval_result.gnn_score, " (Demostración · peso 0)"),
+        ("Salida CL-GNN", eval_result.clgnn_score, " (Demostración)"),
+        ("Salida XGBoost", eval_result.xgb_score, " (Demostración)"),
         ("Salida cuántica", eval_result.quantum_score, ""),
     )
     for label, value, suffix in signal_fields:

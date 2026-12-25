@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "nota": "Ningún modelo entra a mano. Sólo promociona un modelo cuya entrada supera services.rescoring.seccion_modelos.supera_el_protocolo_modelo con SHA-256 coincidente y experimento GO sellado.",
+  "verificados": {}
+}

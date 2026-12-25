@@ -73,6 +73,26 @@ describe("Modelos · tarjetas", () => {
     for (const id of ["clasificador", "clgnn"]) expect(tarjeta(container, id)).toHaveTextContent("Sin identificador registrado en la corrida");
     expect(tarjeta(container, "regresor")).toHaveTextContent("model_a_gpcr");
   });
+
+  it("M05b todas las fichas de modelos incluidos llevan insignia Demostración y muestran huella cuando la corrida la registra", () => {
+    const shaClf = "b83a936564036b196b53919c707250c441d49fbd1b9427b15f7ebe48850ea636";
+    const shaGnn = "f714dd8208f491258dcb4671bc1e29f308712c1c27f629409f2e33993186bb4f";
+    const { container } = vista({
+      ...COMPLETO,
+      classifier_model_id: "classifier_binder",
+      classifier_model_sha256: shaClf,
+      clgnn_model_id: "gnn_v2_cl",
+      clgnn_model_sha256: shaGnn,
+    });
+    expect(container.querySelector("[data-models-demo-banner]")).toHaveTextContent("demostración");
+    for (const id of ["regresor", "clasificador", "clgnn"]) {
+      expect(tarjeta(container, id)!.querySelector('[data-model-section-badge="demostracion"]')).toHaveTextContent("Demostración");
+    }
+    expect(tarjeta(container, "clasificador")).toHaveTextContent("classifier_binder");
+    expect(tarjeta(container, "clasificador")!.querySelector(`[data-model-sha="${shaClf}"]`)).not.toBeNull();
+    expect(tarjeta(container, "clgnn")).toHaveTextContent("gnn_v2_cl");
+    expect(tarjeta(container, "clgnn")!.querySelector(`[data-model-sha="${shaGnn}"]`)).not.toBeNull();
+  });
 });
 
 describe("Modelos · disposición", () => {

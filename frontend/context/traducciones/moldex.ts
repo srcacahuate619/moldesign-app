@@ -112,7 +112,7 @@ export const moldex: ModuloDeTraduccion = {
     // ── Vistas y acciones de Moldex ───────────────────────────────
     mx_sincronizando_bioteca: "Sincronizando bioteca",
     mx_bioteca_en_espera: "Bioteca en espera",
-    mx_paso_acopla_d: "con Vina; XGBoost reordena",
+    mx_paso_acopla_d: "con Vina; modelos de demostración con peso 0",
     mx_paso_acopla_vina_d: "con AutoDock Vina",
     mx_subtitulo_bioteca: "Bioteca",
     mx_tab_bioteca: "Ver bioteca",
@@ -229,7 +229,7 @@ export const moldex: ModuloDeTraduccion = {
     // ── Moldex views and actions ──────────────────────────────────
     mx_sincronizando_bioteca: "Synchronizing library",
     mx_bioteca_en_espera: "Library on standby",
-    mx_paso_acopla_d: "with Vina; XGBoost re-ranks",
+    mx_paso_acopla_d: "with Vina; demo models at weight 0",
     mx_paso_acopla_vina_d: "with AutoDock Vina",
     mx_subtitulo_bioteca: "Library",
     mx_tab_bioteca: "View library",

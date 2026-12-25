@@ -33,6 +33,7 @@ import type { EvaluationResult } from "./types";
 import { pesosRegistrados } from "./procedenciaDeSenales";
 
 export type IdDeModelo = "regresor" | "clasificador" | "clgnn";
+export type SeccionDeModelo = "demostracion" | "verificado" | "tus_modelos";
 
 const esNumero = (valor: unknown): valor is number =>
   typeof valor === "number" && Number.isFinite(valor);
@@ -59,6 +60,8 @@ export interface FichaRegresor {
   shap: Record<string, number> | null;
   /** Qué magnitud explica el SHAP (`delta_pKi`, `pKi` o `null` si no consta). */
   salidaDelShap: string | null;
+  /** Sección de confianza del modelo (por defecto «demostracion» para los incluidos). */
+  seccion: SeccionDeModelo;
 }
 
 /** XGBoost que clasifica «buen binder». */
@@ -68,6 +71,9 @@ export interface FichaClasificador {
   peso: number | null;
   /** El índice compuesto lo declaró ausente (sólo ocurre con peso > 0). */
   declaradoAusente: boolean;
+  modelo: string | null;
+  huellaDelModelo: string | null;
+  seccion: SeccionDeModelo;
 }
 
 export interface FichaClGnn {
@@ -75,6 +81,9 @@ export interface FichaClGnn {
   valor: number;
   peso: number | null;
   declaradoAusente: boolean;
+  modelo: string | null;
+  huellaDelModelo: string | null;
+  seccion: SeccionDeModelo;
 }
 
 export interface ModeloSinSalida {
@@ -121,15 +130,20 @@ export function fichasDeModelos(result: EvaluationResult | null | undefined): Fi
           motivoDeRespaldo: textoOnulo(result.fallback_reason),
           shap,
           salidaDelShap: textoOnulo(result.shap_output),
+          seccion: "demostracion",
         }
       : null;
 
   // ── Clasificador de binder (`xgb_score`) ───────────────────────────────
+  const rawResult = result as unknown as Record<string, unknown>;
   const clasificador: FichaClasificador | null = esNumero(result.xgb_score)
     ? {
         probabilidad: result.xgb_score,
         peso: esNumero(pesos.xgb) ? pesos.xgb : null,
         declaradoAusente: ausentes.has("xgb"),
+        modelo: textoOnulo(rawResult.classifier_model_id),
+        huellaDelModelo: textoOnulo(rawResult.classifier_model_sha256),
+        seccion: "demostracion",
       }
     : null;
 
@@ -139,6 +153,9 @@ export function fichasDeModelos(result: EvaluationResult | null | undefined): Fi
         valor: result.clgnn_score,
         peso: esNumero(pesos.clgnn) ? pesos.clgnn : null,
         declaradoAusente: ausentes.has("clgnn"),
+        modelo: textoOnulo(rawResult.clgnn_model_id),
+        huellaDelModelo: textoOnulo(rawResult.clgnn_model_sha256),
+        seccion: "demostracion",
       }
     : null;
 

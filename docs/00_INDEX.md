@@ -116,9 +116,11 @@
 
 ---
 
-## Novedades v1.6 (Julio 11, 2026)
+## Novedades v1.6 (Julio 11, 2026 — registro histórico superado en 1.0.4)
 
-### Pipeline Revival & Dynamic Stacking System
+> **Nota de vigencia (1.0.4):** las cifras y pesos de esta sección histórica quedaron superados. En 1.0.4 todos los modelos ML incluidos (XGBoost y CL-GNN) pertenecen a la sección **Demostración** con peso `0.0` bajo `M4_VINA_ONLY_PENDING_DOCKED_VALIDATION_V2`, no existen pesos calibrados de stacking con ML activo en producción y MM-GBSA está bloqueado en ejecución (`MMGBSA_CONDICION`). Ver [`AGENTS.md`](../AGENTS.md) y `rescoring/artifacts/README.md`.
+
+### Pipeline Revival & Dynamic Stacking System (histórico)
 
 - **8 bugs críticos fixeados**: box_size=None, CL-GNN no ejecutado, stacking weights incorrectos, EXHAUSTIVENESS hardcodeado, args global, PDBQT ROOT tags, multi-cadena sin trimming, centros hardcodeados incorrectos
 - **8 targets validados en 6 familias**: GPCR(32.64x), Kinase(28.56x), Protease(24.21x), Nuclear Rec.(34.85x), Soluble Enz.x2, Metaloenz., Phosphodiest.

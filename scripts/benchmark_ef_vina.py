@@ -2027,6 +2027,7 @@ def _auto_optimize_weights(
     written = False
     if best_auc > current_auc + 0.01:
         best_w["molchamb_sign"] = STACKING_WEIGHTS.get(family, {}).get("molchamb_sign", 1.0)
+        best_w["seccion"] = "demostracion"
         best_w["_optimized_from"] = family
         best_w["_auc"] = round(best_auc, 4)
         best_w["_delta"] = round(improved, 4)
