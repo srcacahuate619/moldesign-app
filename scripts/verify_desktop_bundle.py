@@ -977,6 +977,7 @@ def validate_copyleft_runtime(root: Path, resources: Path) -> None:
     cierra el hueco (revisión 2026-12-24, hallazgo medio #6): corre SIEMPRE SIN
     `--permitir-ausente` sobre el runtime real staged en Windows y en Linux.
     """
+    root = root.resolve()
     site_packages = site_packages_de(resources / "python")
     if not site_packages.is_dir():
         raise FileNotFoundError(
@@ -996,7 +997,8 @@ def validate_copyleft_runtime(root: Path, resources: Path) -> None:
 
 
 def main(root: Path) -> None:
-    resources = root.resolve() / "frontend" / "src-tauri" / "resources"
+    root = root.resolve()
+    resources = root / "frontend" / "src-tauri" / "resources"
     if not resources.is_dir():
         raise FileNotFoundError(f"Runtime staged ausente: {resources}")
 

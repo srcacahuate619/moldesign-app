@@ -80,11 +80,18 @@ def test_verify_desktop_bundle_corre_copyleft_sobre_bundle_real(tmp_path):
     resources = tmp_path / "resources"
     sp = site_packages_de(resources / "python")
     sp.mkdir(parents=True)
-    # Paquete MIT inocuo: pasa.
+    # Paquete MIT inocuo: pasa incluso invocando con root relativo (como npm run verify:desktop-runtime desde frontend/).
     mit_lic = sp / "okpkg" / "LICENSE"
     mit_lic.parent.mkdir(parents=True)
     mit_lic.write_text("MIT License\nPermission is hereby granted...\n", encoding="utf-8")
-    vdb.validate_copyleft_runtime(RAIZ, resources)
+    import os
+
+    prev_cwd = Path.cwd()
+    try:
+        os.chdir(RAIZ / "frontend")
+        vdb.validate_copyleft_runtime(Path(".."), resources)
+    finally:
+        os.chdir(prev_cwd)
 
     # Plantar padelpy AGPL-3.0 dentro del bundle staged: DEBE bloquear el build.
     agpl_lic = sp / "padelpy" / "PaDEL-Descriptor" / "license" / "LICENSE.txt"
