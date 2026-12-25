@@ -157,6 +157,13 @@ def aprovisionar(forzar: bool) -> None:
        version_de("llama_cpp_python", lineas))
     print("Dependencia de construcción (no viaja en el runtime):")
     uv("--only-binary", ":all:", OPENBABEL_CONSTRUCCION)
+    # `aimsim-core` arrastra `padelpy` (empaqueta PaDEL-Descriptor.jar bajo AGPL-3.0)
+    # como dependencia transitiva; retirarlo de inmediato para que `python-embed/`
+    # coincida con el lockfile y pase `check_copyleft_en_runtime.py`.
+    subprocess.run(
+        [str(DESTINO / "python"), "-m", "pip", "uninstall", "-y", "padelpy"],
+        check=False,
+    )
 
     recibo = {
         "formato": 1,
