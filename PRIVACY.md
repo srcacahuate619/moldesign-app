@@ -33,6 +33,7 @@ Sólo cuando el usuario activa y autoriza una función externa, MolDesign puede 
 - **Hugging Face:** identificadores de modelos y descarga de archivos seleccionados.
 - **RCSB PDB, PubChem, ChEMBL y UniProt:** identificadores, nombres, secuencias, PDB IDs, SMILES o consultas científicas necesarias.
 - **OpenAI, Anthropic u otro proveedor de IA configurado:** el texto y contexto que el usuario decida enviar, junto con la credencial del proveedor.
+- **Sellado temporal externo opt-in (RFC 3161 y OpenTimestamps):** cuando el usuario solicita explícitamente exportar un paquete sellado, MolDesign puede enviar **únicamente el hash SHA-256** del paquete `dossier.zip` (nunca los archivos científicos, SMILES ni el dossier) a la autoridad de sellado RFC 3161 (`timestamp.digicert.com` o `freetsa.org`) y/o a los calendarios públicos OpenTimestamps (`a.pool.opentimestamps.org`, `b.pool.opentimestamps.org`). El servidor remoto conoce la hora e IP de la solicitud; en OpenTimestamps el compromiso agregado se ancla en la blockchain pública e inmutable de Bitcoin.
 - **Solana devnet (prueba de concepto):** dirección pública de la cartera y un memo técnico. Una blockchain pública es observable e inmutable; no se debe incluir información personal, confidencial ni un resultado con significado de certificación científica.
 
 Esos terceros procesan los datos bajo sus propias condiciones y políticas. MolDesign no controla su conservación posterior. Antes de usar una integración, el usuario debe comprobar que puede comunicar legalmente esos datos, especialmente si pertenecen a pacientes, clientes, colaboradores o investigaciones confidenciales.
@@ -66,7 +67,7 @@ Esta política se actualizará cuando cambien las funciones de red o el tratamie
 
 ## English summary
 
-MolDesign is local-first. Research cases and results remain on the user's device unless the user explicitly invokes an external integration. MolDesign includes no first-party analytics, advertising, cross-app tracking, or remote crash reporting. Optional requests may send the minimum necessary query data to Hugging Face, RCSB PDB, PubChem, ChEMBL, UniProt, a user-configured AI provider, or Solana devnet, each under its own terms. Solana devnet data is public and effectively immutable.
+MolDesign is local-first. Research cases and results remain on the user's device unless the user explicitly invokes an external integration. MolDesign includes no first-party analytics, advertising, cross-app tracking, or remote crash reporting. Optional requests may send the minimum necessary query data to Hugging Face, RCSB PDB, PubChem, ChEMBL, UniProt, a user-configured AI provider, optional external timestamping services (RFC 3161 TSA or OpenTimestamps calendars, receiving only the SHA-256 hash of a package plus request time/IP), or Solana devnet, each under its own terms. Public blockchain anchors (Bitcoin via OpenTimestamps, Solana devnet) are observable and effectively immutable.
 
 Optional requests also contact AlphaFold DB (`alphafold.ebi.ac.uk`) with UniProt identifiers to look up and download predicted structures. Installing Molcy dependencies on request downloads Blender from `download.blender.org` and Molecular Nodes through Blender’s extension manager at `extensions.blender.org`; requests identify files or packages and do not upload research cases.
 

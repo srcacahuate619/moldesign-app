@@ -46,7 +46,7 @@ No contiene una afirmación nueva de validez científica. Las métricas se trans
 ## Modelos declarados por el manifest v4
 
 - Manifest: `rescoring/artifacts/model-manifest.json` (schema v5)
-- SHA-256 del manifest: `75550d28c21bf2362ee3fc1e924ef6add22e3a2ef8af521be67fe06ef5e65bd2`
+- SHA-256 del manifest: `5b94677850d7fc226a38b323ff9564f14c100720807d55a7a2d6ff340565b836`
 
 ### `classifier_binder`
 
@@ -55,7 +55,7 @@ No contiene una afirmación nueva de validez científica. Las métricas se trans
 - Estado científico declarado: `HOLDOUT_SCAFFOLD_DISJOINT__COHORTE_PEQUENA`
 - Fecha de entrenamiento: `2026-08-10T02:10:00`
 - Feature schema: Shell(96)+ECIF(56)+1D2D(8)=160
-- Nota del manifest: Produce `xgb_score`. Es el componente de mayor peso del stacking (0.60 por defecto, 0.40 en GPCR). El umbral de binder es pKi>=7.0: la etiqueta es una DICOTOMIZACION de una afinidad continua, no una medida experimental de union. Cohorte pequena -108 de validacion y 328 de holdout- asi que los intervalos son anchos y el AUC no debe citarse sin ellos.
+- Nota del manifest: Produce `xgb_score` (modelo incluido de demostracion; peso 0.0 en el stacking de release M4_VINA_ONLY_PENDING_DOCKED_VALIDATION_V2). El umbral de binder es pKi>=7.0: la etiqueta es una DICOTOMIZACION de una afinidad continua, no una medida experimental de union. Cohorte pequena -108 de validacion y 328 de holdout- asi que los intervalos son anchos y el AUC no debe citarse sin ellos.
 
 | Métrica declarada | Valor |
 |---|---:|

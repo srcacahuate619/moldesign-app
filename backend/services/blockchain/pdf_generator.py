@@ -1724,9 +1724,15 @@ def generate_certificate_pdf(
 
         bc_data = [
             [Paragraph("<b>Firma de Transacción:</b>", normal_style), Paragraph(tx_id, mono_style)],
-            [Paragraph("<b>Hash del Registro:</b>", normal_style), Paragraph(getattr(eval_result, "blockchain_hash", None) or "N/A", mono_style)],
-            [Paragraph("<b>Enlace de Verificación:</b>", normal_style), Paragraph(f'<a href="{link}" color="blue">{link}</a>', mono_style)]
         ]
+        # Auditoría §4.3.5: blockchain_hash nunca se escribe en producción; omitir
+        # la fila si está vacía en lugar de imprimir un engañoso «Hash del Registro: N/A».
+        bc_hash = getattr(eval_result, "blockchain_hash", None)
+        if bc_hash:
+            bc_data.append([Paragraph("<b>Hash del Registro:</b>", normal_style), Paragraph(str(bc_hash), mono_style)])
+        bc_data.append(
+            [Paragraph("<b>Enlace de Verificación:</b>", normal_style), Paragraph(f'<a href="{link}" color="blue">{link}</a>', mono_style)]
+        )
 
         bc_table = Table(bc_data, colWidths=[120, 370])
         bc_table.setStyle(TableStyle([

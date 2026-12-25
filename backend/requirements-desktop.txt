@@ -51,6 +51,7 @@ pillow==12.3.0
 PyJWT==2.15.0
 bcrypt==4.2.1            # antes era passlib[bcrypt]; solo usamos bcrypt directo (auth.py:51)
 cryptography==50.0.1
+asn1crypto==1.5.1        # MIT · RFC 3161 TimeStampReq/Resp y CMS SignedData (Eje 5C)
 # NOTE: argon2-cffi REMOVIDO — el hashing real usa bcrypt+PBKDF2, nunca se
 # importo argon2. Si en el futuro decides migrar a Argon2, reinstalalo
 # explicito y migrar los hashes con rehash-on-login.

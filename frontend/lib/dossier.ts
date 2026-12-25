@@ -574,6 +574,53 @@ export function requestDossierPackage(
   return postProjection(moleculeId, "package", projection, signal);
 }
 
+/**
+ * Paquete reproducible envuelto con sellado temporal opt-in (RFC 3161 + OpenTimestamps, Eje 5C).
+ * Sólo envía el SHA-256 del dossier al servidor TSA/OTS desde el backend (0 cambios de CSP).
+ */
+export async function requestSealedDossierPackage(
+  moleculeId: string,
+  projection: CaseProjection,
+  opciones: {
+    readonly metodos?: readonly ("rfc3161" | "opentimestamps")[];
+    readonly tsaUrl?: string;
+    readonly strictNetwork?: boolean;
+  } = {},
+  signal?: AbortSignal,
+): Promise<DossierArtifact> {
+  verificarLimitesDelContexto(projection.context);
+  const url = `/sellado/dossier/${encodeURIComponent(moleculeId)}`;
+
+  let response: Response;
+  try {
+    response = await fetchBackend(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "ngrok-skip-browser-warning": "true",
+        ...getAuthHeaders(),
+      },
+      cache: "no-store",
+      signal,
+      timeoutMs: null,
+      body: JSON.stringify({
+        projection,
+        metodos: opciones.metodos ?? ["rfc3161", "opentimestamps"],
+        ...(opciones.tsaUrl ? { tsa_url: opciones.tsaUrl } : {}),
+        strict_network: Boolean(opciones.strictNetwork),
+      }),
+    });
+  } catch (error) {
+    if (isAbort(error)) throw error;
+    throw new DossierError(frontendMessage("lo_frontend_214"), null);
+  }
+
+  if (!response.ok) {
+    throw new DossierError(await describeFailure(response), response.status);
+  }
+  return { blob: await response.blob(), filename: filenameFromDisposition(response) };
+}
+
 // ── Nombres de archivo ───────────────────────────────────────────────
 
 /**

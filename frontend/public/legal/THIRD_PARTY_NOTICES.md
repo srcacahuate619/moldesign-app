@@ -78,6 +78,7 @@ MolChat (`tools/molchat/`) viaja en el instalador como programa independiente **
 | ADMET-AI | 2.0.1 | Predicción ADMET | MIT | https://github.com/swansonk14/admet_ai |
 | RTMScore | snapshot integrado | Rescoring GNN proteína–ligando | MIT; Copyright (c) 2023 sc8668 | https://github.com/sc8668/RTMScore |
 | RDKit | 2025.9.6 | Quimioinformática | BSD-3-Clause | https://github.com/rdkit/rdkit |
+| asn1crypto | 1.5.1 | Construcción y análisis ASN.1 de sellos temporales RFC 3161 (`.tsr`) | MIT | https://github.com/wbond/asn1crypto |
 | Tauri | 2.11.5 | Aplicación de escritorio | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
 | Next.js / React | 16.3.8 / 19.2.8 | Interfaz | MIT | https://github.com/vercel/next.js |
 

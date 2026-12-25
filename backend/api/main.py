@@ -59,6 +59,7 @@ from api.routers.molchat_host import router as molchat_host_router  # Fase 6: ho
 # «Integraciones dormidas» más abajo, junto a los include_router.
 from api.routers.protein_surgery import router as protein_surgery_router  # v1.7: Protein Surgery
 from api.routers.molcy import router as molcy_router
+from api.routers.sellado import router as sellado_router  # Eje 5C: RFC 3161 + OpenTimestamps
 from chem.router import router as chem_router
 from core.config import get_settings
 from core.database import (
@@ -265,6 +266,23 @@ async def _lifespan_owned(app: FastAPI):
     except Exception as e:
         log.warning("reconciliacion_cohort_runs_fallo", error=str(e)[:200])
 
+    # Eje 5C (§4.3.4): reintentar en segundo plano el upgrade de recibos OTS pendientes
+    # sólo cuando NO esté activo MOLDESIGN_OFFLINE y exista consentimiento explícito.
+    async def _upgrade_ots_pendientes_bg() -> None:
+        try:
+            from core.database import get_db_session
+            from services.sellado.storage import intentar_actualizar_ots_pendientes
+
+            async with get_db_session() as db:
+                n = await intentar_actualizar_ots_pendientes(db)
+                if n:
+                    log.info("ots_pendientes_actualizados_al_arrancar", count=n)
+        except Exception as exc:
+            log.debug("ots_upgrade_arranque_omitido", error=str(exc)[:160])
+
+    if not settings.is_testing:
+        asyncio.create_task(_upgrade_ots_pendientes_bg())
+
     yield
 
     try:
@@ -312,6 +330,7 @@ app.include_router(rescoring_router)  # v1.3: unified rescoring
 app.include_router(agent_platform_router)  # Fase 6.6: superficie /ai preservada
 app.include_router(molchat_host_router)  # Fase 6: host del sidecar externo
 app.include_router(protein_surgery_router)  # v1.7: Protein Surgery
+app.include_router(sellado_router)  # Eje 5C: RFC 3161 + OpenTimestamps
 
 # ── Integraciones dormidas ──────────────────────────────────────────────────
 #

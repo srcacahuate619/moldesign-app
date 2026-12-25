@@ -35,7 +35,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
-import { AlertCircle, Download, FileArchive, FileText, Loader2, Maximize2, Minimize2, RefreshCw, ZoomIn, ZoomOut } from "lucide-react";
+import { AlertCircle, Download, FileArchive, FileText, Loader2, Maximize2, Minimize2, RefreshCw, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
 
 import {
   DossierError,
@@ -44,6 +44,7 @@ import {
   dossierPdfFilename,
   requestDossierPackage,
   requestDossierPreview,
+  requestSealedDossierPackage,
   saveBlobAs,
 } from "../../lib/dossier";
 import {
@@ -66,7 +67,7 @@ export interface CaseDossierViewerProps {
 type LoadState = "loading" | "ready" | "error";
 
 /** Una operación a la vez por botón: mientras corre, ese botón no acepta más. */
-type Busy = "none" | "package";
+type Busy = "none" | "package" | "sealed";
 
 export function CaseDossierViewer({
   caseRecord,
@@ -303,8 +304,51 @@ export function CaseDossierViewer({
     }
   }, [busy, caseRecord.id, caseRecord.activeRun?.taskId, moleculeId, t]);
 
+  const exportSealedPackage = useCallback(async () => {
+    if (busy !== "none") return;
+    setBusy("sealed");
+    setPackageError(null);
+    setPackageSaved(null);
+    const token = ++packageToken.current;
+    const controller = new AbortController();
+    packageController.current = controller;
+    const baseName = dossierPackageFilename(caseRecord.id, caseRecord.activeRun?.taskId).replace(/\.zip$/i, "");
+    const proposedName = `${baseName}_sellado.zip`;
+    const activityId = beginFileDownload(proposedName, "evaluation");
+    try {
+      const artifact = await requestSealedDossierPackage(
+        moleculeId,
+        projectionRef.current,
+        { metodos: ["rfc3161", "opentimestamps"], strictNetwork: false },
+        controller.signal,
+      );
+      if (token !== packageToken.current) {
+        failFileDownload(activityId, proposedName, "evaluation");
+        return;
+      }
+      const name = artifact.filename ?? proposedName;
+      saveBlobAs(artifact.blob, name, "evaluation", activityId);
+      setPackageSaved(name);
+    } catch (failure) {
+      failFileDownload(activityId, proposedName, "evaluation");
+      if (token !== packageToken.current) return;
+      if ((failure as { name?: string })?.name === "AbortError") return;
+      setPackageError(
+        failure instanceof DossierError
+          ? failure.message
+          : (failure as Error)?.message || t("ca_frontend_045"),
+      );
+    } finally {
+      if (token === packageToken.current) {
+        packageController.current = null;
+        setBusy("none");
+      }
+    }
+  }, [busy, caseRecord.id, caseRecord.activeRun?.taskId, moleculeId, t]);
+
   const loading = state === "loading";
   const packaging = busy === "package";
+  const sealing = busy === "sealed";
   // EV-07: esperar un fotograma tras quedar listo `blobUrl` para que el contenedor
   // flex tenga ancho real antes de montar el iframe PDF (evita recorte horizontal).
   const [iframeMounted, setIframeMounted] = useState(false);
@@ -433,7 +477,7 @@ export function CaseDossierViewer({
           <button
             type="button"
             onClick={exportPackage}
-            disabled={packaging}
+            disabled={packaging || sealing}
             className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded bg-[var(--surface-raised)] px-2.5 font-sans text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {packaging ? (
@@ -442,6 +486,21 @@ export function CaseDossierViewer({
               <FileArchive className="h-3 w-3" aria-hidden="true" />
             )}
             <span>{packaging ? t("auto_60b6d132c62d") : t("ca_dossier_paquete_zip")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={exportSealedPackage}
+            disabled={packaging || sealing}
+            title={t("ca_dossier_paquete_sellado_tip")}
+            className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 font-sans text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--accent-fill)] hover:text-[var(--text-on-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {sealing ? (
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>{sealing ? t("ca_dossier_sellando") : t("ca_dossier_paquete_sellado")}</span>
           </button>
         </div>
       </div>

@@ -883,6 +883,43 @@ class CohortRunRowORM(Base):
     run = relationship("CohortRunORM", back_populates="rows")
 
 
+class EvidenceSealORM(Base):
+    """Registro persistente de sellos criptográficos externos (RFC 3161 / OpenTimestamps, v32).
+
+    Indexado por ``artifact_sha256`` (clave real por contenido, segunda opinión §4.3.4)
+    para que un sello y sus recibos pendientes ``.ots`` sean recuperables incluso si el
+    usuario mueve o renombra sus archivos o cambia el directorio de trabajo.
+    """
+
+    __tablename__ = "evidence_seals"
+
+    id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    molecule_id = Column(Uuid(as_uuid=True), nullable=True, index=True)
+    task_id = Column(String(128), nullable=True, index=True)
+    artifact_kind = Column(String(32), nullable=False, default="dossier_zip")
+    artifact_name = Column(String(255), nullable=False)
+    #: Clave real por contenido (SHA-256 del dossier.zip v1 intacto).
+    artifact_sha256 = Column(String(64), nullable=False, index=True)
+    artifact_size = Column(Integer, nullable=False, default=0)
+    package_content_sha256 = Column(String(64), nullable=True, index=True)
+    #: "rfc3161" | "opentimestamps"
+    method = Column(String(32), nullable=False, index=True)
+    #: "pending" | "complete" | "error"
+    status = Column(String(32), nullable=False, default="pending", index=True)
+    proof_path = Column(String(500), nullable=True)
+    chain_path = Column(String(500), nullable=True)
+    metadata_json = Column(SQLiteJSON, nullable=True)
+    what_it_proves = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 # ═════════════════════════════════════════════════════════════════════════════
 # PYDANTIC SCHEMAS — contratos de datos entre servicios y API
 # ═════════════════════════════════════════════════════════════════════════════

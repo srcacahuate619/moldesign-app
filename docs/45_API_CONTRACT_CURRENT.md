@@ -6,10 +6,10 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 
 ## Identidad del snapshot
 
-- Paths: **148**
-- Operaciones HTTP: **156**
+- Paths: **152**
+- Operaciones HTTP: **160**
 - Versión declarada: `1.0.4`
-- SHA-256: `436f55eba4071c5232d15c9f1345e3e81da940ab70cda9bffabf60f447b17ab3`
+- SHA-256: `da8fdf7cb677ee916eb61ad2045188aba63c92a96d7dfadfbd4fb65b102a9fb2`
 - Schema completo: [api/openapi-current.json](api/openapi-current.json)
 - Regenerar: `python scripts/generate_openapi_contract.py --write`
 - Verificar en CI: `python scripts/generate_openapi_contract.py --check`
@@ -160,6 +160,10 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 | `GET` | `/rescoring/info` | `rescoring_info_rescoring_info_get` | Rescoring Info | ML Rescoring |
 | `GET` | `/rescoring/ram` | `rescoring_ram_rescoring_ram_get` | Rescoring Ram | ML Rescoring |
 | `GET` | `/sar/{molecule_id}` | `get_sar_table_sar__molecule_id__get` | Get Sar Table | SAR Analysis |
+| `POST` | `/sellado/dossier/{molecule_id}` | `exportar_dossier_sellado_sellado_dossier__molecule_id__post` | Exportar paquete reproducible envuelto con sellado RFC 3161 / OpenTimestamps (opt-in) | Sellado criptográfico |
+| `GET` | `/sellado/health` | `sellado_health_sellado_health_get` | Estado de destinos y consentimientos para sellado externo | Sellado criptográfico |
+| `POST` | `/sellado/ots/{seal_id}/actualizar` | `actualizar_sello_ots_endpoint_sellado_ots__seal_id__actualizar_post` | Actualizar un recibo OpenTimestamps pendiente (opt-in, requiere red) | Sellado criptográfico |
+| `GET` | `/sellado/por-hash/{artifact_sha256}` | `sellos_por_hash_sellado_por_hash__artifact_sha256__get` | Consultar sellos persistidos por contenido (SHA-256 del paquete) | Sellado criptográfico |
 | `GET` | `/stats/global` | `get_global_stats_stats_global_get` | Get Global Stats | Estadísticas |
 | `GET` | `/stats/leaderboard` | `get_leaderboard_stats_leaderboard_get` | Evaluaciones de esta cuenta por afinidad observada | Estadísticas |
 | `POST` | `/suggestions/generate` | `generate_suggestions_suggestions_generate_post` | Generar sugerencias de modificación molecular | Generación de novo |

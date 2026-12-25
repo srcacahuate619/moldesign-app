@@ -550,8 +550,8 @@ async def test_get_cohort_run_no_lee_snapshot_json_en_v31_ni_en_fallback_v30(sql
 
 @pytest.mark.asyncio
 async def test_migracion_v30_a_v31_es_aditiva_e_idempotente(tmp_path: Path, monkeypatch):
-    """Una DB SQLite v30 sin `summary_json` ni `task_id` migra a v31 sin perder datos."""
-    assert SCHEMA_VERSION == 31
+    """Una DB SQLite v30 sin `summary_json` ni `task_id` migra al esquema vigente sin perder datos."""
+    assert SCHEMA_VERSION >= 31
     await db_mod.reset_engine()
     monkeypatch.setenv("LOCAL_DATA_DIR", str(tmp_path))
     from core.config import get_settings
@@ -629,7 +629,7 @@ async def test_migracion_v30_a_v31_es_aditiva_e_idempotente(tmp_path: Path, monk
 
     assert "summary_json" in cohort_cols
     assert "task_id" in row_cols
-    assert version == 31
+    assert version == SCHEMA_VERSION
     assert cohort_rec == ("Cohorte v30", None)
     assert row_rec == ("CCO", None)
 

@@ -51,7 +51,8 @@ def get_settings():
 
 # ── Versión del esquema ───────────────────────────────────────────────────────
 
-SCHEMA_VERSION = 31  # v31: columnas aditivas nullable cohort_run_rows.task_id y cohorts.summary_json (Fase 1 Batch)
+SCHEMA_VERSION = 32  # v32: tabla aditiva evidence_seals indexada por artifact_sha256 (Eje 5C sellado RFC 3161 / OTS)
+# v31: columnas aditivas nullable cohort_run_rows.task_id y cohorts.summary_json (Fase 1 Batch)
 # v30: tabla nueva idempotency_keys (CR-06, aditiva vía create_all)
 # v29: evaluation_runs.saved_at/saved_name: Moldex guarda corridas
 """

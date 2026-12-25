@@ -866,6 +866,23 @@ por JSON-RPC estándar. No reintroduzcas `solana-py`, `solders`, `jsonalias` ni
 una clave institucional. El modo escritorio usa una identidad efímera y SOL de
 prueba; ninguna salida constituye certificación ni validez científica. Ver
 `docs/83_ADR_SOLANA_DEVNET_POC.md`.
+
+**Sellado temporal criptográfico opt-in (RFC 3161 y OpenTimestamps, Eje 5C).**
+El paquete reproducible `dossier.zip` v1 (`POST /evaluation/dossier/{id}/package`)
+sigue siendo 100 % offline e intacto. Sobre su `SHA-256` exacto, `POST /sellado/dossier/{id}`
+construye un ZIP envolvente no circular (`*_sellado.zip`, con `dossier.zip` en
+`ZIP_STORED`, `sello.json` v1 y `VERIFICAR_SELLO.md`) con hasta dos capas
+estrictamente opt-in que pasan por `services/red.py` (cero cambios de CSP, veto
+de `MOLDESIGN_OFFLINE=1`):
+- **RFC 3161 (`.tsr`):** verificable **100 % offline** con `scripts/verify_sello.py`
+  (`asn1crypto` MIT + `cryptography`) o `openssl ts -verify` y la cadena X.509 de la TSA;
+  sin raíces confiables responde `TSA_NO_VERIFICABLE_SIN_CADENA`, nunca validez ciega.
+- **OpenTimestamps (`.ots`):** emite un recibo estándar v1 pendiente en calendarios
+  públicos (`OTS_PENDIENTE`, que aún no prueba fecha) y lo actualiza al reabrir o bajo
+  demanda (`/sellado/ots/{id}/actualizar`, indexado por `artifact_sha256` en SQLite v32
+  `evidence_seals`). MolDesign **no promete verificación offline de Bitcoin**: un recibo
+  completo se etiqueta `OTS_COMPLETO_REQUIERE_VERIFICACION_EXTERNA` y se verifica con
+  `ots verify`. Ningún sello acredita autoría ni validez científica.
 El runtime incluye además seis DLL x64 de Microsoft Visual C++ 14.50.35719
 como despliegue app-local; no están cubiertas por la licencia de MolDesign y su procedencia y hashes viven en
 `tools/vc-runtime/`, que viaja también entero en el bundle. **El Blender que se descarga después también las

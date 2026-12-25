@@ -54,7 +54,8 @@ def register_middleware(app: FastAPI) -> None:
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["X-Request-ID", "X-Process-Time", "Content-Disposition", "content-disposition",
-                        "X-Molcy-Fotograma", "X-Molcy-Orden", "X-Molcy-Total", ERROR_CODE_HEADER],
+                        "X-Molcy-Fotograma", "X-Molcy-Orden", "X-Molcy-Total", "X-Artifact-SHA256",
+                        ERROR_CODE_HEADER],
     )
 
     @app.middleware("http")

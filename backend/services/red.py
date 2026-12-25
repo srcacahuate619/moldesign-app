@@ -133,6 +133,42 @@ DESTINOS: tuple[Destino, ...] = (
         finalidad="identidad y anotación de la proteína",
         que_sale="el identificador o el nombre de la proteína",
     ),
+    Destino(
+        servicio="tsa-digicert",
+        host="timestamp.digicert.com",
+        finalidad="sellar temporalmente el SHA-256 de un paquete mediante RFC 3161 (TSA pública)",
+        que_sale=(
+            "únicamente el hash SHA-256 del paquete y un nonce aleatorio; nunca salen archivos "
+            "científicos ni SMILES (la TSA sí conoce la hora e IP de la solicitud)"
+        ),
+    ),
+    Destino(
+        servicio="tsa-freetsa",
+        host="freetsa.org",
+        finalidad="sellar temporalmente el SHA-256 de un paquete mediante RFC 3161 (FreeTSA)",
+        que_sale=(
+            "únicamente el hash SHA-256 del paquete y un nonce aleatorio; nunca salen archivos "
+            "científicos ni SMILES (la TSA sí conoce la hora e IP de la solicitud)"
+        ),
+    ),
+    Destino(
+        servicio="ots-a-pool",
+        host="a.pool.opentimestamps.org",
+        finalidad="anclar el SHA-256 de un paquete en el calendario público OpenTimestamps A (Bitcoin)",
+        que_sale=(
+            "únicamente el hash SHA-256 del paquete o compromiso Merkle; nunca salen archivos "
+            "científicos (el calendario conoce la hora e IP de la solicitud)"
+        ),
+    ),
+    Destino(
+        servicio="ots-b-pool",
+        host="b.pool.opentimestamps.org",
+        finalidad="anclar el SHA-256 de un paquete en el calendario público OpenTimestamps B (Bitcoin)",
+        que_sale=(
+            "únicamente el hash SHA-256 del paquete o compromiso Merkle; nunca salen archivos "
+            "científicos (el calendario conoce la hora e IP de la solicitud)"
+        ),
+    ),
 )
 
 

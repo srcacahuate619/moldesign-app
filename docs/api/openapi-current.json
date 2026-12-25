@@ -7376,6 +7376,48 @@
         "title": "SaveSelectivityRequest",
         "type": "object"
       },
+      "SealedDossierRequest": {
+        "properties": {
+          "metodos": {
+            "description": "Capas de sellado opt-in a solicitar sobre SHA-256(dossier.zip).",
+            "items": {
+              "enum": [
+                "rfc3161",
+                "opentimestamps"
+              ],
+              "type": "string"
+            },
+            "title": "Metodos",
+            "type": "array"
+          },
+          "projection": {
+            "$ref": "#/components/schemas/CaseProjection"
+          },
+          "strict_network": {
+            "default": false,
+            "description": "Si es True, devuelve 403 cuando falta consentimiento de red o está activo MOLDESIGN_OFFLINE. Si es False, entrega el paquete envolvente con el dossier intacto y el sello marcado como no solicitado.",
+            "title": "Strict Network",
+            "type": "boolean"
+          },
+          "tsa_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "URL opcional de autoridad RFC 3161 (debe estar declarada en services/red.py).",
+            "title": "Tsa Url"
+          }
+        },
+        "required": [
+          "projection"
+        ],
+        "title": "SealedDossierRequest",
+        "type": "object"
+      },
       "SesionRespuesta": {
         "additionalProperties": false,
         "properties": {
@@ -17569,6 +17611,244 @@
         "summary": "Get Sar Table",
         "tags": [
           "SAR Analysis"
+        ]
+      }
+    },
+    "/sellado/dossier/{molecule_id}": {
+      "post": {
+        "description": "Construye ``dossier.zip`` v1 intacto y lo envuelve con sellos opt-in RFC 3161 / OTS.",
+        "operationId": "exportar_dossier_sellado_sellado_dossier__molecule_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "molecule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Molecule Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SealedDossierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exportar paquete reproducible envuelto con sellado RFC 3161 / OpenTimestamps (opt-in)",
+        "tags": [
+          "Sellado criptográfico"
+        ]
+      }
+    },
+    "/sellado/health": {
+      "get": {
+        "operationId": "sellado_health_sellado_health_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sellado Health Sellado Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estado de destinos y consentimientos para sellado externo",
+        "tags": [
+          "Sellado criptográfico"
+        ]
+      }
+    },
+    "/sellado/ots/{seal_id}/actualizar": {
+      "post": {
+        "operationId": "actualizar_sello_ots_endpoint_sellado_ots__seal_id__actualizar_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "seal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Seal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Actualizar Sello Ots Endpoint Sellado Ots  Seal Id  Actualizar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Actualizar un recibo OpenTimestamps pendiente (opt-in, requiere red)",
+        "tags": [
+          "Sellado criptográfico"
+        ]
+      }
+    },
+    "/sellado/por-hash/{artifact_sha256}": {
+      "get": {
+        "operationId": "sellos_por_hash_sellado_por_hash__artifact_sha256__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "artifact_sha256",
+            "required": true,
+            "schema": {
+              "title": "Artifact Sha256",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sellos Por Hash Sellado Por Hash  Artifact Sha256  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Consultar sellos persistidos por contenido (SHA-256 del paquete)",
+        "tags": [
+          "Sellado criptográfico"
         ]
       }
     },

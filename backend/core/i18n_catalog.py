@@ -4766,6 +4766,9 @@ ENGLISH_MESSAGES.update({
     "El servicio de estructuras no está disponible.": "The structure service is not available.",
     "Identificador de receptor inválido": "Invalid receptor identifier",
     "Molécula no accesible": "Molecule not accessible",
+    "Hash SHA-256 inválido": "Invalid SHA-256 hash",
+    "Sello no encontrado": "Seal not found",
+    "Este sello no es un recibo OpenTimestamps": "This seal is not an OpenTimestamps receipt",
 })
 # Receptores propios: subida, modos de preparación y su auditoría.
 from core.i18n_receptores_propios import MENSAJES as _MENSAJES_RECEPTORES_PROPIOS  # noqa: E402
