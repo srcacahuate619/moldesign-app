@@ -23,6 +23,7 @@ import { ProParametersTab } from "./ProParametersTab";
 import { EstadoDelLigando } from "./EstadoDelLigando";
 import { ProAlertsTab } from "./ProAlertsTab";
 import { cuentaQueImporta, normalizarAvisos } from "../../../lib/avisos";
+import { formatearAfinidad } from "../../../lib/formatoNumerico";
 import { ProXaiTab } from "./ProXaiTab";
 import { ProModelsTab } from "./ProModelsTab";
 import { fichasDeModelos } from "../../../lib/fichasDeModelos";
@@ -108,7 +109,7 @@ function PoseComparisonWorkspace({
                 >
                   {rows.map((row) => (
                     <option key={row.rank} value={row.rank}>
-                      {t("ev_mmgbsa_pose_numero", { rank: row.rank })} · {row.affinity?.toFixed(2) ?? "—"} kcal/mol
+                      {t("ev_mmgbsa_pose_numero", { rank: row.rank })} · {formatearAfinidad(row.affinity, " kcal/mol")}
                     </option>
                   ))}
                 </select>
@@ -122,7 +123,7 @@ function PoseComparisonWorkspace({
                 >
                   {rows.map((row) => (
                     <option key={row.rank} value={row.rank}>
-                      {t("ev_mmgbsa_pose_numero", { rank: row.rank })} · {row.affinity?.toFixed(2) ?? "—"} kcal/mol
+                      {t("ev_mmgbsa_pose_numero", { rank: row.rank })} · {formatearAfinidad(row.affinity, " kcal/mol")}
                     </option>
                   ))}
                 </select>
@@ -168,7 +169,7 @@ function PoseComparisonWorkspace({
                   return (
                     <tr key={row.rank} className="border-b border-white/[0.06] last:border-b-0">
                       <th scope="row" className="px-3 py-2.5 text-left font-mono text-zinc-200">#{row.rank}</th>
-                      <td className="px-3 py-2.5 font-mono text-zinc-400">{row.affinity?.toFixed(2) ?? "—"}</td>
+                      <td className="px-3 py-2.5 font-mono text-zinc-400">{formatearAfinidad(row.affinity)}</td>
                       <td className="px-3 py-2.5 font-mono text-zinc-400">{row.selectorScore?.toFixed(4) ?? "—"}</td>
                       <td className={`px-3 py-2.5 ${PHYSICAL_STATUS[row.physicalStatus].className}`}>
                         {t(PHYSICAL_STATUS[row.physicalStatus].label)}

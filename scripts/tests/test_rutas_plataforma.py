@@ -46,10 +46,33 @@ def test_constantes_relativas_coherentes_con_plataforma():
     assert rutas_plataforma.vina_de(Path("/t")) == Path("/t/vina") / rutas_plataforma.VINA_BIN
 
 
-def test_openbabel_g6_rechaza_version_incorrecta(tmp_path):
-    """Control negativo D1: un binario que convierte SDF pero responde otra versión falla G6."""
+def test_openbabel_g6_rechaza_version_incorrecta_en_cualquier_plataforma(tmp_path, monkeypatch):
+    """Control negativo D1 multiplataforma (Windows y Linux): incluso si la conversión
+    PDBQT→SDF produce un SDF válido, una versión distinta a 3.1.0 falla la puerta G6."""
+    import subprocess as sp
+
+    fake_exe = tmp_path / ("obabel.exe" if sys.platform == "win32" else "obabel")
+    fake_exe.write_bytes(b"stub")
+
+    def fake_run(cmd, **_kwargs):
+        if "-V" in cmd:
+            return sp.CompletedProcess(cmd, 0, stdout="Open Babel 2.4.1 -- falso\n", stderr="")
+        out_path = Path(cmd[cmd.index("-O") + 1])
+        out_path.write_text(
+            "mol\n\n\n  0  0  0  0  0  0            999 V2000\nM  END\n$$$$\n",
+            encoding="utf-8",
+        )
+        return sp.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(openbabel_comun.subprocess, "run", fake_run)
+    with pytest.raises(SystemExit, match="3.1.0"):
+        openbabel_comun.verificar_conversion_real(fake_exe)
+
+
+def test_openbabel_g6_rechaza_version_incorrecta_binario_posix(tmp_path):
+    """Control negativo D1 con subproceso POSIX real (ejecutado en Linux/macOS)."""
     if sys.platform == "win32":
-        pytest.skip("script POSIX de control negativo")
+        pytest.skip("subproceso POSIX cubierto por test_openbabel_g6_rechaza_version_incorrecta_en_cualquier_plataforma")
     falso = tmp_path / "obabel-falso"
     falso.write_text(
         "#!/bin/sh\n"

@@ -147,12 +147,20 @@ function mensajeDe(error: unknown, t: (clave: string) => string): string {
 // (requerido por TableVirtuoso para medir filas y cabecera en navegador real),
 // conservan la semántica de <table>/<thead>/<tbody>/<tr> y el `data-testid` que
 // esperan las pruebas, y no remontan con cada render de la página.
-const TablaEvidencia = React.forwardRef<HTMLTableElement, React.ComponentProps<"table">>(
-  function TablaEvidencia({ className, ...props }, ref) {
+type ContextoTablaEvidencia = {
+  readonly rowCount: number;
+};
+
+const TablaEvidencia = React.forwardRef<
+  HTMLTableElement,
+  React.ComponentProps<"table"> & { context?: ContextoTablaEvidencia }
+>(
+  function TablaEvidencia({ className, context, ...props }, ref) {
     return (
       <table
         {...props}
         ref={ref}
+        aria-rowcount={context ? context.rowCount + 1 : undefined}
         className={`w-full min-w-[46rem] text-left text-xs tabular-nums ${className ?? ""}`.trim()}
       />
     );
@@ -177,7 +185,7 @@ const CuerpoTablaEvidencia = React.forwardRef<HTMLTableSectionElement, React.Com
   },
 );
 
-const COMPONENTES_TABLA_EVIDENCIA: TableComponents<EvidenceMolecule> = {
+const COMPONENTES_TABLA_EVIDENCIA: TableComponents<EvidenceMolecule, ContextoTablaEvidencia> = {
   Table: TablaEvidencia,
   TableHead: CabeceraTablaEvidencia,
   TableBody: CuerpoTablaEvidencia,
@@ -1419,8 +1427,12 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                     </table>
                   ) : (
                     <TableVirtuoso
-                      style={{ height: Math.min(520, Math.max(120, filasVisibles.length * 34 + 40)) }}
+                      style={{
+                        height: Math.min(520, Math.max(120, filasVisibles.length * 34 + 40)),
+                        overflowX: "auto",
+                      }}
                       data={filasVisibles}
+                      context={{ rowCount: filasVisibles.length }}
                       components={COMPONENTES_TABLA_EVIDENCIA}
                       computeItemKey={(_, m) => m.source_row_index}
                       fixedHeaderContent={() => (

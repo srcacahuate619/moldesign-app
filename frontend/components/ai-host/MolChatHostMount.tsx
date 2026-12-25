@@ -689,7 +689,7 @@ export default function MolChatHostMount() {
           ...prev,
           {
             id: resto.request_id,
-            resumen: t("molchat_confirm_load_smiles", { caseName: resto.case_name, smiles: resto.smiles.slice(0, 80) }),
+            resumen: t("molchat_confirm_load_smiles", { caseName: resto.case_name, smiles: resto.smiles }),
             ejecutar,
             rechazar: () => responder("failed"),
           },
@@ -914,7 +914,7 @@ export default function MolChatHostMount() {
                 }}
               >
                 <p style={{ fontWeight: 600, marginBottom: 6 }}>{t("molchat_confirm_titulo")}</p>
-                <p style={{ marginBottom: 10, wordBreak: "break-word" }}>{accionesPendientes[0].resumen}</p>
+                <p style={{ marginBottom: 10, maxHeight: 112, overflowY: "auto", overflowWrap: "anywhere" }}>{accionesPendientes[0].resumen}</p>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button
                     type="button"

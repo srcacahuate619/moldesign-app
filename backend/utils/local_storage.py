@@ -60,6 +60,20 @@ def data_dir() -> Path:
     return d
 
 
+_WINDOWS_RESERVED_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
+
+
+def _es_nombre_reservado_windows(segmento: str) -> bool:
+    """Detecta nombres de dispositivo reservados de Windows sin `PureWindowsPath.is_reserved()`
+    (deprecado hacia Python 3.15; revisión 2026-12-24)."""
+    stem = segmento.split(".", 1)[0].rstrip(" .").upper()
+    return stem in _WINDOWS_RESERVED_NAMES
+
+
 def path_for(object_name: str) -> Path:
     """Resuelve un nombre de objeto lógico a su ruta real en disco."""
     name = str(object_name)
@@ -67,7 +81,7 @@ def path_for(object_name: str) -> Path:
     parts = name.replace(chr(92), "/").split("/")
     if (not name or windows.drive or windows.root or Path(name).is_absolute()
             or any(p in ("", ".", "..") or ":" in p or chr(0) in p
-                   or p != p.rstrip(" .") or PureWindowsPath(p).is_reserved()
+                   or p != p.rstrip(" .") or _es_nombre_reservado_windows(p)
                    for p in parts)):
         raise ValueError("Nombre de objeto local inválido")
     root = data_dir().resolve()

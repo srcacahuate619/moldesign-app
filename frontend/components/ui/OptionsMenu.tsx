@@ -73,6 +73,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
   const [legalOpen, setLegalOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const deleteLegacyButtonRef = useRef<HTMLButtonElement>(null);
   const [exportError, setExportError] = useState(false);
   const childModalOpen = legalOpen || aboutOpen || confirmDeleteOpen;
 
@@ -363,7 +364,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
                         </span>
                         <Download size={13} className="text-[var(--text-dim)]" aria-hidden="true" />
                       </button>
-                      <button type="button" onClick={pedirBorrarLegados} className={optionButtonClass}>
+                      <button ref={deleteLegacyButtonRef} type="button" onClick={pedirBorrarLegados} className={optionButtonClass}>
                         <span className="flex items-center gap-3">
                           <Trash2 size={16} className="text-[var(--status-error-text)]" aria-hidden="true" />
                           <span className="text-sm font-medium text-[var(--status-error-text)]">{t("op_menu_clear_legacy")}</span>
@@ -431,6 +432,7 @@ export function OptionsMenu({ isOpen, onClose, triggerRef }: OptionsMenuProps) {
         onCancel={() => setConfirmDeleteOpen(false)}
         danger
         initialFocus="cancel"
+        opener={deleteLegacyButtonRef}
       />
     </>
   );

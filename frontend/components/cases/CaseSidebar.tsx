@@ -127,6 +127,8 @@ export function CaseSidebar({
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const renameDone = useRef(false);
   const [pendingDelete, setPendingDelete] = useState<CaseIndexEntry | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const deleteOpenerRef = useRef<HTMLElement | null>(null);
 
   // El reloj es puramente visual. Nunca escribe en el caso ni altera su orden.
   useEffect(() => {
@@ -191,7 +193,14 @@ export function CaseSidebar({
         key: "delete",
         label: t("ca_eliminar_papelera"),
         icon: <Trash2 className="h-3.5 w-3.5" />,
-        onSelect: () => setPendingDelete(entry),
+        onSelect: () => {
+          const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+          deleteOpenerRef.current =
+            activeEl instanceof HTMLElement && activeEl !== document.body
+              ? activeEl
+              : searchInputRef.current;
+          setPendingDelete(entry);
+        },
         danger: true,
         disabled: workLocked,
         disabledReason: workLockedReason,
@@ -212,6 +221,8 @@ export function CaseSidebar({
 
   const confirmarBorrado = () => {
     const entry = pendingDelete;
+    // La fila eliminada se desmonta; devolver foco al buscador del panel en vez de body.
+    deleteOpenerRef.current = searchInputRef.current;
     setPendingDelete(null);
     if (entry) onDelete?.(entry.id);
   };
@@ -371,6 +382,7 @@ export function CaseSidebar({
             aria-hidden="true"
           />
           <input
+            ref={searchInputRef}
             id="case-search"
             type="search"
             value={query}
@@ -439,6 +451,7 @@ export function CaseSidebar({
       onCancel={() => setPendingDelete(null)}
       danger
       initialFocus="cancel"
+      opener={deleteOpenerRef}
     />
     </>
   );

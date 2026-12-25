@@ -147,4 +147,24 @@ describe("lector PDB unificado · código de inserción (columna 27)", () => {
     ]);
     expect(parsePdbHotspots(PDB_KABAT, [{ name: "A:ASP100B", importance: 0.9 }]).map((h) => h.name)).toEqual(["A:ASP100B"]);
   });
+
+  it("conserva mayúsculas/minúsculas en el identificador de cadena (a != A) e infiere iones HETATM sin cols 77-78", () => {
+    const chainUpper = parseAtomRecord(lineaAtom(1, " CA ", "ALA", "A", 10, 1, 2, 3, "C"));
+    const chainLower = parseAtomRecord(lineaAtom(2, " CA ", "ALA", "a", 10, 4, 5, 6, "C"));
+    expect(chainUpper?.chain).toBe("A");
+    expect(chainLower?.chain).toBe("a");
+    expect(chainUpper?.residueKey).toBe("A:10");
+    expect(chainLower?.residueKey).toBe("a:10");
+    expect(residueKeyOf("a", 10)).not.toBe(residueKeyOf("A", 10));
+
+    // Sin columnas 77-78: ATOM CA sigue siendo carbono alfa ("C"), mientras HETATM CA/NA/ZN son iones de 2 letras.
+    const atomCaSinElem = lineaAtom(3, " CA ", "GLY", "A", 11, 1, 2, 3, "  ");
+    const ionCaSinElem = lineaAtom(4, "CA  ", "CA ", "A", 301, 1, 2, 3, "  ", { record: "HETATM" });
+    const ionNaSinElem = lineaAtom(5, "NA  ", "NA ", "A", 302, 1, 2, 3, "  ", { record: "HETATM" });
+    const ionZnSinElem = lineaAtom(6, "ZN  ", "ZN ", "A", 303, 1, 2, 3, "  ", { record: "HETATM" });
+    expect(parseAtomRecord(atomCaSinElem)?.element).toBe("C");
+    expect(parseAtomRecord(ionCaSinElem)?.element).toBe("CA");
+    expect(parseAtomRecord(ionNaSinElem)?.element).toBe("NA");
+    expect(parseAtomRecord(ionZnSinElem)?.element).toBe("ZN");
+  });
 });

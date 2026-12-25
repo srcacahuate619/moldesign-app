@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
@@ -63,9 +64,13 @@ describe("Guardas de perfil de prueba en resistencia.mjs (revisión 2026-12-24, 
   });
 
   it("rechaza un binario release sin --features perfil-de-prueba y acepta uno con la feature", async () => {
-    const { assertBinarioSoportaPerfilDePrueba, assertPerfilAisladoEnUso } = await import(
-      "../../scripts/resistencia.mjs"
-    );
+    const modUrl = pathToFileURL(path.resolve(__dirname, "../../scripts/resistencia.mjs")).href;
+    const { assertBinarioSoportaPerfilDePrueba, assertPerfilAisladoEnUso } = (await import(
+      /* @vite-ignore */ modUrl
+    )) as {
+      assertBinarioSoportaPerfilDePrueba: (binarioPath: string) => void;
+      assertPerfilAisladoEnUso: (perfilDir: string) => void;
+    };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "resistencia-guard-"));
     tmpDirs.push(dir);
 
