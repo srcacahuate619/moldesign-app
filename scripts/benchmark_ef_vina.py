@@ -1611,6 +1611,8 @@ def main():
                         help="MolChamb score threshold for early exit (>threshold = skip docking)")
     parser.add_argument("--exhaust", type=int, default=4,
                         help="Vina exhaustiveness (default: 4; 8 for pose prediction)")
+    parser.add_argument("--update-stacking-weights", action="store_true",
+                        help="Permitir actualizar rescoring/artifacts/stacking_weights.json si la búsqueda mejora AUC")
     global args
     global EXHAUSTIVENESS
     args = parser.parse_args()
@@ -1872,36 +1874,132 @@ def main():
     REPORT_TARGET.write_text(json.dumps(report, indent=2))
     print(f"\nReport: {REPORT_TARGET}")
 
-    # ── Auto-optimize stacking weights (updates JSON if better weights found) ──
+    # ── Auto-optimize stacking weights (updates JSON solo con bandera explícita) ──
     if metrics["n_evaluated"] > 0 and len(set(unified_labels)) > 1:
-        _auto_optimize_weights(valid, unified_labels, target_family, unified_scores)
+        _auto_optimize_weights(
+            valid,
+            unified_labels,
+            target_family,
+            unified_scores,
+            write_weights=bool(getattr(args, "update_stacking_weights", False)),
+        )
 
 
-def _auto_optimize_weights(results: list[dict], labels: list, family: str, current_scores: list[float]):
-    """Grid search optimal stacking weights and update JSON if improvement found."""
-    n = len(results)
-    if n < 500:  # minimum sample for statistically meaningful optimization
-        print(f"  [Auto-optimize] {family}: need >=500 molecules for optimization (have {n})")
-        return
+def _candidate_stacking_scores(
+    results: list[dict],
+    w_v: float,
+    w_x: float,
+    w_c: float,
+) -> list[float]:
+    """Calcula scores de una candidata con la misma regla ``-inf`` de C1.
 
-    vina_vals = [abs(r.get("vina_score")) if r.get("vina_score") is not None else None for r in results]
-    vina_max = max(v for v in vina_vals if v is not None) if any(v is not None for v in vina_vals) else 12
-    vina_norm = [min(1.0, v / vina_max) if v is not None else 0.0 for v in vina_vals]
-    xgb_vals = [r.get("prob", 0.0) for r in results]
-    clgnn_vals = [r.get("clgnn_prob", 0.5) for r in results]
+    Contrato:
+    - Toda molécula fallida (``_is_failed_result``) recibe ``-inf`` en todas
+      las combinaciones candidatas, nunca valores por defecto como ``0.0`` o
+      ``0.5`` que la coloquen por encima de señuelos evaluados.
+    - Los componentes ausentes (``prob`` o ``clgnn_prob`` en ``None`` / no
+      finitos) nunca se rellenan con ``0.5``: solo se combinan los componentes
+      presentes con peso > 0; si ninguno está presente, la molécula recibe
+      ``-inf``.
+    """
+    failed = [_is_failed_result(r) for r in results]
+    vina_vals = [
+        abs(_valid_vina_score(r)) if not is_failed else None
+        for r, is_failed in zip(results, failed)
+    ]
+    present_vina = [v for v in vina_vals if v is not None]
+    vina_max = max(present_vina) if present_vina else 12.0
+    if vina_max <= 0:
+        vina_max = 12.0
+    vina_norm = [
+        min(1.0, v / vina_max) if v is not None else None
+        for v in vina_vals
+    ]
+    xgb_vals = [
+        _finite_score(r.get("prob")) if not is_failed else None
+        for r, is_failed in zip(results, failed)
+    ]
+    clgnn_vals = [
+        _finite_score(r.get("clgnn_prob")) if not is_failed else None
+        for r, is_failed in zip(results, failed)
+    ]
+
+    scores: list[float] = []
+    for i, is_failed in enumerate(failed):
+        if is_failed:
+            scores.append(NEG_INF)
+            continue
+        num = 0.0
+        w_present = 0.0
+        if w_v > 0 and vina_norm[i] is not None:
+            num += vina_norm[i] * w_v
+            w_present += w_v
+        if w_x > 0 and xgb_vals[i] is not None:
+            num += xgb_vals[i] * w_x
+            w_present += w_x
+        if w_c > 0 and clgnn_vals[i] is not None:
+            num += clgnn_vals[i] * w_c
+            w_present += w_c
+        scores.append((num / w_present) if w_present > 0.0 else NEG_INF)
+    return scores
+
+
+def _auto_optimize_weights(
+    results: list[dict],
+    labels: list,
+    family: str,
+    current_scores: list[float],
+    *,
+    min_evaluated: int = 500,
+    write_weights: bool = False,
+) -> dict | None:
+    """Grid search optimal stacking weights using the same -inf population rule."""
+    n_total = len(results)
+    n_evaluated = sum(1 for r in results if not _is_failed_result(r))
+    if n_evaluated < min_evaluated:  # umbral sobre evaluadas reales, sin contar fallidas
+        print(
+            f"  [Auto-optimize] {family}: need >={min_evaluated} evaluated molecules "
+            f"for optimization (have {n_evaluated} evaluated / {n_total} total)"
+        )
+        return None
 
     current_auc = auc_roc(current_scores, labels)
     if current_auc is None:
-        return
+        return None
+    baseline_evaluated = sum(
+        1 for s in current_scores
+        if s != NEG_INF and isinstance(s, (int, float)) and math.isfinite(float(s))
+    )
+    has_xgb = any(
+        not _is_failed_result(r) and _finite_score(r.get("prob")) is not None
+        for r in results
+    )
+    has_clgnn = any(
+        not _is_failed_result(r) and _finite_score(r.get("clgnn_prob")) is not None
+        for r in results
+    )
     best_auc = current_auc
-    best_w = STACKING_WEIGHTS.get(family, STACKING_WEIGHTS["default"])
+    best_w = dict(STACKING_WEIGHTS.get(family, STACKING_WEIGHTS["default"]))
 
     for w_v in np.arange(0.0, 1.01, 0.1):
         for w_x in np.arange(0.0, 1.01, 0.1):
             for w_c in np.arange(0.0, 1.01, 0.1):
                 if abs(w_v + w_x + w_c - 1.0) > 0.01:
                     continue
-                scores = [vina_norm[i] * w_v + xgb_vals[i] * w_x + clgnn_vals[i] * w_c for i in range(n)]
+                if w_x > 0 and not has_xgb:
+                    continue
+                if w_c > 0 and not has_clgnn:
+                    continue
+                scores = _candidate_stacking_scores(results, float(w_v), float(w_x), float(w_c))
+                # Una candidata no puede "mejorar" AUC degradando cobertura
+                # (empujar evaluadas a -inf crea empates en 0.5 que vencen a
+                # una línea base con AUC < 0.5 por muchos activos fallidos).
+                cand_evaluated = sum(
+                    1 for s in scores
+                    if s != NEG_INF and isinstance(s, (int, float)) and math.isfinite(float(s))
+                )
+                if cand_evaluated < baseline_evaluated:
+                    continue
                 auc = auc_roc(scores, labels)
                 if auc is not None and auc > best_auc + 0.01:  # Only update if meaningful improvement
                     best_auc = auc
@@ -1925,8 +2023,9 @@ def _auto_optimize_weights(results: list[dict], labels: list, family: str, curre
     #
     # Lo que si se hace es DECIR que el numero guardado no describe el pipeline
     # completo, para que nadie lo lea como si lo hiciera.
+    improved = best_auc - current_auc
+    written = False
     if best_auc > current_auc + 0.01:
-        improved = best_auc - current_auc
         best_w["molchamb_sign"] = STACKING_WEIGHTS.get(family, {}).get("molchamb_sign", 1.0)
         best_w["_optimized_from"] = family
         best_w["_auc"] = round(best_auc, 4)
@@ -1936,15 +2035,28 @@ def _auto_optimize_weights(results: list[dict], labels: list, family: str, curre
         # scorer que discrimina se anade despues (M5_gated). Sin esta linea, un
         # 0.5 aqui se lee como «calibracion invalida» y no lo es.
         best_w["_auc_mide"] = "vina+xgb+clgnn, SIN ums"
-        STACKING_WEIGHTS[family] = best_w
-
-        with open(_STACKING_WEIGHTS_PATH, "w") as f:
-            json.dump(STACKING_WEIGHTS, f, indent=2)
-        print(f"  [Auto-optimize] {family}: AUC {current_auc:.4f} -> {best_auc:.4f} (+{improved:.4f})")
-        print(f"    New weights: vina={best_w['vina']}, prob={best_w['prob']}, clgnn={best_w['clgnn']}")
-        print(f"    Saved to: {_STACKING_WEIGHTS_PATH}")
+        if write_weights:
+            STACKING_WEIGHTS[family] = best_w
+            with open(_STACKING_WEIGHTS_PATH, "w") as f:
+                json.dump(STACKING_WEIGHTS, f, indent=2)
+            written = True
+            print(f"  [Auto-optimize] {family}: AUC {current_auc:.4f} -> {best_auc:.4f} (+{improved:.4f})")
+            print(f"    New weights: vina={best_w['vina']}, prob={best_w['prob']}, clgnn={best_w['clgnn']}")
+            print(f"    Saved to: {_STACKING_WEIGHTS_PATH}")
+        else:
+            print(f"  [Auto-optimize] {family}: candidate AUC {current_auc:.4f} -> {best_auc:.4f} (+{improved:.4f}) [dry-run; use --update-stacking-weights to persist]")
     else:
         print(f"  [Auto-optimize] {family}: weights already optimal (AUC={current_auc:.4f})")
+
+    return {
+        "improved": bool(best_auc > current_auc + 0.01),
+        "current_auc": current_auc,
+        "best_auc": best_auc,
+        "best_weights": best_w,
+        "n_total": n_total,
+        "n_evaluated": n_evaluated,
+        "written": written,
+    }
 
 
 def _init_worker():

@@ -12,6 +12,8 @@ import math
 import pytest
 
 from benchmark_ef_vina import (
+    _auto_optimize_weights,
+    _candidate_stacking_scores,
     auc_roc,
     compute_population_ef_metrics,
     ef_fraccional,
@@ -227,3 +229,118 @@ def test_declaracion_cobertura_poblacion_completa_en_todos_los_niveles():
     assert resultado["vina_only"]["n_unscored_as_neg_inf"] == 2
     for tier in (3, 2, 1):
         assert resultado["per_tier"][tier]["n_total"] == len(valid)
+
+
+def test_auto_optimize_weights_no_inventa_mejora_por_activos_fallidos(monkeypatch, tmp_path):
+    """Reproduce la sonda del auditor (2026-12-24, hallazgo alto #1).
+
+    Con 100 moléculas y 30 activos fallidos, el código anterior daba a los
+    activos fallidos ``clgnn_prob=0.5`` y ``vina_norm=0.0``, inflando el AUC de
+    ``w_clgnn=1.0`` de 0.25 a 1.00 y sobrescribiendo ``stacking_weights.json``.
+    Con la regla ``-inf`` en candidatas, ninguna combinación mejora por fallidas.
+    """
+    import benchmark_ef_vina as mod
+
+    weights_copy = tmp_path / "stacking_weights.json"
+    weights_copy.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(mod, "_STACKING_WEIGHTS_PATH", weights_copy)
+
+    # 30 activos fallidos + 10 activos evaluados + 60 señuelos evaluados.
+    results = (
+        [
+            {"smiles": f"act-fail-{i}", "is_active": True, "vina_score": None, "quantum_skipped": True}
+            for i in range(30)
+        ]
+        + [
+            {"smiles": f"act-ok-{i}", "is_active": True, "vina_score": -9.0 - i * 0.05}
+            for i in range(10)
+        ]
+        + [
+            {"smiles": f"dec-ok-{i}", "is_active": False, "vina_score": -6.0 - i * 0.01}
+            for i in range(60)
+        ]
+    )
+    metrics = compute_population_ef_metrics(results)
+    labels = metrics["labels"]
+    current_scores = metrics["unified_scores"]
+
+    # Toda candidata asigna -inf a los 30 activos fallidos (nunca 0.5).
+    cand_clgnn = _candidate_stacking_scores(results, 0.0, 0.0, 1.0)
+    assert all(s == float("-inf") for s in cand_clgnn[:30])
+    assert auc_roc(cand_clgnn, labels) == pytest.approx(0.5)
+
+    cand_vina = _candidate_stacking_scores(results, 1.0, 0.0, 0.0)
+    assert all(s == float("-inf") for s in cand_vina[:30])
+    assert auc_roc(cand_vina, labels) == pytest.approx(auc_roc(current_scores, labels))
+
+    out = _auto_optimize_weights(
+        results,
+        labels,
+        "soluble_enzyme",
+        current_scores,
+        min_evaluated=50,
+        write_weights=False,
+    )
+    assert out is not None
+    assert out["improved"] is False
+    assert out["written"] is False
+    assert weights_copy.read_text(encoding="utf-8") == "{}"
+
+
+def test_auto_optimize_weights_umbral_500_excluye_moleculas_fallidas(monkeypatch, tmp_path):
+    """El umbral mínimo de 500 exige 500 evaluadas válidas, no 500 totales con fallidas."""
+    import benchmark_ef_vina as mod
+
+    weights_copy = tmp_path / "stacking_weights.json"
+    weights_copy.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(mod, "_STACKING_WEIGHTS_PATH", weights_copy)
+
+    # 600 totales, pero solo 400 evaluadas (200 fallidas).
+    results = (
+        [{"smiles": f"fail-{i}", "is_active": i % 2 == 0, "vina_score": None} for i in range(200)]
+        + [{"smiles": f"ok-a-{i}", "is_active": True, "vina_score": -8.0, "prob": 0.9} for i in range(50)]
+        + [{"smiles": f"ok-d-{i}", "is_active": False, "vina_score": -7.5, "prob": 0.1} for i in range(350)]
+    )
+    metrics = compute_population_ef_metrics(results)
+    out = _auto_optimize_weights(
+        results,
+        metrics["labels"],
+        "default",
+        metrics["unified_scores"],
+        min_evaluated=500,
+        write_weights=True,
+    )
+    assert out is None
+    assert weights_copy.read_text(encoding="utf-8") == "{}"
+
+
+def test_auto_optimize_weights_solo_persiste_con_bandera_explicita(monkeypatch, tmp_path):
+    """Con señal real mejor en evaluadas, dry-run detecta la mejora sin sobrescribir JSON."""
+    import benchmark_ef_vina as mod
+
+    weights_copy = tmp_path / "stacking_weights.json"
+    weights_copy.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(mod, "_STACKING_WEIGHTS_PATH", weights_copy)
+    monkeypatch.setattr(mod, "STACKING_WEIGHTS", {"default": {"vina": 1.0, "prob": 0.0, "gnn": 0.0, "clgnn": 0.0}})
+
+    # Vina no discrimina (-7.0 todos), pero prob sí separa activos de señuelos;
+    # además hay 20 fallidas que permanecen como -inf en ambas escalas.
+    results = (
+        [{"smiles": f"fail-{i}", "is_active": False, "vina_score": None} for i in range(20)]
+        + [{"smiles": f"act-{i}", "is_active": True, "vina_score": -7.0, "prob": 0.95} for i in range(50)]
+        + [{"smiles": f"dec-{i}", "is_active": False, "vina_score": -7.0, "prob": 0.05} for i in range(450)]
+    )
+    metrics = compute_population_ef_metrics(results)
+    out = _auto_optimize_weights(
+        results,
+        metrics["labels"],
+        "default",
+        metrics["unified_scores"],
+        min_evaluated=500,
+        write_weights=False,
+    )
+    assert out is not None
+    assert out["improved"] is True
+    assert out["best_auc"] > out["current_auc"] + 0.01
+    assert out["written"] is False
+    assert weights_copy.read_text(encoding="utf-8") == "{}"

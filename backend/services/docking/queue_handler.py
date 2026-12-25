@@ -72,10 +72,15 @@ _DESKTOP_JOB_MAX_AGE_HOURS = 24
 # poder detenerlos físicamente; cancelar asyncio por sí solo no los termina.
 DESKTOP_MAX_CONCURRENCY = max(1, VINA_PROCESS_LIMIT)
 EVAL_WATCHDOG_TIMEOUT_S = 20 * 60    # límite total de ejecución
-# Timeout de espera en cola: si no se adquiere el semáforo en este tiempo
-# (otra evaluación atascada que nunca libera), la evaluación falla con un
-# error claro en vez de quedar PENDING para siempre (carga infinita).
-EVAL_QUEUE_WAIT_TIMEOUT_S = 45   # 45s esperando el semáforo (antes 3 min — fallar rápido si hay cola)
+# Timeout de espera en cola:
+# - Cuando hay otra evaluación legítima en marcha (`_active_eval_holders` no
+#   vacío), una segunda evaluación espera su turno hasta un límite coherente con
+#   el watchdog de la corrida activa (pudiendo cancelarse en cualquier momento).
+# - Cuando NO hay ninguna corrida activa dueña del semáforo (bloqueo huérfano),
+#   se falla rápido tras `EVAL_QUEUE_STUCK_TIMEOUT_S` para evitar carga infinita.
+EVAL_QUEUE_STUCK_TIMEOUT_S = 45
+EVAL_QUEUE_WAIT_TIMEOUT_S = EVAL_WATCHDOG_TIMEOUT_S + 60
+_active_eval_holders: set[str] = set()
 # FIX (deadlock desktop): antes era asyncio.Semaphore(1). Ese semáforo se usaba
 # desde DOS event loops distintos: el principal de FastAPI (via create_task) y
 # el loop NUEVO del ThreadPoolExecutor fallback (executor.submit(lambda:
@@ -1584,17 +1589,52 @@ def _submit_evaluation_desktop(
         try:
             # No dejar un acquire bloqueado en un hilo: cancelar to_thread no
             # cancela ese hilo y podía robar un permiso después de terminar el job.
-            deadline = time.monotonic() + EVAL_QUEUE_WAIT_TIMEOUT_S
+            wait_start = time.monotonic()
+            queue_deadline = wait_start + EVAL_QUEUE_WAIT_TIMEOUT_S
+            orphan_since: float | None = None
+            announced_queued = False
             while not acquired:
                 if _is_desktop_job_cancelled(task_id):
                     await fail("Cancelado por el usuario")
                     return
                 acquired = _desktop_eval_semaphore.acquire(blocking=False)
-                if not acquired:
-                    if time.monotonic() >= deadline:
-                        await fail(f"Cola de evaluaciones saturada: no se pudo iniciar en {EVAL_QUEUE_WAIT_TIMEOUT_S}s.")
+                if acquired:
+                    with _desktop_lock:
+                        _active_eval_holders.add(task_id)
+                        job = _desktop_jobs.get(task_id)
+                        if job is not None:
+                            job.pop("queue_state", None)
+                    break
+                now = time.monotonic()
+                with _desktop_lock:
+                    active_holders = len(_active_eval_holders)
+                    job = _desktop_jobs.get(task_id)
+                    if job is not None and not announced_queued:
+                        job["queue_state"] = "queued"
+                if not announced_queued:
+                    announced_queued = True
+                    await cache.push_stage_event(task_id, {
+                        "type": "stage_progress",
+                        "stage": "queue",
+                        "message": "En espera de turno: hay otra evaluación en curso.",
+                        "timestamp": datetime.now(UTC).isoformat(),
+                    })
+                if active_holders > 0:
+                    orphan_since = None
+                    if now >= queue_deadline:
+                        await fail(
+                            f"Cola de evaluaciones saturada: no se pudo iniciar en {int(EVAL_QUEUE_WAIT_TIMEOUT_S)}s."
+                        )
                         return
-                    await asyncio.sleep(0.05)
+                else:
+                    if orphan_since is None:
+                        orphan_since = now
+                    elif now - orphan_since >= EVAL_QUEUE_STUCK_TIMEOUT_S:
+                        await fail(
+                            f"Cola de evaluaciones saturada: no se pudo iniciar en {int(EVAL_QUEUE_STUCK_TIMEOUT_S)}s."
+                        )
+                        return
+                await asyncio.sleep(0.05)
 
             # El watchdog anterior ya medía tiempo total (no heartbeat). Se
             # conserva su límite, pero ahora cancela y espera la limpieza del hijo.
@@ -1638,11 +1678,14 @@ def _submit_evaluation_desktop(
             await fail(f"{type(exc).__name__}: {exc}")
         finally:
             if acquired:
+                with _desktop_lock:
+                    _active_eval_holders.discard(task_id)
                 _desktop_eval_semaphore.release()
             with _desktop_lock:
                 job = _desktop_jobs.get(task_id)
                 if job is not None:
                     job.pop("async_task", None)
+                    job.pop("queue_state", None)
 
 
     import asyncio as _asyncio
