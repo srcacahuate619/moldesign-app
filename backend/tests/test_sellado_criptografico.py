@@ -209,11 +209,11 @@ def _generar_pki_tsa(tmp_path: Path, *, con_eku_timestamping: bool = True) -> di
 default_tsa = tsa_config1
 
 [ tsa_config1 ]
-serial = {serial_path}
+serial = {serial_path.as_posix()}
 crypto_device = builtin
-signer_cert = {tsa_path}
-certs = {ca_path}
-signer_key = {tsa_key_path}
+signer_cert = {tsa_path.as_posix()}
+certs = {ca_path.as_posix()}
+signer_key = {tsa_key_path.as_posix()}
 signer_digest = sha256
 default_policy = 1.2.3.4.1
 other_policies = 1.2.3.4.5.6
