@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useState, useEffect } from "react";
+import React, { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, useEffect } from "react";
 import { useAuth } from "../lib/auth";
 import { getUserItem, setUserItem } from "../lib/userStorage";
 import { setActiveLocale } from "../lib/localeActivo";
@@ -763,12 +763,17 @@ const VALOR_PREHIDRATACION: LanguageContextProps = {
   currentLanguage: LANGUAGES[0],
 };
 
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const { isLoading: authLoading, user } = useAuth();
   const [locale, setLocaleState] = useState<Locale>("es");
   const [hydrated, setHydrated] = useState(false);
 
-  useEffect(() => {
+  // useLayoutEffect corre antes que cualquier useEffect de los hijos, así que
+  // las primeras peticiones de fetchBackend tras resolver la sesión ya llevan
+  // el Accept-Language elegido por el usuario (no el "es" inicial).
+  useIsomorphicLayoutEffect(() => {
     if (authLoading) return;
     let elegido: Locale = "es";
     try {
@@ -782,8 +787,6 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         }
       }
     } catch {}
-    // El idioma del transporte se fija antes de publicar la hidratación, para
-    // que la primera petición de cualquier hijo ya salga con el idioma activo.
     setActiveLocale(elegido);
     setLocaleState(elegido);
     setHydrated(true);

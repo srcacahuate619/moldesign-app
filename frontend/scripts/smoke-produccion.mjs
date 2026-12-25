@@ -365,6 +365,12 @@ async function main() {
     } catch {}
   }
   if (!navegador) {
+    try {
+      navegador = await chromium.launch();
+      console.log("  (navegador: chromium-playwright)\n");
+    } catch {}
+  }
+  if (!navegador) {
     console.error("no hay Chrome ni Edge. `npx playwright install chromium` tambien vale.");
     back.proc.kill();
     web.servidor.close();
@@ -586,7 +592,25 @@ async function main() {
         if (!auth.user?.user_id) throw new Error("No desktop session for locale preference");
         localStorage.setItem(`moldesign_locale:user:${auth.user.user_id}`, language);
       }, locale);
-      await pagina.goto(`${origenDelExport}/evaluation/batch`, { waitUntil: "networkidle", timeout: 60000 });
+      const respuestasReales = [];
+      const observar = (res) => {
+        const url = res.url();
+        if (!url.startsWith(`http://127.0.0.1:${back.puerto}/`)) return;
+        // `/auth/desktop-login` ocurre antes de conocer `user_id` y `/health`
+        // es una sonda cruda de `DownloadProvider` que no pasa por `fetchBackend`.
+        if (url.includes("/auth/desktop-login") || new URL(url).pathname === "/health") return;
+        respuestasReales.push({
+          path: new URL(url).pathname,
+          reqLang: res.request().headers()["accept-language"] ?? null,
+          resLang: res.headers()["content-language"] ?? null,
+        });
+      };
+      pagina.on("response", observar);
+      try {
+        await pagina.goto(`${origenDelExport}/evaluation/batch`, { waitUntil: "networkidle", timeout: 60000 });
+      } finally {
+        pagina.off("response", observar);
+      }
       const file = pagina.getByLabel(label, { exact: true });
       await file.waitFor({ state: "attached", timeout: 15000 });
       await pagina.getByText(choose, { exact: true }).waitFor({ state: "visible" });
@@ -597,15 +621,22 @@ async function main() {
       await file.setInputFiles({ name: "translation-smoke.csv", mimeType: "text/csv", buffer: Buffer.from("smiles,name\nCCO,Ethanol\n") });
       const selected = await pagina.getByText("translation-smoke.csv", { exact: true }).isVisible();
       comprobar(`Batch: selector traducido y operable en ${locale}`, translated && nativeHiddenAndFocusable && selected);
+      comprobar(
+        `fetchBackend del export envia Accept-Language=${locale} desde las primeras peticiones`,
+        respuestasReales.length > 0 && respuestasReales.every((r) => r.reqLang === locale && r.resLang === locale),
+        respuestasReales.map((r) => `${r.path}(req=${r.reqLang},res=${r.resLang})`).join(", "),
+      );
 
-      // No fijar Accept-Language aquí: debe añadirlo el LanguageProvider REAL
-      // del export recién cargado. Esto ejercita fetch, autenticación, CORS y
-      // traducción del backend empaquetado, con los headers del cliente JSON.
+      // `fetchBackend` inyecta `Accept-Language` sin parchear `window.fetch`
+      // global; aquí leemos `document.documentElement.lang` (fijado por el
+      // `LanguageProvider` del export) para verificar CORS, autenticación y
+      // traducción real de los 12 endpoints en el backend empaquetado.
       const api = await pagina.evaluate(async (puerto) => {
         const auth = JSON.parse(localStorage.getItem("moldesign_auth") || "{}");
         const headers = {
           "Content-Type": "application/json",
           "ngrok-skip-browser-warning": "true",
+          "Accept-Language": document.documentElement.lang,
           Authorization: `Bearer ${auth.token}`,
         };
         const probes = [

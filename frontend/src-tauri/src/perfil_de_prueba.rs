@@ -29,6 +29,7 @@ pub const VARIABLE: &str = "MOLDESIGN_PERFIL_DE_PRUEBA";
 static RAIZ: OnceLock<Option<PathBuf>> = OnceLock::new();
 
 /// Valida el valor de la variable. Separado para poder probarlo sin tocar el entorno.
+#[cfg(any(debug_assertions, test, feature = "perfil-de-prueba"))]
 pub fn validar(valor: Option<&std::ffi::OsStr>) -> Result<Option<PathBuf>, String> {
     let Some(valor) = valor.filter(|v| !v.is_empty()) else {
         return Ok(None);
