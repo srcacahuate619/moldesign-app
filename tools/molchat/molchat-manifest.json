@@ -6,7 +6,7 @@
   "licencia_texto": "LICENSE",
   "fuente": {
     "proyecto": "moldesign-molchat",
-    "commit": "9c8bf408dcb6ef55cebc6ebe283b2b043b5a0b11",
+    "commit": "99af10fda345524e8106607fd9912ddc3ede614e",
     "rama": "publicar/molchat-1.0.4",
     "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
   },
@@ -357,9 +357,9 @@
       "bytes": 7079,
       "sha256": "af633af8020011f5d1bba34a23e0cf0ed2f37e68082decc5a589c1f02a4f43b3"
     },
-    "ui/dist/assets/index-BmhSrtdt.js": {
-      "bytes": 364151,
-      "sha256": "028e30fbd95d99481d986499ead0e3fb247f0b48a76e999b4812e5409aaca49c"
+    "ui/dist/assets/index-B70syDwy.js": {
+      "bytes": 364176,
+      "sha256": "5bd5241ea460f825e90822e98c2306c2930ce13d0c189648f9eee6cdc4bc3137"
     },
     "ui/dist/assets/index-uZjOh1Ar.css": {
       "bytes": 29058,
@@ -371,8 +371,8 @@
     },
     "ui/dist/index.html": {
       "bytes": 392,
-      "sha256": "307906b38f358036a1c2f03737d6a7c4ffef6eb6a171b6c9e239b71b28be42c8"
+      "sha256": "51ebb5c7f84159a9aad08361bef7c1acfa7793baa857b27ffee930a49b8e710a"
     }
   },
-  "sha256_conjunto": "3bed45b440479f1451f0aa9475a94e1c1b788763b18a0dd53cf72d0b5d9b4ab8"
+  "sha256_conjunto": "b6ab21d449cd5d4d3b3444b2fa9e07dffc0714e2226a23ba4a3e28739a4c686d"
 }

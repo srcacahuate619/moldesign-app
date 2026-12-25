@@ -77,7 +77,7 @@
       "licencia_origen": "tools/molchat/molchat-manifest.json",
       "nombre": "__main__.py",
       "procedencia": {
-        "commit": "9c8bf408dcb6ef55cebc6ebe283b2b043b5a0b11",
+        "commit": "99af10fda345524e8106607fd9912ddc3ede614e",
         "proyecto": "moldesign-molchat",
         "rama": "publicar/molchat-1.0.4",
         "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
@@ -85,7 +85,7 @@
       "programa": "MolChat (asistente de laboratorio de MolDesign)",
       "ruta": "tools/molchat/src/molchat_agent/__main__.py",
       "sha256": "3be72ae355fb6bc5f180778033398acc9a37148b99405e06a688022bb2fb3d47",
-      "sha256_conjunto": "3bed45b440479f1451f0aa9475a94e1c1b788763b18a0dd53cf72d0b5d9b4ab8",
+      "sha256_conjunto": "b6ab21d449cd5d4d3b3444b2fa9e07dffc0714e2226a23ba4a3e28739a4c686d",
       "version": "0.1.0"
     }
   ],
@@ -315,7 +315,7 @@
         "licencia_origen": "tools/molchat/molchat-manifest.json",
         "nombre": "__main__.py",
         "procedencia": {
-          "commit": "9c8bf408dcb6ef55cebc6ebe283b2b043b5a0b11",
+          "commit": "99af10fda345524e8106607fd9912ddc3ede614e",
           "proyecto": "moldesign-molchat",
           "rama": "publicar/molchat-1.0.4",
           "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
@@ -323,7 +323,7 @@
         "programa": "MolChat (asistente de laboratorio de MolDesign)",
         "ruta": "tools/molchat/src/molchat_agent/__main__.py",
         "sha256": "3be72ae355fb6bc5f180778033398acc9a37148b99405e06a688022bb2fb3d47",
-        "sha256_conjunto": "3bed45b440479f1451f0aa9475a94e1c1b788763b18a0dd53cf72d0b5d9b4ab8",
+        "sha256_conjunto": "b6ab21d449cd5d4d3b3444b2fa9e07dffc0714e2226a23ba4a3e28739a4c686d",
         "version": "0.1.0"
       }
     ],
