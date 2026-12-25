@@ -294,7 +294,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
       },
       {
         name: "MolChat",
-        version: "9c8bf40",
+        version: "99af10f",
         kind: "MolDesign",
         availability: "Incluido",
         description: "Asistente de laboratorio. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte que habla con MolDesign por HTTP local. Arranca sin proveedor de IA activo.",
@@ -454,7 +454,7 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
   },
   {
     name: "MolChat",
-    version: "9c8bf40",
+    version: "99af10f",
     license: "GPL-3.0-or-later",
     role: "Asistente de laboratorio; obra propia de MolDesign que corre en un proceso aparte y habla por HTTP local",
     sourceUrl: "https://github.com/srcacahuate619/moldesign-molchat",
