@@ -184,23 +184,6 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
     let para_navegacion = ventana.clone();
     let limitador_navegacion = limitador.clone();
 
-    // Recargar o navegar desde otro hilo y un poco después: el despachador de Tauri lo encola en el bucle de la ventana,
-    // fuera del manejador del evento de WebView2 (el ejemplo de Microsoft también lo difiere).
-    fn despues(ventana: tauri::WebviewWindow, accion: Accion, inicio: tauri::Url) {
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(500));
-            let resultado = match accion {
-                Accion::Recargar => ventana.reload(),
-                Accion::VolverAlInicio => ventana.navigate(inicio),
-                Accion::Registrar | Accion::Nada => Ok(()),
-            };
-            if let Err(error) = resultado {
-                crate::bootstrap_log(&format!("webview:recuperacion_fallida {error}"));
-                log::error!("No se pudo recuperar la ventana: {error}");
-            }
-        });
-    }
-
     let inicio_proceso = inicio.clone();
     let resultado = ventana.with_webview(move |plataforma| unsafe {
         let Ok(webview) = plataforma.controller().CoreWebView2() else {
@@ -240,7 +223,7 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
                 crate::bootstrap_log(&linea);
                 log::error!("{linea}");
                 if accion == Accion::Recargar {
-                    despues(para_proceso.clone(), accion, inicio_proceso.clone());
+                    recuperar_despues(para_proceso.clone(), accion, inicio_proceso.clone());
                 }
                 Ok(())
             })),
@@ -284,7 +267,7 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
                 crate::bootstrap_log(&linea);
                 log::warn!("{linea}");
                 if accion == Accion::VolverAlInicio {
-                    despues(para_navegacion.clone(), accion, inicio.clone());
+                    recuperar_despues(para_navegacion.clone(), accion, inicio.clone());
                 }
                 Ok(())
             })),
@@ -300,6 +283,8 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
     }
 }
 
+// Recargar o navegar desde otro hilo y un poco después: el despachador de Tauri lo encola en el bucle de la ventana,
+// fuera del manejador del evento del WebView (WebView2 / WebKitGTK).
 #[cfg(any(windows, target_os = "linux"))]
 fn recuperar_despues(ventana: tauri::WebviewWindow, accion: Accion, inicio: tauri::Url) {
     std::thread::spawn(move || {

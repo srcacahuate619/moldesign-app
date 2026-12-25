@@ -11,6 +11,7 @@ intérprete embebido reconstruido desde python.org y PyPI. Ninguna toca la red
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -159,13 +160,14 @@ def test_la_puerta_del_build_existe_y_va_la_primera():
     )
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="la guarda es de la build Windows")
+@pytest.mark.skipif(shutil.which("node") is None, reason="requiere Node.js en PATH")
 def test_la_puerta_diagnostica_un_arbol_sin_interprete(tmp_path):
     """Sobre un árbol sin `python-embed`, el mensaje nombra la solución."""
-    guarda = RAIZ / "frontend" / "scripts" / "check-runtime-arbol.mjs"
+    scripts_frontend = RAIZ / "frontend" / "scripts"
     falso = tmp_path / "frontend" / "scripts"
     falso.mkdir(parents=True)
-    (falso / "check-runtime-arbol.mjs").write_bytes(guarda.read_bytes())
+    for nombre in ("check-runtime-arbol.mjs", "py-embebido.mjs"):
+        (falso / nombre).write_bytes((scripts_frontend / nombre).read_bytes())
     (tmp_path / "scripts").mkdir()
 
     proceso = subprocess.run(

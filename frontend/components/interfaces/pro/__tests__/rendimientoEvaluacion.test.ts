@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), "utf8");
+const read = (rel: string) =>
+  readFileSync(resolve(process.cwd(), rel), "utf8").replace(/\r\n/g, "\n");
 
 describe("rendimiento de Evaluación: cámaras en refs, visores memoizados y SMILES con debounce", () => {
   const pro = read("components/interfaces/pro/ProEvaluation.tsx");
