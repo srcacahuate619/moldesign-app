@@ -969,6 +969,27 @@ def validate_m5_manifest(root: Path, resources: Path) -> list[str]:
     return []
 
 
+def validate_copyleft_runtime(root: Path, resources: Path) -> None:
+    """Revisa licencias copyleft fuertes directamente en el site-packages del bundle.
+
+    En CI sobre clon limpio `check_copyleft_en_runtime.py` corre con
+    `--permitir-ausente` porque el runtime embebido no viaja en Git. Esta puerta
+    cierra el hueco (revisión 2026-12-24, hallazgo medio #6): corre SIEMPRE SIN
+    `--permitir-ausente` sobre el runtime real staged en Windows y en Linux.
+    """
+    site_packages = site_packages_de(resources / "python")
+    if not site_packages.is_dir():
+        raise FileNotFoundError(
+            f"Falta site-packages en el runtime staged para revisar licencias: {site_packages}"
+        )
+    script = root / "scripts" / "check_copyleft_en_runtime.py"
+    run_checked(
+        [sys.executable, str(script), "--runtime", str(site_packages)],
+        cwd=root,
+        timeout=120,
+    )
+
+
 def main(root: Path) -> None:
     resources = root.resolve() / "frontend" / "src-tauri" / "resources"
     if not resources.is_dir():
@@ -986,6 +1007,7 @@ def main(root: Path) -> None:
         raise RuntimeError("\n".join(errors))
 
     before = tree_state(resources)
+    validate_copyleft_runtime(root, resources)
     if ES_WINDOWS:
         validate_native_dependencies(resources)
     else:
@@ -1013,7 +1035,8 @@ def main(root: Path) -> None:
         "Runtime desktop verificado: "
         f"{manifest['total']['files']} archivos, {manifest['total']['mib']} MiB; "
         "sin secretos/estado local; backend al día con el repositorio; "
-        "dependencias y modelos ligeros presentes y cargables; imports, Vina y /health correctos; "
+        "dependencias y modelos ligeros presentes y cargables; sin copyleft fuerte sin declarar; "
+        "imports, Vina y /health correctos; "
         "Open Babel localizado por el backend empaquetado y convirtiendo; "
         "motor Molcy íntegro y localizado por el backend empaquetado; "
         "runtime de Visual C++ para Blender íntegro y localizado por el backend empaquetado."

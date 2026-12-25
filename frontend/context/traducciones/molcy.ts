@@ -310,6 +310,7 @@ export const molcy: ModuloDeTraduccion = {
     cy_history_reveal_photo: "Mostrar la última foto en Explorador",
     cy_delete_photos: "Eliminar fotos y archivos",
     cy_delete_photos_confirm: "Se eliminarán esta sesión de fotos, sus fotos y su escena preparada. La evaluación original se conserva.",
+    cy_request_error: "No se pudo completar la solicitud en Molcy. Revisa los parámetros e inténtalo de nuevo.",
   },
   en: {
     mo_fotograma_error_http: "Molcy: could not read the frame ({status}).",
@@ -618,6 +619,7 @@ export const molcy: ModuloDeTraduccion = {
     cy_en_curso_volver_video: "View the video's progress",
     cy_en_curso_volver_fotos: "Back to that photo session",
     cy_history_reveal_photo: "Show the latest photo in File Explorer",
+    cy_request_error: "The Molcy request could not be completed. Check the parameters and try again.",
     cy_delete_photos: "Delete photos and files",
     cy_delete_photos_confirm: "This photo session, its photos and its prepared scene will be deleted. The original evaluation is retained.",
   },

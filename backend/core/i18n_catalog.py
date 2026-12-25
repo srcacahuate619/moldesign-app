@@ -4690,6 +4690,8 @@ ENGLISH_MESSAGES.update({
         "Full details are recorded in evidence.json and rows.csv."
     ),
     "en total": "total",
+    "Calibración del receptor": "Receptor calibration",
+    "En espera de turno: hay otra evaluación en curso.": "Waiting for turn: another evaluation is currently running.",
 })
 # Receptores propios: subida, modos de preparación y su auditoría.
 from core.i18n_receptores_propios import MENSAJES as _MENSAJES_RECEPTORES_PROPIOS  # noqa: E402

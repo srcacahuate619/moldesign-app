@@ -174,7 +174,15 @@ def _cabeceras_de_navegador(request: Request) -> bool:
 
 def _sesion_autorizada_para_credencial(request: Request, user: UserORM) -> bool:
     """Verifica A4: nunca desde navegador/iframe, token mh1 firmado y vigente con
-    scope `credential` o `chat` (excluye tokens de sólo lectura `read`) y mismo `sub`."""
+    scope `credential` o `chat` (excluye tokens de sólo lectura `read`) y mismo `sub`.
+
+    Contrato real con el sidecar vendorizado (revisión 2026-12-24, hallazgo #9):
+    `tools/molchat/src/molchat_agent/bridge.py:214-244` reenvía a `/credencial` el
+    mismo token `mh1` de la sesión del usuario (acuñado con `PERMISOS_DE_UI`, que
+    incluye `chat` y excluye `credential`). Por eso se acepta `chat` aquí mientras
+    el sidecar upstream no emita un token exclusivo `credential`: la barrera efectiva
+    frente al navegador/WebView/iframe es `_cabeceras_de_navegador` (cabeceras
+    prohibidas por Fetch) más la validación de `proveedor@host` contra catálogo."""
     if _cabeceras_de_navegador(request):
         return False
     token = _extraer_bearer_mh1(request)

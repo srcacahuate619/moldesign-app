@@ -479,6 +479,7 @@ async def check_database_health() -> dict[str, Any]:
 
 
 _MIGRATION_BACKUP_KEEP = 3
+_MIGRATION_BUSY_TIMEOUT_MS = 60_000
 _STEP_V29_MOLDEX_FICHAS = "v29_moldex_fichas_por_corrida"
 #: Índices aditivos de `models.py` que también deben existir en bases previas.
 #: `create_all` los crea en bases nuevas; `_migrate_sqlite_db` los replica con
@@ -521,7 +522,23 @@ def _backup_sqlite_before_migration(
     else:
         dst_conn.close()
 
-    os.replace(tmp_path, backup_path)
+    import time as _time
+
+    last_perm_err: PermissionError | None = None
+    for intento in range(5):
+        try:
+            os.replace(tmp_path, backup_path)
+            last_perm_err = None
+            break
+        except PermissionError as exc:
+            last_perm_err = exc
+            _time.sleep(0.15 * (intento + 1))
+    if last_perm_err is not None:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise last_perm_err
 
     existing_backups = sorted(
         db_path.parent.glob(f"{db_path.name}.pre-*.bak"),
@@ -586,8 +603,10 @@ def _migrate_sqlite_db(db_path: Path) -> None:
         return
 
     log.info("Iniciando verificación de esquema SQLite", db_path=str(db_path))
-    conn = sqlite3.connect(str(db_path), isolation_level=None)
+    busy_ms = int(_MIGRATION_BUSY_TIMEOUT_MS)
+    conn = sqlite3.connect(str(db_path), timeout=max(0.05, busy_ms / 1000.0), isolation_level=None)
     cursor = conn.cursor()
+    cursor.execute(f"PRAGMA busy_timeout = {busy_ms}")
 
     try:
         stored_version = _read_stored_schema_version(cursor)
@@ -644,10 +663,32 @@ def _migrate_sqlite_db(db_path: Path) -> None:
             )
         )
         needs_backup = bool(pending_alters or v29_pending or (stored_version is not None and stored_version < SCHEMA_VERSION))
+        created_backup: Path | None = None
         if needs_backup and db_path.stat().st_size > 0:
-            _backup_sqlite_before_migration(conn, db_path, stored_version)
+            created_backup = _backup_sqlite_before_migration(conn, db_path, stored_version)
 
-        cursor.execute("BEGIN IMMEDIATE")
+        try:
+            cursor.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:
+            msg = str(exc).lower()
+            if "locked" in msg or "busy" in msg:
+                if created_backup is not None:
+                    try:
+                        created_backup.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                log.error(
+                    "sqlite_migracion_base_bloqueada",
+                    db_path=str(db_path),
+                    busy_timeout_ms=busy_ms,
+                    error=str(exc),
+                )
+                raise RuntimeError(
+                    "La base SQLite está bloqueada por otra instancia de MolDesign o un proceso "
+                    f"externo (espera agotada tras {busy_ms / 1000.0:.1f}s). Cierra las demás "
+                    "instancias e inténtalo de nuevo."
+                ) from exc
+            raise
         cursor.execute(
             "CREATE TABLE IF NOT EXISTS migration_steps ("
             " step_name TEXT PRIMARY KEY,"
@@ -829,7 +870,10 @@ def _migrate_sqlite_db(db_path: Path) -> None:
                 conn.execute("ROLLBACK")
             except Exception:
                 pass
-        if isinstance(e, RuntimeError) and "más nueva que la soportada" in str(e):
+        if isinstance(e, RuntimeError) and (
+            "más nueva que la soportada" in str(e)
+            or "está bloqueada por otra instancia" in str(e)
+        ):
             raise
         log.error("Error durante la migración del esquema SQLite", error=str(e))
         raise RuntimeError(

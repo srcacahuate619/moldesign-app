@@ -188,7 +188,9 @@ export const estimacionFotoMolcy = (req: { orientacion: MolcyOrientacion; resolu
 async function peticion<T>(path: string, init?: RequestInit): Promise<T> {
   const value = await requestAuthenticatedJson<unknown>(path, init).catch(cause => {
     if (cause instanceof FrontendError) throw cause;
-    throw new FrontendError(mensajeDelError(cause));
+    const detail = mensajeDelError(cause).trim();
+    if (detail) throw new FrontendError(detail);
+    throw new FrontendError(frontendMessage("cy_request_error"));
   });
   // La validación se elige por la ruta, sin la consulta (`?recomprobar=true`): con ella una respuesta ilegible pasaría sin validar.
   validarMolcy(path.split("?")[0], value);

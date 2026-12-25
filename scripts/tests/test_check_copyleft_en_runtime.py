@@ -62,3 +62,35 @@ def test_reportlab_declarado_pasa_y_sin_runtime_falla_en_cerrado(tmp_path, monke
         sys, "argv", ["check_copyleft_en_runtime.py", "--runtime", str(ausente), "--permitir-ausente"]
     )
     assert mod.main() == 0
+
+
+def test_verify_desktop_bundle_corre_copyleft_sobre_bundle_real(tmp_path):
+    """Revisión 2026-12-24, hallazgo medio #6: el verificador del bundle ejecuta
+    check_copyleft_en_runtime SIN --permitir-ausente sobre el site-packages staged."""
+    spec = importlib.util.spec_from_file_location(
+        "verify_desktop_bundle",
+        RAIZ / "scripts" / "verify_desktop_bundle.py",
+    )
+    vdb = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(vdb)
+
+    from rutas_plataforma import site_packages_de
+
+    resources = tmp_path / "resources"
+    sp = site_packages_de(resources / "python")
+    sp.mkdir(parents=True)
+    # Paquete MIT inocuo: pasa.
+    mit_lic = sp / "okpkg" / "LICENSE"
+    mit_lic.parent.mkdir(parents=True)
+    mit_lic.write_text("MIT License\nPermission is hereby granted...\n", encoding="utf-8")
+    vdb.validate_copyleft_runtime(RAIZ, resources)
+
+    # Plantar padelpy AGPL-3.0 dentro del bundle staged: DEBE bloquear el build.
+    agpl_lic = sp / "padelpy" / "PaDEL-Descriptor" / "license" / "LICENSE.txt"
+    agpl_lic.parent.mkdir(parents=True)
+    agpl_lic.write_text("GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3\n", encoding="utf-8")
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        vdb.validate_copyleft_runtime(RAIZ, resources)

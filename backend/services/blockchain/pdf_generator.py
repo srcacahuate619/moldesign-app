@@ -753,6 +753,7 @@ def generate_certificate_pdf(
     target_heading = Paragraph("Receptor Biológico (Target)", section_title_style)
     cal_target = estado_de_calibracion(getattr(mol, "target", None))
     rho_val = ""
+    cal_warning_paragraph = None
     if cal_target.spearman_rho is not None and cal_target.spearman_rho != 0 and cal_target.respaldo:
         _respaldo = cal_target.respaldo
         _en = current_locale() == "en"
@@ -783,6 +784,12 @@ def generate_certificate_pdf(
             _proto_label = "protocol" if _en else "protocolo"
             _rho_txt += f", {_proto_label} {_protocolo}"
         rho_val = f" | <b>Spearman ρ:</b> {_rho_txt}"
+    elif getattr(cal_target, "advertencia", ""):
+        cal_warning_paragraph = Paragraph(
+            f"<font color='#b45309'><b>{translate_text('Calibración del receptor')}:</b> "
+            f"{translate_text(cal_target.advertencia)}</font>",
+            normal_style,
+        )
 
     ref_ligand = CO_CRYSTAL_LIGANDS.get(mol.target.pdb_id.upper() if mol.target else "", "N/A")
     if ref_ligand != "N/A":
@@ -821,13 +828,18 @@ def generate_certificate_pdf(
     # Flag de control: usa la ruta de penalización ADME ignorada (is_control).
     if getattr(eval_result, "is_control", False):
         qa_banner += " <font color='#7c3aed'><b>[CONTROL]</b> Molécula de control: las penalizaciones ADME se ignoran por diseño en este modo.</font>"
-    story.append(KeepTogether([
+    target_block = [
         target_heading,
         target_identity,
+    ]
+    if cal_warning_paragraph is not None:
+        target_block.extend([Spacer(1, 3), cal_warning_paragraph])
+    target_block.extend([
         Spacer(1, 4),
         Paragraph(qa_banner, normal_style),
         Spacer(1, 6),
-    ]))
+    ])
+    story.append(KeepTogether(target_block))
 
     from services.targets.context_localization import physiological_description
 

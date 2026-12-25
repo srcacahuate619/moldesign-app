@@ -35,8 +35,8 @@ export type BackendFetchInit = RequestInit & { timeoutMs?: number | null };
 
 // Rutas que por naturaleza duran más que un timeout normal: streaming, descargas
 // largas, artefactos de Molcy y cómputo local en CPU (informes LLM, MM-GBSA,
-// panel de selectividad y preparación Meeko de receptores subidos). Se excluyen
-// explícitamente del timeout automático de 60 s.
+// panel de selectividad, carga en frío de modelos ADMET-AI y preparación Meeko
+// de receptores subidos). Se excluyen explícitamente del timeout automático de 60 s.
 const RUTAS_SIN_TIMEOUT = [
   "/stream",
   "/events",
@@ -48,6 +48,7 @@ const RUTAS_SIN_TIMEOUT = [
   "/video",
   "/molcy/trabajos/",
   "/ai-report",
+  "/pro/admet",
   "/pro/mmgbsa",
   "/pro/selectivity",
   "/targets/upload",

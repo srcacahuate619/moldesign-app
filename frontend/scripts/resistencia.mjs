@@ -18,10 +18,14 @@
  *   node scripts/qa_sandbox/sandbox-up.mjs --agente 4
  *   cd frontend && node scripts/resistencia.mjs --app http://localhost:13014
  *
- * o contra la ventana de verdad, conectándose por depuración remota a su WebView2. Lanzando el binario con un perfil
- * de prueba que no toca el del usuario (ver `MOLDESIGN_PERFIL_DE_PRUEBA` en `src-tauri/src/perfil_de_prueba.rs`):
+ * o contra la ventana de verdad, conectándose por depuración remota a su WebView2. Lanzando un binario compilado
+ * explícitamente con la feature `perfil-de-prueba` (A-1: un binario de release estándar ignora
+ * `MOLDESIGN_PERFIL_DE_PRUEBA` para proteger los datos reales del usuario; ver `src-tauri/src/perfil_de_prueba.rs`):
  *
+ *   cargo build --manifest-path src-tauri/Cargo.toml --release --features perfil-de-prueba
  *   node scripts/resistencia.mjs --binario src-tauri/target/release/moldesign.exe
+ *
+ * El guion rechaza ejecutar un binario release compilado sin `--features perfil-de-prueba`.
  *
  * (el de depuración, `target/debug/moldesign.exe`, carga la interfaz de `http://localhost:3000`: hace falta `npm run dev`
  * en marcha, y mide `next dev`, no el export),
@@ -151,10 +155,51 @@ const TRAMPAS = `(() => {
   }, 50);
 })();`;
 
+const MARCA_PERFIL_IGNORADO_RELEASE = "perfil_de_prueba:ignorado en build de release sin feature perfil-de-prueba";
+const MARCA_PERFIL_ACTIVO = "moldesign_perfil_de_prueba_invalido.txt";
+
+/**
+ * Comprueba ANTES de lanzar el ejecutable que el binario fue compilado con soporte
+ * real de `MOLDESIGN_PERFIL_DE_PRUEBA` (debug o `--features perfil-de-prueba`).
+ * Sin esta guarda, un binario de release estándar ignoraría la variable y correría
+ * sobre los datos reales del usuario (revisión 2026-12-24, hallazgo medio #4).
+ */
+export function assertBinarioSoportaPerfilDePrueba(binarioPath) {
+  const ruta = path.resolve(binarioPath);
+  if (!fs.existsSync(ruta)) {
+    throw new Error(`El binario indicado no existe: ${ruta}`);
+  }
+  const bytes = fs.readFileSync(ruta);
+  const tieneMarcaIgnorado = bytes.includes(Buffer.from(MARCA_PERFIL_IGNORADO_RELEASE, "utf8"));
+  const tieneMarcaActivo = bytes.includes(Buffer.from(MARCA_PERFIL_ACTIVO, "utf8"));
+  if (tieneMarcaIgnorado || !tieneMarcaActivo) {
+    throw new Error(
+      `Rechazado por seguridad: ${ruta} fue compilado sin la feature \`perfil-de-prueba\`, ` +
+      `por lo que ignoraría MOLDESIGN_PERFIL_DE_PRUEBA y escribiría sobre el perfil real del usuario. ` +
+      `Compílalo con \`cargo build --manifest-path src-tauri/Cargo.toml --release --features perfil-de-prueba\`.`,
+    );
+  }
+}
+
+/**
+ * Segunda guarda tras el arranque: verifica que el binario creó carpetas dentro del
+ * directorio temporal de perfil de prueba (p. ej. `home/` o `logs/`).
+ */
+export function assertPerfilAisladoEnUso(perfilDir) {
+  const entradas = fs.existsSync(perfilDir) ? fs.readdirSync(perfilDir) : [];
+  if (entradas.length === 0) {
+    throw new Error(
+      `El binario no escribió nada en MOLDESIGN_PERFIL_DE_PRUEBA (${perfilDir}). ` +
+      `Abortando antes de crear casos para no contaminar el perfil real del usuario.`,
+    );
+  }
+}
+
 // ── Conexión ─────────────────────────────────────────────────────────────────────────────────────────────────────
 async function conectar({ app, cdp, binario, sinGpu, conTrampas }) {
   let browser, proceso = null, perfil = null, origen;
   if (binario) {
+    assertBinarioSoportaPerfilDePrueba(binario);
     perfil = fs.mkdtempSync(path.join(os.tmpdir(), "moldesign-resistencia-"));
     const puerto = 9300 + Math.floor(Math.random() * 400);
     proceso = spawn(path.resolve(binario), [], {
@@ -169,8 +214,17 @@ async function conectar({ app, cdp, binario, sinGpu, conTrampas }) {
     const limite = Date.now() + 120_000;
     for (;;) {
       try { const r = await fetch(`${cdp}/json/version`); if (r.ok) break; } catch { /* aún no */ }
-      if (Date.now() > limite) throw new Error(`la ventana no abrió la depuración remota en ${cdp} en 2 min`);
+      if (Date.now() > limite) {
+        await cerrarElBinario(proceso);
+        throw new Error(`la ventana no abrió la depuración remota en ${cdp} en 2 min`);
+      }
       await new Promise((r) => setTimeout(r, 1000));
+    }
+    try {
+      assertPerfilAisladoEnUso(perfil);
+    } catch (err) {
+      await cerrarElBinario(proceso);
+      throw err;
     }
   }
   if (cdp) {
@@ -460,26 +514,29 @@ async function pasada({ etiqueta, conTrampas, carpeta }) {
 }
 
 // ── Principal ────────────────────────────────────────────────────────────────────────────────────────────────────
-if (tiene("--autotest")) {
-  console.log("== autotest: pasada limpia (debe pasar)");
-  const limpia = await pasada({ etiqueta: "limpia", conTrampas: false, carpeta: path.join(SALIDA, "limpia") });
-  console.log("== autotest: pasada con una fuga, un worker y un consumo plantados (debe fallar por los tres)");
-  const trampa = await pasada({ etiqueta: "trampa", conTrampas: true, carpeta: path.join(SALIDA, "trampa") });
-  // La memoria privada oscila ±25 MB y en una pasada corta puede no verla (medido: su pendiente salió negativa con la
-  // fuga plantada dentro); el montón de JavaScript sí. Basta con que la vea una de las dos.
-  const vioLaFuga = trampa.fallos.some((f) => f.startsWith("memoria retenida por cambio") || f.startsWith("montón de JavaScript retenido"));
-  const vioElConsumo = trampa.fallos.some((f) => f.startsWith("procesador en reposo"));
-  const vioElWorker = trampa.fallos.some((f) => f.startsWith("enviado a los workers"));
-  const ok = limpia.fallos.length === 0 && vioLaFuga && vioElConsumo && vioElWorker;
-  console.log(`\n  ${limpia.fallos.length === 0 ? "OK   " : "FALLA"} la pasada limpia pasa${limpia.fallos.length ? `: ${limpia.fallos.join("; ")}` : ""}`);
-  console.log(`  ${vioLaFuga ? "OK   " : "FALLA"} ve la fuga plantada`);
-  console.log(`  ${vioElConsumo ? "OK   " : "FALLA"} ve el consumo plantado`);
-  console.log(`  ${vioElWorker ? "OK   " : "FALLA"} ve lo plantado en el worker`);
-  console.log(`\nResultados en ${SALIDA}`);
-  process.exit(ok ? 0 : 1);
-} else {
-  const r = await pasada({ etiqueta: "resistencia", conTrampas: false, carpeta: SALIDA });
-  console.log(r.fallos.length ? `\nFALLA (${r.fallos.length}):\n  - ${r.fallos.join("\n  - ")}` : "\nOK: dentro del presupuesto");
-  console.log(`Resultados en ${SALIDA}`);
-  process.exit(r.fallos.length ? 1 : 0);
+const esEjecucionDirecta = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (esEjecucionDirecta) {
+  if (tiene("--autotest")) {
+    console.log("== autotest: pasada limpia (debe pasar)");
+    const limpia = await pasada({ etiqueta: "limpia", conTrampas: false, carpeta: path.join(SALIDA, "limpia") });
+    console.log("== autotest: pasada con una fuga, un worker y un consumo plantados (debe fallar por los tres)");
+    const trampa = await pasada({ etiqueta: "trampa", conTrampas: true, carpeta: path.join(SALIDA, "trampa") });
+    // La memoria privada oscila ±25 MB y en una pasada corta puede no verla (medido: su pendiente salió negativa con la
+    // fuga plantada dentro); el montón de JavaScript sí. Basta con que la vea una de las dos.
+    const vioLaFuga = trampa.fallos.some((f) => f.startsWith("memoria retenida por cambio") || f.startsWith("montón de JavaScript retenido"));
+    const vioElConsumo = trampa.fallos.some((f) => f.startsWith("procesador en reposo"));
+    const vioElWorker = trampa.fallos.some((f) => f.startsWith("enviado a los workers"));
+    const ok = limpia.fallos.length === 0 && vioLaFuga && vioElConsumo && vioElWorker;
+    console.log(`\n  ${limpia.fallos.length === 0 ? "OK   " : "FALLA"} la pasada limpia pasa${limpia.fallos.length ? `: ${limpia.fallos.join("; ")}` : ""}`);
+    console.log(`  ${vioLaFuga ? "OK   " : "FALLA"} ve la fuga plantada`);
+    console.log(`  ${vioElConsumo ? "OK   " : "FALLA"} ve el consumo plantado`);
+    console.log(`  ${vioElWorker ? "OK   " : "FALLA"} ve lo plantado en el worker`);
+    console.log(`\nResultados en ${SALIDA}`);
+    process.exit(ok ? 0 : 1);
+  } else {
+    const r = await pasada({ etiqueta: "resistencia", conTrampas: false, carpeta: SALIDA });
+    console.log(r.fallos.length ? `\nFALLA (${r.fallos.length}):\n  - ${r.fallos.join("\n  - ")}` : "\nOK: dentro del presupuesto");
+    console.log(`Resultados en ${SALIDA}`);
+    process.exit(r.fallos.length ? 1 : 0);
+  }
 }

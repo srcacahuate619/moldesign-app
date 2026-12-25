@@ -353,3 +353,65 @@ async def test_stamp_schema_version_rejects_future_version(tmp_path):
                 await db_mod._stamp_schema_version(conn)
     finally:
         await engine.dispose()
+
+
+def test_migration_waits_for_brief_concurrent_writer_with_busy_timeout(tmp_path, monkeypatch):
+    """Revisión 2026-12-24, medio #3: la migración aplica busy_timeout y completa
+    si otro escritor suelta el candado antes del plazo."""
+    import threading
+    import time
+
+    db_path = tmp_path / "busy-wait.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE evaluation_results (id TEXT, celery_task_id TEXT)")
+        conn.execute("INSERT INTO evaluation_results VALUES ('r1', 'job-1')")
+        conn.commit()
+
+    monkeypatch.setattr(db_mod, "_MIGRATION_BUSY_TIMEOUT_MS", 5_000)
+
+    locked_ready = threading.Event()
+
+    def _brief_writer():
+        wconn = sqlite3.connect(str(db_path), isolation_level=None)
+        try:
+            wconn.execute("BEGIN IMMEDIATE")
+            locked_ready.set()
+            time.sleep(0.3)
+            wconn.execute("COMMIT")
+        finally:
+            wconn.close()
+
+    t = threading.Thread(target=_brief_writer)
+    t.start()
+    try:
+        assert locked_ready.wait(timeout=2.0)
+        db_mod._migrate_sqlite_db(db_path)
+    finally:
+        t.join(timeout=5.0)
+
+    with sqlite3.connect(db_path) as conn:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(evaluation_results)")}
+    assert "task_id" in cols
+
+
+def test_migration_locked_db_raises_clear_error_without_orphan_backup(tmp_path, monkeypatch):
+    """Revisión 2026-12-24, medio #3: si otra instancia sostiene el candado más allá
+    de busy_timeout, falla cerrado con mensaje claro y no deja .bak huérfano."""
+    db_path = tmp_path / "locked-db.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("CREATE TABLE evaluation_results (id TEXT, celery_task_id TEXT)")
+        conn.execute("INSERT INTO evaluation_results VALUES ('r1', 'job-1')")
+        conn.commit()
+
+    monkeypatch.setattr(db_mod, "_MIGRATION_BUSY_TIMEOUT_MS", 150)
+
+    locker = sqlite3.connect(str(db_path), isolation_level=None)
+    try:
+        locker.execute("BEGIN IMMEDIATE")
+        with pytest.raises(RuntimeError, match="otra instancia"):
+            db_mod._migrate_sqlite_db(db_path)
+    finally:
+        locker.execute("ROLLBACK")
+        locker.close()
+
+    assert list(tmp_path.glob(f"{db_path.name}.pre-*.bak")) == []

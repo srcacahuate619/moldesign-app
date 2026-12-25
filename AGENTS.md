@@ -787,7 +787,9 @@ Cada una viene de un fallo real que costó al menos un instalador.
    nodos y los oyentes de `Memory.getDOMCounters` tras recoger la basura. Las mide
    `frontend/scripts/resistencia.mjs` (cambios de caso, evaluaciones y reposo, con
    presupuesto y `--autotest`), también sobre la ventana real de WebView2
-   (`--binario`, con `MOLDESIGN_PERFIL_DE_PRUEBA`). Pásala antes de dar por bueno un
+   (`--binario`, compilado con `--features perfil-de-prueba` para que respete
+   `MOLDESIGN_PERFIL_DE_PRUEBA`; el script se niega a lanzar un binario release
+   sin esa feature para no escribir en el perfil real del usuario). Pásala antes de dar por bueno un
    cambio en Evaluación, sus visores o el editor. Dos trampas medidas: el worker de
    Indigo se queda con todo lo que recibe (no libera sus mapas de opciones; ver
    `frontend/lib/indigoSinFuga.ts`), así que lo que se le envía cuenta como memoria; y

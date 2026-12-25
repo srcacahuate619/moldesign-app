@@ -123,11 +123,22 @@ def _texto_pdf(monkeypatch, target, result, *, idioma="es"):
 
 
 def test_c2_rho_sin_respaldo_omitida(monkeypatch):
-    """Un 0.0 o una ρ escrita en la fila sin verificación no se imprimen."""
+    """Un 0.0 o una ρ escrita en la fila sin verificación no se imprimen y se muestra la advertencia."""
+    from services.targets.calibracion import estado_de_calibracion
+
     for rho in (0.0, 0.512):
-        texto = _texto_pdf(monkeypatch, _target(pdb_id="7E2Y", spearman_rho=rho), _resultado())
-        assert "Spearman ρ" not in texto
+        target = _target(pdb_id="7E2Y", spearman_rho=rho)
+        cal = estado_de_calibracion(target)
+        texto = _texto_pdf(monkeypatch, target, _resultado())
+        assert "Spearman ρ:" not in texto
         assert f"{rho:.3f}" not in texto
+        assert cal.advertencia
+        assert cal.advertencia in texto
+
+        texto_en = _texto_pdf(monkeypatch, target, _resultado(), idioma="en")
+        assert "Spearman ρ:" not in texto_en
+        assert f"{rho:.3f}" not in texto_en
+        assert "Receptor calibration" in texto_en
 
 
 def test_c2_rho_con_respaldo_imprime_ic_n_panel_y_protocolo(monkeypatch):

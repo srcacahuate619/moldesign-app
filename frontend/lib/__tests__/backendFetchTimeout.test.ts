@@ -60,6 +60,7 @@ describe("timeouts de fetchBackend", () => {
       ["/evaluation/cohort-runs/r1/dossier/preview", {}],
       ["/molcy/trabajos/j1/fotograma", {}],
       ["/molcy/trabajos/j1/video/download", {}],
+      ["/pro/admet/mol-1", {}],
     ] as const) {
       mockFetch.mockReset();
       let abortada = false;
