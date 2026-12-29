@@ -25,9 +25,7 @@ use downloader::{
     active_downloads, cancel_download, download_model, extract_archive, file_exists,
     get_resource_dir, verify_model, DownloadState,
 };
-use pickers::{
-    molchat_pick_gguf_model, molcy_pick_blender_binary, molcy_pick_molecular_nodes_dir,
-};
+use pickers::{molchat_pick_gguf_model, molcy_pick_blender_binary, molcy_pick_molecular_nodes_dir};
 use salidas::molcy_pick_output_dir;
 
 /// Traza mínima de bootstrap para diagnosticar instalaciones donde la ventana

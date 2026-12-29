@@ -892,7 +892,13 @@ export default function MolChatHostMount() {
       if (event.key !== "Escape") return;
       event.preventDefault();
       cerrar();
-      window.requestAnimationFrame(() => botonChat.current?.focus());
+      const restaurarFoco = () => {
+        if (botonChat.current?.isConnected) {
+          botonChat.current.focus({ preventScroll: true });
+        }
+      };
+      restaurarFoco();
+      queueMicrotask(restaurarFoco);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

@@ -243,7 +243,17 @@ test("SH-12 ciclo de teclado en el anfitrión de MolChat", async ({ page }) => {
   await page.goto("/");
   const opener = page.locator('button[aria-controls="molchat-host-panel"]');
   await opener.click();
-  await comprobarDialogo(page, page.locator("#molchat-host-panel"), opener);
+  // H2-04: MolChat es un panel lateral no-modal (acoplado o flotante) que no
+  // bloquea el scroll ni la interacción del espacio de trabajo subyacente, pero
+  // sí responde a Escape devolviendo el foco al botón disparador.
+  const panel = page.locator("#molchat-host-panel");
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAttribute("aria-modal", "false");
+  await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+  await panel.getByRole("button").first().focus();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(opener).toBeFocused();
 });
 
 test("SH-05 ciclo de teclado en el menú móvil", async ({ page }) => {

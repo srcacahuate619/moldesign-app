@@ -73,7 +73,7 @@ def test_environment_expone_blender_user_extensions_para_blender_existente(tmp_p
     datos = tmp_path / "data"
     datos.mkdir()
     monkeypatch.setattr(installation, "data_dir", lambda: datos)
-    blender = _mk_exec(tmp_path / "mi-blender" / "blender")
+    blender = _mk_exec(tmp_path / "mi-blender" / installation.EXECUTABLE_NAME)
     ext = _mk_mn(tmp_path / "mi-perfil" / "extensions", "520.3.0")
     installation.configure("existente", str(blender), None, str(ext))
     env = installation.environment(blender)

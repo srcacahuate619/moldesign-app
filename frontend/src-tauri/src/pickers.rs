@@ -95,7 +95,8 @@ mod tests {
 
     #[test]
     fn valida_archivo_y_carpeta_correctamente() {
-        let base = std::env::temp_dir().join(format!("moldesign-pickers-{}", crate::cases::new_id()));
+        let base =
+            std::env::temp_dir().join(format!("moldesign-pickers-{}", crate::cases::new_id()));
         let dir = base.join("ext");
         fs::create_dir_all(&dir).unwrap();
         let file = base.join("model.gguf");

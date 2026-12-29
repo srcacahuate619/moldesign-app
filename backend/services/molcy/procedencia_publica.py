@@ -98,9 +98,9 @@ def sanear_texto_publico(texto: str) -> str:
     resultado = texto
 
     # 1. Reducir rutas dentro del árbol local de la aplicación a relativas (`tools/molcy`).
-    for prefijo, sep in _raices_app():
+    for prefijo, _sep in _raices_app():
         if prefijo in resultado:
-            resultado = resultado.replace(prefijo + sep, "")
+            resultado = resultado.replace(prefijo + "/", "").replace(prefijo + "\\", "")
             if resultado == prefijo:
                 resultado = "."
             else:

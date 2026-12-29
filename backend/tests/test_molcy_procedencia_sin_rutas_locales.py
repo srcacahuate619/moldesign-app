@@ -59,9 +59,11 @@ def test_procedencia_molcy_sanea_rutas_locales_con_control_positivo(monkeypatch,
     usuario_falso = "investigador_privado_xyz"
     estado_bruto = _estado_con_rutas_personales(usuario_falso)
     # Control positivo: sin saneado, el estado interno sí contiene el usuario falso y Path.home().
+    # En Windows `json.dumps` escapa `\` como `\\`, así que se compara la forma serializada.
+    home_json = json.dumps(str(Path.home()), ensure_ascii=False)[1:-1]
     serializado_bruto = json.dumps(estado_bruto, ensure_ascii=False)
     assert usuario_falso in serializado_bruto
-    assert str(Path.home()) in serializado_bruto
+    assert home_json in serializado_bruto
     assert "investigador_win" in serializado_bruto
 
     job_dir = tmp_path / "job"
@@ -88,6 +90,7 @@ def test_procedencia_molcy_sanea_rutas_locales_con_control_positivo(monkeypatch,
     texto = json.dumps(respuesta, ensure_ascii=False)
 
     assert usuario_falso not in texto
+    assert home_json not in texto
     assert str(Path.home()) not in texto
     assert "investigador_win" not in texto
     # El estado interno no fue mutado en sitio (sigue sirviendo para ejecutar Blender).
@@ -133,7 +136,9 @@ def test_png_entregado_no_filtra_rutas_locales_en_itxt(tmp_path: Path):
     with Image.open(destino) as img:
         info_serializada = json.dumps(dict(img.info), ensure_ascii=False)
 
+    home_json = json.dumps(str(Path.home()), ensure_ascii=False)[1:-1]
     assert usuario_falso not in info_serializada
+    assert home_json not in info_serializada
     assert str(Path.home()) not in info_serializada
     assert "/home/user/blender/blender" in info_serializada
     assert "ddda09d1234567890" in info_serializada
