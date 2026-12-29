@@ -21,6 +21,8 @@ import { vigilarKetcher, type VigiaDeKetcher } from "../lib/ketcherOyentes";
 import { retenerFocoAlArrancar } from "../lib/ketcherFocoAlArrancar";
 import { protegerWorkerDeIndigo } from "../lib/indigoSinFuga";
 import { protegerReactRefresh } from "../lib/reactRefreshSinFuga";
+import { dibujoEnPantalla } from "../lib/ketcherEnPantalla";
+import type { DibujoDeKetcher } from "../lib/elevacionEscena";
 
 // El worker de Indigo pierde ~1,3 MB por conversión si lleva la biblioteca de monómeros (`lib/indigoSinFuga.ts`). Se
 // protege antes de que Ketcher lo cree: este módulo se carga antes que cualquier editor.
@@ -50,12 +52,18 @@ type Props = {
   onSmilesChange?: (smiles: string) => void;
   height?: number | string;
   /**
-   * Recibe, al iniciarse Ketcher, cómo leer su dibujo (molfile). Se lee sólo
-   * cuando se pide —al abrir el visor 3D—, nunca en un temporizador: cada lectura
-   * pasa por el worker de Indigo (ver la fuga del sondeo en AGENTS.md).
+   * Recibe, al iniciarse Ketcher, cómo leer su dibujo: el molfile y dónde está cada
+   * átomo en pantalla. Se lee sólo cuando se pide —al abrir el visor 2.5D—, nunca en un
+   * temporizador: el molfile pasa por el worker de Indigo (ver la fuga del sondeo en AGENTS.md).
    */
-  onLectorDelDibujo?: (leer: () => Promise<string | null>) => void;
+  onLectorDelDibujo?: (lector: LectorDelDibujo) => void;
 };
+
+export interface LectorDelDibujo {
+  molfile: () => Promise<string | null>;
+  /** Posiciones en px dentro de `caja`. No pasa por Indigo. */
+  enPantalla: (caja: HTMLElement) => DibujoDeKetcher | null;
+}
 
 // Singleton service provider — reused across remounts
 let structServiceProvider: StandaloneStructServiceProvider | null = null;
@@ -184,12 +192,15 @@ export default function KetcherEditorInner({
     let editor: unknown = null;
     try { editor = ketcher.editor; } catch { /* instancia ya destruida */ }
     vigia.current?.listo(editor, ketcher);
-    onLectorDelDibujo?.(async () => {
-      try {
-        return await ketcher.getMolfile();
-      } catch {
-        return null;
-      }
+    onLectorDelDibujo?.({
+      molfile: async () => {
+        try {
+          return await ketcher.getMolfile();
+        } catch {
+          return null;
+        }
+      },
+      enPantalla: (caja) => dibujoEnPantalla(ketcher, caja),
     });
     
     // Enable valency error display and other "free" drawing settings

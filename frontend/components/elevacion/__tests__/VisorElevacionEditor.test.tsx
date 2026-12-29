@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import { fetchBackend } from "../../../lib/backendFetch";
+import { Explicaciones } from "../Explicaciones";
 import VisorElevacionEditor from "../VisorElevacionEditor";
 
 vi.mock("../../../lib/backendFetch", () => ({ fetchBackend: vi.fn() }));
@@ -35,6 +36,11 @@ function visor(smiles: string, activo: boolean) {
   return <VisorElevacionEditor smiles={smiles} activo={activo} onSwitchViewer={() => {}} />;
 }
 
+/** El visor enseña una geometría: su nota de procedencia está en el documento. */
+const levantada = () => screen.findByText(/^el_conformador_titulo|^el_acoplada_titulo/);
+
+beforeEach(() => { HTMLCanvasElement.prototype.getContext = (() => null) as never; });
+
 describe("VisorElevacionEditor: no recalcula lo ya visto", () => {
   beforeEach(() => {
     vi.mocked(fetchBackend).mockReset();
@@ -51,7 +57,7 @@ describe("VisorElevacionEditor: no recalcula lo ya visto", () => {
 
   it("al volver a montarlo, la molécula ya levantada aparece sin pedirla ni mostrar el cálculo", async () => {
     const primera = render(visor("CCO-visor-remontar", true));
-    expect(await screen.findByText("el_pausar")).toBeTruthy();
+    expect(await levantada()).toBeTruthy();
     // Una semilla primero y las tres después: dos peticiones, y sólo la completa se guarda.
     await vi.waitFor(() => expect(fetchBackend).toHaveBeenCalledTimes(2));
     primera.unmount();
@@ -59,7 +65,7 @@ describe("VisorElevacionEditor: no recalcula lo ya visto", () => {
     // Lo que hace el editor al volver de Ketcher cuando el visor se remontaba.
     render(visor("CCO-visor-remontar", true));
 
-    expect(screen.getByText("el_pausar")).toBeTruthy();
+    expect(screen.getByText(/^el_conformador_titulo/)).toBeTruthy();
     expect(screen.queryByText("el_cargando")).toBeNull();
     expect(fetchBackend).toHaveBeenCalledTimes(2);
   });
@@ -70,7 +76,7 @@ describe("VisorElevacionEditor: no recalcula lo ya visto", () => {
     expect(fetchBackend).not.toHaveBeenCalled();
 
     rerender(visor("CCN-visor-oculto", true));
-    expect(await screen.findByText("el_pausar")).toBeTruthy();
+    expect(await levantada()).toBeTruthy();
     await vi.waitFor(() => expect(fetchBackend).toHaveBeenCalledTimes(2));
     expect(vi.mocked(fetchBackend).mock.calls.every((c) => String(c[1]?.body).includes("CCN-visor-oculto"))).toBe(true);
   });
@@ -115,19 +121,22 @@ describe("VisorElevacionEditor: vista «Se acoplará»", () => {
       <VisorElevacionEditor smiles="CO-visor-acoplada" activo onSwitchViewer={() => {}}
         preparacion={{ ph: 6.8, tautomero: "canonico" }} />,
     );
-    expect(await screen.findByText("el_pausar")).toBeTruthy();
+    expect(await levantada()).toBeTruthy();
     await vi.waitFor(() => expect(fetchBackend).toHaveBeenCalledTimes(2));
 
     fireEvent.click(screen.getByText("el_vista_acoplada"));
 
-    expect(await screen.findByTestId("cambios-de-la-preparacion")).toBeTruthy();
-    expect(screen.getByText("el_cambio_atomo")).toBeTruthy();
-    expect(screen.getByText("el_acoplada_titulo")).toBeTruthy();
+    // Mientras se prepara, la molécula anterior sigue a la vista y no se hace pasar por la nueva.
+    expect(screen.getByText(/^el_conformador_titulo/)).toBeTruthy();
+    expect(screen.queryByText(/^el_acoplada_titulo/)).toBeNull();
+    expect(await screen.findByText("el_cambio_atomo")).toBeTruthy();
+    expect(screen.getByText("el_corta_cambio")).toBeTruthy();
+    expect(screen.getByText(/^el_acoplada_titulo/)).toBeTruthy();
     const cuerpos = vi.mocked(fetchBackend).mock.calls.map((c) => JSON.parse(String(c[1]?.body)));
     expect(cuerpos[2]).toEqual({ smiles: "CO-visor-acoplada", vista: "acoplada", ph: 6.8, tautomero: "canonico" });
 
     fireEvent.click(screen.getByText("el_vista_escrita"));
-    expect(screen.queryByTestId("cambios-de-la-preparacion")).toBeNull();
+    expect(screen.queryByText("el_cambio_atomo")).toBeNull();
     expect(fetchBackend).toHaveBeenCalledTimes(3);
   });
 });
@@ -152,7 +161,7 @@ describe("VisorElevacionEditor: «Escrita» por etapas y dibujo de Ketcher", () 
   it("enseña primero una semilla, dice que es provisional y la sustituye por las tres", async () => {
     render(<VisorElevacionEditor smiles="CCO-etapas" activo onSwitchViewer={() => {}} molfile="dibujo" />);
 
-    expect(await screen.findByText("el_pausar")).toBeTruthy();
+    expect(await levantada()).toBeTruthy();
     await vi.waitFor(() => expect(fetchBackend).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(screen.queryByText("el_provisional")).toBeNull());
     const cuerpos = vi.mocked(fetchBackend).mock.calls.map((c) => JSON.parse(String(c[1]?.body)));
@@ -161,5 +170,91 @@ describe("VisorElevacionEditor: «Escrita» por etapas y dibujo de Ketcher", () 
       { smiles: "CCO-etapas", molfile: "dibujo" },
     ]);
     expect(screen.getByText("el_plana")).toBeTruthy();
+  });
+});
+
+describe("VisorElevacionEditor: barras, notas y salida", () => {
+  const conDetector = {
+    ...modelo,
+    dibujo: { fuente: "ketcher", motivo: null },
+    detectores: [{ tipo: "ojiva", codigo: "x", nombre: "acrilamida", atomos: [1] }],
+  };
+  const enKetcher = { atomos: conDetector.atomos.map((a) => ({ elemento: a.elemento, x: a.plano[0], y: a.plano[1] })), aromaticos: [] };
+  const poner = (smiles: string, extra: Record<string, unknown> = {}) => {
+    const salir = vi.fn(), cambiar = vi.fn();
+    render(<Explicaciones><VisorElevacionEditor smiles={smiles} activo onSwitchViewer={cambiar} onSalir={salir} dibujo={enKetcher} {...extra} /></Explicaciones>);
+    return { salir, cambiar };
+  };
+
+  beforeEach(() => {
+    vi.mocked(fetchBackend).mockReset();
+    vi.mocked(fetchBackend).mockImplementation(async () => ({ ok: true, status: 200, json: async () => conDetector }) as unknown as Response);
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => window.setTimeout(() => cb(performance.now()), 4));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
+  });
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+  it("mientras Ketcher entrega su dibujo no pide nada, y las barras ya están con los elementos dibujados", async () => {
+    poner("CO-leyendo", { leyendoDibujo: true });
+    expect(screen.getByRole("status").textContent).toBe("el_cargando");
+    expect(screen.getByRole("button", { name: "O" })).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(fetchBackend).not.toHaveBeenCalled();
+  });
+
+  it("cada botón de las barras tiene nombre y explicación, también apagado", async () => {
+    poner("CO-explica", { leyendoDibujo: true });
+    const barra = screen.getByRole("toolbar", { name: "el_barra" });
+    const botones = within(barra).getAllByRole("button");
+    expect(botones.length).toBeGreaterThanOrEqual(7);
+    for (const boton of [...botones, screen.getByRole("button", { name: "el_volver" })]) {
+      expect(boton.getAttribute("aria-label")).toBeTruthy();
+      // La primera espera un momento; las siguientes salen ya.
+      fireEvent.mouseEnter(boton);
+      const tarjeta = await screen.findByRole("tooltip");
+      expect(tarjeta.querySelectorAll("p")[1].textContent).toMatch(/^el_/);
+      fireEvent.mouseLeave(boton);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+    }
+  });
+
+  it("la nota corta se abre al señalarla, se fija al pulsarla y Escape la cierra antes de salir", async () => {
+    const { salir } = poner("CO-nota");
+    const nota = await screen.findByRole("button", { name: "el_corta_ojiva" });
+    expect(screen.queryByTestId("nota-abierta")).toBeNull();
+    fireEvent.pointerEnter(nota);
+    expect(screen.getByTestId("nota-abierta").textContent).toBe("el_det_ojiva");
+    fireEvent.click(nota);
+    fireEvent.pointerLeave(nota);
+    expect(screen.getByTestId("nota-abierta")).toBeTruthy();
+    fireEvent.keyDown(nota, { key: "Escape" });
+    expect(screen.queryByTestId("nota-abierta")).toBeNull();
+    expect(salir).not.toHaveBeenCalled();
+    fireEvent.keyDown(nota, { key: "Escape" });
+    expect(salir).toHaveBeenCalledTimes(1);
+  });
+
+  it("al volver avisa enseguida (para que entren las barras de Ketcher) y cambia de vista cuando se ha posado", async () => {
+    const { salir, cambiar } = poner("CO-volver");
+    await levantada();
+    fireEvent.click(screen.getByRole("button", { name: "el_volver" }));
+    expect(salir).toHaveBeenCalledTimes(1);
+    expect(cambiar).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(cambiar).toHaveBeenCalledTimes(1), { timeout: 3000 });
+  });
+
+  it("si el dibujo no es el de Ketcher no hay dónde posarse: vuelve sin más", async () => {
+    const { salir, cambiar } = poner("CO-sin-ancla", { dibujo: null });
+    await levantada();
+    fireEvent.click(screen.getByRole("button", { name: "el_volver" }));
+    expect(salir).toHaveBeenCalledTimes(1);
+    expect(cambiar).toHaveBeenCalledTimes(1);
+  });
+
+  it("un SMILES que falla lo dice, y no deja la molécula anterior", async () => {
+    vi.mocked(fetchBackend).mockImplementation(async () => ({ ok: false, status: 422, json: async () => ({ detail: "SMILES inválido." }) }) as unknown as Response);
+    poner("C1CC-malo");
+    expect((await screen.findByRole("alert")).textContent).toBe("el_error");
+    expect(screen.queryByTestId("notas-del-modelo")).toBeNull();
   });
 });

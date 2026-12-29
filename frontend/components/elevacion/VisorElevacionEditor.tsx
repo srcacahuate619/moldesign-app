@@ -3,86 +3,81 @@
 import { presentError } from "../../lib/frontendError";
 
 /**
- * Visor alternativo a Ketcher: la molécula dibujada, levantada a 3D y girando.
+ * Visor 2.5D, alternativo a Ketcher: la molécula dibujada se levanta de su sitio y gira.
  *
- * No sustituye al editor: se entra y se sale con el mismo botón de esquina que
- * alterna Mol* y Web3D, y Ketcher sigue montado debajo con su dibujo intacto.
+ * No sustituye al editor: se entra y se sale con el mismo botón, y Ketcher sigue montado
+ * debajo con su dibujo intacto. Mientras se calcula, lo que se ve es ese dibujo; cuando la
+ * geometría está, la molécula se levanta desde donde estaba, y al salir se posa ahí otra vez.
+ * Sus barras entran por los lados por los que salen las de Ketcher (`globals.css`).
  *
- * Lo que enseña es UN conformador calculado (ETKDGv3 + MMFF94, semilla fija),
- * no una pose de docking, y lo dice encima del dibujo. La vista «Se acoplará»
- * enseña en cambio la especie que prepararía la corrida (tautómero, protonación
- * al pH de la corrida, sin contraiones) sobre el mismo dibujo, con lo que cambió
- * marcado y listado.
+ * Lo que enseña es UN conformador calculado (ETKDGv3 + MMFF94, semilla fija), no una pose de
+ * docking, y lo dice siempre al pie. La vista «Se acoplará» enseña en cambio la especie que
+ * prepararía la corrida (tautómero, protonación al pH de la corrida, sin contraiones) sobre el
+ * mismo dibujo, con lo que cambió marcado y anotado.
  *
- * Parte del dibujo de Ketcher (`molfile`) cuando es la molécula del SMILES, y
- * dice lo que los detectores del producto y la geometría implican para Vina. La
- * vista «Escrita» enseña primero una semilla y después las tres: mientras tanto,
- * la abstención es provisional y se dice.
+ * Parte del dibujo de Ketcher (`molfile`) cuando es la molécula del SMILES, y dice lo que los
+ * detectores del producto y la geometría implican para Vina. La vista «Escrita» enseña primero
+ * una semilla y después las tres: mientras tanto, la abstención es provisional y se dice.
  *
- * El bucle de animación sólo corre con el visor a la vista: las pestañas de
- * esta aplicación no se desmontan, y un `requestAnimationFrame` en una pestaña
- * oculta seguiría pintando (ver la fuga del sondeo a Ketcher en AGENTS.md).
+ * Reparto: este componente pide los modelos y pinta los controles; la animación es de
+ * `lib/elevacionMotor.ts`, que no pasa por React y no corre cuando no hay nada que mover.
  */
 
 import { useLanguage } from "@/context/LanguageContext";
-import { Pause, Play, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ErrorDeElevacion,
-  IDENTIDAD,
   elevacionDelEditor,
-  formatoDeNumero,
   modeloDelEditorEnCache,
-  multiplicar,
-  pintar,
-  prefiereMenosMovimiento,
-  prepararEscena,
-  proyectar,
-  rotX,
-  rotY,
-  suavizar,
-  type Escena,
-  type Matriz,
   type ModeloElevacion,
   type OpcionesDelEditor,
   type PreparacionDeLaCorrida,
   type VistaDelEditor,
 } from "../../lib/elevacion";
-import { VIEWER_LABEL_BUTTON_CLASS, VIEWER_SWITCH_BUTTON_CLASS } from "../interfaces/pro/viewerOverlayStyles";
+import { rotuloEnTexto, type DibujoDeKetcher } from "../../lib/elevacionEscena";
+import { MotorDeElevacion, type EstadoDelMotor, type ModoDeArrastre } from "../../lib/elevacionMotor";
+import { fuenteDelModelo, marcasDelModelo, nombreDeAtomo, notasDelModelo } from "../../lib/elevacionNotas";
+import BarraDeNotas from "./BarraDeNotas";
+import { BarraDeElementos, BarraDeHerramientas, elementosDe } from "./BarrasLaterales";
+import { useExplicacion } from "./Explicaciones";
+import { BotonDeBarra, BotonDelVisor, BotonDeTexto, SOMBRA_KETCHER } from "./ketcherControles";
 
-const VUELTA_MS = 9000;
-const SUBIDA_MS = 650;
-const BAJADA_MS = 320;
+/** Escribir un SMILES con el visor abierto no dispara un cálculo por letra. Abrirlo no espera. */
 const ESPERA_MS = 400;
-/** Por encima de esto, el ΔE del conformador elegido se señala (kcal/mol, campo de fuerza en fase gas). */
-const DELTA_E_AVISO = 5;
 
 type Props = {
   smiles: string;
   /** Visible ahora. Oculto no calcula ni gira: el visor sigue montado, con su estado. */
   activo: boolean;
-  /** Vuelve a Ketcher. */
+  /** Vuelve a Ketcher: la molécula ya está posada. */
   onSwitchViewer: () => void;
+  /** Empieza a salir: las barras de Ketcher pueden ir volviendo mientras la molécula se posa. */
+  onSalir?: () => void;
   /** pH y tautómero de la corrida que se va a lanzar, para la vista «Se acoplará». */
   preparacion?: PreparacionDeLaCorrida;
   /** El dibujo de Ketcher al abrir el visor: el levantamiento parte de él. */
   molfile?: string | null;
+  /** Dónde está ese dibujo en pantalla, px dentro de la caja del editor. */
+  dibujo?: DibujoDeKetcher | null;
+  /** Ketcher todavía está entregando su dibujo: se espera, en vez de calcular dos veces. */
+  leyendoDibujo?: boolean;
+  /** Dónde va el botón del visor: el mismo sitio que en Ketcher. */
+  boton?: { top: number; right: number };
 };
 
-type Carga =
-  | { tipo: "vacio" }
-  | { tipo: "cargando" }
-  | { tipo: "error"; detalle: string }
-  | { tipo: "listo"; modelo: ModeloElevacion };
-
-export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, preparacion, molfile }: Props) {
+export default function VisorElevacionEditor({
+  smiles, activo, onSwitchViewer, onSalir, preparacion, molfile, dibujo, leyendoDibujo = false, boton = { top: 46, right: 57 },
+}: Props) {
   const { t, locale } = useLanguage();
   const cajaRef = useRef<HTMLDivElement>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const datos = useRef<{ modelo: ModeloElevacion; escena: Escena } | null>(null);
-  // Lo ya levantado (vista, preparación y SMILES): volver a mostrar el visor no lo recalcula ni lo vuelve a levantar.
+  const lienzoRef = useRef<HTMLCanvasElement>(null);
+  const etiquetaRef = useRef<HTMLDivElement | null>(null);
+  const sitioDeEtiqueta = useRef("");
+  const papelRef = useRef<HTMLDivElement>(null);
+  const motor = useRef<MotorDeElevacion | null>(null);
+  // Lo ya levantado (vista, preparación y SMILES): volver a mostrar el visor no lo recalcula.
   const cargadoPara = useRef<string | null>(null);
-  // SMILES en pantalla: cambiar de vista con la misma molécula conserva el giro.
+  // SMILES en pantalla: cambiar de vista con la misma molécula conserva la mirada.
   const smilesMostrado = useRef<string | null>(null);
   const [vista, setVista] = useState<VistaDelEditor>("escrita");
   const ph = preparacion?.ph, tautomero = preparacion?.tautomero;
@@ -94,81 +89,95 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
     }),
     [vista, ph, tautomero, molfile],
   );
-  const anim = useRef({ R: IDENTIDAD as Matriz, s: 0, meta: 1, ultimo: 0, frame: 0, visible: true, arrastre: null as null | { x: number; y: number } });
-  const [carga, setCarga] = useState<Carga>({ tipo: "vacio" });
-  const [girando, setGirando] = useState(() => !prefiereMenosMovimiento());
-  const girandoRef = useRef(girando);
-  girandoRef.current = girando;
+  const [modelo, setModelo] = useState<ModeloElevacion | null>(null);
+  const [calculando, setCalculando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [saliendo, setSaliendo] = useState(false);
+  const [estado, setEstado] = useState<EstadoDelMotor>({ giro: "no", levantada: true, zoom: 100 });
+  const [senalado, setSenalado] = useState<number | null>(null);
+  const [modo, setModo] = useState<ModoDeArrastre>("girar");
+  const [numeros, setNumeros] = useState(false);
+  const [verMarcas, setVerMarcas] = useState(true);
+  const [elementoFijado, setElementoFijado] = useState<string | null>(null);
+  const [elementoMirado, setElementoMirado] = useState<string | null>(null);
+  const [notaLeida, setNotaLeida] = useState<{ atomos: readonly number[]; color: string }>({ atomos: [], color: "" });
+  const vacio = !smiles.trim();
 
-  const dibujar = useCallback(() => {
-    const d = datos.current, svg = svgRef.current;
-    if (!d || !svg) return;
-    const a = anim.current;
-    svg.innerHTML = pintar(d.modelo, d.escena, proyectar(d.modelo, d.escena, a.R, suavizar(a.s)));
-  }, []);
-
-  const paso = useCallback((ahora: number) => {
-    const a = anim.current;
-    a.frame = 0;
-    if (!datos.current || !a.visible) return;
-    const dt = a.ultimo ? Math.min(64, ahora - a.ultimo) : 16;
-    a.ultimo = ahora;
-    if (a.s < a.meta) a.s = Math.min(a.meta, a.s + dt / SUBIDA_MS);
-    else if (a.s > a.meta) a.s = Math.max(a.meta, a.s - dt / BAJADA_MS);
-    const gira = girandoRef.current && a.meta > 0 && !a.arrastre;
-    if (gira) a.R = multiplicar(rotY((dt / VUELTA_MS) * 2 * Math.PI), a.R);
-    dibujar();
-    // Quieto y en su sitio: no hay nada que pintar hasta el próximo gesto.
-    if (gira || a.s !== a.meta) a.frame = requestAnimationFrame(paso);
-    else a.ultimo = 0;
-  }, [dibujar]);
-
-  const arrancar = useCallback(() => {
-    const a = anim.current;
-    if (!a.frame && a.visible) {
-      a.ultimo = 0;
-      a.frame = requestAnimationFrame(paso);
-    }
-  }, [paso]);
-
-  // El conformador del SMILES actual, con una espera corta: dibujar en Ketcher
-  // y volver no dispara un cálculo por cada trazo. Oculto, no calcula: lo pide
-  // al mostrarse. Una molécula ya levantada no vuelve a levantarse al volver.
-  useEffect(() => {
-    const limpio = smiles.trim();
-    if (!limpio) {
+  // Antes de pintar, y el primero: los demás efectos cuentan con él.
+  useLayoutEffect(() => {
+    const lienzo = lienzoRef.current;
+    if (!lienzo) return;
+    const m = new MotorDeElevacion(lienzo, {
+      alCambiar: setEstado,
+      alSenalar: (atomo, x, y) => {
+        setSenalado(atomo);
+        // La posición no pasa por React: cambia en cada fotograma.
+        if (atomo === null) return;
+        sitioDeEtiqueta.current = `translate(${Math.round(x + 16)}px, ${Math.round(y - 30)}px)`;
+        if (etiquetaRef.current) etiquetaRef.current.style.transform = sitioDeEtiqueta.current;
+      },
+      // El papel se retira cuando la molécula ya está casi encima del dibujo: antes, se verían las dos.
+      alPosar: (altura) => { if (papelRef.current) papelRef.current.style.opacity = String(Math.min(1, altura / 0.22)); },
+    });
+    motor.current = m;
+    return () => {
+      m.destruir();
+      motor.current = null;
       cargadoPara.current = null;
       smilesMostrado.current = null;
-      datos.current = null;
-      setCarga({ tipo: "vacio" });
-      return;
-    }
+    };
+  }, []);
+
+  // Al abrirse: el lienzo mide su caja y el dibujo de Ketcher se coloca en ella, antes de enseñar nada.
+  const abierto = useRef(false);
+  useLayoutEffect(() => {
+    if (!activo) { abierto.current = false; return; }
+    if (leyendoDibujo) return;
+    const m = motor.current, caja = cajaRef.current, lienzo = lienzoRef.current;
+    if (!m || !caja || !lienzo) return;
+    m.medir();
+    const de = caja.getBoundingClientRect(), a = lienzo.getBoundingClientRect();
+    const dx = a.left - de.left, dy = a.top - de.top;
+    m.ponerDibujo(dibujo ? { ...dibujo, atomos: dibujo.atomos.map((x) => ({ ...x, x: x.x - dx, y: x.y - dy })) } : null);
+    if (smilesMostrado.current === smiles.trim()) m.levantar();
+    // `smiles` no: si cambia con el visor abierto, el efecto de abajo se encarga.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activo, dibujo, leyendoDibujo]);
+
+  // El conformador del SMILES actual. Oculto no calcula: lo pide al mostrarse. Una molécula ya levantada no se recalcula.
+  const vistaPedida = useRef(vista);
+  useEffect(() => {
+    const limpio = smiles.trim();
+    const olvidar = () => {
+      cargadoPara.current = null;
+      smilesMostrado.current = null;
+      motor.current?.ponerModelo(null, false);
+      setModelo(null);
+    };
+    // La molécula anterior se retira en cuanto deja de ser la del campo, también oculto: al abrir no se la ve pasar.
+    if (smilesMostrado.current !== null && smilesMostrado.current !== limpio) olvidar();
+    if (!limpio || !activo || leyendoDibujo) { setCalculando(false); return; }
+    const reciente = !abierto.current || vistaPedida.current !== opciones.vista;
+    abierto.current = true;
+    vistaPedida.current = opciones.vista ?? "escrita";
     const clave = `${opciones.vista}|${opciones.preparacion?.ph ?? ""}|${opciones.preparacion?.tautomero ?? ""}|${limpio}|${opciones.molfile ?? ""}`;
-    if (cargadoPara.current === clave) return;
-    if (!activo) return;
-    const mostrar = (modelo: ModeloElevacion) => {
-      datos.current = { modelo, escena: prepararEscena(modelo) };
+    setFallo(null);
+    if (cargadoPara.current === clave) { setCalculando(false); return; }
+    const mostrar = (nuevo: ModeloElevacion) => {
       // Una respuesta provisional no cuenta como cargada: si el efecto se repite, se completa.
-      if (!modelo.abstencion_provisional) cargadoPara.current = clave;
-      const a = anim.current;
-      if (smilesMostrado.current !== limpio) {
-        a.R = multiplicar(rotX(0.35), IDENTIDAD);
-        // Sin levantar, la vista empieza ya en 3D: no se anima un paso que el dibujo no sostiene.
-        a.s = modelo.fiel ? 0 : 1;
-        a.meta = 1;
-      } else if (!modelo.fiel) {
-        a.s = a.meta = 1;
-      }
+      if (!nuevo.abstencion_provisional) cargadoPara.current = clave;
+      motor.current?.ponerModelo(nuevo, smilesMostrado.current === limpio);
       smilesMostrado.current = limpio;
-      setCarga({ tipo: "listo", modelo });
+      setModelo(nuevo);
     };
     const enCache = modeloDelEditorEnCache(limpio, opciones);
     if (enCache) {
+      setCalculando(false);
       mostrar(enCache);
       return;
     }
     const control = new AbortController();
-    setCarga({ tipo: "cargando" });
+    setCalculando(true);
     // «Escrita» por etapas: una semilla enseguida y las tres después. «Se acoplará»
     // es un solo conformador y llega de una vez.
     const pedir = async () => {
@@ -178,242 +187,171 @@ export default function VisorElevacionEditor({ smiles, activo, onSwitchViewer, p
         mostrar(rapido);
       }
       const completo = await elevacionDelEditor(limpio, control.signal, opciones);
-      if (!control.signal.aborted) mostrar(completo);
+      if (control.signal.aborted) return;
+      mostrar(completo);
+      setCalculando(false);
     };
     const espera = setTimeout(() => {
       pedir().catch((error) => {
         if (control.signal.aborted) return;
-        if (datos.current && smilesMostrado.current === limpio) return; // queda lo provisional a la vista
-        datos.current = null;
-        setCarga({ tipo: "error", detalle: error instanceof ErrorDeElevacion ? presentError(error, t) : String(error) });
+        setCalculando(false);
+        // Falló el cálculo completo de lo que ya se ve en provisional: se queda, y sigue diciendo que lo es.
+        if (opciones.vista !== "acoplada" && smilesMostrado.current === limpio) return;
+        olvidar();
+        setFallo(error instanceof ErrorDeElevacion ? presentError(error, t) : String(error));
       });
-    }, ESPERA_MS);
+    }, reciente ? 0 : ESPERA_MS);
     return () => { clearTimeout(espera); control.abort(); };
-  }, [smiles, activo, opciones, t]);
+  }, [smiles, activo, opciones, leyendoDibujo, t]);
 
-  useEffect(() => {
-    if (carga.tipo !== "listo") return;
-    dibujar();
-    arrancar();
-  }, [carga, dibujar, arrancar]);
-
-  useEffect(() => { if (girando) arrancar(); }, [girando, arrancar]);
-
-  // Oculto por la pestaña (display:none) o fuera de pantalla: se para.
+  // Oculto por la pestaña (display:none) o fuera de pantalla: no se pinta.
   useEffect(() => {
     const caja = cajaRef.current;
     if (!caja || typeof IntersectionObserver === "undefined") return;
-    const observador = new IntersectionObserver(([entrada]) => {
-      anim.current.visible = entrada.isIntersecting;
-      if (entrada.isIntersecting) arrancar();
-    });
+    const observador = new IntersectionObserver((entradas) => motor.current?.ponerVisible(entradas[entradas.length - 1].isIntersecting));
     observador.observe(caja);
     return () => observador.disconnect();
-  }, [arrancar]);
-
-  useEffect(() => () => {
-    if (anim.current.frame) cancelAnimationFrame(anim.current.frame);
-    anim.current.frame = 0;
   }, []);
 
-  const alPresionar = (e: React.PointerEvent) => {
-    if (carga.tipo !== "listo") return;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    anim.current.arrastre = { x: e.clientX, y: e.clientY };
-    anim.current.meta = 1;
-    arrancar();
-  };
-  const alMover = (e: React.PointerEvent) => {
-    const a = anim.current;
-    if (!a.arrastre) return;
-    const dx = e.clientX - a.arrastre.x, dy = e.clientY - a.arrastre.y;
-    a.arrastre = { x: e.clientX, y: e.clientY };
-    a.R = multiplicar(multiplicar(rotY(dx * 0.01), rotX(dy * 0.01)), a.R);
-    if (a.s >= a.meta) dibujar();
-    else arrancar();
-  };
-  const alSoltar = () => {
-    anim.current.arrastre = null;
-    if (girandoRef.current) arrancar();
-  };
+  /** Se posa sobre el dibujo y entonces se ve Ketcher: es la misma imagen, así que no hay salto. */
+  const volver = useCallback(() => {
+    const m = motor.current;
+    const salir = () => {
+      setSaliendo(false);
+      onSwitchViewer();
+      if (papelRef.current) papelRef.current.style.opacity = "";
+    };
+    onSalir?.();
+    if (!m || !modelo || !m.anclado) { salir(); return; }
+    setSaliendo(true);
+    m.posar(salir);
+  }, [modelo, onSalir, onSwitchViewer]);
 
-  /** Vuelve al dibujo plano; girar o arrastrar lo levanta otra vez. */
-  const aPlano = () => {
-    anim.current.meta = 0;
-    setGirando(false);
-    arrancar();
-  };
+  const leerNota = useCallback((atomos: readonly number[], color: string) => setNotaLeida({ atomos, color }), []);
+  // Antes de tener la geometría, los elementos son los del dibujo: la barra no espera al cálculo.
+  const elementos = useMemo(() => elementosDe(modelo?.atomos ?? dibujo?.atomos ?? []), [modelo, dibujo]);
+  const elemento = elementoMirado ?? elementoFijado;
+  useEffect(() => {
+    const m = motor.current;
+    if (!m) return;
+    // Lo que se está señalando manda sobre lo que se dejó marcado: primero la nota, luego el elemento.
+    if (notaLeida.atomos.length) m.resaltar(notaLeida.atomos, notaLeida.color);
+    else m.resaltar(modelo && elemento ? elementos.find((e) => e.simbolo === elemento)?.indices ?? [] : [], "#167782");
+  }, [notaLeida, elemento, elementos, modelo]);
+  const marcas = useMemo(() => (modelo ? marcasDelModelo(modelo) : []), [modelo]);
+  useEffect(() => { motor.current?.ponerMarcas(marcas); }, [marcas]);
+  useEffect(() => { motor.current?.ponerCapas({ marcas: verMarcas, numeros }); }, [verMarcas, numeros]);
+  useEffect(() => { motor.current?.ponerModo(modo); }, [modo]);
 
-  const alternarGiro = () => {
-    if (!girando) anim.current.meta = 1;
-    setGirando(!girando);
-  };
+  const fuente = useMemo(() => (modelo ? fuenteDelModelo(modelo, t, locale) : null), [modelo, t, locale]);
+  const notas = useMemo(() => {
+    const todas = modelo ? notasDelModelo(modelo, t, locale) : [];
+    // Si el cálculo completo falló, la nota provisional sigue, pero nada gira esperando.
+    return calculando ? todas : todas.map((n) => (n.tono === "espera" ? { ...n, tono: "aviso" as const } : n));
+  }, [modelo, calculando, t, locale]);
+  const espera = (calculando && !modelo?.abstencion_provisional) || (leyendoDibujo && !modelo)
+    ? (vista === "acoplada" ? t("el_cargando_acoplada") : t("el_cargando"))
+    : null;
+  const atomo = modelo && senalado !== null ? modelo.atomos[senalado] : undefined;
+  const moviendo = estado.giro !== "no";
+  // Mientras no haya nada propio que enseñar, lo que se ve es el dibujo de Ketcher.
+  const cubierto = modelo !== null || fallo !== null || vacio || (!dibujo && !leyendoDibujo);
 
-  const modelo = carga.tipo === "listo" ? carga.modelo : null;
-  const especie = modelo?.especie_acoplada;
-  const nombre = (i: number) => (modelo ? `${modelo.atomos[i]?.elemento ?? "?"}${i + 1}` : "");
-  const carga_ = (c: number) => (c > 0 ? `+${c}` : c < 0 ? `−${-c}` : "0");
-  const orden = (o: number) => (o === 1.5 ? t("el_orden_aromatico") : String(o));
-  // Lo que la preparación cambió, una línea por átomo o enlace.
-  const lineasDeCambio = especie
-    ? [
-        ...especie.cambios.atomos.map((c) => t("el_cambio_atomo", {
-          atomo: nombre(c.atomo), carga_antes: carga_(c.carga[0]), carga_despues: carga_(c.carga[1]),
-          h_antes: String(c.hidrogenos[0]), h_despues: String(c.hidrogenos[1]),
-        })),
-        ...especie.cambios.enlaces.map((c) => t("el_cambio_enlace", {
-          a: nombre(c.a), b: nombre(c.b), antes: orden(c.orden[0]), despues: orden(c.orden[1]),
-        })),
-        ...(especie.estereo.sin_declarar.length
-          ? [t("el_estereo_fijada", { atomos: especie.estereo.sin_declarar.map(nombre).join(", ") })] : []),
-        ...(especie.contraiones.length ? [t("el_contraiones", { lista: especie.contraiones.join(", ") })] : []),
-        ...(especie.aviso_de_ph ? [especie.aviso_de_ph] : []),
-      ]
-    : [];
-  const sinCambios = especie && !especie.cambios.atomos.length && !especie.cambios.enlaces.length;
-  const atomos = (indices: number[]) => indices.map(nombre).join(", ");
-  const textoDeDetector = (d: NonNullable<ModeloElevacion["detectores"]>[number]) => {
-    if (d.tipo === "ojiva") return t("el_det_ojiva", { nombre: d.nombre, atomos: atomos(d.atomos) });
-    if (d.tipo === "pains") return t("el_det_pains", { nombre: d.nombre, atomos: atomos(d.atomos) });
-    // Un motivo nuevo del backend sin texto propio se dice con el suyo.
-    const clave = `el_det_${d.codigo}`;
-    const texto = t(clave, { atomos: atomos(d.atomos) });
-    return texto === clave ? `${d.nombre} (${atomos(d.atomos)})` : texto;
+  const alternarGiro = useCallback(() => motor.current?.ponerGiro(!moviendo), [moviendo]);
+  const alternarAltura = useCallback(() => (estado.levantada ? motor.current?.posar() : motor.current?.levantar()), [estado.levantada]);
+  const centrar = useCallback(() => motor.current?.centrar(), []);
+  const alternarNumeros = useCallback(() => setNumeros((v) => !v), []);
+  const alternarMarcas = useCallback(() => setVerMarcas((v) => !v), []);
+  const fijarElemento = useCallback((simbolo: string) => setElementoFijado((v) => (v === simbolo ? null : simbolo)), []);
+  const explicacionDelZoom = useExplicacion({ titulo: t("el_zoom"), detalle: t("el_zoom_detalle"), atajo: t("el_tecla_ctrl_rueda") }, "abajo");
+
+  const alTeclear = (e: React.KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || saliendo) return;
+    if (e.key === "Escape") volver();
+    else if (!modelo) return;
+    else if (e.key === "p" || e.key === "P") alternarAltura();
+    else if (e.key === "n" || e.key === "N") alternarNumeros();
+    else if (e.key === "m" || e.key === "M") alternarMarcas();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
   };
-  const deltaE = modelo?.conformador?.delta_e_kcal_mol;
-  const geometria = modelo?.geometria;
-  // Lo que el modelo implica, una línea cada cosa.
-  const notas = modelo
-    ? [
-        ...(modelo.abstencion_provisional ? [t("el_provisional")] : []),
-        ...(modelo.dibujo?.motivo ? [t("el_dibujo_rdkit")] : []),
-        ...(modelo.detectores ?? []).map(textoDeDetector),
-        ...(geometria?.plana ? [t("el_plana", { espesor: formatoDeNumero(geometria.espesor_A ?? 0, locale) })] : []),
-        ...(geometria?.macrociclos.length ? [t("el_macrociclo", { tamanos: geometria.macrociclos.join(", ") })] : []),
-        ...(geometria?.anillos_rigidos_grandes.length
-          ? [t("el_anillo_rigido", { tamanos: geometria.anillos_rigidos_grandes.join(", ") })] : []),
-        ...(vista === "escrita" && typeof deltaE === "number"
-          ? [t(deltaE > DELTA_E_AVISO ? "el_delta_e_alto" : "el_delta_e", {
-              valor: formatoDeNumero(deltaE, locale), campo: modelo.conformador?.campo_de_fuerza ?? "",
-            })]
-          : []),
-      ]
-    : [];
 
   return (
     <div
       ref={cajaRef}
-      className={activo ? "absolute inset-0 z-10 flex flex-col bg-white" : "hidden"}
+      className={activo ? "absolute inset-0 z-10 flex flex-col" : "hidden"}
+      style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+      onKeyDown={alTeclear}
       data-testid="visor-elevacion"
     >
-      <div className="flex items-start justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface-panel)] px-3 py-2">
-        <p className="text-xs leading-5 text-[var(--text-secondary)]">
-          {vista === "acoplada" ? (
-            <>
-              <strong className="font-semibold text-[var(--text)]">{t("el_acoplada_titulo")}</strong>{" "}
-              {especie && t("el_acoplada_nota", {
-                ph: especie.ph === null ? "—" : formatoDeNumero(especie.ph, locale),
-                modo: especie.tautomero.modo === "canonico" ? t("el_tautomero_canonico") : t("el_tautomero_entrada"),
-                semilla: String(especie.conformador.semilla ?? "—"),
-              })}
-            </>
-          ) : (
-            <>
-              <strong className="font-semibold text-[var(--text)]">{t("el_conformador_titulo")}</strong>{" "}
-              {modelo?.conformador
-                ? t("el_conformador_nota", { campo: modelo.conformador.campo_de_fuerza })
-                : t("el_conformador_nota", { campo: "MMFF94" })}
-            </>
-          )}
-          {modelo && !modelo.fiel && <> {t("el_no_fiel_editor")}</>}
-        </p>
-        <div role="group" aria-label={t("el_vista_grupo")} className="flex shrink-0 overflow-hidden rounded-md border border-zinc-300 text-[11px] font-medium">
-          {(["escrita", "acoplada"] as const).map((opcion) => (
-            <button
-              key={opcion}
-              type="button"
-              aria-pressed={vista === opcion}
-              onClick={() => setVista(opcion)}
-              className={vista === opcion ? "button-primary px-2 py-1" : "bg-[var(--surface-raised)] px-2 py-1 text-[var(--text-secondary)] hover:bg-[var(--surface-panel)]"}
-            >
-              {opcion === "escrita" ? t("el_vista_escrita") : t("el_vista_acoplada")}
-            </button>
-          ))}
+      <div
+        className={`relative z-20 flex h-9 shrink-0 items-center overflow-x-auto bg-white px-[22px] text-[#333333] [scrollbar-width:none] motion-reduce:animate-none animate-visor-aparece transition-opacity duration-200 ${SOMBRA_KETCHER} ${saliendo ? "opacity-0" : ""}`}
+      >
+        <div role="group" aria-label={t("el_vista_grupo")} className="flex shrink-0 gap-0.5">
+          <BotonDeTexto pulsado={vista === "escrita"} onClick={() => setVista("escrita")} explicacion={{ titulo: t("el_vista_escrita"), detalle: t("el_vista_escrita_detalle") }}>
+            {t("el_vista_escrita")}
+          </BotonDeTexto>
+          <BotonDeTexto pulsado={vista === "acoplada"} onClick={() => setVista("acoplada")} explicacion={{ titulo: t("el_vista_acoplada"), detalle: t("el_vista_acoplada_detalle") }}>
+            {t("el_vista_acoplada")}
+          </BotonDeTexto>
+        </div>
+        <div role="group" aria-label={t("el_zoom")} className="ml-auto flex shrink-0 items-center pl-4">
+          <BotonDeBarra icono="alejar" lado="abajo" onClick={() => motor.current?.acercar(1 / 1.2)} disabled={!modelo} explicacion={{ titulo: t("el_alejar"), detalle: t("el_alejar_detalle"), atajo: "−" }} />
+          <button
+            type="button"
+            aria-disabled={!modelo || undefined}
+            aria-label={`${t("el_zoom")}: ${estado.zoom} %`}
+            onClick={() => motor.current?.acercar(100 / estado.zoom)}
+            className={`h-7 w-12 shrink-0 rounded-[4px] text-center text-[14px] font-bold leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#167782] ${modelo ? "cursor-pointer hover:text-[#188794]" : "cursor-not-allowed opacity-40"}`}
+            {...explicacionDelZoom}
+          >
+            {estado.zoom}%
+          </button>
+          <BotonDeBarra icono="acercar" lado="abajo" onClick={() => motor.current?.acercar(1.2)} disabled={!modelo} explicacion={{ titulo: t("el_acercar"), detalle: t("el_acercar_detalle"), atajo: "+" }} />
         </div>
       </div>
-      {vista === "acoplada" && especie && (
-        <ul className="max-h-24 overflow-y-auto border-b border-[var(--border)] bg-[var(--surface-panel)] px-3 py-1.5 text-[11px] leading-5 text-[var(--text)]" data-testid="cambios-de-la-preparacion">
-          {sinCambios && <li>{t("el_sin_cambios")}</li>}
-          {lineasDeCambio.map((linea) => <li key={linea}>{linea}</li>)}
-        </ul>
-      )}
-      {notas.length > 0 && (
-        <ul className="max-h-24 overflow-y-auto border-b border-[var(--border)] bg-[var(--surface-panel)] px-3 py-1.5 text-[11px] leading-5 text-[var(--text-secondary)]" data-testid="notas-del-modelo">
-          {notas.map((linea) => <li key={linea}>{linea}</li>)}
-        </ul>
-      )}
-      <div
-        className="relative min-h-0 flex-1 touch-none select-none"
-        style={{ cursor: modelo ? "grab" : "default" }}
-        onPointerDown={alPresionar}
-        onPointerMove={alMover}
-        onPointerUp={alSoltar}
-        onPointerCancel={alSoltar}
-      >
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${modelo?.lienzo ?? 300} ${modelo?.lienzo ?? 300}`}
-          className="absolute inset-0 size-full"
-          preserveAspectRatio="xMidYMid meet"
-          role="img"
-          aria-label={t("el_conformador_titulo")}
-          style={{ display: modelo ? "block" : "none" }}
+      <div className="relative min-h-0 flex-1 select-none">
+        {/* El papel va aparte del lienzo: aparece y se retira sobre Ketcher sin repintar la molécula. */}
+        <div
+          ref={papelRef}
+          aria-hidden="true"
+          className={`absolute inset-0 bg-[#fcfcfc] ${cubierto ? "animate-visor-aparece motion-reduce:animate-none" : "opacity-0"}`}
         />
-        {carga.tipo !== "listo" && (
-          <div className="absolute inset-0 flex items-center justify-center bg-[var(--surface-panel)] p-8 text-center text-sm text-[var(--text-secondary)]">
-            {carga.tipo === "cargando" && (
-              <span className="flex items-center gap-3">
-                <span className="size-4 animate-spin rounded-full border-2 border-zinc-300 border-t-transparent" />
-                {vista === "acoplada" ? t("el_cargando_acoplada") : t("el_cargando")}
-              </span>
-            )}
-            {carga.tipo === "vacio" && t("el_vacio")}
-            {carga.tipo === "error" && t("el_error", { detalle: carga.detalle })}
+        <canvas
+          ref={lienzoRef}
+          tabIndex={modelo ? 0 : -1}
+          role="img"
+          aria-label={t("el_lienzo")}
+          className={`absolute inset-0 size-full touch-none outline-none focus-visible:shadow-[inset_0_0_0_2px_#167782] ${!modelo ? "" : modo === "mover" ? "cursor-move" : "cursor-grab"}`}
+        />
+        {atomo && modelo && senalado !== null && (
+          <div
+            ref={(el) => { etiquetaRef.current = el; if (el) el.style.transform = sitioDeEtiqueta.current; }}
+            aria-hidden="true"
+            className={`pointer-events-none absolute left-0 top-0 whitespace-nowrap rounded-[3px] bg-white px-2 py-1 text-[12px] leading-4 text-[#333333] ${SOMBRA_KETCHER}`}
+          >
+            <strong className="font-bold">{nombreDeAtomo(modelo, senalado)}</strong> {rotuloEnTexto(atomo)}
+            {notas.filter((n) => n.atomos.includes(senalado)).map((n) => <span key={n.id}> · {n.corta}</span>)}
           </div>
         )}
-        {modelo && (
-          <p className="pointer-events-none absolute left-3 top-3 font-mono text-[10px] uppercase tracking-[0.1em] bg-[var(--surface-panel)] text-[var(--text-secondary)]">
-            {t("el_arrastrar")}
+        {!modelo && (vacio || fallo) && (
+          <p role={fallo ? "alert" : undefined} className="absolute inset-0 flex items-center justify-center p-8 text-center text-[13px] leading-5 text-[#585858]">
+            {fallo && !vacio ? t("el_error", { detalle: fallo }) : t("el_vacio")}
           </p>
         )}
-        {modelo && (
-          <p className="pointer-events-none absolute right-3 top-3 font-mono text-[10px] bg-[var(--surface-panel)] text-[var(--text-secondary)]">
-            {t("el_ajuste", { px: formatoDeNumero(modelo.desajuste_px, locale), lienzo: String(modelo.lienzo) })}
-          </p>
-        )}
+        <BarraDeHerramientas
+          listo={modelo !== null} saliendo={saliendo} modo={modo} onModo={setModo}
+          girando={moviendo} onGiro={alternarGiro} levantada={estado.levantada} onAltura={alternarAltura} onCentrar={centrar}
+          numeros={numeros} onNumeros={alternarNumeros} marcas={verMarcas} hayMarcas={marcas.length > 0} onMarcas={alternarMarcas}
+        />
+        <BarraDeElementos elementos={elementos} fijado={elementoFijado} saliendo={saliendo} onMirar={setElementoMirado} onFijar={fijarElemento} />
+        <BarraDeNotas fuente={fuente} notas={notas} espera={espera} saliendo={saliendo} senalado={senalado} onResaltar={leerNota} />
       </div>
-      <div className="pointer-events-auto absolute bottom-3 right-3 z-10 flex items-center gap-2">
-        {modelo && (
-          <>
-            <button type="button" className={VIEWER_LABEL_BUTTON_CLASS} onClick={alternarGiro} aria-pressed={girando}>
-              {girando ? <Pause size={12} /> : <Play size={12} />}
-              {girando ? t("el_pausar") : t("el_girar")}
-            </button>
-            <button type="button" className={VIEWER_LABEL_BUTTON_CLASS} onClick={aPlano}>
-              <RotateCcw size={12} />
-              {t("el_plano")}
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          onClick={onSwitchViewer}
-          className={VIEWER_SWITCH_BUTTON_CLASS}
-          title={t("pr_viewer_switch_to", { viewer: "Ketcher" })}
-        >
-          {t("pr_viewer_switch_label", { viewer: "Ketcher" })}
-        </button>
-      </div>
+      <BotonDelVisor
+        activo={!saliendo} top={boton.top} right={boton.right} onClick={volver} aria-label={t("el_volver")}
+        explicacion={{ titulo: t("el_volver"), detalle: t("el_volver_detalle"), atajo: "Esc" }}
+      />
     </div>
   );
 }

@@ -147,6 +147,10 @@ ninguna lo mejora sin pagar en otra cosa, porque parecerse al dibujo y ser estab
 objetivos opuestos en una molécula flexible. Con xTB-ALPB, la energía declarada baja a 0,69
 veces la de MMFF, pero no invierte el problema.
 
+En el editor se presenta como **«2.5D»** (decisión del propietario, 2026-12-29): es el dibujo levantado, no un visor de
+estructuras. Lo pinta `frontend/lib/elevacionMotor.ts` en un `<canvas>`, fuera de React, y el bucle se para cuando nada
+se mueve. No lo devuelvas a un giro perpetuo: abierto y sin tocar gastaba un núcleo entero.
+
 ### Lo que MolDesign NO es
 
 - **No corre dinámica molecular ni FEP.** Ver la sección siguiente.

@@ -66,6 +66,10 @@
   --animate-campana: campana 0.8s ease-in-out 1;
   --animate-aviso-entra: aviso-entra 180ms ease-out 1;
   --animate-aviso-tiempo: aviso-tiempo var(--aviso-duracion, 6s) linear 1 forwards;
+  --animate-visor-aparece: visor-aparece 140ms ease-out 1;
+  --animate-visor-izquierda: visor-izquierda 280ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+  --animate-visor-derecha: visor-derecha 280ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+  --animate-visor-abajo: visor-abajo 280ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
 }
 
 @keyframes campana {
@@ -87,6 +91,19 @@
   to { transform: scaleX(0); }
 }
 
+/* Visor 2.5D del editor: el papel aparece sobre Ketcher mientras la molécula ya se levanta. */
+@keyframes visor-aparece {
+  from { opacity: 0; }
+}
+@keyframes visor-izquierda {
+  from { opacity: 0; transform: translateX(-52px); }
+}
+@keyframes visor-derecha {
+  from { opacity: 0; transform: translateX(52px); }
+}
+@keyframes visor-abajo {
+  from { opacity: 0; transform: translateY(44px); }
+}
 @keyframes giro {
   to { transform: rotate(360deg); }
 }
@@ -350,6 +367,34 @@ html:has([data-keep-alive="/evaluation"][aria-hidden="false"]) body {
     flex-shrink: 0;
     min-width: max-content;
   }
+}
+
+/* ── Ketcher y su visor 2.5D ─────────────────────────────────────
+ * Al abrir el visor, las barras de Ketcher se van cada una por su lado y las del visor entran por
+ * el mismo sitio; al cerrarlo, al revés. Sólo se transforman: Ketcher no cambia de tamaño ni
+ * recoloca su dibujo, que es de donde se levanta la molécula. Ocultas no reciben el tabulador. */
+.ketcher-wrapper [class*="App-module_top"],
+.ketcher-wrapper [class*="App-module_left"],
+.ketcher-wrapper [class*="App-module_right"],
+.ketcher-wrapper [class*="App-module_bottom"] {
+  transition: transform 260ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 200ms ease-out, visibility 0s;
+}
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_top"],
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_left"],
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_right"],
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_bottom"] {
+  opacity: 0;
+  visibility: hidden;
+  transition: transform 220ms ease-in, opacity 200ms ease-in, visibility 0s 220ms;
+}
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_left"] { transform: translateX(-52px); }
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_right"] { transform: translateX(52px); }
+[data-visor25d="abierto"] .ketcher-wrapper [class*="App-module_bottom"] { transform: translateY(44px); }
+@media (prefers-reduced-motion: reduce) {
+  .ketcher-wrapper [class*="App-module_top"],
+  .ketcher-wrapper [class*="App-module_left"],
+  .ketcher-wrapper [class*="App-module_right"],
+  .ketcher-wrapper [class*="App-module_bottom"] { transition: none !important; }
 }
 
 /* ── 3D Viewer ──────────────────────────────────────────────────── */

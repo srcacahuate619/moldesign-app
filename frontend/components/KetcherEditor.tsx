@@ -5,6 +5,10 @@ import { useLanguage } from "@/context/LanguageContext";
 import dynamic from "next/dynamic";
 import { useCallback, useRef, useState, useEffect } from "react";
 import type { PreparacionDeLaCorrida } from "../lib/elevacion";
+import type { DibujoDeKetcher } from "../lib/elevacionEscena";
+import { Explicaciones } from "./elevacion/Explicaciones";
+import { BotonDelVisor } from "./elevacion/ketcherControles";
+import type { LectorDelDibujo } from "./KetcherEditorInner";
 
 const VisorElevacionEditor = dynamic(() => import("./elevacion/VisorElevacionEditor"), { ssr: false });
 
@@ -33,7 +37,7 @@ type Props = {
   initialSmiles?: string;
   height?: number | string;
   showSmilesInput?: boolean;
-  /** pH y tautómero de la corrida que se va a lanzar: la vista «Se acoplará» del visor 3D prepara con ellos. */
+  /** pH y tautómero de la corrida que se va a lanzar: la vista «Se acoplará» del visor 2.5D prepara con ellos. */
   preparacion?: PreparacionDeLaCorrida;
 };
 
@@ -42,16 +46,20 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
   const [textSmiles, setTextSmiles] = useState(initialSmiles || "");
   const [ketcherError, setKetcherError] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
-  // Ketcher es el editor; la elevación 3D es una vista alternativa, como Web3D
+  // Ketcher es el editor; el visor 2.5D es una vista alternativa, como Web3D
   // frente a Mol*. Se alterna con el botón de la esquina.
   const [vista, setVista] = useState<"ketcher" | "elevacion">("ketcher");
   // El visor se monta al primer uso y después sólo se oculta: volver a él no lo reinicia.
   const [visorUsado, setVisorUsado] = useState(false);
   // El dibujo de Ketcher se lee al abrir el visor: el levantamiento parte de él.
-  const leerDibujo = useRef<(() => Promise<string | null>) | null>(null);
-  const [molfile, setMolfile] = useState<string | null>(null);
+  const lector = useRef<LectorDelDibujo | null>(null);
+  const [dibujo, setDibujo] = useState<{ molfile: string | null; enPantalla: DibujoDeKetcher | null; leyendo: boolean }>(
+    { molfile: null, enPantalla: null, leyendo: false },
+  );
+  // Las barras de Ketcher se apartan mientras el visor está abierto, y vuelven en cuanto empieza a cerrarse.
+  const [visorAbierto, setVisorAbierto] = useState(false);
   const editorBoxRef = useRef<HTMLDivElement>(null);
-  // Acoplamos el botón 3D al borde superior de la barra derecha de Ketcher (misma filosofía
+  // Acoplamos el botón 2.5D al borde superior de la barra derecha de Ketcher (misma filosofía
   // que los botones nativos acoplados a `.msp-viewport-controls-buttons` en Mol*).
   const [ketcherDock, setKetcherDock] = useState<{ top: number; right: number }>({ top: 56, right: 54 });
 
@@ -59,26 +67,30 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
     const box = editorBoxRef.current;
     if (!box || vista !== "ketcher") return;
 
+    // Con `offset*` y no con la caja en pantalla: al volver del visor las barras llegan deslizándose, y a media
+    // transición la caja da un sitio que no es el suyo. `offset*` no ve las transformaciones.
+    const sitio = (el: HTMLElement) => {
+      let top = 0, left = 0;
+      for (let e: HTMLElement | null = el; e && e !== box; e = e.offsetParent as HTMLElement | null) {
+        top += e.offsetTop;
+        left += e.offsetLeft;
+      }
+      return { top, left };
+    };
     const measure = () => {
-      const boxRect = box.getBoundingClientRect();
-      if (boxRect.width === 0 || boxRect.height === 0) return;
+      if (!box.clientWidth || !box.clientHeight) return;
       const rightBar = box.querySelector<HTMLElement>('[class*="RightToolbar-module_root"]');
-      if (rightBar) {
-        const r = rightBar.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) {
-          const top = Math.max(44, Math.round(r.top - boxRect.top));
-          const right = Math.max(46, Math.round(boxRect.right - r.left + 8));
-          setKetcherDock((prev) => (prev.top === top && prev.right === right ? prev : { top, right }));
-          return;
-        }
+      if (rightBar && rightBar.offsetWidth > 0 && rightBar.offsetHeight > 0) {
+        const r = sitio(rightBar);
+        const top = Math.max(44, r.top);
+        const right = Math.max(46, box.clientWidth - r.left + 8);
+        setKetcherDock((prev) => (prev.top === top && prev.right === right ? prev : { top, right }));
+        return;
       }
       const topBar = box.querySelector<HTMLElement>('[class*="TopToolbar"], header');
-      if (topBar) {
-        const t = topBar.getBoundingClientRect();
-        if (t.height > 0) {
-          const top = Math.max(44, Math.round(t.bottom - boxRect.top + 10));
-          setKetcherDock((prev) => (prev.top === top ? prev : { top, right: 54 }));
-        }
+      if (topBar && topBar.offsetHeight > 0) {
+        const top = Math.max(44, sitio(topBar).top + topBar.offsetHeight + 10);
+        setKetcherDock((prev) => (prev.top === top ? prev : { top, right: 54 }));
       }
     };
 
@@ -97,14 +109,19 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
   const abrirVisor = useCallback(async () => {
     setVisorUsado(true);
     setVista("elevacion");
-    const leido = leerDibujo.current ? await leerDibujo.current() : null;
-    setMolfile(leido);
+    setVisorAbierto(true);
+    // Dónde está cada átomo se lee ya; el molfile lo escribe Indigo y tarda. El visor espera a los dos.
+    const caja = editorBoxRef.current;
+    const enPantalla = caja ? lector.current?.enPantalla(caja) ?? null : null;
+    setDibujo((previo) => ({ molfile: previo.molfile, enPantalla, leyendo: true }));
+    const molfile = (await lector.current?.molfile()) ?? null;
+    setDibujo({ molfile, enPantalla, leyendo: false });
   }, []);
 
   useEffect(() => {
     if (initialSmiles !== undefined && initialSmiles !== textSmiles) {
       setTextSmiles(initialSmiles);
-      setMolfile(null);
+      setDibujo((previo) => (previo.leyendo ? previo : { molfile: null, enPantalla: null, leyendo: false }));
     }
   }, [initialSmiles, textSmiles]);
 
@@ -140,62 +157,44 @@ export function KetcherEditor({ caseId, onSmilesChange, initialSmiles, height = 
             </div>
           </div>
         ) : (
-          // `isolate`: el visor 3D y su botón se apilan sólo dentro del editor.
+          // `isolate`: el visor 2.5D y su botón se apilan sólo dentro del editor.
           // Sin él, su z-index competía con la cabecera fija del caso
           // (Evaluación / Informe, `sticky z-20`) y la tapaba al desplazar.
-          <div ref={editorBoxRef} className="relative isolate rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white">
-            {/* Ketcher sigue montado bajo el visor 3D: volver no lo reinicia ni pierde el dibujo. */}
+          <div ref={editorBoxRef} data-visor25d={visorAbierto ? "abierto" : undefined} className="relative isolate rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white">
+            <Explicaciones>
+            {/* Ketcher sigue montado bajo el visor 2.5D: volver no lo reinicia ni pierde el dibujo. */}
             <KetcherEditorInner
               caseId={caseId}
               requestedSmiles={initialSmiles}
               initialSmiles={textSmiles}
               onSmilesChange={handleKetcherSmiles}
               height={height}
-              onLectorDelDibujo={(leer) => { leerDibujo.current = leer; }}
+              onLectorDelDibujo={(nuevo) => { lector.current = nuevo; }}
             />
             {visorUsado && (
               <VisorElevacionEditor
                 smiles={textSmiles}
                 activo={vista === "elevacion"}
                 preparacion={preparacion}
-                molfile={molfile}
+                molfile={dibujo.molfile}
+                dibujo={dibujo.enPantalla}
+                leyendoDibujo={dibujo.leyendo}
+                boton={ketcherDock}
+                onSalir={() => setVisorAbierto(false)}
                 onSwitchViewer={() => setVista("ketcher")}
               />
             )}
             {vista === "ketcher" && (
-              <div
-                className="pointer-events-auto absolute z-10"
-                style={{ top: `${ketcherDock.top}px`, right: `${ketcherDock.right}px` }}
-              >
-                <button
-                  type="button"
-                  onClick={() => { void abrirVisor(); }}
-                  aria-label={t("pr_viewer_switch_label", { viewer: "3D" })}
-                  title={t("pr_viewer_switch_to", { viewer: "3D" })}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-[4px] border border-[#e6eaef] bg-white text-[#333333] shadow-[0_2px_5px_rgba(103,104,132,0.18)] transition-colors hover:bg-[#eff2f5] hover:text-[#188794] active:bg-[#e1f1f3] active:text-[#167782] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#188794]"
-                >
-                  {/* Cubo isométrico + ejes con el mismo trazo limpio que los iconos nativos de Ketcher. */}
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M12 2.8 4.5 7.1v8.6L12 20l7.5-4.3V7.1L12 2.8Z" />
-                    <path d="M4.5 7.1 12 11.4l7.5-4.3" />
-                    <path d="M12 11.4V20" />
-                    <circle cx="12" cy="2.8" r="1.2" fill="currentColor" stroke="none" />
-                    <circle cx="4.5" cy="15.7" r="1.2" fill="currentColor" stroke="none" />
-                    <circle cx="19.5" cy="15.7" r="1.2" fill="currentColor" stroke="none" />
-                  </svg>
-                </button>
-              </div>
+              <BotonDelVisor
+                activo={false}
+                top={ketcherDock.top}
+                right={ketcherDock.right}
+                onClick={() => { void abrirVisor(); }}
+                aria-label={t("pr_viewer_switch_label", { viewer: "2.5D" })}
+                explicacion={{ titulo: t("pr_viewer_switch_label", { viewer: "2.5D" }), detalle: t("el_abrir_detalle") }}
+              />
             )}
+            </Explicaciones>
           </div>
         )}
         {showSmilesInput && (
