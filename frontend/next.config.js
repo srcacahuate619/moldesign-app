@@ -68,7 +68,17 @@ const nextConfig = {
     ],
   },
 
-  webpack: (config) => {
+  webpack: (config, { dev }) => {
+    // El export de escritorio se compila sin la caché de disco de webpack.
+    //
+    // EL FALLO QUE ARREGLA (medido el 2026-12-29, Next 16.4.6 en Linux). Con
+    // `.next/cache/webpack` de una compilación anterior, el export llevaba el JS
+    // nuevo y la hoja de estilos VIEJA: una clase de Tailwind recién añadida
+    // estaba en los chunks y no en el CSS, y un `@keyframes` añadido a
+    // `globals.css` tampoco. Nada fallaba: el instalador salía con botones sin
+    // estilo.
+    if (isDesktopBuild && !dev) config.cache = false;
+
     // paper.js (ketcher-core dep) has conditional require() for Node-only
     // modules (jsdom, canvas). In the browser `self` is already `window`,
     // so those branches are never taken at runtime.
