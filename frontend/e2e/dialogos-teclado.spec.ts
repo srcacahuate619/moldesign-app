@@ -9,7 +9,10 @@ const target = {
 };
 
 test.beforeEach(async ({ page }) => {
-  page.setDefaultTimeout(10_000);
+  // Alineado con `expect.timeout` (20 s) de playwright.config.ts: en runners
+  // Windows de 2 vCPU con Edge, el primer clic tras montar Ketcher WASM en
+  // /evaluation puede superar 10 s aunque la acción sea válida.
+  page.setDefaultTimeout(20_000);
   await page.addInitScript(() => {
     localStorage.setItem("moldesign_auth", JSON.stringify({
       token: "token-dialogos", refreshToken: "refresh-dialogos",

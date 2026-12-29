@@ -6,6 +6,9 @@ export default defineConfig({
   // Playwright usa bundles de producción precompilados. Si una transición no
   // aparece en 20 s, es un fallo funcional y no una compilación incremental.
   expect: { timeout: 20_000 },
+  // Un reintento en CI absorbe pausas puntuales de Edge/Ketcher WASM en runners
+  // compartidos de Windows sin ocultar fallos deterministas.
+  retries: process.env.CI ? 1 : 0,
   fullyParallel: false,
   workers: 1,
   reporter: process.env.CI ? "github" : "line",
