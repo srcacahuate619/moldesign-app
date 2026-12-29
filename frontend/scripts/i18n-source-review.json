@@ -833,7 +833,7 @@
     {
       "file": "lib/softwareCatalog.ts",
       "line": 48,
-      "text": "Motor de docking que genera y puntúa poses ligando–receptor. Incluye vina_trace, una copia de Vina 1.2.7 que registra la búsqueda para la escena «Búsqueda» de Molcy.",
+      "text": "Motor de docking que genera y puntúa poses ligando–receptor. En Windows incluye además vina_trace, una copia de Vina 1.2.7 que registra la búsqueda para la escena «Búsqueda» de Molcy.",
       "scope": "",
       "classification": "traducido_al_presentar",
       "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."

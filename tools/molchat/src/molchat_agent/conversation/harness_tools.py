@@ -26,7 +26,15 @@ def pubchem_tool(bridge: MolDesignBridge, client: httpx.AsyncClient) -> Tool:
         try:
             result = await search_compounds(args["name"], client=client, authorize=bridge.authorize_pubchem)
         except PermissionError:
-            return {"status": "permission_denied", "message": "PubChem está desautorizado o sin red."}
+            return {
+                "status": "permission_denied",
+                "message": "PubChem está desautorizado o sin red.",
+                "action_required": (
+                    "NO inventes ni escribas un SMILES de memoria para este compuesto. "
+                    "Pide al usuario autorizar PubChem en Ajustes → Fronteras de red y datos "
+                    "o pegar el SMILES explícito."
+                ),
+            }
         except (PubChemError, BridgeError):
             return {"status": "unavailable", "message": "No se pudo consultar PubChem o verificar el permiso."}
         return {"status": "ok" if result.matches else "not_found", "truncated": result.truncated,
@@ -146,7 +154,12 @@ def create_case_tool(request_case: Callable[[str], Awaitable[dict[str, Any]]]) -
         result = await request_case(args["name"])
         if not isinstance(result, dict) or result.get("status") not in {"created", "exists", "failed", "unknown"}:
             return {"status": "unknown", "message": "No se confirmó el resultado en MolDesign."}
-        return {"status": result["status"], "name": args["name"]}
+        out: dict[str, Any] = {"status": result["status"], "name": args["name"]}
+        if result.get("reason") == "rejected_by_user":
+            out["status"] = "cancelled"
+            out["reason"] = "rejected_by_user"
+            out["message"] = "Acción cancelada por el usuario en MolDesign; no se creó el caso."
+        return out
 
     return Tool("create_case", "Solicita a MolDesign crear un caso nuevo solo si el usuario pidió crearlo explícitamente. "
                 "Cuando el usuario pide usar un caso nombrado, no lo crees: usa la herramienta de la acción solicitada. "
@@ -171,6 +184,9 @@ def load_case_smiles_tool(request_load: Callable[[str, str], Awaitable[dict[str,
         status = result.get("status") if isinstance(result, dict) else "unknown"
         if status not in valid:
             status = "unknown"
+        if isinstance(result, dict) and result.get("reason") == "rejected_by_user":
+            return {"status": "cancelled", "reason": "rejected_by_user", "case_name": case_name, "smiles": smiles,
+                    "message": "Acción cancelada por el usuario en MolDesign; no se modificó el caso."}
         return {"status": status, "case_name": case_name, "smiles": smiles}
 
     schema = {"type": "object", "properties": {
@@ -195,6 +211,9 @@ def assign_case_receptor_tool(request_assign: Callable[[str, str], Awaitable[dic
         status = result.get("status") if isinstance(result, dict) else "unknown"
         if status not in statuses:
             status = "unknown"
+        if isinstance(result, dict) and result.get("reason") == "rejected_by_user":
+            return {"status": "cancelled", "reason": "rejected_by_user", "case_name": case_name, "pdb_id": pdb_id,
+                    "message": "Acción cancelada por el usuario en MolDesign; no se asignó el receptor."}
         return {"status": status, "case_name": case_name, "pdb_id": pdb_id}
     schema = {"type": "object", "properties": {"case_name": {"type": "string", "maxLength": 100},
               "pdb_id": {"type": "string", "maxLength": 64}}, "required": ["case_name", "pdb_id"],
@@ -246,9 +265,22 @@ def evaluation_status_tool(bridge: MolDesignBridge) -> Tool:
         if data["status"] == "SUCCESS" and isinstance(result, dict):
             keep = ("molecule_id", "affinity_kcal", "target_name", "vina_version", "vina_random_seed")
             safe["result"] = {key: result.get(key) for key in keep if result.get(key) is not None}
+            from .explain_evaluation import _calibration as _eval_calibration, _posebusters_summary
+
+            pb_summary = _posebusters_summary(result)
+            if pb_summary:
+                safe["result"]["posebusters"] = pb_summary
             calibration = result.get("target_calibracion")
             if isinstance(calibration, dict):
-                safe["result"]["target_calibracion"] = calibration
+                evaluated_cal = _eval_calibration(result)
+                cal_copy = dict(calibration)
+                if "applies_to_this_run" in evaluated_cal:
+                    cal_copy["applies_to_this_run"] = evaluated_cal["applies_to_this_run"]
+                    if evaluated_cal["applies_to_this_run"] is False:
+                        cal_copy["requiere_advertencia"] = True
+                        if evaluated_cal.get("warning"):
+                            cal_copy["advertencia"] = evaluated_cal["warning"]
+                safe["result"]["target_calibracion"] = cal_copy
             warnings = result.get("scientific_warnings")
             safe["result"]["scientific_warnings"] = len(warnings) if isinstance(warnings, list) else None
             safe["note"] = ("affinity_kcal es la energía de Vina de la mejor pose, no una energía libre ni un Ki. "
@@ -274,6 +306,9 @@ def evaluate_case_tool(request_evaluation: Callable[[str], Awaitable[dict[str, A
             safe["task_id"] = result["task_id"]
         if isinstance(result.get("reason"), str):
             safe["reason"] = result["reason"]
+            if result["reason"] == "rejected_by_user":
+                safe["status"] = "cancelled"
+                safe["message"] = "Evaluación cancelada por el usuario en MolDesign; no se inició el docking."
         return safe
     schema = {"type": "object", "properties": {"case_name": {"type": "string", "maxLength": 100}},
               "required": ["case_name"], "additionalProperties": False}
@@ -309,10 +344,19 @@ def properties_tool(backend: ToolBackend) -> Tool:
                     verifier = f"SMILES canónico isomérico RDKit {rdBase.rdkitVersion}"
             except ImportError:
                 pass
-        return {"status": "ok", "name": name, "properties": record.props, "source": record.source,
-                "methods": record.methods, "variants": record.variants, "structure": {"input_smiles": smiles,
-                    "canonical_smiles": record.smiles, "identity": identity,
-                    "verifier": verifier, "warnings": record.warnings}}
+        payload: dict[str, Any] = {
+            "status": "ok", "name": name, "properties": record.props, "source": record.source,
+            "methods": record.methods, "variants": record.variants, "structure": {
+                "input_smiles": smiles,
+                "canonical_smiles": record.smiles, "identity": identity,
+                "verifier": verifier, "warnings": record.warnings,
+            },
+        }
+        if record.lipinski_thresholds is not None:
+            payload["lipinski_thresholds"] = record.lipinski_thresholds
+        if record.lipinski_pass is not None:
+            payload["lipinski_pass"] = record.lipinski_pass
+        return payload
 
     return Tool("compute_properties", "Calcula propiedades con MolDesign para un SMILES o un nombre "
                 "reconocido. Para comparar con PubChem usa exactamente su SMILES devuelto, no el nombre. "

@@ -708,11 +708,22 @@ mover o reindentar código en los archivos que el port toca.
    SIGTERM al grupo). En Python, `sys.platform == "win32"` para `creationflags`,
    `winreg`, `os.startfile` o la identidad MSIX. PowerShell, sólo en código que ya se
    declara de Windows (hoy, el lanzador del motor de Molcy).
-4. **Los finales de línea cambian los hashes.** El receptor preparado sale con CRLF
-   en Windows y LF en Linux: el mismo texto con otro SHA-256. Por eso hay un golden
-   e2e por plataforma (`backend/tests/goldens/e2e_vina_3f75.linux.json`) y los sellos
-   «Verificado» medidos en Windows no valen en Linux. Un golden o un sello se mide en
-   la plataforma que describe; no se traslada.
+4. **Los finales de línea cambian los hashes — y la reproducibilidad se mide por plataforma.**
+   Meeko conserva sus finales de línea nativos por plataforma (CRLF en Windows: `8T69` da
+   `8fc027ca…`, 278 640 B; LF en Linux: `0e7380d4…`, 275 200 B), lo que mantiene invariante la
+   receta 7 y el golden e2e de Windows (`e2e_vina_3f75.json`). Los dos archivos coinciden byte
+   a byte al convertir `\n`↔`\r\n`: en `receptores_verificados.json`, `receptor_sha256_lf` se
+   verifica por derivación criptográfica contra el receptor preparado y su `receptor_sha256`
+   sellado (`tests/test_seccion_catalogo.py`, con control negativo), pero **identidad de bytes
+   del receptor no equivale a reproducibilidad numérica en otra plataforma**: medido el 2026-12-27 sobre `8T69` + `YHL (3R,11bR)` en Linux x86_64
+   (AutoDock Vina 1.2.7, RDKit 2025.9.6, idéntico para `VINA_CPU ∈ {1,2,4,0}` y LF/CRLF), el
+   conformero 3D (`conformer.sdf`) y el binario Linux de Vina producen 4 de 5 semillas ≤ 2 Å
+   (0,697; 0,698; 3,302; 0,696; 0,677 Å; 5/5 PoseBusters `passed`, frente a 5/5 en Windows) y
+   el panel de 89 Ki no se ha remedido en Linux. Por eso hay un golden e2e por plataforma
+   (`backend/tests/goldens/e2e_vina_3f75.linux.json`) y cada sello declara
+   `plataforma_medida` (`"windows"`): en Linux la interfaz, el dossier y el PDF muestran
+   explícitamente «Verificado (medido en Windows; no reproducido en Linux)» (`medido_en_otra_plataforma`)
+   en lugar de trasladar la medida en silencio.
 5. **Una puerta nueva tiene que poder correr en Linux** (nada de PowerShell ni de un
    `.exe` fijo en `beforeBuildCommand`), o decir con un mensaje que sólo aplica a
    Windows, como `verify_desktop_bundle.py` con el runtime de Visual C++ (en Linux
@@ -1191,6 +1202,9 @@ párrafo contra el SBOM. Ver `docs/69_GATE_DE_RELEASE.md`.
   roadmap es del 2026-09-22 y se conserva como lo que era entonces.
 - La ciencia de ESMFold **no está validada**: está probado que carga y sirve
   poses, no que las poses sean buenas.
+- **Retirada de `/ciencia` (`DEC-01`, decisión del propietario 2026-12-28):**
+  - **Fase 1 (aplicada):** retirada la pestaña `/ciencia` de la navegación (escritorio y móvil) y el enlace interno de la portada (`app/page.tsx`); la evidencia abierta se migra al sitio web público. La ruta `/ciencia` y `/ciencia?exp=...` desde `InsigniaDelCatalogo.tsx` siguen disponibles en offline para los sellos verificados (p. ej. `8T69`).
+  - **Fase 2 (pendiente):** eliminar la ruta interna `frontend/app/ciencia` cuando el sitio público aloje anclas estables por experimento.
 
 Si encuentras una afirmación en este repositorio que no puedas rastrear hasta
 una medida, trátala como un defecto y dilo.

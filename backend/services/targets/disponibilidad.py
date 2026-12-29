@@ -16,6 +16,7 @@ el aviso CRÍTICO de la corrida.
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,46 @@ from utils.logger import get_logger
 log = get_logger(__name__)
 
 RUTA_DISPONIBILIDAD = Path(__file__).resolve().parents[2] / "data" / "disponibilidad_catalogo.json"
+
+_PATRON_PADDINGS = re.compile(
+    r"Expected\s+\d+\s+paddings\s+for\s+\(([^)]+)\)",
+    re.IGNORECASE,
+)
+_PATRON_RESIDUE_TIE = re.compile(
+    r"residue_key=['\"]([^'\"]+)['\"].*tied for fewest",
+    re.IGNORECASE,
+)
+_PATRON_EXCEPCION_CRUDA = re.compile(
+    r"(?:RuntimeError|ValueError|KeyError|TypeError|AssertionError|Traceback)\s*:",
+    re.IGNORECASE,
+)
+
+
+def sanear_motivo_no_disponible(motivo: str) -> str:
+    """Convierte trazas crudas de Meeko/Python del barrido en motivos legibles.
+
+    `disponibilidad_catalogo.json` se genera por barrido y se conserva sin editar a mano;
+    el saneado en lectura impide que excepciones internas (`RuntimeError: Expected 2 paddings...`)
+    lleguen a la interfaz de `/targets` o `/molcy`.
+    """
+    limpio = " ".join(motivo.replace("\r", " ").replace("\n", " ").split())
+    if not _PATRON_EXCEPCION_CRUDA.search(limpio):
+        return limpio
+    m_pad = _PATRON_PADDINGS.search(limpio)
+    if m_pad:
+        pares = ", ".join(p.strip() for p in m_pad.group(1).split(",") if p.strip())
+        return (
+            f"Meeko no puede parametrizar un enlace covalente o puente disulfuro de esta estructura ({pares}). "
+            "No se acopla contra un receptor incompleto."
+        )
+    m_tie = _PATRON_RESIDUE_TIE.search(limpio)
+    if m_tie:
+        residuo = m_tie.group(1).strip()
+        return (
+            f"Meeko encontró estados de protonación ambiguos en el residuo {residuo} y no puede construir "
+            "el receptor automáticamente."
+        )
+    return "Meeko no puede construir el receptor automáticamente para esta estructura."
 
 
 @lru_cache(maxsize=1)
@@ -39,7 +80,9 @@ def _datos() -> dict[str, Any]:
 @lru_cache(maxsize=1)
 def _no_disponibles() -> dict[str, str]:
     return {
-        str(pdb_id).upper(): str(fila.get("motivo") or "Preparación no disponible")
+        str(pdb_id).upper(): sanear_motivo_no_disponible(
+            str(fila.get("motivo") or "Preparación no disponible")
+        )
         for pdb_id, fila in (_datos().get("no_disponibles") or {}).items()
     }
 

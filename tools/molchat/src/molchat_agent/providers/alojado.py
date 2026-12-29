@@ -21,6 +21,7 @@ MENSAJES = {
     "destino_distinto": "El destino de {nombre} no es el que MolDesign autorizó.",
     "sin_proveedor_activo": "No hay proveedor de IA activo: elígelo en Ajustes > Proveedores.",
     "modo_offline": "Modo sin red: no se envió nada a {host}. Usa un modelo de este equipo.",
+    "proveedor_apagado": "{nombre} está apagado: enciéndelo en Ajustes > Proveedores.",
 }
 _GENERICO = "No se pudo obtener la credencial de {nombre}. Revísala en Ajustes > Proveedores."
 
@@ -44,6 +45,8 @@ async def registro_del_turno(base: ProviderRegistry, bridge: Any) -> ProviderReg
         # Local: respeta el modelo elegido en MolDesign si la cuenta fijó uno.
         fila = next((p for p in (estado.get("proveedores") or [])
                      if isinstance(p, dict) and p.get("id") == entrada.id), None)
+        if fila and fila.get("habilitado") is False:
+            return _rechazo(base, entrada, "proveedor_apagado")
         modelo = str(fila.get("modelo") or "").strip() if fila else ""
         if modelo:
             proveedor = construir(entrada, modelo=modelo)

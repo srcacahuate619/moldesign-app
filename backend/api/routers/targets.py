@@ -8,10 +8,11 @@ búsqueda en AlphaFold DB para targets sin estructura experimental.
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
@@ -351,11 +352,31 @@ async def list_targets(
         # con cadenas laterales del sitio truncadas. Se dice antes de elegirla.
         t_schema.cadenas_truncadas_en_sitio = cadenas_truncadas_en_sitio(t.pdb_id)
         from services.targets.seccion_catalogo import (
-            avisos_del_receptor, intentos_del_receptor, seccion_del_receptor, verificacion_del_receptor,
+            avisos_del_receptor,
+            hashes_validos_del_sello,
+            intentos_del_receptor,
+            medido_en_otra_plataforma,
+            plataforma_actual,
+            seccion_del_receptor,
+            verificacion_del_receptor,
         )
         t_schema.seccion_catalogo = seccion_del_receptor(t)
+        verif = verificacion_del_receptor(t.pdb_id) if t_schema.seccion_catalogo else None
         t_schema.verificacion = (
-            verificacion_del_receptor(t.pdb_id) if t_schema.seccion_catalogo else None
+            {
+                **verif,
+                "receptor_sha256_validos": hashes_validos_del_sello(verif),
+                **(
+                    {
+                        "plataforma_actual": plataforma_actual(),
+                        "medido_en_otra_plataforma": medido_en_otra_plataforma(verif),
+                    }
+                    if verif.get("plataforma_medida")
+                    else {}
+                ),
+            }
+            if verif is not None
+            else None
         )
         t_schema.avisos_catalogo = avisos_del_receptor(t.pdb_id) if t_schema.seccion_catalogo else []
         # Intentos publicados, pasen o no: un NO_GO se enseña con sus cifras.
@@ -490,18 +511,22 @@ async def resolve_target_name(
       - "CDK4" → retorna quinasa dependiente de ciclina 4
       - "5-HT1A" → retorna receptor de serotonina 1A
     """
+    from services.red import SalidaNoAutorizada
     from utils.file_handlers import search_rcsb_by_name
 
     try:
         results = await search_rcsb_by_name(
             query=request.query,
             max_results=request.max_results,
+            user_id=str(current_user.id),
         )
         return ResolveTargetNameResponse(
             query=request.query,
             total=len(results),
             results=[RCSBSearchResult(**r) for r in results],
         )
+    except SalidaNoAutorizada as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except Exception as e:
         log.error("resolve_target_name_failed", query=request.query, error=str(e))
         raise HTTPException(status_code=502, detail="RCSB no está disponible para la búsqueda.") from e
@@ -550,12 +575,19 @@ async def alphafold_lookup(
     from services.alphafold.client import download_structure, lookup_uniprot
 
     from urllib.error import HTTPError, URLError
+    import httpx
     from services.red import SalidaNoAutorizada
+    uid = str(current_user.id) if current_user is not None and getattr(current_user, "id", None) is not None else None
     try:
-        entry = await lookup_uniprot(uniprot_id.strip().upper())
+        if uid is not None:
+            entry = await lookup_uniprot(uniprot_id.strip().upper(), user_id=uid)
+        else:
+            entry = await lookup_uniprot(uniprot_id.strip().upper())
     except SalidaNoAutorizada as exc:
         raise HTTPException(status_code=403, detail="Salida de red no autorizada.") from exc
-    except (URLError, HTTPError, TimeoutError, OSError) as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (URLError, HTTPError, httpx.HTTPError, TimeoutError, OSError) as exc:
         log.warning("alphafold_lookup_unavailable", error=str(exc))
         raise HTTPException(status_code=503, detail="AlphaFold DB no está disponible.") from exc
     if entry is None:
@@ -564,39 +596,46 @@ async def alphafold_lookup(
             detail=f"Proteína {uniprot_id} no encontrada en AlphaFold DB",
         )
 
-    # Descargar y analizar confianza
-    try:
-        structure = await download_structure(entry)
-        return AlphaFoldEntryResponse(
-            uniprot_id=entry.uniprot_id,
-            gene=entry.gene,
-            organism=entry.organism,
-            model_url=entry.model_url,
-            mean_plddt=entry.mean_plddt,
-            high_confidence_residues=entry.high_confidence_residues,
-            total_residues=entry.total_residues,
-            warnings=structure.warnings,
-        )
-    except SalidaNoAutorizada as exc:
-        raise HTTPException(status_code=403, detail="Salida de red no autorizada.") from exc
-    except (URLError, HTTPError, TimeoutError, OSError) as exc:
-        log.warning("alphafold_structure_unavailable", error=str(exc))
-        raise HTTPException(status_code=503, detail="AlphaFold DB no está disponible.") from exc
-    except Exception as e:
-        log.error("error procesando estructura AlphaFold", error=str(e))
-        return AlphaFoldEntryResponse(
-            uniprot_id=entry.uniprot_id,
-            gene=entry.gene,
-            organism=entry.organism,
-            model_url=entry.model_url,
-            mean_plddt=None,
-            high_confidence_residues=None,
-            total_residues=None,
-            warnings=[
-                "No se pudo analizar la estructura AlphaFold.",
-                "La estructura puede descargarse manualmente desde AlphaFold DB.",
-            ],
-        )
+    # Descargar y analizar confianza en un directorio temporal auto-limpiado
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="af_lookup_") as tmp_dir:
+        try:
+            if uid is not None:
+                structure = await download_structure(entry, output_dir=tmp_dir, user_id=uid)
+            else:
+                structure = await download_structure(entry, output_dir=tmp_dir)
+            return AlphaFoldEntryResponse(
+                uniprot_id=entry.uniprot_id,
+                gene=entry.gene,
+                organism=entry.organism,
+                model_url=entry.model_url,
+                mean_plddt=entry.mean_plddt,
+                high_confidence_residues=entry.high_confidence_residues,
+                total_residues=entry.total_residues,
+                warnings=structure.warnings,
+            )
+        except SalidaNoAutorizada as exc:
+            raise HTTPException(status_code=403, detail="Salida de red no autorizada.") from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (URLError, HTTPError, httpx.HTTPError, TimeoutError, OSError) as exc:
+            log.warning("alphafold_structure_unavailable", error=str(exc))
+            raise HTTPException(status_code=503, detail="AlphaFold DB no está disponible.") from exc
+        except Exception as e:
+            log.error("error procesando estructura AlphaFold", error=str(e))
+            return AlphaFoldEntryResponse(
+                uniprot_id=entry.uniprot_id,
+                gene=entry.gene,
+                organism=entry.organism,
+                model_url=entry.model_url,
+                mean_plddt=None,
+                high_confidence_residues=None,
+                total_residues=None,
+                warnings=[
+                    "No se pudo analizar la estructura AlphaFold.",
+                    "La estructura puede descargarse manualmente desde AlphaFold DB.",
+                ],
+            )
 
 
 @router.get(
@@ -614,8 +653,22 @@ async def alphafold_search(
     Útil cuando se quiere explorar targets nuevos sin conocer el UniProt ID.
     """
     from services.alphafold.client import search_by_gene
+    import httpx
+    from services.red import SalidaNoAutorizada
 
-    entries = await search_by_gene(gene.strip(), organism)
+    uid = str(current_user.id) if current_user is not None and getattr(current_user, "id", None) is not None else None
+    try:
+        if uid is not None:
+            entries = await search_by_gene(gene.strip(), organism, user_id=uid)
+        else:
+            entries = await search_by_gene(gene.strip(), organism)
+    except SalidaNoAutorizada as exc:
+        raise HTTPException(status_code=403, detail="Salida de red no autorizada.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (httpx.HTTPError, TimeoutError, OSError) as exc:
+        log.warning("alphafold_search_unavailable", error=str(exc))
+        raise HTTPException(status_code=503, detail="AlphaFold DB no está disponible.") from exc
 
     results = [
         AlphaFoldEntryResponse(
@@ -772,14 +825,19 @@ async def create_target_variant(
                   "waters": "kept_as_uploaded"}
         recipe.pop("cofactors_whitelist", None)
     # La variante lee el PDB ya convertido del padre, sin su cabecera ni sus tablas ModelCIF: hereda su análisis de
-    # predicción (lo que decía el archivo original o declaró quien lo subió) en vez de releerlo.
+    # predicción (incluyendo fuente_declarada / herramienta_declarada si existían) en vez de releerlo.
     heredada = ({"prediccion": perfil_padre["prediccion"], "plddt_residuos": perfil_padre.get("plddt_residuos"),
                  "de": parent.pdb_id} if isinstance(perfil_padre.get("prediccion"), dict) else None)
+    pred_padre = perfil_padre.get("prediccion") if isinstance(perfil_padre.get("prediccion"), dict) else {}
+    fuente_padre = pred_padre.get("fuente_declarada") or perfil_padre.get("fuente_declarada")
+    herramienta_padre = pred_padre.get("herramienta_declarada") or perfil_padre.get("herramienta_declarada")
     result = await ingest_custom_target(
         file_content=source_bytes,
         filename=f"{parent.pdb_id}.pdb",
         name=request.name,
         prediccion_heredada=heredada,
+        fuente_declarada=fuente_padre,
+        herramienta_declarada=herramienta_padre,
         modo_preparacion=perfil_receptor.MODO_RESPETAR if respetando else None,
         is_curated=False,
         db=db,
@@ -794,7 +852,183 @@ async def create_target_variant(
         preparation_recipe=recipe,
         site_ligand=ligando_padre,
     )
+    if isinstance(perfil_padre.get("origen_externo"), dict):
+        perfil_var = perfil_receptor.cargar(result["target"].pdb_id)
+        if perfil_var is not None:
+            perfil_var["origen_externo"] = {**perfil_padre["origen_externo"], "heredado_de": parent.pdb_id}
+            await perfil_receptor.guardar(result["target"].pdb_id, perfil_var)
     return result["target"]
+
+
+class ImportExternalTargetRequest(BaseModel):
+    """Importación externa segura desde RCSB PDB o AlphaFold DB hacia «Tus receptores» (privado).
+
+    Contrato estricto (`extra="forbid"`): no acepta `cofactors_whitelist` (MET-01-R1 = NO_GO)
+    ni `fuente_declarada` (la procedencia la fija el backend a partir del origen verificado).
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    fuente: Literal["rcsb", "alphafold"] = Field(description="Fuente externa verificada: rcsb o alphafold")
+    identificador: str = Field(..., min_length=4, max_length=20, description="PDB ID (4 chars) o UniProt accession")
+    nombre: str | None = Field(default=None, max_length=120, description="Nombre descriptivo opcional")
+    chain_id: str = Field(default="A", min_length=1, max_length=4, description="Cadena preferida (por defecto A)")
+    grid_center: tuple[float, float, float] | None = Field(
+        default=None,
+        description="Centro de caja (x, y, z) en Å únicamente si la persona lo aportó explícitamente",
+    )
+    grid_size: tuple[float, float, float] = Field(
+        default=(20.0, 20.0, 20.0),
+        description="Dimensiones de caja (sx, sy, sz) en Å",
+    )
+
+
+@router.post(
+    "/importar-externo",
+    response_model=Target,
+    status_code=status.HTTP_201_CREATED,
+    summary="Importar receptor externo (RCSB PDB o AlphaFold DB) como receptor privado del usuario",
+)
+async def import_external_target(
+    request: ImportExternalTargetRequest,
+    current_user: UserORM = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> TargetORM:
+    """Descarga el receptor únicamente en el backend respetando `red.py` (`MOLDESIGN_OFFLINE=1` y
+    permiso por cuenta), sella URL/fecha/SHA-256 en `perfil_receptor` y lo guarda privado en
+    «Tus receptores» (`is_private=True`). Nunca inventa coordenadas de caja ni promociona a Verificados.
+    """
+    import hashlib
+    from datetime import datetime, timezone
+    from pathlib import Path
+    import tempfile
+    import httpx
+    from services.red import SalidaNoAutorizada
+    from services.targets import perfil_receptor
+    from services.targets.access import is_rcsb_pdb_id
+    from services.targets.ingestion_manager import ingest_custom_target
+
+    ident = request.identificador.strip().upper()
+    chain = (request.chain_id or "A").strip().upper()
+    user_id_str = str(current_user.id)
+
+    af_meta: dict[str, object] = {}
+    if request.fuente == "rcsb":
+        if not is_rcsb_pdb_id(ident):
+            raise HTTPException(status_code=422, detail=f"PDB ID inválido para RCSB: «{request.identificador}».")
+        from utils.file_handlers import download_pdb_from_rcsb
+
+        source_url = f"https://files.rcsb.org/download/{ident}.pdb"
+        try:
+            pdb_text = await download_pdb_from_rcsb(ident, user_id=user_id_str)
+        except SalidaNoAutorizada as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raw_bytes = pdb_text.encode("utf-8")
+        filename = f"{ident}.pdb"
+        display_name = (request.nombre or f"{ident} (RCSB PDB)").strip()
+    else:
+        import re as _re
+        if not _re.fullmatch(r"[A-Z0-9]{6,10}", ident):
+            raise HTTPException(status_code=422, detail=f"UniProt ID inválido para AlphaFold DB: «{request.identificador}».")
+        from services.alphafold.client import download_structure, lookup_uniprot
+
+        try:
+            entry = await lookup_uniprot(ident, user_id=user_id_str)
+        except SalidaNoAutorizada as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except (httpx.HTTPError, TimeoutError, OSError) as exc:
+            raise HTTPException(status_code=503, detail="AlphaFold DB no está disponible.") from exc
+        if entry is None:
+            raise HTTPException(status_code=404, detail=f"No se encontró «{ident}» en AlphaFold DB.")
+        # Las predicciones de AlphaFold DB no contienen ligando co-cristalizado: sin coordenadas
+        # explícitas de la persona, abstenerse con 409 SITIO_NO_DETECTADO sin inventar el bolsillo.
+        if request.grid_center is None:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "SITIO_NO_DETECTADO",
+                    "detail": (
+                        f"La estructura predicha AlphaFold DB ({ident}) no incluye un ligando co-cristalizado "
+                        "para detectar el sitio de unión automáticamente. MolDesign nunca inventa coordenadas de caja."
+                    ),
+                    "sugerencia": (
+                        "Usa «Subir receptor» para indicar el centro de la caja (x, y, z en Å) o proporciona "
+                        "coordenadas explícitas del sitio de unión."
+                    ),
+                },
+            )
+        source_url = entry.model_url
+        with tempfile.TemporaryDirectory(prefix="af_import_") as tmp_dir:
+            try:
+                structure = await download_structure(entry, output_dir=tmp_dir, user_id=user_id_str)
+            except SalidaNoAutorizada as exc:
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except (httpx.HTTPError, TimeoutError, OSError) as exc:
+                raise HTTPException(status_code=503, detail="No se pudo descargar la estructura de AlphaFold DB.") from exc
+            raw_bytes = Path(structure.pdb_path).read_bytes()
+        af_meta = {
+            "mean_plddt": entry.mean_plddt,
+            "confidence_version": entry.confidence_version,
+            "warnings": list(structure.warnings),
+        }
+        filename = f"AF-{ident}-F1-model.pdb"
+        display_name = (request.nombre or f"{entry.gene or ident} (AlphaFold DB)").strip()
+
+    downloaded_at = datetime.now(timezone.utc).isoformat()
+    sha256 = hashlib.sha256(raw_bytes).hexdigest()
+
+    try:
+        result = await ingest_custom_target(
+            file_content=raw_bytes,
+            filename=filename,
+            name=display_name,
+            is_curated=False,
+            db=db,
+            chain_id=chain,
+            grid_center=request.grid_center,
+            grid_size=request.grid_size,
+            cofactors_whitelist=None,
+            creator_id=current_user.id,
+            creator_username=current_user.username,
+            is_community=False,
+            fuente_declarada=None,
+            herramienta_declarada=None,
+        )
+    except ErrorDeSubida as exc:
+        if exc.codigo == "SITIO_NO_DETECTADO":
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "SITIO_NO_DETECTADO",
+                    "detail": exc.es,
+                    "sugerencia": (
+                        "Usa «Subir receptor» para indicar el centro de la caja (x, y, z en Å) o elige una "
+                        "estructura holo con ligando co-cristalizado."
+                    ),
+                },
+            ) from exc
+        raise HTTPException(status_code=422, detail={"code": exc.codigo, "detail": exc.es}) from exc
+
+    target: TargetORM = result["target"]
+    perfil = perfil_receptor.cargar(target.pdb_id)
+    if perfil is not None:
+        perfil["origen_externo"] = {
+            "fuente": request.fuente,
+            "identificador": ident,
+            "url": source_url,
+            "downloaded_at": downloaded_at,
+            "sha256": sha256,
+            **af_meta,
+        }
+        await perfil_receptor.guardar(target.pdb_id, perfil)
+    return target
 
 
 @router.get(

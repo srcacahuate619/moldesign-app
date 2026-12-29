@@ -30,8 +30,12 @@ const stored = new Map<string, string>();
 const molcy = vi.hoisted(() => ({ renderizadorMolcy: vi.fn(), instalacionMolcy: vi.fn() }));
 vi.mock("@/lib/molcy", async (original) => ({ ...(await original<typeof import("@/lib/molcy")>()), ...molcy }));
 
+const authState: { user: { user_id: string } | null; isGuest: boolean } = {
+  user: { user_id: "researcher-1" },
+  isGuest: false,
+};
 vi.mock("@/hooks/useDownload", () => ({ useDownload: () => downloadState }));
-vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { user_id: "researcher-1" } }) }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => authState }));
 vi.mock("@/lib/userStorage", () => ({
   getUserItem: (key: string, userId: string) => stored.get(`${key}:${userId}`) ?? null,
   setUserItem: (key: string, value: string, userId: string) => {
@@ -74,6 +78,8 @@ function emitir(detail: ActivityNotification) {
 
 describe("DownloadNotifications", () => {
   beforeEach(() => {
+    authState.user = { user_id: "researcher-1" };
+    authState.isGuest = false;
     downloadState.models = { "llm-qwen15": "ready", [ESMFOLD]: "missing" };
     downloadState.progress = {};
     downloadState.initialized = true;
@@ -182,6 +188,8 @@ describe("DownloadNotifications", () => {
 
 describe("DownloadNotifications · bienvenida", () => {
   beforeEach(() => {
+    authState.user = { user_id: "researcher-1" };
+    authState.isGuest = false;
     downloadState.models = { "llm-qwen15": "ready", [ESMFOLD]: "missing" };
     downloadState.progress = {};
     downloadState.initialized = true;
@@ -416,5 +424,17 @@ describe("DownloadNotifications · bienvenida de Blender + Molecular Nodes", () 
     await act(async () => {});
     expect(molcy.renderizadorMolcy).toHaveBeenCalledTimes(1);
     expect(stored.has("moldesign_activity_bienvenida_molcy:researcher-1")).toBe(false);
+  });
+
+  it("en sesión local invitada emite una sugerencia no agresiva en la campana con enlace a /login", () => {
+    authState.user = { user_id: "guest-local-1" };
+    authState.isGuest = true;
+    stored.set("moldesign_activity_bienvenida_modelos:guest-local-1", "2026-10-01T00:00:00Z");
+    stored.set("moldesign_activity_bienvenida_molcy:guest-local-1", "2026-10-01T00:00:00Z");
+    render(<DownloadNotifications />);
+    fireEvent.click(screen.getByRole("button", { name: /Actividad: 1 pendiente/i }));
+    const link = screen.getByRole("link", { name: /Sesión local sin cuenta/i });
+    expect(link).toHaveAttribute("href", "/login");
+    expect(screen.getByText(/mantener separadas tus evaluaciones/i)).toBeInTheDocument();
   });
 });

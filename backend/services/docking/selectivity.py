@@ -81,7 +81,7 @@ ANTI_TARGET_PANEL = [
         "name": "5-HT2B (HTR2B)",
         "chain": "R",
         "category": "CNS/Safety",
-        "risk": "Agonismo 5-HT2B causa valvulopatia cardiaca. Fenfluramina, Pergolida retirados.",
+        "risk": "Agonismo 5-HT2B causa valvulopatía cardíaca. Fenfluramina, Pergolida retirados.",
         "center": (152.587, 158.245, 155.595),
         "size": (18.0, 18.0, 18.0),
         "affinity_threshold": -7.5,

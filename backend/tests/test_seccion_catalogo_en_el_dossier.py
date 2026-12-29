@@ -263,3 +263,29 @@ def test_preparacion_con_un_sello_que_aplica_no_pide_revision_por_la_seccion(mon
     auditoria = build_preparacion(build_case_dossier(**caso), caso["eval_result"], caso["projection"])
     assert "receptor.seccion_catalogo" not in auditoria["en_revision"]
     assert "receptor.seccion_catalogo" not in auditoria["bloqueantes"]
+
+
+def test_sello_medido_en_otra_plataforma_declara_salvedad_es_y_en(monkeypatch, tmp_path):
+    datos = _verificado()
+    datos["plataforma_medida"] = "windows"
+    ruta = tmp_path / "verificados.json"
+    ruta.write_text(json.dumps({"verificados": {"7E2Y": datos}}), encoding="utf-8")
+    monkeypatch.setattr(sc, "RUTA_VERIFICADOS", ruta)
+
+    # En la misma plataforma no hay salvedad; en Linux se declara explícitamente sin añadirlo a difiere_en.
+    win = sc.catalogo_de_la_corrida(_target(), _protocolo(), plataforma="windows")
+    assert win["aplica_a_esta_corrida"] is True
+    assert win["medido_en_otra_plataforma"] is False
+
+    lin = sc.catalogo_de_la_corrida(_target(), _protocolo(), plataforma="linux")
+    assert lin["aplica_a_esta_corrida"] is True
+    assert lin["difiere_en"] == []
+    assert lin["medido_en_otra_plataforma"] is True
+    campo = campo_de_la_seccion(lin)
+    assert campo.estado == Estado.REVISAR
+    assert "Verificado (medido en Windows; no reproducido en Linux)" in campo.valor
+    assert "El sello se midió en Windows; las cifras no se han reproducido en Linux." == campo.razon
+    en_val = _ingles_completo(campo.valor)
+    en_razon = _ingles_completo(campo.razon)
+    assert "Verified (measured on Windows; not reproduced on Linux)" in en_val
+    assert "The seal was measured on Windows; the figures have not been reproduced on Linux." == en_razon

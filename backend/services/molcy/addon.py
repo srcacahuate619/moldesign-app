@@ -11,9 +11,10 @@ without the Visual C++ x64 runtime it died with 0xC0000135 and Blender only said
 """
 from __future__ import annotations
 
-import subprocess
-import threading
 import re
+import subprocess
+import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -121,13 +122,15 @@ def _instalar(blender: Path) -> None:
     registro = _Registro(blender)
     try:
         env = installation.environment(blender)
-        carpeta, manifiesto, problemas = runtime_vc.runtime_verificado()
-        registro.paso("runtime de Visual C++ de MolDesign", carpeta=str(carpeta), version=manifiesto.get("version"),
-                      problemas=problemas)
-        prueba = runtime_vc.probar_python(blender, env)
-        registro.paso("python auxiliar de Blender", **prueba)
-        if not prueba["ok"]:
-            raise RuntimeError(_motivo_python(prueba, blender))
+        import os
+        if sys.platform == "win32" or os.environ.get("MOLDESIGN_VC_RUNTIME_DIR") or runtime_vc.python_de_blender(blender) is not None:
+            carpeta, manifiesto, problemas = runtime_vc.runtime_verificado()
+            registro.paso("runtime de Visual C++ de MolDesign", carpeta=str(carpeta), version=manifiesto.get("version"),
+                          problemas=problemas)
+            prueba = runtime_vc.probar_python(blender, env)
+            registro.paso("python auxiliar de Blender", **prueba)
+            if not prueba["ok"]:
+                raise RuntimeError(_motivo_python(prueba, blender))
         with turno_blender:
             repos = subprocess.run([str(blender), "--command", "extension", "repo-list"],
                                    capture_output=True, text=True, timeout=90, check=False, env=env,

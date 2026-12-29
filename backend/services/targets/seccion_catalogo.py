@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -161,7 +162,80 @@ _PARAMETROS_DEL_SELLO = (("exhaustiveness", "exhaustiveness"), ("num_poses", "nu
                          ("seed", "semilla"))
 
 
-def catalogo_de_la_corrida(target: Any, docking_protocol: Any) -> dict[str, Any]:
+def normalizar_sha256(valor: Any) -> str | None:
+    """Normaliza un SHA-256 opcionalmente prefijado con `sha256:`."""
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.strip()
+    if limpio.lower().startswith("sha256:"):
+        limpio = limpio[len("sha256:"):].strip()
+    return limpio or None
+
+
+def normalizar_plataforma(valor: Any) -> str | None:
+    """Reduce nombres de SO a un código estable (`windows`, `linux`, `macos`)."""
+    if not isinstance(valor, str):
+        return None
+    limpio = valor.strip().lower()
+    if not limpio:
+        return None
+    if limpio in {"win32", "win64", "windows", "nt"} or limpio.startswith("win"):
+        return "windows"
+    if limpio.startswith("linux"):
+        return "linux"
+    if limpio in {"darwin", "macos", "osx"}:
+        return "macos"
+    return limpio
+
+
+def plataforma_actual() -> str:
+    """Código estable de la plataforma que ejecuta este proceso."""
+    return normalizar_plataforma(sys.platform) or sys.platform.lower()
+
+
+def nombre_plataforma(codigo: str | None) -> str:
+    """Nombre legible para humanos y PDFs de una plataforma normalizada."""
+    norm = normalizar_plataforma(codigo)
+    return {"windows": "Windows", "linux": "Linux", "macos": "macOS"}.get(
+        norm or "", str(codigo or "")
+    )
+
+
+def medido_en_otra_plataforma(entrada: dict[str, Any] | None, plataforma: str | None = None) -> bool:
+    """True si el sello declara `plataforma_medida` y difiere de la plataforma consultada."""
+    if not isinstance(entrada, dict):
+        return False
+    medida = normalizar_plataforma(entrada.get("plataforma_medida"))
+    if not medida:
+        return False
+    actual = normalizar_plataforma(plataforma) or plataforma_actual()
+    return actual != medida
+
+
+def hashes_validos_del_sello(entrada: dict[str, Any] | None) -> list[str]:
+    """Todos los SHA-256 de receptor que acreditan una entrada verificada (CRLF histórico y LF canónico)."""
+    if not isinstance(entrada, dict):
+        return []
+    hashes: list[str] = []
+    for clave in ("receptor_sha256", "receptor_sha256_lf"):
+        valor = normalizar_sha256(entrada.get(clave))
+        if valor and valor not in hashes:
+            hashes.append(valor)
+    adicionales = entrada.get("receptor_sha256_validos")
+    if isinstance(adicionales, list):
+        for item in adicionales:
+            valor = normalizar_sha256(item)
+            if valor and valor not in hashes:
+                hashes.append(valor)
+    return hashes
+
+
+def catalogo_de_la_corrida(
+    target: Any,
+    docking_protocol: Any,
+    *,
+    plataforma: str | None = None,
+) -> dict[str, Any]:
     """La sección del receptor de UNA corrida y si su sello la describe.
 
     Un sello de «verificado» se midió sobre unos bytes de receptor y con unos
@@ -175,6 +249,12 @@ def catalogo_de_la_corrida(target: Any, docking_protocol: Any) -> dict[str, Any]
 
     Lo que la corrida no declara no es una diferencia, pero tampoco una
     coincidencia: va a `sin_declarar` y el sello tampoco la describe.
+
+    Si el sello declara `plataforma_medida` (p. ej. `windows`) y la corrida se
+    evalúa en otra plataforma (p. ej. `linux`), se expone `medido_en_otra_plataforma`
+    como campo propio —separado de `difiere_en`— para declarar explícitamente que
+    las cifras selladas no se han reproducido en esta plataforma sin degradar el
+    receptor a Demostración.
     """
     if target is None:
         return {"seccion": None, "pdb_id": None, "aplica_a_esta_corrida": False,
@@ -184,18 +264,24 @@ def catalogo_de_la_corrida(target: Any, docking_protocol: Any) -> dict[str, Any]
     verificacion = verificacion_del_receptor(pdb_id) if seccion == "verificado" else None
     difiere: list[str] = []
     sin_declarar: list[str] = []
+    procedencia: dict[str, Any] = {}
     if verificacion is not None:
         protocolo = docking_protocol if isinstance(docking_protocol, dict) else {}
         procedencia = protocolo.get("execution_provenance") or {}
-        pares = [("receptor", procedencia.get("receptor_sha256"), verificacion["receptor_sha256"])]
-        pares += [(de_la_corrida, protocolo.get(de_la_corrida), verificacion["protocolo"][del_sello])
-                  for de_la_corrida, del_sello in _PARAMETROS_DEL_SELLO]
+        hashes_sello = set(hashes_validos_del_sello(verificacion))
+        receptor_corrida = normalizar_sha256(procedencia.get("receptor_sha256"))
+        if receptor_corrida is None:
+            sin_declarar.append("receptor")
+        elif receptor_corrida not in hashes_sello:
+            difiere.append("receptor")
+        pares = [(de_la_corrida, protocolo.get(de_la_corrida), verificacion["protocolo"][del_sello])
+                 for de_la_corrida, del_sello in _PARAMETROS_DEL_SELLO]
         for campo, de_la_corrida, del_sello in pares:
             if de_la_corrida is None:
                 sin_declarar.append(campo)
             elif de_la_corrida != del_sello:
                 difiere.append(campo)
-    return {
+    resultado: dict[str, Any] = {
         "seccion": seccion,
         "pdb_id": pdb_id,
         "aplica_a_esta_corrida": verificacion is not None and not difiere and not sin_declarar,
@@ -204,3 +290,16 @@ def catalogo_de_la_corrida(target: Any, docking_protocol: Any) -> dict[str, Any]
         "avisos": avisos_del_receptor(pdb_id) if seccion else [],
         "verificacion": verificacion,
     }
+    if verificacion is not None:
+        plat_medida = normalizar_plataforma(verificacion.get("plataforma_medida"))
+        if plat_medida:
+            plat_corrida = (
+                normalizar_plataforma(
+                    plataforma or procedencia.get("platform") or procedencia.get("os")
+                )
+                or plataforma_actual()
+            )
+            resultado["plataforma_medida"] = plat_medida
+            resultado["plataforma_corrida"] = plat_corrida
+            resultado["medido_en_otra_plataforma"] = plat_corrida != plat_medida
+    return resultado

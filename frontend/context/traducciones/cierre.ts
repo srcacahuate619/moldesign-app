@@ -83,7 +83,7 @@ export const cierre: ModuloDeTraduccion = {
     z_temperatura: "0 = Analítico (Química), 1 = Creativo",
     z_registro_telemetria: "Registro de Telemetría",
     z_esperando_pipeline: "Esperando datos del pipeline...",
-    z_bioteca_vacia: "Bioteca vacía.",
+    z_bioteca_vacia: "Biblioteca vacía.",
     z_algo_salio_mal: "Algo salió mal",
     z_descarga_de: "Descarga de {name}",
     z_ver_controles_pose: "Ver controles físicos de la pose #{rank}",

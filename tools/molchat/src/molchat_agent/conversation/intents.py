@@ -184,10 +184,66 @@ def _extract_smiles(text: str) -> str | None:
     return None
 
 
+_SMILES_SYNTAX_CHARS = frozenset("()[]=#@/\\")
+_NON_SMILES_ACRONYMS = frozenset({
+    "rcsb", "pdb", "chembl", "pubchem", "uniprot", "alphafold", "moldesign", "molchat",
+    "moldex", "molcy", "openfe", "admet", "pains", "esmfold", "vina", "rdkit", "meeko",
+    "ketcher", "qed", "tpsa", "logp", "xlogp", "rmsd", "sar", "fep", "mmgbsa", "plddt",
+    "ic50", "ec50", "cc50", "gi50", "ld50", "ac50", "ki", "kd", "pki", "smiles", "sdf",
+    "mol2", "pdbqt", "pdf", "zip", "csv", "json", "gpu", "cpu", "vram", "egfr", "vmat2",
+    "cdk2", "cdk4", "cox2", "herg", "drd2", "bace1", "kras", "braf", "jak2", "btk",
+    "cyp3a4", "cyp2d6", "net", "sert", "dat", "dna", "rna", "atp", "adp", "nadp", "fmn",
+})
+_EXPLICIT_SMILES_CUE = re.compile(
+    r"\b(?:smiles|propiedades(?:\s+fisicoqu[íi]micas)?\s+de(?:l|\s+la)?|"
+    r"acopla(?:r)?|docking\s+de|valida(?:r)?(?:\s+el\s+smiles)?)\s+([^\s,;?.¿¡]+)",
+    re.I,
+)
+_PLAIN_PROSE_WORD = re.compile(r"^[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]{2,}$")
+_PLAIN_PAREN_TAG = re.compile(r"^\([A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ\s\-]{1,20}\)$")
+
+
+def _looks_like_attempted_smiles(token: str, *, explicit_cue: bool = False, standalone: bool = False) -> bool:
+    """True only when a token genuinely resembles an attempted SMILES (not prose or acronyms)."""
+    cleaned = token.strip(".,;:¿?¡!\"'«»")
+    if len(cleaned) < 3:
+        return False
+    low = cleaned.lower()
+    if low in _NON_SMILES_ACRONYMS or _PDB_SUELTO.fullmatch(cleaned):
+        return False
+    if _PLAIN_PAREN_TAG.fullmatch(token):
+        return False
+    # Explicit SMILES structural punctuation attached to atom characters (e.g. C1CCC(roto, CC(=O, [Na+]!).
+    if any(ch in _SMILES_SYNTAX_CHARS for ch in token) and re.search(r"[A-Za-z]", token):
+        # Ignore benign trailing punctuation or parenthesized acronyms like "(PDF)".
+        if not (token.startswith("(") and token.endswith(")") and token[1:-1].isalpha()):
+            return True
+    if explicit_cue or standalone:
+        if _PLAIN_PROSE_WORD.fullmatch(cleaned):
+            return False
+        # Mixed internal uppercase (KILLMEnow, EstoNoEsUnSmiles!!), trailing/embedded symbols, or ring digits.
+        has_internal_upper = any(ch.isupper() for ch in cleaned[1:])
+        has_digit = any(ch.isdigit() for ch in cleaned)
+        has_non_alnum = any(not ch.isalnum() for ch in token)
+        if has_internal_upper or has_digit or has_non_alnum:
+            return True
+    return False
+
+
 def _find_possible_smiles(text: str) -> str | None:
-    for match in _SMILES_RE.finditer(text):
-        if len(match.group(1)) >= 3:
-            return match.group(1)
+    stripped = text.strip()
+    if not stripped:
+        return None
+    tokens = stripped.split()
+    if len(tokens) == 1 and _looks_like_attempted_smiles(tokens[0], standalone=True):
+        return tokens[0]
+    for match in _EXPLICIT_SMILES_CUE.finditer(text):
+        candidate = match.group(1)
+        if _looks_like_attempted_smiles(candidate, explicit_cue=True):
+            return candidate
+    for tok in tokens:
+        if _looks_like_attempted_smiles(tok):
+            return tok
     return None
 
 

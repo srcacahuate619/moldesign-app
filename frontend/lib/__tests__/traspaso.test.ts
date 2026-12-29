@@ -141,6 +141,19 @@ describe("inventario", () => {
     ]);
     expect((await inventarioDelInvitado(repo)).moleculeIds).toEqual(["mol-1"]);
   });
+
+  it("recoge también las moléculas de corridas anteriores dentro del mismo caso", async () => {
+    const multi = {
+      ...caso("multi", INVITADO, "mol-actual"),
+      runs: [
+        { taskId: "t-1", moleculeId: "mol-anterior", startedAt: "2026-09-01T00:00:00.000Z" },
+        { taskId: "t-2", moleculeId: "mol-actual", startedAt: "2026-09-02T00:00:00.000Z" },
+      ],
+    } as unknown as CaseRecord;
+    const { repo } = repoFalso(INVITADO, [multi]);
+    const inv = await inventarioDelInvitado(repo);
+    expect([...inv.moleculeIds].sort()).toEqual(["mol-actual", "mol-anterior"]);
+  });
 });
 
 describe("ejecución", () => {

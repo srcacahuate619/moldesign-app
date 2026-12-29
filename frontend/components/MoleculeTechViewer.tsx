@@ -3,7 +3,7 @@
 
 import { useLanguage } from "@/context/LanguageContext";
 import { useEffect, useRef, useState } from "react";
-import { liberarVisor3D } from "../lib/visor3d";
+import { crearVisor3D, liberarVisor3D } from "../lib/visor3d";
 import { useTheme } from "../context/ThemeContext";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -47,11 +47,17 @@ export function MoleculeTechViewer() {
       if (viewerRef.current) return;
 
       const isDark = theme === "dark";
-      const v = $3d.createViewer(containerRef.current, {
-        backgroundColor: isDark ? "#0a0a0a" : "#ffffff",
-        antialias: true,
-        specular: true,
-      });
+      let v: any;
+      try {
+        v = crearVisor3D($3d, containerRef.current, {
+          backgroundColor: isDark ? "#0a0a0a" : "#ffffff",
+          antialias: true,
+          specular: true,
+        });
+      } catch (error) {
+        console.error("[MoleculeTechViewer] createViewer failed:", error);
+        return;
+      }
 
       v.addModel(PDB, "pdb");
       v.zoomTo();

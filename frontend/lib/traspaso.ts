@@ -38,6 +38,7 @@ export interface IdentidadInvitada {
 }
 
 export const CLAVE_INVITADO = "moldesign_invitado";
+export const GUEST_TRANSFERRED_EVENT = "moldesign:guest-transferred";
 
 function almacen(): Storage | null {
   try {
@@ -124,9 +125,27 @@ export async function inventarioDelInvitado(
   const ids = new Set<string>();
   let sinResultado = 0;
   for (const caso of casos) {
-    const molecula = caso.activeRun?.moleculeId;
-    if (molecula) ids.add(molecula);
-    else sinResultado += 1;
+    const casoIds = new Set<string>();
+    if (caso.activeRun?.moleculeId) casoIds.add(caso.activeRun.moleculeId);
+    // Leer también el registro completo del caso para recoger moléculas de corridas anteriores
+    // dentro del mismo caso (evita dejar corridas antiguas en 403 tras el traspaso).
+    try {
+      const record = await repoInvitado.readCase(caso.id);
+      if (record.activeRun?.moleculeId) casoIds.add(record.activeRun.moleculeId);
+      const runs = (record as CaseRecord & { runs?: Array<{ moleculeId?: string | null }> }).runs;
+      if (Array.isArray(runs)) {
+        for (const r of runs) {
+          if (typeof r?.moleculeId === "string" && r.moleculeId) casoIds.add(r.moleculeId);
+        }
+      }
+    } catch {
+      // Si el registro completo no se pudo leer, conservamos lo del índice.
+    }
+    if (casoIds.size > 0) {
+      casoIds.forEach((id) => ids.add(id));
+    } else {
+      sinResultado += 1;
+    }
   }
   return { casos, moleculeIds: [...ids], casosSinResultado: sinResultado };
 }

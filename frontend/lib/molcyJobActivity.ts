@@ -4,12 +4,12 @@ import { emitActivityNotification } from "./activityNotifications";
 const MAX_JOBS = 256;
 const active = (status: string) => status === "en_cola" || status === "renderizando";
 export function watchMolcyJobActivity(ownerId: string, options: {
-  list?: typeof trabajosMolcy;
+  list?: () => Promise<{ trabajos: MolcyJob[] }>;
   storage?: Pick<Storage,"getItem"|"setItem">;
   schedule?: typeof setTimeout;
   unschedule?: typeof clearTimeout;
 } = {}): () => void {
-  const list = options.list ?? trabajosMolcy;
+  const list = options.list ?? (() => trabajosMolcy({ background: true }));
   const schedule = options.schedule ?? setTimeout;
   const unschedule = options.unschedule ?? clearTimeout;
   let storage: Pick<Storage,"getItem"|"setItem"> | undefined = options.storage;

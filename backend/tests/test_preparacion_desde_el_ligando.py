@@ -169,6 +169,41 @@ class TestResiduos:
         cerca = _requisito(_auditar(_caso(), _contexto(truncada=5.6)), "receptor.cadenas_truncadas")
         assert cerca["valor"] == "1 truncada(s); 1 a 8 Å o menos del ligando: A:118 GLU→ALA (5.6 Å)"
 
+    def test_truncada_en_la_caja_declara_ambas_distancias_y_poses(self):
+        """5WBE (H1-01): truncada a 0.0 Å de la caja pero > 8 Å del ligando top-1."""
+        contexto = _contexto(truncada=16.9)
+        contexto.poses_medidas = 9
+        contexto.truncadas_poses = {("A", "118", ""): []}
+        auditoria = _auditar(_caso(), contexto)
+        req = _requisito(auditoria, "receptor.cadenas_truncadas")
+        assert req["estado"] == "REVISAR"
+        assert "16.9 Å" in req["valor"]
+        assert "0.0 Å de la caja" in req["razon"]
+        assert "ninguna de las 9 poses guardadas" in req["razon"]
+        ingles = _requisito(traducir_dossier(auditoria, "en"), "receptor.cadenas_truncadas")
+        assert "0.0 Å from the box" in ingles["razon"]
+        assert not _PARECE_CASTELLANO.search(ingles["razon"]), ingles["razon"]
+
+        # Poses alternativas tocando la cadena truncada:
+        contexto.truncadas_poses = {("A", "118", ""): [4, 7]}
+        req_poses = _requisito(_auditar(_caso(), contexto), "receptor.cadenas_truncadas")
+        assert "2 de las 9 poses guardadas quedan a 8 Å o menos de una cadena lateral truncada (rangos 4,7)" in req_poses["razon"]
+        ingles_poses = _requisito(traducir_dossier(_auditar(_caso(), contexto), "en"), "receptor.cadenas_truncadas")
+        assert "2 of the 9 saved poses lie within 8 Å of a truncated side chain (ranks 4,7)" in ingles_poses["razon"]
+        assert not _PARECE_CASTELLANO.search(ingles_poses["razon"]), ingles_poses["razon"]
+
+        # Control negativo: fuera de la caja y lejos del ligando no añade el aviso de caja.
+        caso_lejos = _caso()
+        prov = caso_lejos["eval_result"].docking_protocol["execution_provenance"]
+        prov["receptor_prep"]["truncated_sidechains"][0]["site_critical"] = False
+        prov["receptor_prep"]["truncated_sidechains"][0]["distance_to_box_A"] = 18.0
+        contexto_lejos = _contexto(truncada=16.9)
+        contexto_lejos.poses_medidas = 9
+        contexto_lejos.truncadas_poses = {("A", "118", ""): []}
+        req_lejos = _requisito(_auditar(caso_lejos, contexto_lejos), "receptor.cadenas_truncadas")
+        assert req_lejos["estado"] == "REVISAR"
+        assert "de la caja" not in req_lejos["razon"]
+
     def test_la_proteina_excluida_cuenta_desde_el_ligando(self):
         vacia = _requisito(_auditar(_caso(), _contexto(excluidas={})), "receptor.cadenas_excluidas")
         assert vacia["estado"] == "REGISTRADO"

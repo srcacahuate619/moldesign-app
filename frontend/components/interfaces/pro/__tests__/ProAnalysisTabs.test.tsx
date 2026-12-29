@@ -214,3 +214,25 @@ describe.each(["es", "en"] as const)("abrir controles físicos en %s", locale =>
     expect(screen.getByText("expediente estructural")).toBeVisible();
   });
 });
+
+describe("H1-08: contador exacto de alertas y reservas", () => {
+  it("muestra el total de tarjetas y el desglose de alertas críticas/precaución", () => {
+    const warnings = [
+      { codigo: "A1", severidad: "critica", mensaje: "c1" },
+      { codigo: "A2", severidad: "precaucion", mensaje: "p1" },
+      { codigo: "A3", severidad: "precaucion", mensaje: "p2" },
+      { codigo: "A4", severidad: "precaucion", mensaje: "p3" },
+      { codigo: "A5", severidad: "info", mensaje: "i1" },
+      { codigo: "A6", severidad: "info", mensaje: "i2" },
+    ];
+    render(
+      <ProAnalysisTabs
+        status={{ result: { ...RESULT, scientific_warnings: warnings, in_applicability_domain: false } } as any}
+        selectivityResult={null}
+        moleculeId="mol-1"
+      />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /Propiedades y estado químico/ }));
+    expect(screen.getByTestId("analysis-alerts-count")).toHaveTextContent("7 (5 alertas)");
+  });
+});

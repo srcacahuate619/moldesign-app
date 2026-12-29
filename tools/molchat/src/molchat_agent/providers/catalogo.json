@@ -29,6 +29,19 @@
       "que_sale": "El texto del chat y los resultados de MolDesign que el chat cita. Usa la cuota fija de tu suscripción OpenCode Go."
     },
     {
+      "id": "vercel-ai-gateway",
+      "nombre": "Vercel AI Gateway",
+      "familia": "openai_chat",
+      "base_url": "https://ai-gateway.vercel.sh/v1",
+      "requiere_clave": true,
+      "remoto": true,
+      "modelo_por_defecto": "deepseek/deepseek-v4.1-flash",
+      "modelos_ejemplo": ["deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4-pro", "openai/gpt-4.1-mini"],
+      "prefijo_clave": "vck_",
+      "documentacion": "https://vercel.com/docs/ai-gateway",
+      "que_sale": "El texto del chat y los resultados de MolDesign que el chat cita. Enruta a múltiples modelos con tu clave de Vercel AI Gateway."
+    },
+    {
       "id": "anthropic",
       "nombre": "Anthropic (Claude)",
       "familia": "anthropic",

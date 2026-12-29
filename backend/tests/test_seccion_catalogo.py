@@ -1,11 +1,20 @@
 """El catálogo no promociona evidencia incompleta ni de otra receta."""
+from functools import lru_cache
+import asyncio
+import hashlib
 import json
+import os
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 
 import pytest
 
 from services.targets import seccion_catalogo as sc
 from services.docking.preparer import RECEPTOR_RECIPE_VERSION
+
+RAIZ = Path(__file__).resolve().parents[2]
+ARTEFACTOS = RAIZ / "scripts" / "artifacts_science"
 
 
 @pytest.fixture(autouse=True)
@@ -37,6 +46,46 @@ def inyectar(monkeypatch, tmp_path, datos):
     monkeypatch.setattr(sc, "RUTA_VERIFICADOS", ruta)
 
 
+@lru_cache(maxsize=4)
+def _hash_lf_derivado_del_sello(pdb_id: str, experimento: str, receptor_sha256_sellado: str) -> str | None:
+    """Deriva el hash LF preparando el receptor con la receta vigente y comprobando el puente CRLF→sellado."""
+    exp_dir = ARTEFACTOS / experimento
+    proto = json.loads((exp_dir / "entrada" / "protocolo.json").read_text(encoding="utf-8"))
+    rec = proto["receptor"]
+    caja = rec["caja_catalogo"]
+    prev_dir = os.environ.get("LOCAL_DATA_DIR")
+    with tempfile.TemporaryDirectory(prefix="moldesign-guard-lf-") as td:
+        os.environ["LOCAL_DATA_DIR"] = td
+        try:
+            from services.docking.preparer import prepare_target
+            from services.targets.pdbqt_propio import canonizar_pdbqt
+            from utils.local_storage import path_for
+
+            obj_name = asyncio.run(
+                prepare_target(
+                    pdb_id,
+                    rec["cadena"],
+                    tuple(caja["centro"]),
+                    tuple(caja["tamano"]),
+                    cofactors_whitelist=list(rec.get("cofactors_whitelist") or []),
+                    site_chains=list(rec.get("site_chains") or [rec["cadena"]]),
+                    site_ligand=rec.get("site_ligand"),
+                )
+            )
+            lf_bytes = canonizar_pdbqt(path_for(obj_name).read_bytes())
+        finally:
+            if prev_dir is None:
+                os.environ.pop("LOCAL_DATA_DIR", None)
+            else:
+                os.environ["LOCAL_DATA_DIR"] = prev_dir
+    crlf_sha = hashlib.sha256(lf_bytes.replace(b"\n", b"\r\n")).hexdigest()
+    lf_sha = hashlib.sha256(lf_bytes).hexdigest()
+    # Sólo es un hash LF equivalente legítimo si sus bytes CRLF reproducen exacto el sello sellado.
+    if receptor_sha256_sellado not in {crlf_sha, lf_sha}:
+        return None
+    return lf_sha
+
+
 def _sin_respaldo(pdb_id: str, verificado: dict) -> list[str]:
     """Campos de un verificado real que no repite su intento GO publicado (que a su vez coincide con su sello)."""
     intentos = json.loads(sc.RUTA_INTENTOS.read_text(encoding="utf-8"))["intentos"]
@@ -53,7 +102,25 @@ def _sin_respaldo(pdb_id: str, verificado: dict) -> list[str]:
         for clave in ruta:
             d = d.get(clave) if isinstance(d, dict) else None
         return d
-    return [".".join(c) for c in campos if valor(verificado, c) != valor(intento, c)]
+
+    discrepancias = [".".join(c) for c in campos if valor(verificado, c) != valor(intento, c)]
+
+    # Plataforma medida: debe coincidir con el `manifest.json` sellado del experimento GO.
+    manifest = json.loads((ARTEFACTOS / intento["experimento"] / "manifest.json").read_text(encoding="utf-8"))
+    plat_sellada = sc.normalizar_plataforma((manifest.get("environment") or {}).get("os"))
+    plat_verif = sc.normalizar_plataforma(verificado.get("plataforma_medida"))
+    if plat_sellada and plat_verif != plat_sellada:
+        discrepancias.append("plataforma_medida")
+
+    # Hash LF canónico: nunca escrito a mano; si está declarado, debe derivarse del receptor sellado.
+    if "receptor_sha256_lf" in verificado:
+        esperado_lf = _hash_lf_derivado_del_sello(
+            pdb_id, intento["experimento"], intento["receptor_sha256"]
+        )
+        if not esperado_lf or verificado.get("receptor_sha256_lf") != esperado_lf:
+            discrepancias.append("receptor_sha256_lf")
+
+    return discrepancias
 
 
 def test_guardian_cada_verificado_real_tiene_su_intento_go_sellado():
@@ -68,7 +135,8 @@ def test_guardian_cada_verificado_real_tiene_su_intento_go_sellado():
 
 @pytest.mark.parametrize("ruta, valor", [
     (("calibracion", "rho"), 0.45), (("calibracion", "ic95"), [0.3, 0.6]), (("pose", "semillas_rmsd_ok"), 4),
-    (("receptor_sha256",), "0" * 64), (("experimento",), "CAL-D-01-R4-VMAT2-8T69"),
+    (("receptor_sha256",), "0" * 64), (("receptor_sha256_lf",), "0" * 64),
+    (("plataforma_medida",), "linux"), (("experimento",), "CAL-D-01-R4-VMAT2-8T69"),
 ])
 def test_el_guardian_ve_un_verificado_sin_respaldo(ruta, valor):
     """Control negativo: mejorar una cifra o apoyarse en un intento que no es GO tiene que fallar."""

@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
-import { liberarVisor3D, pdbDelBolsillo, pintarVisor3D, visorSinContexto } from "../visor3d";
+import {
+  crearVisor3D,
+  liberarVisor3D,
+  pdbDelBolsillo,
+  pintarVisor3D,
+  reiniciarPruebaOffscreenWebGL2,
+  soportaOffscreenWebGL2,
+  visorSinContexto,
+} from "../visor3d";
 
 // ─────────────────────────────────────────────────────────────────────────
 // Ningun visor 3Dmol se destruia nunca.
@@ -98,7 +106,7 @@ describe("los dos componentes que crean un visor lo liberan", () => {
 
   it.each(componentes)("%s llama a liberarVisor3D al desmontar", (ruta) => {
     const fuente = readFileSync(resolve(process.cwd(), ruta), "utf8");
-    expect(fuente).toContain("createViewer");
+    expect(fuente).toContain("crearVisor3D");
     expect(fuente).toContain("liberarVisor3D");
   });
 
@@ -250,6 +258,129 @@ describe("pintarVisor3D", () => {
 
   it("sin visor no hay nada que dibujar", () => {
     expect(pintarVisor3D(null)).toBe(false);
+  });
+});
+
+describe("crearVisor3D y soporte OffscreenCanvas WebGL2", () => {
+  const originalOffscreen = (globalThis as Record<string, unknown>).OffscreenCanvas;
+
+  function restaurarOffscreen() {
+    reiniciarPruebaOffscreenWebGL2();
+    if (originalOffscreen === undefined) {
+      delete (globalThis as Record<string, unknown>).OffscreenCanvas;
+    } else {
+      Object.defineProperty(globalThis, "OffscreenCanvas", {
+        value: originalOffscreen,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+
+  it("oculta OffscreenCanvas si getContext('webgl2') devuelve null (WebKitGTK) y lo restaura", () => {
+    reiniciarPruebaOffscreenWebGL2();
+    class FakeOffscreenSinWebGL2 {
+      getContext() { return null; }
+    }
+    Object.defineProperty(globalThis, "OffscreenCanvas", {
+      value: FakeOffscreenSinWebGL2,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      let vistoDuranteCreate: unknown = "no-llamado";
+      const resultado = crearVisor3D(
+        {
+          createViewer: () => {
+            vistoDuranteCreate = (globalThis as Record<string, unknown>).OffscreenCanvas;
+            return { ok: true };
+          },
+        },
+        {} as HTMLElement,
+        {},
+      );
+      expect(resultado).toEqual({ ok: true });
+      expect(soportaOffscreenWebGL2()).toBe(false);
+      expect(vistoDuranteCreate).toBeUndefined();
+      expect((globalThis as Record<string, unknown>).OffscreenCanvas).toBe(FakeOffscreenSinWebGL2);
+
+      expect(() =>
+        crearVisor3D(
+          {
+            createViewer: () => {
+              throw new Error("fallo-interno");
+            },
+          },
+          {} as HTMLElement,
+          {},
+        ),
+      ).toThrow("fallo-interno");
+      expect((globalThis as Record<string, unknown>).OffscreenCanvas).toBe(FakeOffscreenSinWebGL2);
+    } finally {
+      restaurarOffscreen();
+    }
+  });
+
+  it("NO toca OffscreenCanvas cuando soporta WebGL2 (Windows/Chromium)", () => {
+    reiniciarPruebaOffscreenWebGL2();
+    const loseContext = vi.fn();
+    class FakeOffscreenConWebGL2 {
+      getContext(tipo: string) {
+        return tipo === "webgl2" ? { getExtension: () => ({ loseContext }) } : null;
+      }
+    }
+    Object.defineProperty(globalThis, "OffscreenCanvas", {
+      value: FakeOffscreenConWebGL2,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      let vistoDuranteCreate: unknown;
+      crearVisor3D(
+        {
+          createViewer: () => {
+            vistoDuranteCreate = (globalThis as Record<string, unknown>).OffscreenCanvas;
+            return {};
+          },
+        },
+        {} as HTMLElement,
+        {},
+      );
+      expect(soportaOffscreenWebGL2()).toBe(true);
+      expect(vistoDuranteCreate).toBe(FakeOffscreenConWebGL2);
+      expect(loseContext).toHaveBeenCalledTimes(1);
+    } finally {
+      restaurarOffscreen();
+    }
+  });
+
+  it("pintarVisor3D oculta OffscreenCanvas inválido durante resize()", () => {
+    reiniciarPruebaOffscreenWebGL2();
+    class FakeOffscreenSinWebGL2 {
+      getContext() { return null; }
+    }
+    Object.defineProperty(globalThis, "OffscreenCanvas", {
+      value: FakeOffscreenSinWebGL2,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      let perdido = true;
+      let vistoDuranteResize: unknown = "no-llamado";
+      const visor = {
+        renderer: { isLost: () => perdido },
+        resize: () => {
+          vistoDuranteResize = (globalThis as Record<string, unknown>).OffscreenCanvas;
+          perdido = false;
+        },
+        render: vi.fn(),
+      };
+      expect(pintarVisor3D(visor)).toBe(true);
+      expect(vistoDuranteResize).toBeUndefined();
+      expect((globalThis as Record<string, unknown>).OffscreenCanvas).toBe(FakeOffscreenSinWebGL2);
+    } finally {
+      restaurarOffscreen();
+    }
   });
 });
 

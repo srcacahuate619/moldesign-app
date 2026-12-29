@@ -78,6 +78,8 @@ export type DockingProtocol = {
 export type EvaluationResult = {
   id: string;
   molecule_id: string;
+  /** True si coincide con la evaluación vigente de la molécula; False si otra corrida posterior la sustituyó. */
+  is_current_run?: boolean | null;
   target_name: string | null;
   target_spearman_rho: number | null;
   /**
@@ -514,6 +516,8 @@ export interface ModuleEntry {
   description?: string;
   type?: string;
   filename?: string;
+  /** Lista completa de archivos que exige el motor (archivo principal + auxiliares). */
+  required_files?: string[];
   size_bytes?: number;
   size_mb?: number;
   sha256?: string;

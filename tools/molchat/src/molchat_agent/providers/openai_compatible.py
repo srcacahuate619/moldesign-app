@@ -27,6 +27,8 @@ from .base import (
     ESPERA_REMOTA_S,
     SIN_RESPUESTA_A_TIEMPO,
     HealthStatus,
+    PLANNER_BINDING_GUIDANCE,
+    PlanContractError,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
@@ -171,7 +173,7 @@ class OpenAICompatibleProvider:
             "Eres un planificador de química computacional. Propón SOLO una secuencia "
             "de herramientas enumeradas en el catálogo. Nunca inventes IDs, SMILES, "
             "datos de receptores ni resultados. Devuelve el plan como JSON con la "
-            "estructura indicada."
+            "estructura indicada. " + PLANNER_BINDING_GUIDANCE
         )
         if self.json_mode == "object":
             instruction += (
@@ -233,6 +235,8 @@ class OpenAICompatibleProvider:
             allowed = [t["name"] for t in read_only_catalog(catalog)]
             return plan_from_content(content, goal, f"openai-compatible:{self.config.model}",
                                      allowed)
+        except PlanContractError:
+            raise
         except (httpx.RequestError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError("El proveedor no entregó un plan válido.") from exc
 

@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+
+import httpx
 
 from utils.logger import get_logger
 
@@ -34,6 +35,8 @@ log = get_logger(__name__)
 
 ALPHAFOLD_API_BASE = "https://alphafold.ebi.ac.uk/api"
 ALPHAFOLD_FILES_BASE = "https://alphafold.ebi.ac.uk/files"
+MAX_STRUCTURE_DOWNLOAD_BYTES = 31 * 1024 * 1024  # 31 MiB streaming cap (R6)
+_UNIPROT_RE = re.compile(r"^[A-Z0-9]{6,10}$")
 
 
 @dataclass
@@ -64,36 +67,58 @@ class AlphaFoldStructure:
     warnings: list[str] = field(default_factory=list)
 
 
-def _api_get(endpoint: str) -> Any:
-    """GET síncrono a la API de AlphaFold DB."""
+def _api_get(endpoint: str, user_id: str | None = None) -> Any:
+    """GET síncrono a la API de AlphaFold DB sin redirecciones y con tope de bytes (R6)."""
     url = f"{ALPHAFOLD_API_BASE}{endpoint}"
     from services.red import exigir_permiso
-    exigir_permiso(url, None)
-    req = Request(url, headers={"Accept": "application/json"})
+    exigir_permiso(url, user_id)
     try:
-        with urlopen(req, timeout=30) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except HTTPError as e:
-        if e.code == 404:
-            return None
-        raise
-    except URLError as e:
+        with httpx.Client(timeout=30.0, follow_redirects=False) as client:
+            with client.stream("GET", url, headers={"Accept": "application/json"}) as response:
+                if response.is_redirect or 300 <= response.status_code < 400:
+                    raise ValueError("Redirección HTTP rechazada por política de red.")
+                if response.status_code == 404:
+                    return None
+                response.raise_for_status()
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in response.iter_bytes(8192):
+                    total += len(chunk)
+                    if total > MAX_STRUCTURE_DOWNLOAD_BYTES:
+                        raise ValueError("La respuesta de AlphaFold DB excede el tope de 31 MiB.")
+                    chunks.append(chunk)
+                return json.loads(b"".join(chunks).decode("utf-8"))
+    except httpx.HTTPError as e:
         log.error("error conectando a AlphaFold DB API", error=str(e))
         raise
 
 
-def _download_file(url: str, dest: str) -> None:
-    """Descarga un archivo de AlphaFold DB."""
+def _download_file(url: str, dest: str, user_id: str | None = None) -> None:
+    """Descarga un archivo de AlphaFold DB sin seguir redirecciones 302 y con tope de 31 MiB (R6)."""
     from services.red import exigir_permiso
-    exigir_permiso(url, None)
-    req = Request(url)
-    with urlopen(req, timeout=120) as response:
-        with open(dest, "wb") as f:
-            while True:
-                chunk = response.read(8192)
-                if not chunk:
-                    break
-                f.write(chunk)
+    exigir_permiso(url, user_id)
+    dest_path = Path(dest)
+    try:
+        with httpx.Client(timeout=120.0, follow_redirects=False) as client:
+            with client.stream("GET", url) as response:
+                if response.is_redirect or 300 <= response.status_code < 400:
+                    raise ValueError("Redirección HTTP rechazada por política de red.")
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                if content_length and content_length.isdigit() and int(content_length) > MAX_STRUCTURE_DOWNLOAD_BYTES:
+                    raise ValueError("El archivo de AlphaFold DB excede el tope de 31 MiB.")
+                total = 0
+                with open(dest_path, "wb") as f:
+                    for chunk in response.iter_bytes(8192):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if total > MAX_STRUCTURE_DOWNLOAD_BYTES:
+                            raise ValueError("El archivo de AlphaFold DB excede el tope de 31 MiB.")
+                        f.write(chunk)
+    except Exception:
+        dest_path.unlink(missing_ok=True)
+        raise
 
 
 def _parse_plddt_from_pdb(pdb_path: str) -> list[float]:
@@ -114,17 +139,21 @@ def _parse_plddt_from_pdb(pdb_path: str) -> list[float]:
     return scores
 
 
-async def lookup_uniprot(uniprot_id: str) -> AlphaFoldEntry | None:
+async def lookup_uniprot(uniprot_id: str, user_id: str | None = None) -> AlphaFoldEntry | None:
     """
     Busca una proteína en AlphaFold DB por UniProt accession.
 
     Args:
         uniprot_id: UniProt accession (ej: P08908 para 5-HT1A humano)
+        user_id: Identificador de la cuenta autenticada para consentimiento de red.
 
     Returns:
         AlphaFoldEntry con metadata del modelo, o None si no existe.
     """
-    data = await asyncio.to_thread(_api_get, f"/prediction/{uniprot_id}")
+    cleaned = uniprot_id.strip().upper()
+    if not _UNIPROT_RE.fullmatch(cleaned):
+        raise ValueError(f"UniProt ID inválido: {uniprot_id!r}")
+    data = await asyncio.to_thread(_api_get, f"/prediction/{cleaned}", user_id)
 
     if data is None or (isinstance(data, list) and len(data) == 0):
         log.info("proteína no encontrada en AlphaFold DB", uniprot_id=uniprot_id)
@@ -132,9 +161,11 @@ async def lookup_uniprot(uniprot_id: str) -> AlphaFoldEntry | None:
 
     # La API devuelve una lista; tomamos el primer resultado
     entry_data = data[0] if isinstance(data, list) else data
+    raw_acc = str(entry_data.get("uniprotAccession") or cleaned).strip().upper()
+    safe_acc = raw_acc if _UNIPROT_RE.fullmatch(raw_acc) else cleaned
 
     return AlphaFoldEntry(
-        uniprot_id=entry_data.get("uniprotAccession", uniprot_id),
+        uniprot_id=safe_acc,
         gene=entry_data.get("gene"),
         organism=entry_data.get("organismScientificName"),
         model_url=entry_data.get("pdbUrl", ""),
@@ -149,6 +180,7 @@ async def lookup_uniprot(uniprot_id: str) -> AlphaFoldEntry | None:
 async def download_structure(
     entry: AlphaFoldEntry,
     output_dir: str | None = None,
+    user_id: str | None = None,
 ) -> AlphaFoldStructure:
     """
     Descarga la estructura PDB de AlphaFold DB y analiza la confianza.
@@ -168,14 +200,19 @@ async def download_structure(
     """
     if not entry.model_url:
         raise ValueError(f"No hay URL de modelo para {entry.uniprot_id}")
+    safe_uid = str(entry.uniprot_id or "").strip().upper()
+    if not _UNIPROT_RE.fullmatch(safe_uid):
+        raise ValueError(f"UniProt ID inválido: {entry.uniprot_id!r}")
 
     if output_dir is None:
         output_dir = tempfile.mkdtemp(prefix="alphafold_")
 
-    pdb_filename = f"AF-{entry.uniprot_id}-F1-model_v4.pdb"
-    pdb_path = str(Path(output_dir) / pdb_filename)
+    pdb_filename = f"AF-{safe_uid}-F1-model_v4.pdb"
+    pdb_path = str((Path(output_dir) / pdb_filename).resolve())
+    if not Path(pdb_path).is_relative_to(Path(output_dir).resolve()):
+        raise ValueError("Ruta de destino fuera del directorio permitido.")
 
-    await asyncio.to_thread(_download_file, entry.model_url, pdb_path)
+    await asyncio.to_thread(_download_file, entry.model_url, pdb_path, user_id)
 
     # Analizar confianza
     plddt_scores = await asyncio.to_thread(_parse_plddt_from_pdb, pdb_path)
@@ -232,7 +269,11 @@ async def download_structure(
     )
 
 
-async def search_by_gene(gene_name: str, organism: str = "Homo sapiens") -> list[AlphaFoldEntry]:
+async def search_by_gene(
+    gene_name: str,
+    organism: str = "Homo sapiens",
+    user_id: str | None = None,
+) -> list[AlphaFoldEntry]:
     """
     Busca proteínas en AlphaFold DB por nombre de gen.
 
@@ -242,25 +283,43 @@ async def search_by_gene(gene_name: str, organism: str = "Homo sapiens") -> list
     Args:
         gene_name: Nombre del gen (ej: HTR1A, DRD2)
         organism: Nombre científico del organismo
+        user_id: Identificador de la cuenta autenticada para consentimiento de red.
 
     Returns:
         Lista de entradas de AlphaFold DB encontradas.
     """
-    # Buscar en UniProt primero
-    uniprot_url = (
-        f"https://rest.uniprot.org/uniprotkb/search?"
-        f"query=gene:{gene_name}+AND+organism_name:{organism.replace(' ', '+')}"
-        f"&format=json&size=5&fields=accession,gene_names,organism_name"
-    )
+    # Buscar en UniProt primero (URL-encoded + streaming con tope de 31 MiB, sin 3xx)
+    from urllib.parse import urlencode
+    clean_gene = re.sub(r"[^A-Za-z0-9_.-]", "", gene_name.strip())[:50]
+    clean_org = re.sub(r"[\r\n&?#]+", " ", organism.strip())[:80]
+    if not clean_gene:
+        raise ValueError("Nombre de gen inválido.")
+    qs = urlencode({
+        "query": f"gene:{clean_gene} AND organism_name:{clean_org}",
+        "format": "json",
+        "size": "5",
+        "fields": "accession,gene_names,organism_name",
+    })
+    uniprot_url = f"https://rest.uniprot.org/uniprotkb/search?{qs}"
 
     def _search_uniprot():
         from services.red import exigir_permiso
-        exigir_permiso(uniprot_url, None)
-        req = Request(uniprot_url, headers={"Accept": "application/json"})
+        exigir_permiso(uniprot_url, user_id)
         try:
-            with urlopen(req, timeout=30) as response:
-                return json.loads(response.read().decode("utf-8"))
-        except (HTTPError, URLError) as e:
+            with httpx.Client(timeout=30.0, follow_redirects=False) as client:
+                with client.stream("GET", uniprot_url, headers={"Accept": "application/json"}) as response:
+                    if response.is_redirect or 300 <= response.status_code < 400:
+                        raise ValueError("Redirección HTTP rechazada por política de red.")
+                    response.raise_for_status()
+                    chunks: list[bytes] = []
+                    total = 0
+                    for chunk in response.iter_bytes(8192):
+                        total += len(chunk)
+                        if total > MAX_STRUCTURE_DOWNLOAD_BYTES:
+                            raise ValueError("La respuesta de UniProt excede el tope de 31 MiB.")
+                        chunks.append(chunk)
+                    return json.loads(b"".join(chunks).decode("utf-8"))
+        except httpx.HTTPError as e:
             log.warning("error buscando en UniProt", error=str(e))
             return None
 
@@ -272,7 +331,7 @@ async def search_by_gene(gene_name: str, organism: str = "Homo sapiens") -> list
     for result in data["results"][:5]:
         uniprot_id = result.get("primaryAccession")
         if uniprot_id:
-            entry = await lookup_uniprot(uniprot_id)
+            entry = await lookup_uniprot(uniprot_id, user_id=user_id)
             if entry:
                 entries.append(entry)
 

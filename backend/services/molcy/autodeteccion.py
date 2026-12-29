@@ -438,20 +438,241 @@ def _clave(ruta: Path) -> str:
 
 
 def soportado_en_plataforma() -> bool:
-    """La autodetección de registro/Steam/Tienda/unidades fijas es específica de Windows."""
-    return sys.platform == "win32"
+    """La autodetección soporta Windows (registro/Steam/Tienda/discos) y Linux (paquetes/PATH/Steam/portátiles)."""
+    return sys.platform in {"win32", "linux"}
+
+
+def _es_blender_unix(ruta: Path) -> bool:
+    try:
+        return ruta.name in {"blender", "org.blender.Blender"} and ruta.is_file() and os.access(ruta, os.X_OK)
+    except OSError:
+        return False
+
+
+def _version_en_nombre(ruta: Path) -> Version | None:
+    """Intenta leer la versión desde `blender-5.2.2-linux-x64` u otras carpetas con `X.Y[.Z]`."""
+    for parte in (ruta.parent.name, ruta.parent.parent.name):
+        m = re.search(r"blender[-_ ]?(\d+)\.(\d+)(?:\.(\d+))?", parte, re.IGNORECASE)
+        if m:
+            return tuple(int(g) for g in m.groups() if g is not None)
+    return None
+
+
+def _es_entorno_windows_inyectado(entorno: Entorno) -> bool:
+    if entorno.unidades is not None:
+        return True
+    if not isinstance(entorno.registro, RegistroWindows):
+        return True
+    claves = {k.lower() for k in entorno.env}
+    return bool(claves & {"programfiles", "programfiles(x86)", "programw6432", "userprofile", "localappdata", "chocolateyinstall", "scoop"})
+
+
+_RUTAS_SISTEMA_LINUX = (
+    "/usr/bin/blender",
+    "/usr/local/bin/blender",
+    "/snap/bin/blender",
+    "/var/lib/flatpak/exports/bin/org.blender.Blender",
+)
+_CARPETAS_DESKTOP_LINUX = (
+    "/usr/share/applications",
+    "/usr/local/share/applications",
+)
+
+
+def _desde_sistema_linux(home: Path | None) -> Iterable[Candidato]:
+    for ruta in _RUTAS_SISTEMA_LINUX:
+        yield Candidato(Path(ruta), PROGRAMA)
+    if home:
+        yield Candidato(home / ".local" / "share" / "flatpak" / "exports" / "bin" / "org.blender.Blender", GESTOR)
+
+
+def _desde_path_linux(entorno: Entorno) -> Iterable[Candidato]:
+    for entrada in (entorno.variable("PATH") or "").split(os.pathsep):
+        carpeta = Path(entrada.strip().strip('"'))
+        if entrada.strip() and carpeta.is_absolute():
+            yield Candidato(carpeta / "blender", RUTA)
+
+
+def _desde_steam_linux(home: Path | None) -> Iterable[Candidato]:
+    if not home:
+        return
+    raices = [home / ".local" / "share" / "Steam", home / ".steam" / "steam"]
+    bibliotecas = list(raices)
+    for raiz in raices:
+        try:
+            texto = (raiz / "steamapps" / "libraryfolders.vdf").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for raw in _rutas_de_bibliotecas_steam(texto):
+            bibliotecas.append(Path(raw.replace("\\", "/")))
+    for biblioteca in bibliotecas:
+        pasos = biblioteca / "steamapps"
+        nombre = "Blender"
+        try:
+            manifiesto = (pasos / f"appmanifest_{APP_ID_STEAM}.acf").read_text(encoding="utf-8", errors="replace")
+            m = re.search(r'"installdir"\s+"((?:[^"\\]|\\.)*)"', manifiesto)
+            if m:
+                nombre = m.group(1).replace("\\", "/")
+        except OSError:
+            pass
+        yield Candidato(pasos / "common" / nombre / "blender", STEAM)
+
+
+def _desde_desktop_linux(home: Path | None) -> Iterable[Candidato]:
+    carpetas = [Path(ruta) for ruta in _CARPETAS_DESKTOP_LINUX]
+    if home:
+        carpetas.insert(0, home / ".local" / "share" / "applications")
+    for carpeta in carpetas:
+        for archivo in _hijos(carpeta, "*.desktop"):
+            if "blender" not in archivo.name.lower():
+                continue
+            try:
+                texto = archivo.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            for linea in texto.splitlines():
+                if not linea.startswith("Exec="):
+                    continue
+                orden = linea[5:].strip()
+                programa = Path(_primer_argumento(orden))
+                if programa.is_absolute() and programa.name in {"blender", "org.blender.Blender"}:
+                    yield Candidato(programa, ASOCIACION)
+
+
+def _desde_portatiles_linux(home: Path | None) -> Iterable[Candidato]:
+    bases = [Path("/opt")]
+    if home:
+        bases += [
+            home,
+            home / "Applications",
+            home / "Downloads",
+            home / "Descargas",
+            home / "Desktop",
+            home / "Escritorio",
+            home / "proyectos",
+        ]
+    for base in bases:
+        for carpeta in _hijos(base, "[Bb]lender*"):
+            yield Candidato(carpeta / "blender", PORTATIL)
+        if base.name == "proyectos":
+            for proyecto in _hijos(base, "*"):
+                if not proyecto.is_dir():
+                    continue
+                yield Candidato(proyecto / "blender", PORTATIL)
+                for sub in _hijos(proyecto, "[Bb]lender*"):
+                    if sub.is_dir():
+                        yield Candidato(sub / "blender", PORTATIL)
+
+
+def _buscar_linux(entorno: Entorno) -> list[Candidato]:
+    home_raw = entorno.variable("HOME")
+    home = Path(home_raw) if home_raw else Path.home()
+    halladas: dict[str, Candidato] = {}
+    pistas = (
+        lambda: _desde_sistema_linux(home),
+        lambda: _desde_path_linux(entorno),
+        lambda: _desde_steam_linux(home),
+        lambda: _desde_desktop_linux(home),
+        lambda: _desde_portatiles_linux(home),
+    )
+    for origen in pistas:
+        try:
+            candidatos = list(origen())
+        except Exception:
+            continue
+        for candidato in candidatos:
+            if not _es_blender_unix(candidato.ruta):
+                continue
+            version = _mas_precisa(
+                _mas_precisa(candidato.version, version_de_carpeta(candidato.ruta)),
+                _version_en_nombre(candidato.ruta),
+            )
+            llave = _clave(candidato.ruta)
+            previo = halladas.get(llave)
+            if previo is None:
+                halladas[llave] = Candidato(candidato.ruta, candidato.origen, version)
+            else:
+                otras = previo.tambien
+                if candidato.origen != previo.origen and candidato.origen not in otras:
+                    otras = (*otras, candidato.origen)
+                halladas[llave] = Candidato(previo.ruta, previo.origen, _mas_precisa(previo.version, version), otras)
+
+    def preferencia(c: Candidato):
+        numeros = ((c.version or ()) + (0, 0, 0))[:3]
+        return (c.version is None, tuple(-n for n in numeros), ORIGENES.index(c.origen), str(c.ruta).lower())
+
+    return sorted(halladas.values(), key=preferencia)
+
+
+def _leer_version_mn(manifest: Path) -> str | None:
+    try:
+        import tomllib
+        data = tomllib.loads(manifest.read_text(encoding="utf-8", errors="replace"))
+        ver = data.get("version")
+        return str(ver) if ver else None
+    except (OSError, ValueError):
+        return None
+
+
+def buscar_molecular_nodes(blender: Path | None = None, home: Path | None = None) -> list[dict[str, str | None]]:
+    """Busca instalaciones existentes de Molecular Nodes (`extensions/blender_org/molecularnodes`) sin ejecutar Blender."""
+    base_home = home or Path.home()
+    candidatas: list[tuple[Path, str]] = []
+    if blender is not None:
+        try:
+            resuelto = blender.resolve()
+        except OSError:
+            resuelto = blender
+        candidatas.append((resuelto.parent / "portable" / "extensions", "portatil"))
+        candidatas.append((resuelto.parent.parent / "perfil" / "extensions", "portatil"))
+        for hermana in _hijos(resuelto.parent.parent, "*"):
+            if hermana.is_dir():
+                candidatas.append((hermana / "extensions", "portatil"))
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            for ver_dir in _hijos(Path(appdata) / "Blender Foundation" / "Blender", "*"):
+                candidatas.append((ver_dir / "extensions", "programa"))
+    else:
+        for ver_dir in _hijos(base_home / ".config" / "blender", "*"):
+            candidatas.append((ver_dir / "extensions", "programa"))
+        for ver_dir in _hijos(base_home / ".var" / "app" / "org.blender.Blender" / "config" / "blender", "*"):
+            candidatas.append((ver_dir / "extensions", "gestor"))
+        for ver_dir in _hijos(base_home / "snap" / "blender" / "common" / ".config" / "blender", "*"):
+            candidatas.append((ver_dir / "extensions", "gestor"))
+
+    vistos: set[str] = set()
+    resultados: list[dict[str, str | None]] = []
+    for ext_dir, origen in candidatas:
+        manifest = ext_dir / "blender_org" / "molecularnodes" / "blender_manifest.toml"
+        try:
+            if not manifest.is_file():
+                continue
+            real = os.path.realpath(ext_dir)
+        except OSError:
+            continue
+        if real in vistos:
+            continue
+        vistos.add(real)
+        resultados.append({
+            "ruta": real,
+            "version": _leer_version_mn(manifest),
+            "origen": origen,
+        })
+    return resultados
 
 
 def buscar(entorno: Entorno | None = None) -> list[Candidato]:
     """Todas las instalaciones de Blender que hay rastro de que existen, SIN duplicados, de mejor a peor.
 
     «Mejor»: la versión más alta primero (las de versión desconocida, después de las conocidas); a igual versión, el origen más fiable
-    (`ORIGENES`). El mismo `blender.exe` hallado por varias pistas aparece una vez, con las demás en `tambien`.
-    En sistemas distintos de Windows sin un entorno inyectado se abstiene de forma explícita y devuelve `[]`.
+    (`ORIGENES`). El mismo ejecutable hallado por varias pistas aparece una vez, con las demás en `tambien`.
     """
     if entorno is None and not soportado_en_plataforma():
         return []
     entorno = entorno or Entorno()
+    if sys.platform != "win32" and not _es_entorno_windows_inyectado(entorno):
+        return _buscar_linux(entorno)
     halladas: dict[str, Candidato] = {}
     for origen in _ORIGENES:
         try:

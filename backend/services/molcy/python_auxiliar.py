@@ -66,11 +66,24 @@ def _nombre_de_carpeta(firma: dict[str, list[int]]) -> str:
 
 
 def python_auxiliar(origen: Path | None = None, destino: Path | None = None) -> Path:
-    """Devuelve la ruta de un `python.exe` fuera de `WindowsApps` que puede usar el script del motor.
+    """Devuelve la ruta de un intérprete Python con Pillow utilizable como proceso hijo.
+
+    En Windows, el Python del paquete vive en `WindowsApps` y no puede arrancarse desde PowerShell; allí se crea una copia
+    mínima en `<datos>/molcy/python-auxiliar`. En Linux/Unix no existe esa restricción ni `python311.zip`/`python311._pth`,
+    así que se devuelve directamente `sys.executable` (cuando `origen` es None).
 
     `origen`: la carpeta del Python de MolDesign (por defecto, la del backend en marcha).
     `destino`: la carpeta de copias (por defecto, `<datos>/molcy/python-auxiliar`).
     """
+    if sys.platform != "win32" and origen is None:
+        import importlib.util
+
+        ejecutable = Path(sys.executable)
+        if not ejecutable.is_file():
+            raise RuntimeError(f"No se encontró el intérprete Python de MolDesign: {ejecutable}")
+        if importlib.util.find_spec("PIL") is None:
+            raise RuntimeError("Falta Pillow (PIL) en el Python de MolDesign; no se puede preparar el sellado o halo de Molcy.")
+        return ejecutable
     origen = Path(origen) if origen is not None else Path(sys.executable).parent
     destino = Path(destino) if destino is not None else data_dir() / "molcy" / "python-auxiliar"
     # Dos renders a la vez no pueden copiar a la vez ni uno borrar la copia que usa el otro.

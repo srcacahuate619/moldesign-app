@@ -30,6 +30,13 @@
                         "description":  "Plegamiento de péptidos con ESMFold (Meta AI); el acoplamiento lo hace después AutoDock Vina. Con GPU tarda minutos; en CPU, bastante más. El tokenizer ya viene en el instalador: esto es sólo el checkpoint.",
                         "type":  "file",
                         "filename":  "pytorch_model.bin",
+                        "required_files":  [
+                                               "pytorch_model.bin",
+                                               "config.json",
+                                               "vocab.txt",
+                                               "tokenizer_config.json",
+                                               "special_tokens_map.json"
+                                           ],
                         "size_bytes":  8442062570,
                         "sha256":  "2ee07356b125d1e3e57503c204111fd7323347fc4735d41d3caac57c2a78e116",
                         "urls":  [

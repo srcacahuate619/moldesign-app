@@ -259,4 +259,51 @@ describe("Configuración de Molcy: la opción de Blender no salta sola", () => {
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "cy_existing" }).getAttribute("aria-pressed")).toBe("true"));
     expect(within(dialog).getByRole("button", { name: "cy_managed" }).getAttribute("aria-pressed")).toBe("false");
   });
+
+  it("muestra versiones en la tarjeta, anonimiza y acorta rutas de usuario en el modal, y guarda la ruta real", async () => {
+    const realBlender = "/home/investigadora/proyectos/molcy-igpu-01/blender/blender";
+    const realMn = "/home/investigadora/proyectos/molcy-igpu-01/perfil/extensions";
+    api.instalacionMolcy.mockResolvedValue({
+      ...estado,
+      ruta: "/home/investigadora/MolDesign/data/molcy/blender/blender",
+      configuracion: { modo: "existente", blender: realBlender, extensions_dir: realMn },
+    });
+    render(
+      <RendererSettings
+        renderer={{
+          ...incluido,
+          disponible: true,
+          blender: realBlender,
+          version_blender: [5, 2, 2],
+          molecular_nodes: "520.3.0",
+          blenders_encontrados: [hallado(realBlender, "portatil", "5.2", true)],
+          molecular_nodes_encontrados: [{ ruta: realMn, version: "520.3.0", origen: "portatil" }],
+        } as never}
+        onChanged={vi.fn()}
+        busy={false}
+      />,
+    );
+    const card = screen.getByTestId("molcy-renderer-settings-card");
+    expect(within(card).getByTestId("molcy-renderer-versions")).toHaveTextContent("cy_setup_versions");
+    await waitFor(() => expect(card.textContent).toContain("/home/user/proyectos/molcy-igpu-01/blender/blender"));
+    expect(card.textContent).not.toContain("investigadora");
+
+    const dialog = abrirModal();
+    const lista = await within(dialog).findByTestId("blender-encontrado") as HTMLSelectElement;
+    expect(lista.options[1].textContent).toContain("/home/user/…/blender/blender");
+    expect(dialog.textContent).not.toContain("investigadora");
+    expect((within(dialog).getByLabelText("cy_blender_path") as HTMLInputElement).value).toBe(
+      "/home/user/proyectos/molcy-igpu-01/blender/blender",
+    );
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "cy_save_setup" }));
+    await waitFor(() =>
+      expect(api.configurarMolcy).toHaveBeenCalledWith({
+        modo: "existente",
+        blender: realBlender,
+        motor: null,
+        extensions_dir: realMn,
+      }),
+    );
+  });
 });

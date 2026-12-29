@@ -408,6 +408,10 @@ export default function ProEvaluation({
     retry: onRetryCatalog,
     trasSubida: onTargetUploadSuccess,
   } = useCatalogoDeReceptoresConEstado();
+  useEffect(() => {
+    // Refresca el catálogo al abrir el selector para reflejar receptores importados o variantes creadas desde MolChat.
+    if (showTargetModal) onRetryCatalog();
+  }, [showTargetModal, onRetryCatalog]);
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const pdfPreviewOpener = useRef<HTMLButtonElement | null>(null);
@@ -1293,13 +1297,13 @@ export default function ProEvaluation({
   </>;
 
   return (
-    <div className={`${resultStyles.workspace} min-h-full bg-surface-950 p-3 sm:p-4 md:p-8 flex flex-col items-center justify-start space-y-4 sm:space-y-6`}>
+    <div className={`${resultStyles.workspace} min-h-full bg-surface-950 p-3 pb-24 sm:p-4 sm:pb-24 md:p-8 md:pb-24 flex flex-col items-center justify-start space-y-4 sm:space-y-6`}>
       
       {/* Contenedor Principal de Visores: 2D Visor (Izquierda) + 3D Visor (Derecha) */}
-      <div className="w-full max-w-[1600px] grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className={`w-full max-w-[1600px] ${resultStyles.viewersGrid}`}>
         
         {/* Left Column: 2D Ketcher Visor & Standalone SMILES Element */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div
             ref={editorVisible}
             data-testid="editor-del-caso"
@@ -1355,7 +1359,7 @@ export default function ProEvaluation({
         </div>
 
         {/* Right Column: 3D Visor (MolStar ↔ Web3D) & Standalone Receptor Element */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="h-[var(--alto-visor)] [--alto-visor:clamp(320px,50vh,460px)] sm:[--alto-visor:clamp(340px,52vh,520px)] xl:[--alto-visor:clamp(420px,56vh,560px)] border border-zinc-800 rounded-xl overflow-hidden bg-black shadow-2xl relative flex items-center justify-center">
             {/* Sólo se monta el visor activo: evita dos motores WebGL consumiendo
                 memoria y contexto GPU a la vez. La cámara de cada modo se

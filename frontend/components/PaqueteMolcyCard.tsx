@@ -9,6 +9,7 @@ import { CheckCircle2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { ExternalLink } from "@/components/ui/ExternalLink";
 import { useAuth } from "@/lib/auth";
+import { anonimizarRutaUsuario } from "@/lib/rutaVisible";
 import { emitActivityNotification } from "@/lib/activityNotifications";
 import {
   cancelarBlenderMolcy, configurarMolcy, estadoAddonMolcy, FALTA_PARA_EL_PAQUETE, ID_AVISO_PAQUETE_MOLCY, instalacionMolcy,
@@ -40,14 +41,22 @@ const SONDEO_MS = 1500;
  * no vuelva a lanzar Blender; `onInstalando` le dice si hay una instalación en
  * curso.
  */
-export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando }: {
+export function PaqueteMolcyCard({
+  contexto = "descargas",
+  rendererExterno,
+  onListo,
+  onInstalando,
+  onAbrirConfiguracion,
+}: {
   contexto?: "descargas" | "estudio";
+  rendererExterno?: MolcyRenderer | null;
   onListo?: (renderer: MolcyRenderer) => void;
   onInstalando?: (instalando: boolean) => void;
+  onAbrirConfiguracion?: () => void;
 } = {}) {
   const { t } = useLanguage();
   const { user, isLoading: sesionCargando } = useAuth();
-  const [renderer, setRenderer] = useState<MolcyRenderer | null>(null);
+  const [renderer, setRenderer] = useState<MolcyRenderer | null>(rendererExterno ?? null);
   const [instalacion, setInstalacion] = useState<MolcyInstallation | null>(null);
   const [addon, setAddon] = useState<MolcyAddon | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +79,17 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
   // Las rutas de Molcy piden sesión, y un 401 manda a «Iniciar sesión»: sin sesión no se pregunta. En escritorio
   // siempre la hay (entrada automática); en el navegador, esta página de Descargas no debe expulsar a nadie.
   const conSesion = !sesionCargando && Boolean(user);
-  useEffect(() => { if (conSesion) void comprobar(); }, [comprobar, conSesion]);
+  useEffect(() => {
+    if (!conSesion) return;
+    if (rendererExterno) {
+      setRenderer(rendererExterno);
+      Promise.all([instalacionMolcy(), estadoAddonMolcy()])
+        .then(([i, a]) => { setInstalacion(i); setAddon(a); })
+        .catch(() => { /* conserva el último estado conocido */ });
+      return;
+    }
+    void comprobar();
+  }, [comprobar, conSesion, rendererExterno]);
 
   const avisar = useCallback((exito: boolean) => {
     emitActivityNotification({
@@ -175,19 +194,22 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
     : instalandoBlender || instalandoAddon ? t("op_download_downloading")
     : t("op_download_not_installed");
 
+  const soloFaltaAddon = renderer?.motivo_codigo === "falta_addon";
   return (
     <article data-testid="paquete-molcy" className="border border-[var(--border)] bg-[var(--bg-secondary)] p-5 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           {enEstudio && <p className="mb-2 font-mono text-[10px] tracking-[0.18em] text-[var(--accent-strong)]">{t("cy_pack_studio_eyebrow")}</p>}
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold text-[var(--text)]">{t(enEstudio ? "cy_pack_studio_title" : "cy_pack_name")}</h2>
+            <h2 className="text-sm font-bold text-[var(--text)]">
+              {t(enEstudio ? (soloFaltaAddon ? "cy_pack_studio_title_addon" : "cy_pack_studio_title") : "cy_pack_name")}
+            </h2>
             {!enEstudio && <span className="border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">{t("cy_pack_for")}</span>}
           </div>
           {enEstudio ? <>
             <p className="mt-2 text-sm font-medium leading-6 text-[var(--text-secondary)]" data-testid="paquete-molcy-porque">{t("cy_pack_studio_why")}</p>
             <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]" data-testid="paquete-molcy-donde">
-              {blenderPropio ? t("cy_pack_studio_where_own", { ruta: renderer?.blender ?? "" }) : t("cy_pack_studio_where", { version })}
+              {blenderPropio ? t("cy_pack_studio_where_own", { ruta: anonimizarRutaUsuario(renderer?.blender ?? "") }) : t("cy_pack_studio_where", { version })}
             </p>
           </> : <p className="mt-2 text-sm font-medium leading-5 text-[var(--text-secondary)]">{t("cy_pack_description", { version })}</p>}
           <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--text-dim)]">
@@ -263,7 +285,12 @@ export function PaqueteMolcyCard({ contexto = "descargas", onListo, onInstalando
             {renderer.motivo_codigo === "falta_addon" && (
               <div>
                 <p className="text-xs leading-5 text-[var(--text-secondary)]">{t("cy_pack_missing_addon")}</p>
-                <button type="button" disabled={ocupado} onClick={() => hacer(instalarAddon)} className="mt-3 min-h-11 w-full whitespace-nowrap border border-[var(--accent)] bg-[var(--accent)] px-4 text-xs font-bold uppercase tracking-wider text-white dark:text-zinc-950 hover:opacity-90 disabled:opacity-60">{t("cy_addon_install")}</button>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <button type="button" disabled={ocupado} onClick={() => hacer(instalarAddon)} className="min-h-11 flex-1 whitespace-nowrap border border-[var(--accent)] bg-[var(--accent)] px-4 text-xs font-bold uppercase tracking-wider text-white dark:text-zinc-950 hover:opacity-90 disabled:opacity-60">{t("cy_addon_install")}</button>
+                  {enEstudio && onAbrirConfiguracion && (
+                    <button type="button" disabled={ocupado} onClick={onAbrirConfiguracion} className="min-h-11 whitespace-nowrap border border-[var(--border-light)] bg-[var(--bg-card)] px-4 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent-strong)] disabled:opacity-60">{t("cy_pack_use_existing_btn")}</button>
+                  )}
+                </div>
               </div>
             )}
             {!faltaBlender && renderer.motivo_codigo !== "falta_addon" && (

@@ -3,6 +3,7 @@ mod cases;
 mod downloader;
 mod file_downloads;
 mod perfil_de_prueba;
+mod pickers;
 mod salidas;
 mod vigia_webview;
 
@@ -23,6 +24,9 @@ use cases::{
 use downloader::{
     active_downloads, cancel_download, download_model, extract_archive, file_exists,
     get_resource_dir, verify_model, DownloadState,
+};
+use pickers::{
+    molchat_pick_gguf_model, molcy_pick_blender_binary, molcy_pick_molecular_nodes_dir,
 };
 use salidas::molcy_pick_output_dir;
 
@@ -533,6 +537,9 @@ pub fn run() {
             case_delete,
             case_reveal,
             molcy_pick_output_dir,
+            molcy_pick_blender_binary,
+            molcy_pick_molecular_nodes_dir,
+            molchat_pick_gguf_model,
             file_downloads::file_download_reveal,
         ])
         .setup(|app| {

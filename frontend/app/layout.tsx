@@ -94,7 +94,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               "@type": "SoftwareApplication",
               "name": "MolDesign",
               "applicationCategory": "ScienceApplication",
-              "operatingSystem": "Windows, Web",
+              "operatingSystem": "Windows, Linux, Web",
               "description": t("auto_b8c87de15d58"),
               "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
             })
@@ -115,13 +115,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <LanguageProvider>
                 <DownloadProvider>
                     <Navigation />
-                    {/* El ofrecimiento de traspaso vive aquí y no en una pestaña:
-                        aparece justo después de registrarse, que es cuando el
-                        trabajo del invitado parece haberse perdido. */}
+                    {/* El ofrecimiento de traspaso vive aquí como modal flotante
+                        (portal sobre document.body, sin desplazar <main>):
+                        aparece tras registrarse, cuando el trabajo del invitado
+                        parecería haberse perdido. */}
                     <ErrorBoundary>
                       <TraspasoInvitado />
                     </ErrorBoundary>
-                    <main className="min-h-0 flex-1 w-full">
+                    <main
+                      className="min-h-0 flex-1 w-full transition-[padding-right] duration-150 ease-out"
+                      style={{ paddingRight: "var(--molchat-dock-width, 0px)" }}
+                    >
                       <ErrorBoundary>
                         <PersistentKeepAliveLayout>
                           {children}

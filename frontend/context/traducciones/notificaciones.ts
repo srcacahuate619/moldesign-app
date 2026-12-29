@@ -40,7 +40,7 @@ export const notificaciones: ModuloDeTraduccion = {
     nt_archivo_iniciada: "Descarga iniciada",
     nt_archivo_descargando: "Descargando archivo…",
     nt_archivo_completada: "Descarga completada",
-    nt_archivo_mostrar: "Mostrar archivo en Explorador",
+    nt_archivo_mostrar: "Mostrar archivo en la carpeta",
     nt_archivo_no_disponible: "No se pudo mostrar el archivo. Puede haberse movido o eliminado.",
     nt_ver_origen: "Ver origen",
     nt_archivo_fallo: "No se pudo completar la descarga",
@@ -64,6 +64,8 @@ export const notificaciones: ModuloDeTraduccion = {
     nt_molchat_descarga_fallo_msg: "Vuelve a intentarlo desde MolChat.",
     nt_molchat_video_listo: "El vídeo ya está en la entrega",
     nt_molchat_video_listo_msg: "Molcy terminó el render y MolChat rehízo la entrega con el MP4. Descárgala de nuevo para tenerlo.",
+    nt_sesion_local_titulo: "Sesión local sin cuenta",
+    nt_sesion_local_msg: "Puedes usar MolDesign así. Si compartes este equipo o quieres mantener separadas tus evaluaciones, receptores y claves de IA de las de tus compañeros, inicia sesión o crea una cuenta; podrás trasladar tu trabajo después.",
   },
   en: {
     nt_actividad_vacia: "No recent activity",
@@ -117,5 +119,7 @@ export const notificaciones: ModuloDeTraduccion = {
     nt_molchat_descarga_fallo_msg: "Try again from MolChat.",
     nt_molchat_video_listo: "The video is now in the delivery",
     nt_molchat_video_listo_msg: "Molcy finished rendering and MolChat rebuilt the delivery with the MP4. Download it again to get it.",
+    nt_sesion_local_titulo: "Local session without an account",
+    nt_sesion_local_msg: "You can use MolDesign as-is. If you share this computer or want to keep your evaluations, receptors, and AI keys separate from colleagues, sign in or create an account—you can transfer your work afterwards.",
   },
 };

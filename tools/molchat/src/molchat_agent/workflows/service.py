@@ -297,12 +297,13 @@ def new_workflow(workflows: dict[str, WorkflowProposal], owner: str, conv_id: st
 def workflow_answer(proposal: WorkflowProposal) -> str:
     """What the turn says once it left a plan: written by the host, so it cannot claim a done deed."""
     spec = proposal.spec
-    return tr(f"Dejé preparado una iteración de {len(spec.molecules)} moléculas con el umbral de "
+    count = len(spec.molecules)
+    return tr(f"Dejé preparada una iteración de {count} molécula{'' if count == 1 else 's'} con el umbral de "
               f"{spec.threshold_kcal:g} kcal/mol; el receptor y las reglas están en la tarjeta. Todavía no se evaluó nada: "
-              "revísala y apruébala con un solo botón; después no necesitará más intervención. Si no la apruebas, caduca.",
-              f"I prepared an iteration over {len(spec.molecules)} molecule{'' if len(spec.molecules) == 1 else 's'} with a threshold of "
+              "revísala y apruébala para iniciarla; MolDesign pedirá confirmación para cada cambio de caso o docking. Si no la apruebas, caduca.",
+              f"I prepared an iteration over {count} molecule{'' if count == 1 else 's'} with a threshold of "
               f"{spec.threshold_kcal:g} kcal/mol; the receptor and the rules are on the card. Nothing has been docked yet: "
-              "review it and approve it with one button; after that it needs nothing else from you. If you don't approve it, it expires.")
+              "review and approve it to start; MolDesign will ask confirmation for each case or docking action. If you don't approve it, it expires.")
 
 
 def workflow_outcome_text(proposal: WorkflowProposal) -> str:

@@ -215,6 +215,8 @@ def save_provider_config(
     api_key: str | None = None,
     base_url: str | None = None,
     model: str | None = None,
+    model_path: str | None = None,
+    enabled: bool | None = None,
     temperature: float | None = None,
     max_tokens: int | None = None,
     extra: dict[str, Any] | None = None,
@@ -241,6 +243,10 @@ def save_provider_config(
             entry["base_url"] = base_url
         if model is not None:
             entry["model"] = model
+        if model_path is not None:
+            entry["model_path"] = model_path
+        if enabled is not None:
+            entry["enabled"] = bool(enabled)
         if temperature is not None:
             entry["temperature"] = temperature
         if max_tokens is not None:

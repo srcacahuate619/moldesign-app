@@ -112,8 +112,18 @@ def _verify_password(password: str, stored_hash: str | None) -> bool:
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    username: str = Field(..., min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_-]+$")
+    username: str = Field(..., min_length=3, max_length=50)
     password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("username")
+    @classmethod
+    def username_chars(cls, value: str) -> str:
+        import re as _re
+        if not _re.fullmatch(r"[a-zA-Z0-9_-]+", value):
+            raise ValueError(
+                "El nombre de usuario sólo puede contener letras, números, guiones (-) y guiones bajos (_), sin espacios."
+            )
+        return value
 
     @field_validator("password")
     @classmethod
@@ -618,7 +628,15 @@ async def traspasar_del_invitado(
             or not valid_guest_token(prueba)):
         raise HTTPException(status_code=403, detail="Prueba invitada inválida")
 
-    from core.models import CohortORM, CohortRunORM, MoleculeORM
+    from core.models import (
+        CohortORM,
+        CohortRunORM,
+        EvaluationRequestORM,
+        EvaluationResultORM,
+        EvaluationRunORM,
+        EvidenceSealORM,
+        MoleculeORM,
+    )
 
     try:
         plan_moleculas = PlanDeTraspaso()
@@ -654,10 +672,45 @@ async def traspasar_del_invitado(
         ) from exc
 
     corridas_movidas = 0
+    task_ids_traspasados: list[str] = []
     if plan_moleculas.a_mover:
         await db.execute(
             update(MoleculeORM)
             .where(MoleculeORM.id.in_(plan_moleculas.a_mover))
+            .values(user_id=current_user.id)
+        )
+        # Mantener coherente la propiedad de las tareas y sellos vinculados a las moléculas
+        # traspasadas: sin esto `GET /evaluation/status/{task_id}` devolvía 403 al nuevo dueño.
+        run_tids = (
+            await db.execute(
+                select(EvaluationRunORM.task_id).where(
+                    EvaluationRunORM.molecule_id.in_(plan_moleculas.a_mover)
+                )
+            )
+        ).scalars().all()
+        res_tids = (
+            await db.execute(
+                select(EvaluationResultORM.task_id).where(
+                    EvaluationResultORM.molecule_id.in_(plan_moleculas.a_mover)
+                )
+            )
+        ).scalars().all()
+        task_ids_traspasados = sorted({str(t) for t in (*run_tids, *res_tids) if t})
+        if task_ids_traspasados:
+            await db.execute(
+                update(EvaluationRequestORM)
+                .where(
+                    EvaluationRequestORM.task_id.in_(task_ids_traspasados),
+                    EvaluationRequestORM.owner_id == str(cuenta_invitada.id),
+                )
+                .values(owner_id=str(current_user.id))
+            )
+        await db.execute(
+            update(EvidenceSealORM)
+            .where(
+                EvidenceSealORM.molecule_id.in_(plan_moleculas.a_mover),
+                EvidenceSealORM.user_id == cuenta_invitada.id,
+            )
             .values(user_id=current_user.id)
         )
     if plan_cohortes.a_mover:
@@ -679,6 +732,10 @@ async def traspasar_del_invitado(
         corridas_movidas = int(resultado.rowcount or 0)
 
     await db.commit()
+    if task_ids_traspasados:
+        from utils.cache import cache
+        for tid in task_ids_traspasados:
+            await cache.set(f"task_owner:{tid}", str(current_user.id), ttl=86400)
     log.info(
         "traspaso_del_invitado",
         destino=str(current_user.id),
@@ -700,14 +757,16 @@ async def desktop_auto_login(
     x_moldesign_launch: str | None = Header(default=None, alias="X-MolDesign-Launch"),
     db: AsyncSession = Depends(get_db),
 ):
+    from api.auth import browser_guest_enabled
     from core.config import get_settings as gs
     s = gs()
     if not s.is_desktop:
         raise HTTPException(status_code=403, detail="Solo disponible en modo DESKTOP")
     launch_token = os.environ.get("MOLDESIGN_LAUNCH_TOKEN", "")
     supplied = x_moldesign_launch or ""
-    if len(launch_token) < 32 or not hmac.compare_digest(supplied, launch_token):
-        raise HTTPException(status_code=403, detail="Lanzamiento de escritorio no autorizado")
+    if not browser_guest_enabled():
+        if len(launch_token) < 32 or not hmac.compare_digest(supplied, launch_token):
+            raise HTTPException(status_code=403, detail="Lanzamiento de escritorio no autorizado")
 
     result = await db.execute(select(UserORM).where(UserORM.email == "desktop@moldesign.local"))
     user = result.scalars().first()
@@ -744,4 +803,5 @@ async def desktop_auto_login(
         "user_id": str(user.id),
         "username": user.username,
         "email": user.email,
+        "is_guest": True,
     }

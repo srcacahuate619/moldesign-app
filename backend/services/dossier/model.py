@@ -43,7 +43,7 @@ from typing import Any
 from services.blockchain.evidence_summary import build_evidence_summary
 from services.dossier.schemas import CaseProjection
 from services.targets.calibracion import estado_de_calibracion
-from services.targets.seccion_catalogo import catalogo_de_la_corrida
+from services.targets.seccion_catalogo import catalogo_de_la_corrida, nombre_plataforma
 from services.targets.titulo_del_deposito import nombre_completo_del_receptor
 from services.dossier.taxonomy import ETIQUETA, GLOSARIO, Estado, estado_de_texto, estado_de_valor
 
@@ -400,6 +400,9 @@ def campo_de_la_seccion(catalogo: dict[str, Any] | None) -> Campo:
         )
     ver = catalogo.get("verificacion") or {}
     cal, pose, prot = ver.get("calibracion") or {}, ver.get("pose") or {}, ver.get("protocolo") or {}
+    otra_plataforma = bool(catalogo.get("medido_en_otra_plataforma"))
+    plat_med = nombre_plataforma(catalogo.get("plataforma_medida"))
+    plat_cor = nombre_plataforma(catalogo.get("plataforma_corrida"))
     parametros = (f"Medido con exhaustividad {prot.get('exhaustiveness')}, {prot.get('num_poses')} "
                   f"poses y semilla {prot.get('semilla')}.")
     if not catalogo.get("aplica_a_esta_corrida"):
@@ -416,11 +419,18 @@ def campo_de_la_seccion(catalogo: dict[str, Any] | None) -> Campo:
                      "que la calibración la describa.")
         else:
             razon = f"{medido}; esta corrida difiere en {difiere}: la calibración no la describe."
+        if otra_plataforma:
+            razon = f"{razon} Además, el sello se midió en {plat_med} y no se ha reproducido en {plat_cor}."
         return Campo(etiqueta, "Verificado; el sello no describe esta corrida", Estado.REVISAR, razon,
                      valor_es_clasificacion=True)
     ic = cal.get("ic95") or [None, None]
+    encabezado_sello = (
+        f"Verificado (medido en {plat_med}; no reproducido en {plat_cor})"
+        if otra_plataforma
+        else "Verificado"
+    )
     frases = [
-        f"Verificado · ρ = {cal.get('rho'):.2f} (IC 95 %: {ic[0]:.2f}–{ic[1]:.2f}; n = {cal.get('n')}; "
+        f"{encabezado_sello} · ρ = {cal.get('rho'):.2f} (IC 95 %: {ic[0]:.2f}–{ic[1]:.2f}; n = {cal.get('n')}; "
         f"{cal.get('endpoint')}, {cal.get('panel')}).",
         f"Pose del cristal reproducida en {pose.get('semillas_rmsd_ok')} de {pose.get('semillas')} "
         "semillas (RMSD ≤ 2 Å).",
@@ -428,6 +438,13 @@ def campo_de_la_seccion(catalogo: dict[str, Any] | None) -> Campo:
     ]
     frases += [_CONDICIONES_DEL_SELLO.get(c) or f"Condición declarada: {c}."
                for c in ver.get("condiciones") or []]
+    if otra_plataforma:
+        return Campo(
+            etiqueta,
+            " ".join(frases),
+            Estado.REVISAR,
+            f"El sello se midió en {plat_med}; las cifras no se han reproducido en {plat_cor}.",
+        )
     return Campo(etiqueta, " ".join(frases), Estado.REGISTRADO)
 
 

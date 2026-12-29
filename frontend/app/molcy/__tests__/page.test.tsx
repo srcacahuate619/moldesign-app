@@ -397,9 +397,8 @@ describe("Molcy desde fuentes verificables", () => {
     vi.useFakeTimers();
     const listo = { ...resources, disponible: true, motivo: null, gpu_disponible: false, foto_disponible: true, foto_gpu_disponible: false,
       version_blender: [5, 2, 2], molecular_nodes: "520.2.0" };
-    // La página pregunta una vez; la tarjeta, al montarse, otra; el sondeo forzado tras instalar Blender dice «listo».
+    // La página pregunta una vez (la tarjeta recibe `rendererExterno` sin repetir el sondeo); el sondeo forzado tras instalar dice «listo».
     api.renderizadorMolcy.mockResolvedValueOnce({ disponible: false, motivo: "No se encontró Blender.", motivo_codigo: "falta_blender" })
-      .mockResolvedValueOnce({ disponible: false, motivo: "No se encontró Blender.", motivo_codigo: "falta_blender" })
       .mockResolvedValue(listo);
     const instalando = { estado: "instalando", fase: "descargando", ruta: "C:/MolDesign/data/molcy/blender/blender.exe", version: "5.2.2",
       descarga_bytes: 404453484, recibidos_bytes: 1, reserva_bytes: 5e9, instalado: false, configuracion: {} };
@@ -414,8 +413,8 @@ describe("Molcy desde fuentes verificables", () => {
       expect(api.instalarBlenderMolcy).toHaveBeenCalledTimes(1);
       await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
       expect(screen.queryByTestId("molcy-paquete-estudio")).toBeNull();
-      // Tres sondeos: página, tarjeta y el forzado tras instalar. La página no lanza un cuarto.
-      expect(api.renderizadorMolcy).toHaveBeenCalledTimes(3);
+      // Dos sondeos: página y el forzado tras instalar. La página no lanza un tercero.
+      expect(api.renderizadorMolcy).toHaveBeenCalledTimes(2);
       // Sin GPU, el estudio abre en fotos (la misma regla que al cargar).
       expect(screen.getByRole("button", { name: /cy_mode_photo/ })).toHaveAttribute("aria-pressed", "true");
     } finally {

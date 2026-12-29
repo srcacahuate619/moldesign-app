@@ -7,6 +7,7 @@ import { presentError } from "../../lib/frontendError";
 
 import type { CSSProperties } from "react";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useLanguage } from "../../context/LanguageContext";
 import { useAuth } from "@/lib/auth";
 import { useModalFocus } from "@/hooks/useModalFocus";
@@ -22,6 +23,7 @@ import {
 } from "../../lib/api";
 import {
   porEvaluacionReciente,
+  porAfinidad,
   porScore,
   leerSello,
   urlDelExplorador,
@@ -35,6 +37,7 @@ import {
 import { useApiUrl } from "../../hooks/useApiUrl";
 import { useDownload } from "../../hooks/useDownload";
 import { useKeepAliveActive } from "../../context/KeepAliveContext";
+import { GUEST_TRANSFERRED_EVENT } from "../../lib/traspaso";
 import { isDesktopRuntime } from "../../lib/tauri";
 import { MoleculeViewer3D } from "../../components/MoleculeViewer3D";
 import type { InteractionDatum } from "../../lib/types";
@@ -131,10 +134,11 @@ function MoldexWorkspace() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [targetFilter, setTargetFilter] = useState("ALL");
-  const [sortMode, setSortMode] = useState<"DATE_DESC" | "SCORE_DESC" | "SCORE_ASC">("DATE_DESC");
+  const [sortMode, setSortMode] = useState<"DATE_DESC" | "AFFINITY_ASC" | "SCORE_DESC" | "SCORE_ASC">("DATE_DESC");
 
   const sortModeLabel = useMemo(() => {
     if (sortMode === "DATE_DESC") return t("mx_orden_recientes");
+    if (sortMode === "AFFINITY_ASC") return t("mx_orden_afinidad");
     if (sortMode === "SCORE_DESC") return t("mx_orden_indice_mayor");
     return t("mx_orden_indice_menor");
   }, [sortMode, t]);
@@ -390,6 +394,14 @@ function MoldexWorkspace() {
     }
   }, [t]);
 
+  useEffect(() => {
+    const onTransferred = () => {
+      void loadMoldex(undefined, { silencioso: true });
+    };
+    window.addEventListener(GUEST_TRANSFERRED_EVENT, onTransferred);
+    return () => window.removeEventListener(GUEST_TRANSFERRED_EVENT, onTransferred);
+  }, [loadMoldex]);
+
   // Cargar al montar Y cada vez que la página se vuelve activa (keep-alive):
   // sin esto, guardar una molécula en /evaluation y volver a /moldex mostraba
   // la lista vieja del primer montaje.
@@ -566,6 +578,9 @@ function MoldexWorkspace() {
         // para poder probarlo; antes se cacheaba un `_ts` mutando la propia
         // molécula con `as any`.
         return porEvaluacionReciente(a, b);
+      }
+      if (sortMode === "AFFINITY_ASC") {
+        return porAfinidad("asc")(a, b);
       }
       // MOLDEX-SCI-014: `score || 0` metía en el ranking a las moléculas sin
       // score. Ahora quedan siempre al final, en los dos sentidos.
@@ -814,8 +829,9 @@ function MoldexWorkspace() {
   // ────────── RENDER PRINCIPAL: estación de trabajo de escritorio ──────────
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden bg-[var(--bg)] font-sans text-[var(--text)]"
-      style={{ top: NAV_HEIGHT }}
+      data-moldex-root
+      className="fixed left-0 bottom-0 z-40 flex flex-col overflow-hidden bg-[var(--bg)] font-sans text-[var(--text)] transition-[right] duration-150 ease-out"
+      style={{ top: NAV_HEIGHT, right: "var(--molchat-dock-width, 0px)" }}
     >
       <header className="hidden h-[72px] shrink-0 items-center justify-between gap-6 border-b border-[var(--border)] bg-[var(--bg-card)] px-8 md:flex">
         <div className="flex min-w-0 items-center gap-5">
@@ -898,20 +914,30 @@ function MoldexWorkspace() {
               </div>
             ) : null
           ) : (
-            <MoleculeViewer3D
-              proteinData={proteinData ?? undefined}
-              poseData={poseData ?? undefined}
-              height="100%"
-              hideLegend
-              claveDeVista={fichaDeLosDatos ?? undefined}
-              leerVista={leerVista3Dmol}
-              onGuardarVista={guardarVista3Dmol}
-              hotspots={viewerHotspots}
-              hotspotsHit={viewerHotspotsHit}
-              pocketFocus
-              mobileTopOffset={false} // noOverlap: nosotros ya topamos por contenedor, no por offset absoluto
-              ranuraDeControles={ranuraDeControles}
-            />
+            <FronteraDelVisor
+              onFallo={() => setViewerError(true)}
+              respaldo={
+                <div role="status" className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--bg-card)] px-6 text-center">
+                  <p className="text-xs font-semibold text-[var(--text)]">{t("z_3d_no_dibuja")}</p>
+                  <p className="max-w-sm text-xs leading-5 text-[var(--text-secondary)]">{t("mx_visor_archivos_error")}</p>
+                </div>
+              }
+            >
+              <MoleculeViewer3D
+                proteinData={proteinData ?? undefined}
+                poseData={poseData ?? undefined}
+                height="100%"
+                hideLegend
+                claveDeVista={fichaDeLosDatos ?? undefined}
+                leerVista={leerVista3Dmol}
+                onGuardarVista={guardarVista3Dmol}
+                hotspots={viewerHotspots}
+                hotspotsHit={viewerHotspotsHit}
+                pocketFocus
+                mobileTopOffset={false} // noOverlap: nosotros ya topamos por contenedor, no por offset absoluto
+                ranuraDeControles={ranuraDeControles}
+              />
+            </FronteraDelVisor>
           )}
         </div>
         <div
@@ -1054,7 +1080,8 @@ function MoldexWorkspace() {
                 <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-dim)]">{t("mx_ordenar")}</span>
                 <button
                   onClick={() => {
-                    const nextSort = sortMode === "DATE_DESC" ? "SCORE_DESC"
+                    const nextSort = sortMode === "DATE_DESC" ? "AFFINITY_ASC"
+                                   : sortMode === "AFFINITY_ASC" ? "SCORE_DESC"
                                    : sortMode === "SCORE_DESC" ? "SCORE_ASC" : "DATE_DESC";
                     setSortMode(nextSort);
                   }}
@@ -1066,7 +1093,7 @@ function MoldexWorkspace() {
             </div>
           </div>
 
-          <div className={`min-w-0 min-h-0 p-3 ${isMobile ? 'h-full' : 'flex-1'}`}>
+          <div className={`min-w-0 min-h-0 overflow-x-hidden p-3 ${isMobile ? 'h-full' : 'flex-1'}`}>
             {filteredMolecules.length === 0 ? (
               <motion.div
                 initial={{ opacity: 0 }}
@@ -1224,7 +1251,7 @@ function MoldexWorkspace() {
                   </div>
                   <div className="flex items-center justify-between border-t border-[var(--border)] pt-3">
                     <div>
-                      <p className="font-mono text-[10px] font-bold uppercase tracking-wide text-[var(--text-dim)]">{t("mx_correlacion_benchmark")}</p>
+                      <p className="font-mono text-[10px] font-bold tracking-wide text-[var(--text-dim)]">{t("mx_correlacion_benchmark")}</p>
                       <p className="mt-1 font-mono text-xs text-[var(--text)]">{(() => {
                         const cal = calibracionDeLaFicha(selectedMolecule?.target);
                         return cal.medida ? t("mx_calibracion_medida", { rho: cal.rho, a: cal.a, b: cal.b, n: cal.n }) : t("mx_calibracion_sin_medida");
@@ -1427,8 +1454,8 @@ function MoldexWorkspace() {
       </div>
       </div>
 
-      {/* ── Comparador 3D unificado (el mismo de Evaluación + resumen fisicoquímico de Moldex) ── */}
-      {compareMode && compareMols.molA && compareMols.molB && compareSources && (
+      {/* ── Comparador 3D unificado en portal (escapa del stacking context z-40 de Moldex) ── */}
+      {compareMode && compareMols.molA && compareMols.molB && compareSources && typeof document !== "undefined" && createPortal(
         <PoseComparisonDialog
           moleculeId={compareMols.molA.id}
           taskId={compareMols.molA.provenance?.task_id ?? null}
@@ -1443,13 +1470,14 @@ function MoldexWorkspace() {
             return <MoldexComparisonSummary molA={a} molB={b} />;
           }}
           onClose={() => setCompareMode(false)}
-        />
+        />,
+        document.body,
       )}
 
-      {/* Modal Visor PDF */}
-      {showPdfViewer && selectedMolecule && (
+      {/* Modal Visor PDF en portal (escapa del stacking context z-40 de Moldex) */}
+      {showPdfViewer && selectedMolecule && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
+          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in"
           onClick={() => setShowPdfViewer(false)}
         >
           <div
@@ -1484,16 +1512,18 @@ function MoldexWorkspace() {
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
 
-      {showCertificationModal && selectedMolecule && (
+      {showCertificationModal && selectedMolecule && typeof document !== "undefined" && createPortal(
         <CertificationModal
           moleculeId={selectedMolecule.id}
           taskId={selectedMolecule.provenance?.task_id ?? null}
           onClose={() => setShowCertificationModal(false)}
           onSuccess={handleCertificationRecorded}
-        />
+        />,
+        document.body,
       )}
     </div>
   );

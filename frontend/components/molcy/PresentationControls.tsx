@@ -100,7 +100,13 @@ export function PresentationControls({
       ? t("cy_pres_active_count_one")
       : t("cy_pres_active_count_many", { count: activeCount });
 
-  const color = (key: string, label: string, current: string | null, next: (value: string | null) => void) => (
+  const color = (
+    key: string,
+    label: string,
+    current: string | null,
+    fallback: string,
+    next: (value: string | null) => void,
+  ) => (
     <fieldset key={key} className="min-w-0 space-y-2 border border-[var(--border)] bg-[var(--bg-secondary)] p-3">
       <legend className="px-1 text-xs font-medium text-[var(--text)]">{label}</legend>
       <div className="flex flex-wrap items-center gap-2.5">
@@ -108,7 +114,7 @@ export function PresentationControls({
         <input
           type="color"
           id={`${uid}-${key}`}
-          value={current ?? "#A78BFA"}
+          value={current ?? fallback}
           disabled={disabled || current === null}
           onChange={e => next(e.target.value.toUpperCase())}
           className="h-9 w-11 cursor-pointer rounded border border-[var(--text-dim)] bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-default disabled:opacity-40"
@@ -117,7 +123,7 @@ export function PresentationControls({
           <input
             type="checkbox"
             checked={current === null}
-            onChange={e => next(e.target.checked ? null : "#A78BFA")}
+            onChange={e => next(e.target.checked ? null : fallback)}
             disabled={disabled}
             className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
           />
@@ -268,10 +274,10 @@ export function PresentationControls({
                   </div>
 
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {color("receptor", t("cy_pres_receptor_color"), value.color_receptor, next => update("color_receptor", next))}
-                    {color("residuos", t("cy_pres_highlighted_residue_color"), value.color_residuos, next => update("color_residuos", next))}
-                    {color("polar", t("cy_pres_polar_interaction_lines"), value.colores_lineas.polar, next => update("colores_lineas", { ...value.colores_lineas, polar: next }))}
-                    {color("apolar", t("cy_pres_apolar_interaction_lines"), value.colores_lineas.apolar, next => update("colores_lineas", { ...value.colores_lineas, apolar: next }))}
+                    {color("receptor", t("cy_pres_receptor_color"), value.color_receptor, "#64748B", next => update("color_receptor", next))}
+                    {color("residuos", t("cy_pres_highlighted_residue_color"), value.color_residuos, "#A78BFA", next => update("color_residuos", next))}
+                    {color("polar", t("cy_pres_polar_interaction_lines"), value.colores_lineas.polar, "#38BDF8", next => update("colores_lineas", { ...value.colores_lineas, polar: next }))}
+                    {color("apolar", t("cy_pres_apolar_interaction_lines"), value.colores_lineas.apolar, "#F59E0B", next => update("colores_lineas", { ...value.colores_lineas, apolar: next }))}
                   </div>
 
                   <div className="flex flex-wrap gap-x-5 gap-y-1">

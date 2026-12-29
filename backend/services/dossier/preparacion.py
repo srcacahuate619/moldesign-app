@@ -374,6 +374,32 @@ def _huecos_y_poses(huecos: list[dict[str, Any]], contexto: ContextoEstructural)
     return ""
 
 
+def _truncadas_y_poses(truncadas: list[dict[str, Any]], contexto: ContextoEstructural) -> str:
+    """Lo que la pose 1 no dice sobre cadenas laterales truncadas: si otras poses quedan cerca
+    o si están dentro del margen de la caja (site_critical=True) aunque lejos del ligando."""
+    rangos = sorted({r for k in contexto.truncadas_poses.values() for r in k if r != 1})
+    if contexto.poses_medidas and rangos:
+        return (f" {len(rangos)} de las {contexto.poses_medidas} poses guardadas quedan a "
+                f"{UMBRAL_RESIDUO_A:g} Å o menos de una cadena lateral truncada (rangos {','.join(map(str, rangos))}): "
+                "la cavidad en esas poses pierde esos grupos.")
+    from services.docking.preparer import MARGEN_SITIO_A
+
+    en_la_caja = [t for t in truncadas if t.get("site_critical")]
+    if en_la_caja:
+        distancias = ", ".join(
+            f"{t.get('chain')}:{t.get('residue_number')}{t.get('insertion_code') or ''} "
+            f"({t.get('distance_to_box_A')} Å de la caja)"
+            for t in en_la_caja
+        )
+        if contexto.poses_medidas:
+            return (f" {len(en_la_caja)} truncada(s) a {MARGEN_SITIO_A:g} Å o menos de la caja ({distancias}): "
+                    f"Vina busca junto a ellas, y ninguna de las {contexto.poses_medidas} poses guardadas "
+                    f"quedó a {UMBRAL_RESIDUO_A:g} Å o menos.")
+        return (f" {len(en_la_caja)} truncada(s) a {MARGEN_SITIO_A:g} Å o menos de la caja ({distancias}): "
+                "Vina busca junto a ellas aunque el ligando de referencia quede más lejos.")
+    return ""
+
+
 def _campo_de_huecos(huecos: Any, razon: str | None = None,
                      contexto: ContextoEstructural | None = None) -> Campo:
     """Cortes del esqueleto que midió la preparación (C–N > 2 Å entre consecutivos)."""
@@ -592,7 +618,7 @@ def _bloque_receptor(prov: Any, prep: Any, contexto: ContextoEstructural | None 
                "que reconstruirlos, y declararlo, o partir de otra estructura."
                if en_sitio else
                "Fuera del sitio no cambian la cavidad, pero el receptor que se entregaría "
-               "no los contiene."),
+               "no los contiene." + (_truncadas_y_poses(truncadas, contexto) if medido and contexto is not None else "")),
             valor_es_clasificacion=True,
         )
 

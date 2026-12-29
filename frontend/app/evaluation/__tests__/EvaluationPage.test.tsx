@@ -1,10 +1,12 @@
 import React, { useState } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const continueAsGuest = vi.hoisted(() => vi.fn(async () => true));
 const authState = vi.hoisted(() => ({
   isLoading: false,
   user: null as { user_id: string } | null,
+  continueAsGuest,
 }));
 const replace = vi.hoisted(() => vi.fn());
 
@@ -27,6 +29,7 @@ describe("EvaluationPage — frontera de sesión", () => {
     authState.isLoading = false;
     authState.user = null;
     replace.mockClear();
+    continueAsGuest.mockClear();
   });
 
   it("no monta casos mientras la sesión todavía se está restaurando", () => {
@@ -38,11 +41,17 @@ describe("EvaluationPage — frontera de sesión", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("sin cuenta redirige al login y nunca abre el repositorio", async () => {
+  it("sin sesión activa no redirige a la fuerza ni abre el repositorio, y ofrece sesión local o login opcional", () => {
     render(<EvaluationPage />);
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/login?returnTo=%2Fevaluation"));
+    expect(replace).not.toHaveBeenCalled();
     expect(screen.queryByTestId("case-provider")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /iniciar sesión/i })).toHaveAttribute(
+      "href",
+      "/login?returnTo=%2Fevaluation",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /continuar en sesión local/i }));
+    expect(continueAsGuest).toHaveBeenCalledTimes(1);
   });
 
   it("inyecta el user_id autenticado como propietario del workspace", () => {

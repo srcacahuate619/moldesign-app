@@ -151,10 +151,30 @@ def decode_token(token: str) -> dict[str, Any]:
         raise InvalidCredentials() from exc
 
 
+_BROWSER_GUEST_SECRET: str | None = None
+
+
+def browser_guest_enabled() -> bool:
+    """True únicamente cuando QA/desarrollo local habilita sesión invitada en navegador.
+
+    Apagado por defecto en producción: sin ``MOLDESIGN_ALLOW_BROWSER_GUEST=1``,
+    ``GET /auth/desktop-login`` sigue exigiendo ``X-MolDesign-Launch`` de Tauri.
+    """
+    return os.environ.get("MOLDESIGN_ALLOW_BROWSER_GUEST") == "1"
+
+
 def current_launch_binding() -> str | None:
     """Huella del secreto efímero compartido por Rust y su backend."""
+    global _BROWSER_GUEST_SECRET
     secret = os.environ.get("MOLDESIGN_LAUNCH_TOKEN", "")
-    return hashlib.sha256(secret.encode()).hexdigest() if len(secret) >= 32 else None
+    if len(secret) >= 32:
+        return hashlib.sha256(secret.encode()).hexdigest()
+    if browser_guest_enabled():
+        if _BROWSER_GUEST_SECRET is None:
+            import secrets as _secrets
+            _BROWSER_GUEST_SECRET = _secrets.token_hex(32)
+        return hashlib.sha256(_BROWSER_GUEST_SECRET.encode()).hexdigest()
+    return None
 
 
 def valid_guest_token(payload: dict[str, Any]) -> bool:

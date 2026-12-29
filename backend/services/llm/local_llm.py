@@ -58,6 +58,7 @@ log = get_logger(__name__)
 #: contexto sigue dentro, y un servidor mudo no cuelga el turno para siempre.
 STREAM_READ_TIMEOUT_S = 90.0
 
+_SERVER_BIN_NAME = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 _DEFAULT_MODEL_REPO = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
 _DEFAULT_MODEL_FILE = "qwen2.5-1.5b-instruct-q4_k_m.gguf"
 _MODEL_TOTAL_LAYERS = 28
@@ -266,12 +267,12 @@ class LocalLLM:
         except FileNotFoundError:
             # El binario se movió o se corrompió entre el _resolve y el Popen
             self._load_error = (
-                f"llama-server.exe no se pudo lanzar. ¿Está en tools/llama/? "
+                f"{_SERVER_BIN_NAME} no se pudo lanzar. ¿Está en tools/llama/? "
                 f"Ruta: {server_bin}"
             )
             return False
         except Exception as e:
-            self._load_error = f"Fallo al iniciar llama-server.exe: {e}"
+            self._load_error = f"Fallo al iniciar {_SERVER_BIN_NAME}: {e}"
             self._port = None
             return False
 
@@ -284,7 +285,7 @@ class LocalLLM:
         ready = self._wait_for_server_ready_sync()
         if not ready:
             self._load_error = (
-                "llama-server.exe no respondió en /health dentro del timeout "
+                f"{_SERVER_BIN_NAME} no respondió en /health dentro del timeout "
                 f"({_HEALTH_PROBE_TIMEOUT_S:.0f}s). Posible problema de VRAM, "
                 "permisos, o binario incompatible con el modelo."
             )
@@ -931,6 +932,9 @@ def _resolve_server_executable_static() -> Path:
         cwd = Path.cwd()
         candidates.append(cwd / path)                       # CWD/tools/llama/...
         candidates.append(cwd.parent / path)                # ../tools/llama/...
+        res_dir = os.environ.get("MOLDESIGN_RESOURCES_DIR")
+        if res_dir:
+            candidates.append(Path(res_dir) / path)
         try:
             repo_root = Path(__file__).resolve().parents[3]
             candidates.append(repo_root / path)
@@ -940,7 +944,7 @@ def _resolve_server_executable_static() -> Path:
         if c.exists():
             return c
     raise FileNotFoundError(
-        f"llama-server.exe no encontrado. Buscado en: {candidates}. "
+        f"{_SERVER_BIN_NAME} no encontrado. Buscado en: {candidates}. "
         "Empaquetado local esperado en tools/llama/. "
         "Ver docs/33_MIGRATION_LLAMA_SERVER.md §4.D3."
     )

@@ -1162,6 +1162,8 @@ class EvaluationResultRead(BaseModel):
     #: Protocolo de generacion 3D de esta corrida. `None` en corridas anteriores.
     docking_protocol: dict[str, Any] | None = None
     task_id: str | None = None
+    # True si esta corrida coincide con la proyección vigente de la molécula; False si una evaluación posterior la sustituyó.
+    is_current_run: bool | None = None
     # Alias temporal de API: se retira en una versión mayor tras dar tiempo de
     # actualización a integraciones que aún lean este campo.
     celery_task_id: str | None = None

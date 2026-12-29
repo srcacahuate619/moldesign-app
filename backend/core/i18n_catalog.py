@@ -13,6 +13,9 @@ ENGLISH_MESSAGES: dict[str, str] = {
     "No podemos vigilar la VRAM de la tarjeta utilizada por Blender. Elige CPU.": "We cannot monitor VRAM on the card used by Blender. Choose CPU.",
     "Se perdió la medición de VRAM. Molcy detuvo el render; elige CPU o vuelve a comprobar la GPU.": "VRAM monitoring was lost. Molcy stopped rendering; choose CPU or check the GPU again.",
     "Molcy detuvo el render porque se superó el presupuesto de VRAM o cayó el margen libre. Cierra aplicaciones, ajusta el presupuesto o elige CPU.": "Molcy stopped rendering because the VRAM budget was exceeded or free headroom fell too low. Close applications, adjust the budget or choose CPU.",
+    "No se pudo descargar la estructura de AlphaFold DB.": "Could not download the structure from AlphaFold DB.",
+    "Usa «Subir receptor» para indicar el centro de la caja (x, y, z en Å) o proporciona coordenadas explícitas del sitio de unión.": "Use \"Upload receptor\" to specify the box center (x, y, z in Å) or provide explicit binding-site coordinates.",
+    "Usa «Subir receptor» para indicar el centro de la caja (x, y, z en Å) o elige una estructura holo con ligando co-cristalizado.": "Use \"Upload receptor\" to specify the box center (x, y, z in Å) or choose a holo structure with a co-crystallized ligand.",
 
 
 
@@ -3269,8 +3272,6 @@ ENGLISH_MESSAGES.update({
         "Choose the existing blender.exe with its absolute path.",
     "Elige el ejecutable blender existente con su ruta absoluta.":
         "Choose the existing blender executable with its absolute path.",
-    "La instalación administrada de Blender de Molcy está soportada hoy en Windows x64; en esta plataforma debes configurar un binario de Blender existente o renderizar en Windows.":
-        "Managed Molcy Blender installation is currently supported on Windows x64; on this platform, configure an existing Blender binary or render on Windows.",
     "Elige la carpeta del motor Molcy, que contiene scripts/maestro.py.":
         "Choose the Molcy engine folder, which contains scripts/maestro.py.",
     "La instalación administrada ya existe; selecciona ese Blender o configura uno existente.":
@@ -3283,8 +3284,6 @@ ENGLISH_MESSAGES.update({
         "The ZIP does not have the expected Blender structure or size.",
     "El ZIP no contiene blender.exe.":
         "The ZIP does not contain blender.exe.",
-    "Blender no se instaló. Comprueba el espacio libre y que ningún antivirus bloquee la carpeta de datos de MolDesign.":
-        "Blender was not installed. Check the free space and that no antivirus is blocking the MolDesign data folder.",
     "Espacio insuficiente antes de instalar Blender.":
         "Not enough space before installing Blender.",
     "La instalación ya está aplicándose; espera a que termine.":
@@ -3392,6 +3391,29 @@ ENGLISH_MESSAGES.update({
         "Check the Internet connection and try again.",
     "Blender no pudo instalar Molecular Nodes.":
         "Blender could not install Molecular Nodes.",
+    # Soporte Linux para Molcy (Blender x64, Molecular Nodes propio y corredor Unix).
+    "No se encontró Blender. Descárgalo desde la configuración de abajo o elige tu ejecutable blender.":
+        "Blender was not found. Download it from the settings below or choose your blender executable.",
+    "La instalación administrada de Blender de Molcy está soportada en Windows x64 y Linux x64; en esta plataforma configura un binario de Blender existente.":
+        "Managed Molcy Blender installation is supported on Windows x64 and Linux x64; on this platform, configure an existing Blender binary.",
+    "La carpeta de Molecular Nodes debe ser una ruta absoluta existente.":
+        "The Molecular Nodes folder must be an existing absolute path.",
+    "La carpeta elegida no contiene la extensión Molecular Nodes (blender_org/molecularnodes).":
+        "The chosen folder does not contain the Molecular Nodes extension (blender_org/molecularnodes).",
+    "El archivo de Blender contiene una ruta fuera de la instalación.":
+        "The Blender archive contains a path outside the installation.",
+    "El archivo de Blender contiene un enlace fuera de la instalación.":
+        "The Blender archive contains a link outside the installation.",
+    "El archivo de Blender contiene un tipo de entrada no permitido.":
+        "The Blender archive contains a disallowed entry type.",
+    "El archivo no tiene la estructura o tamaño esperado de Blender.":
+        "The archive does not have the expected Blender structure or size.",
+    "El archivo de Blender no contiene el ejecutable blender.":
+        "The Blender archive does not contain the blender executable.",
+    "Blender no se instaló. Comprueba el espacio libre y los permisos en la carpeta de datos de MolDesign.":
+        "Blender was not installed. Check free disk space and permissions in the MolDesign data folder.",
+    "Falta Pillow (PIL) en el Python de MolDesign; no se puede preparar el sellado o halo de Molcy.":
+        "Pillow (PIL) is missing from MolDesign's Python; Molcy sealing or halo cannot be prepared.",
 })
 
 # I18N-DOSSIER-03: rótulos iniciales para exportar dossier, PDF y paquete.
@@ -3845,6 +3867,7 @@ ENGLISH_MESSAGES.update({
     "no informado": "not reported",
     "modelo no informado": "model not reported",
     "motor no informado": "engine not reported",
+    "REGISTRADA": "RECORDED",
     "INSUFICIENTE": "INSUFFICIENT",
     "DISPONIBLE": "AVAILABLE",
     "AMBIGUO": "AMBIGUOUS",
@@ -4102,8 +4125,16 @@ ENGLISH_MESSAGES.update({
         "The observed Vina affinity is a ranking signal within this protocol, not a free-energy measurement.",
     "No hay puntuación agregada ni ranking de candidatos: este resumen no ordena moléculas por mérito farmacológico.":
         "There is no aggregate score or candidate ranking: this summary does not order molecules by pharmacological merit.",
-    "Las filas `failed` y `not_evaluated` no son evidencia negativa sobre sus moléculas: describen lo que le pasó al motor.":
-        "Rows marked `failed` and `not_evaluated` are not negative evidence about their molecules: they describe what happened to the engine.",
+    "Las filas «Fallida» y «No evaluada» no son evidencia negativa sobre sus moléculas: describen lo que le pasó al motor.":
+        "Rows marked “Failed” and “Not evaluated” are not negative evidence about their molecules: they describe what happened to the engine.",
+    "El nombre de usuario sólo puede contener letras, números, guiones (-) y guiones bajos (_), sin espacios.":
+        "Username may only contain letters, numbers, hyphens (-), and underscores (_), with no spaces.",
+    "Con la carga actual sólo puedes usar 1 hilo. Dejamos margen para otras aplicaciones; actualiza los recursos y vuelve a intentarlo.":
+        "With current load you can only use 1 thread. We leave headroom for other applications; refresh resources and try again.",
+    "Con este equipo sólo puedes usar 1 hilo.":
+        "On this machine you can only use 1 thread.",
+    "Agonismo 5-HT2B causa valvulopatía cardíaca. Fenfluramina, Pergolida retirados.":
+        "5-HT2B agonism causes cardiac valvulopathy. Fenfluramine and pergolide were withdrawn.",
     "La corrida todavía no ha terminado. Una métrica sobre una corrida a medias mediría el orden de despacho, no el acoplamiento.":
         "The run has not finished yet. A metric on a half-finished run would measure dispatch order, not docking.",
     "La cohorte no declara etiquetas `active`. Sin etiquetas no hay nada contra lo que medir enriquecimiento.":

@@ -1064,8 +1064,9 @@ async def run_vina_docking(
         if truncadas:
             en_sitio = [row for row in truncadas if row.get("site_critical")]
             label = ", ".join(
-                f"{row['chain']}:{row['residue_number']} {row['name']}→{row['action'].split()[-1]} "
-                f"({row['distance_to_box_A']} Å)"
+                f"{row['chain']}:{row['residue_number']}{row.get('insertion_code') or ''} "
+                f"{row['name']}→{row['action'].split()[-1]} "
+                f"({row['distance_to_box_A']} Å de la caja)"
                 for row in en_sitio
             )
             preparation_warnings.append(aviso(

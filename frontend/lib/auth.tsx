@@ -16,6 +16,7 @@ type User = {
   user_id: string;
   username: string;
   email: string;
+  is_guest?: boolean;
 };
 
 type AuthContextType = {
@@ -23,9 +24,11 @@ type AuthContextType = {
   token: string | null;
   refreshToken: string | null;
   isLoading: boolean;
+  isGuest: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, username: string, password: string) => Promise<void>;
   loginWithOAuth: (provider: string, id_token: string) => Promise<void>;
+  continueAsGuest: () => Promise<boolean>;
   logout: () => void;
 };
 
@@ -33,7 +36,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 import { fetchBackend } from "./backendFetch";
 import { desktopLogin } from "./desktopAuth";
-import { recordarInvitado } from "./traspaso";
+import { invitadoRecordado, recordarInvitado } from "./traspaso";
 
 /**
  * Detecta si el frontend corre dentro del runtime Tauri (escritorio).
@@ -111,6 +114,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const _persist = useCallback((tok: string, refTok: string, u: User) => {
+    setToken(tok);
+    setRefreshToken(refTok);
+    setUser(u);
+    localStorage.setItem(
+      "moldesign_auth",
+      JSON.stringify({ token: tok, refreshToken: refTok, user: u })
+    );
+  }, []);
+
+  const continueAsGuest = useCallback(async (): Promise<boolean> => {
+    try {
+      const data = await desktopLogin();
+      if (!data?.access_token) return false;
+      // Esta —y sólo esta— es la puerta por la que se entra como invitado.
+      // Se recuerda aquí porque `_persist` sobrescribe `moldesign_auth` y
+      // la identidad del invitado desaparecía justo en el acto que la
+      // necesita: registrarse. No se deduce del email ni del nombre.
+      recordarInvitado({
+        user_id: data.user_id,
+        username: data.username,
+        email: data.email,
+      });
+      _persist(data.access_token, data.refresh_token, {
+        user_id: data.user_id,
+        username: data.username,
+        email: data.email,
+        is_guest: true,
+      });
+      return true;
+    } catch (err) {
+      if (isDesktopRuntime()) {
+        console.warn("[Auth] Desktop auto-login falló:", err);
+      }
+      return false;
+    }
+  }, [_persist]);
+
   // Restore from localStorage on mount
   useEffect(() => {
     const stored = localStorage.getItem("moldesign_auth");
@@ -123,37 +164,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsLoading(false);
       } catch {
         localStorage.removeItem("moldesign_auth");
-        setIsLoading(false);
+        void continueAsGuest().finally(() => setIsLoading(false));
       }
-    } else if (isDesktopRuntime()) {
-      // Modo DESKTOP: auto-login con el usuario local del backend
-      // (GET /auth/desktop-login). Sin esto, Tauri mostraba el login manual
-      // aunque la app de escritorio ya tiene un usuario pre-configurado.
-      // `getApiUrl()` es una promesa —en escritorio el puerto lo elige Rust—
-      // y este efecto no es asíncrono, así que la cadena arranca desde ella.
-      desktopLogin()
-        .then((data) => {
-          if (data?.access_token) {
-            // Esta —y sólo esta— es la puerta por la que se entra como invitado.
-            // Se recuerda aquí porque `_persist` sobrescribe `moldesign_auth` y
-            // la identidad del invitado desaparecía justo en el acto que la
-            // necesita: registrarse. No se deduce del email ni del nombre.
-            recordarInvitado({
-              user_id: data.user_id,
-              username: data.username,
-              email: data.email,
-            });
-            _persist(data.access_token, data.refresh_token, {
-              user_id: data.user_id,
-              username: data.username,
-              email: data.email,
-            });
-          }
-        })
-        .catch((err) => console.warn("[Auth] Desktop auto-login falló:", err))
-        .finally(() => setIsLoading(false));
     } else {
-      setIsLoading(false);
+      // Arranca silenciosamente en sesión local invitada (en Tauri por IPC y en
+      // navegador QA cuando el backend lo autoriza explícitamente). Si el backend
+      // no habilita invitado (403), se ignora sin bloquear la aplicación.
+      void continueAsGuest().finally(() => setIsLoading(false));
     }
 
     // Escuchar el evento de expiración desde api.ts
@@ -177,17 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('auth_expired', handleAuthExpired);
       window.removeEventListener("auth_session_changed", handleSessionChanged);
     };
-  }, []);
-
-  const _persist = useCallback((tok: string, refTok: string, u: User) => {
-    setToken(tok);
-    setRefreshToken(refTok);
-    setUser(u);
-    localStorage.setItem(
-      "moldesign_auth",
-      JSON.stringify({ token: tok, refreshToken: refTok, user: u })
-    );
-  }, []);
+  }, [continueAsGuest]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -252,7 +259,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [_persist]
   );
 
+  const isGuest = Boolean(
+    user && (user.is_guest === true || invitadoRecordado()?.user_id === user.user_id),
+  );
+
   const logout = useCallback(() => {
+    const wasGuest = isGuest;
     if (token) {
       const currentToken = token;
       const currentRefresh = refreshToken;
@@ -270,11 +282,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefreshToken(null);
     setUser(null);
     localStorage.removeItem("moldesign_auth");
-  }, [token, refreshToken]);
+    // Al salir de una cuenta personal, volver silenciosamente a la sesión local invitada
+    // para que el inicio de sesión nunca bloquee el uso de la aplicación.
+    if (!wasGuest) {
+      void continueAsGuest();
+    }
+  }, [token, refreshToken, isGuest, continueAsGuest]);
 
   const value = useMemo(
-    () => ({ user, token, refreshToken, isLoading, login, register, loginWithOAuth, logout }),
-    [user, token, refreshToken, isLoading, login, register, loginWithOAuth, logout]
+    () => ({
+      user, token, refreshToken, isLoading, isGuest,
+      login, register, loginWithOAuth, continueAsGuest, logout,
+    }),
+    [user, token, refreshToken, isLoading, isGuest, login, register, loginWithOAuth, continueAsGuest, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

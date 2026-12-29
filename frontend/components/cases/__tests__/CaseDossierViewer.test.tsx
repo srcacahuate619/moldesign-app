@@ -613,6 +613,9 @@ describe("CaseDossierViewer", () => {
     await waitFor(() => expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=0&view=FitH`));
 
     fireEvent.click(screen.getByRole("button", { name: /pantalla completa/i }));
+    const contenedor = screen.getByRole("region", { name: "Dossier del caso" });
+    expect(contenedor.style.right).toBe("var(--molchat-dock-width, 0px)");
+    expect(contenedor.className).not.toContain("right-[var(");
     await waitFor(() =>
       expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=1&navpanes=0&view=FitV`),
     );
@@ -631,5 +634,21 @@ describe("CaseDossierViewer", () => {
     await waitFor(() =>
       expect(screen.getByTitle("Dossier del caso")).toHaveAttribute("src", `${created[0]}#toolbar=0&view=FitH`),
     );
+  });
+
+  it("muestra el panel de respaldo con botón de descarga cuando falla el visor PDF embebido (BUG-07)", async () => {
+    mockFetch.mockResolvedValueOnce(pdf('attachment; filename="dossier_8t69.pdf"'));
+    render(
+      <CaseDossierViewer
+        caseRecord={caseRecord()}
+        reportable={REPORTABLE}
+        runRelation="corresponde"
+      />,
+    );
+    const iframe = await screen.findByTitle("Dossier del caso");
+    fireEvent.error(iframe);
+    expect(await screen.findByText(/Vista previa embebida no disponible/i)).toBeInTheDocument();
+    expect(screen.getAllByText("dossier_8t69.pdf").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /Descargar PDF/i }).length).toBeGreaterThan(0);
   });
 });

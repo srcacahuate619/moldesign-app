@@ -28,6 +28,7 @@ def sin_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(installation, "data_dir", lambda: tmp_path / "data")
     monkeypatch.setattr(renderer, "data_dir", lambda: tmp_path / "data")
     monkeypatch.setattr(renderer.motor, "directorio_incluido", lambda: None)
+    monkeypatch.setattr(renderer.autodeteccion, "buscar_molecular_nodes", lambda *a, **k: [])
     (tmp_path / "data").mkdir()
     renderer.invalidar()
     yield
@@ -51,7 +52,7 @@ def test_un_resultado_bueno_se_reutiliza(monkeypatch):
     llamadas = _sondeo_falso(monkeypatch, [{"disponible": True, "motivo": None}])
     primero = renderer.detectar()
     segundo = renderer.detectar()
-    assert primero == segundo == {"disponible": True, "motivo": None, "motor_incluido": False, "blenders_encontrados": []}
+    assert primero == segundo == {"disponible": True, "motivo": None, "motor_incluido": False, "blenders_encontrados": [], "molecular_nodes_encontrados": []}
     assert len(llamadas) == 1
     assert renderer.capacidad_estimada() == segundo  # la última capacidad conocida sigue actualizándose
 
@@ -143,7 +144,7 @@ def test_dos_sondeos_simultaneos_lanzan_Blender_una_vez(monkeypatch):
     [h.start() for h in hilos]
     [h.join(10) for h in hilos]
     assert len(llamadas) == 1
-    assert resultados == [{"disponible": True, "motor_incluido": False, "blenders_encontrados": []}] * 4
+    assert resultados == [{"disponible": True, "motor_incluido": False, "blenders_encontrados": [], "molecular_nodes_encontrados": []}] * 4
 
 
 # --- La clave de verdad: qué la cambia y qué no ------------------------------------------------------------------------

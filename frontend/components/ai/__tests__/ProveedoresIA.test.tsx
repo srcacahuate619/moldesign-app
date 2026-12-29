@@ -181,4 +181,81 @@ describe("ProveedoresIA", () => {
     expect(await screen.findByText("ia_prov_no_disponible")).toBeTruthy();
     expect(screen.getByText("sin sidecar incluido")).toBeTruthy();
   });
+
+  it("permite apagar un proveedor local desde el interruptor y oculta su botón Usar", async () => {
+    const peticiones: { url: string; init: RequestInit }[] = [];
+    let llamaHabilitado = true;
+    traeBackend.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      peticiones.push({ url, init });
+      if (url === "/molchat-host/local/llama-server/habilitado" && init.method === "PUT") {
+        const body = JSON.parse(String(init.body)) as { habilitado: boolean };
+        llamaHabilitado = body.habilitado;
+        return json({
+          llama_server: {
+            habilitado: llamaHabilitado,
+            binario_disponible: true,
+            ejecutando: false,
+            administrado: false,
+            puerto: 8400,
+            modelo_cargado: null,
+            modelo_ruta: null,
+            error: null,
+          },
+          ollama: { habilitado: true, instalado: false, ejecutando: false, host: "127.0.0.1:11434" },
+          modelos_gguf: [],
+        });
+      }
+      if (url === "/molchat-host/local/estado") {
+        return json({
+          llama_server: {
+            habilitado: llamaHabilitado,
+            binario_disponible: true,
+            ejecutando: false,
+            administrado: false,
+            puerto: 8400,
+            modelo_cargado: null,
+            modelo_ruta: null,
+            error: null,
+          },
+          ollama: { habilitado: true, instalado: false, ejecutando: false, host: "127.0.0.1:11434" },
+          modelos_gguf: [],
+        });
+      }
+      return json({
+        ...ESTADO,
+        proveedores: ESTADO.proveedores.map((p) =>
+          p.id === "llama-server" ? { ...p, habilitado: llamaHabilitado } : p,
+        ),
+      });
+    });
+
+    render(<ProveedoresIA />);
+    const interruptor = await screen.findByRole("switch", {
+      name: "ia_local_apagar_aria:llama-server",
+    });
+    expect(interruptor.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(interruptor);
+
+    await waitFor(() =>
+      expect(
+        peticiones.some(
+          (p) =>
+            p.url === "/molchat-host/local/llama-server/habilitado" &&
+            p.init.method === "PUT" &&
+            JSON.parse(String(p.init.body)).habilitado === false,
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("ia_local_apagado")).toBeTruthy();
+    expect(
+      screen.getByRole("switch", { name: "ia_local_encender_aria:llama-server" }).getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
+  it("muestra aviso de sesión requerida ante HTTP 401 sin colapsar a error genérico (BUG-09)", async () => {
+    traeBackend.mockResolvedValue(json({ detail: "Header Authorization requerido" }, 401));
+    render(<ProveedoresIA />);
+    const aviso = await screen.findByRole("status");
+    expect(aviso.textContent).toBe("ia_prov_requiere_sesion");
+  });
 });

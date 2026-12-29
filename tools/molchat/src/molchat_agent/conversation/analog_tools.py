@@ -31,15 +31,16 @@ def _build_filter_catalogs():
 
 
 def _morgan_fp(mol: Any):
+    """Huella circular Morgan r=2, 1024 bits (ECFP4), alineada con MolDesign GET /sar."""
     try:
         from rdkit.Chem import rdFingerprintGenerator
 
-        gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+        gen = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=1024)
         return gen.GetFingerprint(mol)
     except Exception:
         from rdkit.Chem import AllChem
 
-        return AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=2048)
+        return AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=1024)
 
 
 def _describe_mol(mol: Any, pains_cat: Any, brenk_cat: Any) -> dict[str, Any]:
@@ -47,6 +48,7 @@ def _describe_mol(mol: Any, pains_cat: Any, brenk_cat: Any) -> dict[str, Any]:
     from rdkit.Chem import Crippen, Descriptors, Lipinski, QED, rdMolDescriptors
 
     canonical = Chem.MolToSmiles(mol, canonical=True, isomericSmiles=True)
+    formula = str(rdMolDescriptors.CalcMolFormula(mol))
     mw = round(float(Descriptors.MolWt(mol)), 2)
     logp = round(float(Crippen.MolLogP(mol)), 2)
     tpsa = round(float(rdMolDescriptors.CalcTPSA(mol, includeSandP=False)), 2)
@@ -61,11 +63,12 @@ def _describe_mol(mol: Any, pains_cat: Any, brenk_cat: Any) -> dict[str, Any]:
     chiral = Chem.FindMolChiralCenters(mol, includeUnassigned=True)
     unspecified_stereo = sum(1 for _, label in chiral if label == "?")
 
-    pains_alerts = [entry.GetDescription() for entry in pains_cat.GetMatches(mol)]
-    brenk_alerts = [entry.GetDescription() for entry in brenk_cat.GetMatches(mol)]
+    pains_alerts = sorted({entry.GetDescription() for entry in pains_cat.GetMatches(mol)})
+    brenk_alerts = sorted({entry.GetDescription() for entry in brenk_cat.GetMatches(mol)})
 
     return {
         "canonical_smiles": canonical,
+        "formula": formula,
         "mw": mw,
         "logp": logp,
         "tpsa": tpsa,
@@ -154,6 +157,7 @@ def _evaluate_analogs_sync(
         if parent_fp is not None and parent_info is not None:
             fp = _morgan_fp(mol)
             entry["tanimoto_vs_parent"] = round(float(DataStructs.TanimotoSimilarity(parent_fp, fp)), 3)
+            entry["same_formula_as_parent"] = desc["formula"] == parent_info["formula"]
             entry["delta_vs_parent"] = {
                 "mw": round(desc["mw"] - parent_info["mw"], 2),
                 "logp": round(desc["logp"] - parent_info["logp"], 2),
@@ -165,7 +169,9 @@ def _evaluate_analogs_sync(
 
     return {
         "status": "ok",
-        "source": f"RDKit {rdBase.rdkitVersion} (cálculo local: SMILES canónico, Crippen LogP, Ertl TPSA sin S/P, PAINS, Brenk, Morgan r=2)",
+        "source": f"RDKit {rdBase.rdkitVersion} (cálculo local: SMILES canónico, fórmula, Crippen LogP, Ertl TPSA sin S/P, PAINS, Brenk, Morgan r=2 1024 bits)",
+        "fingerprint_params": {"kind": "Morgan", "radius": 2, "bits": 1024, "use_chirality": False},
+        "lipinski_thresholds": {"mw_max": 500, "logp_max": 5, "hbd_max": 5, "hba_max": 10},
         "parent": parent_info,
         "summary": {
             "submitted": min(len(candidates), MAX_CANDIDATES),
@@ -176,6 +182,7 @@ def _evaluate_analogs_sync(
         "candidates": results,
         "note": (
             "Estas son métricas fisicoquímicas y filtros estructurales calculados por RDKit, no predicciones de actividad ni de afinidad. "
+            "Verifica siempre `formula` y `same_formula_as_parent` antes de afirmar que un candidato es isómero del padre. "
             "Para evaluar afinidad estructural contra un receptor, proponlos en un plan de iteración o lote."
         ),
     }

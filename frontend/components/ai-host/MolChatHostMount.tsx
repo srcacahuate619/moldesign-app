@@ -14,8 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useModalFocus } from "@/hooks/useModalFocus";
-import { Minus } from "lucide-react";
+import { Minus, PanelRight, SquareArrowOutUpLeft } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import { getAuthHeaders, type Target } from "@/lib/api";
@@ -34,6 +33,8 @@ export const LISTO_ENVELOPE = "molchat-ui-ready";
 export const SESION_ENVELOPE = "molchat-host-session";
 export const HOST_ENVELOPE = "molchat-host-message";
 export const ESTADO_ENVELOPE = "molchat-ui-status";
+export const RECONECTAR_ENVELOPE = "molchat-ui-reconnect";
+export const DESCONECTADO_ENVELOPE = "molchat-ui-disconnected";
 
 /** Lo que MolChat está haciendo, en una línea, para la burbuja del panel minimizado. */
 export type EstadoChat = { state: "attention" | "error" | "working" | "thinking" | "done"; text: string };
@@ -56,6 +57,9 @@ export function colocar(pos: { right: number; bottom: number }, ancho: number, a
 }
 
 const POSICION_GUARDADA = "molchat-burbuja-posicion";
+const ACOPLADO_GUARDADO = "molchat-panel-acoplado";
+const ANCHO_PANEL_MOLCHAT = 420;
+const ANCHO_MIN_ACOPLADO = 1024;
 
 /** Emblema «Anillo + Chispa» de MolChat (misma identidad que el panel interno). */
 function EmblemaMolChat({ size = 24 }: { size?: number }) {
@@ -90,6 +94,8 @@ type HostMessage =
   | { kind: "read_editor"; request_id: string; case_name: string; operation: string; revision: string }
   | { kind: "list_cases"; request_id: string }
   | { kind: "pick_receptor"; request_id: string; current_pdb_id: string }
+  | { kind: "cancel_pending_action"; request_id: string }
+  | { kind: "set_execution_mode"; mode: string }
   | { kind: "open_evaluation"; molecule_id: string }
   | { kind: "open_report"; molecule_id: string }
   | { kind: "open_case"; case_id: string }
@@ -108,6 +114,8 @@ const FORMAS: Record<HostMessage["kind"], string[]> = {
   read_editor: ["request_id", "case_name", "operation", "revision"],
   list_cases: ["request_id"],
   pick_receptor: ["request_id", "current_pdb_id"],
+  cancel_pending_action: ["request_id"],
+  set_execution_mode: ["mode"],
   open_evaluation: ["molecule_id"],
   open_report: ["molecule_id"],
   open_case: ["case_id"],
@@ -188,6 +196,8 @@ export function rutaPara(mensaje: HostMessage): string | null {
     case "read_editor":
     case "list_cases":
     case "pick_receptor":
+    case "cancel_pending_action":
+    case "set_execution_mode":
       return null;
     case "open_molcy":
       return "/molcy";
@@ -215,6 +225,9 @@ type AccionMutantePendiente = {
   rechazar: () => void;
 };
 
+type ExecutionMode = "review" | "turbo";
+const MODO_EJECUCION_PREFIJO = "molchat:exec-mode:v1:";
+
 export default function MolChatHostMount() {
   const { t, locale } = useLanguage();
   const { theme } = useTheme();
@@ -223,6 +236,7 @@ export default function MolChatHostMount() {
   cuenta.current = user?.user_id;
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
+  const [acoplado, setAcoplado] = useState<boolean>(true);
   const [ancho, setAncho] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const botonChat = useRef<HTMLButtonElement>(null);
@@ -231,6 +245,34 @@ export default function MolChatHostMount() {
   const [motivo, setMotivo] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [accionesPendientes, setAccionesPendientes] = useState<AccionMutantePendiente[]>([]);
+  // DEC-03: modo de ejecución propiedad del host (nunca auto-escalable por el iframe/LLM).
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>("review");
+  const [confirmandoTurbo, setConfirmandoTurbo] = useState(false);
+  const executionModeRef = useRef<ExecutionMode>("review");
+  executionModeRef.current = executionMode;
+  useEffect(() => {
+    setConfirmandoTurbo(false);
+    if (!user?.user_id) {
+      setExecutionMode("review");
+      return;
+    }
+    try {
+      const saved = window.localStorage.getItem(`${MODO_EJECUCION_PREFIJO}${user.user_id}`);
+      setExecutionMode(saved === "turbo" ? "turbo" : "review");
+    } catch {
+      setExecutionMode("review");
+    }
+  }, [user?.user_id]);
+  const fijarModoEjecucion = useCallback((next: ExecutionMode) => {
+    setConfirmandoTurbo(false);
+    setExecutionMode(next);
+    executionModeRef.current = next;
+    try {
+      if (cuenta.current) {
+        window.localStorage.setItem(`${MODO_EJECUCION_PREFIJO}${cuenta.current}`, next);
+      }
+    } catch { /* sin almacenamiento: sólo esta sesión */ }
+  }, []);
   // Minimizado, el panel se oculta pero el chat sigue trabajando; la burbuja dice en qué está.
   const [estadoChat, setEstadoChat] = useState<EstadoChat | null>(null);
   // El plan que maneja la aplicación, si hay uno: lo enseñan el piloto automático y la burbuja.
@@ -266,6 +308,14 @@ export default function MolChatHostMount() {
       const dato = JSON.parse(window.localStorage.getItem(POSICION_GUARDADA) ?? "null") as { right?: unknown; bottom?: unknown } | null;
       if (dato && typeof dato.right === "number" && typeof dato.bottom === "number") setPosicion({ right: dato.right, bottom: dato.bottom });
     } catch { /* sin almacenamiento: la esquina de siempre */ }
+    try {
+      const saved = window.localStorage.getItem(ACOPLADO_GUARDADO);
+      if (saved === "0") setAcoplado(false);
+      else if (saved === "1") setAcoplado(true);
+      else setAcoplado(window.innerWidth >= 1280);
+    } catch {
+      setAcoplado(window.innerWidth >= 1280);
+    }
   }, []);
   useEffect(() => {
     const medir = () => {
@@ -286,18 +336,18 @@ export default function MolChatHostMount() {
   const publicarSesion = useCallback(() => {
     const actual = sesion.current;
     const ventana = marco.current?.contentWindow;
-    if (!actual || !ventana) return;
+    if (!actual || !actual.token || !ventana) return;
     ventana.postMessage(
-      { type: SESION_ENVELOPE, token: actual.token, locale, theme },
+      { type: SESION_ENVELOPE, token: actual.token, locale, theme, execution_mode: executionMode },
       actual.url,
     );
-  }, [locale, theme]);
+  }, [executionMode, locale, theme]);
 
   useEffect(() => {
     publicarSesion();
   }, [publicarSesion]);
 
-  const iniciar = useCallback(async () => {
+  const iniciar = useCallback(async (): Promise<boolean> => {
     setFase("cargando");
     setMotivo("");
     try {
@@ -309,9 +359,10 @@ export default function MolChatHostMount() {
         disponible: boolean; motivo: string; version?: string;
       };
       if (!cuerpo.disponible) {
+        sesion.current = null;
         setMotivo(cuerpo.motivo || "");
         setFase("ausente");
-        return;
+        return false;
       }
       const resp = await fetchBackend("/molchat-host/session", {
         method: "POST",
@@ -328,9 +379,12 @@ export default function MolChatHostMount() {
       };
       setFase("listo");
       forzar();
+      return true;
     } catch (err) {
+      sesion.current = null;
       setMotivo(err instanceof Error ? err.message : String(err));
       setFase("error");
+      return false;
     }
   }, [forzar]);
 
@@ -351,6 +405,17 @@ export default function MolChatHostMount() {
       if (!dato || typeof dato !== "object") return;
       if (dato.type === LISTO_ENVELOPE) {
         publicarSesion();
+        return;
+      }
+      if (dato.type === DESCONECTADO_ENVELOPE) {
+        if (sesion.current) sesion.current = { ...sesion.current, token: "" };
+        setEstadoChat(null);
+        return;
+      }
+      if (dato.type === RECONECTAR_ENVELOPE) {
+        void iniciar().then((ok) => {
+          if (ok) publicarSesion();
+        });
         return;
       }
       if (dato.type === ESTADO_ENVELOPE) {
@@ -478,6 +543,10 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
+        if (executionModeRef.current === "turbo") {
+          ejecutar();
+          return;
+        }
         setAbierto(true);
         setAccionesPendientes((prev) => [
           ...prev,
@@ -618,10 +687,10 @@ export default function MolChatHostMount() {
             peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
         peticiones.current.add(resto.request_id);
         let terminado = false;
-        const responder = (status: string) => {
+        const responder = (status: string, reason?: string) => {
           if (terminado) return;
           terminado = true;
-          ventana.postMessage({ type: "molchat-receptor-result", request_id: resto.request_id, status }, origenEsperado);
+          ventana.postMessage({ type: "molchat-receptor-result", request_id: resto.request_id, status, ...(reason ? { reason } : {}) }, origenEsperado);
         };
         const ejecutar = () => {
           const detalle = { caseName: resto.case_name, pdbId: resto.pdb_id, owner: actual.owner,
@@ -641,6 +710,10 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
+        if (executionModeRef.current === "turbo") {
+          ejecutar();
+          return;
+        }
         setAbierto(true);
         setAccionesPendientes((prev) => [
           ...prev,
@@ -648,7 +721,7 @@ export default function MolChatHostMount() {
             id: resto.request_id,
             resumen: t("molchat_confirm_assign_receptor", { caseName: resto.case_name, pdbId: resto.pdb_id }),
             ejecutar,
-            rechazar: () => responder("failed"),
+            rechazar: () => responder("failed", "rejected_by_user"),
           },
         ]);
         return;
@@ -660,10 +733,10 @@ export default function MolChatHostMount() {
             peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
         peticiones.current.add(resto.request_id);
         let terminado = false;
-        const responder = (status: "applied" | "not_found" | "ambiguous" | "busy" | "failed" | "unknown") => {
+        const responder = (status: "applied" | "not_found" | "ambiguous" | "busy" | "failed" | "unknown", reason?: string) => {
           if (terminado) return;
           terminado = true;
-          ventana.postMessage({ type: "molchat-smiles-result", request_id: resto.request_id, status }, origenEsperado);
+          ventana.postMessage({ type: "molchat-smiles-result", request_id: resto.request_id, status, ...(reason ? { reason } : {}) }, origenEsperado);
         };
         const ejecutar = () => {
           const deadline = Date.now() + 40000;
@@ -684,6 +757,10 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
+        if (executionModeRef.current === "turbo") {
+          ejecutar();
+          return;
+        }
         setAbierto(true);
         setAccionesPendientes((prev) => [
           ...prev,
@@ -691,9 +768,27 @@ export default function MolChatHostMount() {
             id: resto.request_id,
             resumen: t("molchat_confirm_load_smiles", { caseName: resto.case_name, smiles: resto.smiles }),
             ejecutar,
-            rechazar: () => responder("failed"),
+            rechazar: () => responder("failed", "rejected_by_user"),
           },
         ]);
+        return;
+      }
+      if (resto.kind === "set_execution_mode") {
+        if (cuenta.current !== actual.owner) return;
+        if (resto.mode === "review") {
+          fijarModoEjecucion("review");
+        } else if (resto.mode === "turbo") {
+          if (executionModeRef.current !== "turbo") {
+            setAbierto(true);
+            setConfirmandoTurbo(true);
+          }
+        }
+        return;
+      }
+      if (resto.kind === "cancel_pending_action") {
+        if (/^[a-f0-9]{32}$/.test(resto.request_id)) {
+          setAccionesPendientes((prev) => prev.filter((item) => item.id !== resto.request_id));
+        }
         return;
       }
       if (resto.kind === "create_case") {
@@ -702,10 +797,10 @@ export default function MolChatHostMount() {
             peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
         peticiones.current.add(resto.request_id);
         let terminado = false;
-        const responder = (status: "created" | "exists" | "failed" | "unknown") => {
+        const responder = (status: "created" | "exists" | "failed" | "unknown", reason?: string) => {
           if (terminado) return;
           terminado = true;
-          ventana.postMessage({ type: "molchat-case-result", request_id: resto.request_id, status }, origenEsperado);
+          ventana.postMessage({ type: "molchat-case-result", request_id: resto.request_id, status, ...(reason ? { reason } : {}) }, origenEsperado);
         };
         const ejecutar = () => {
           const detalle = { name: resto.name, owner: actual.owner, handled: false, respond: responder };
@@ -724,6 +819,10 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
+        if (executionModeRef.current === "turbo") {
+          ejecutar();
+          return;
+        }
         setAbierto(true);
         setAccionesPendientes((prev) => [
           ...prev,
@@ -731,7 +830,7 @@ export default function MolChatHostMount() {
             id: resto.request_id,
             resumen: t("molchat_confirm_create_case", { name: resto.name }),
             ejecutar,
-            rechazar: () => responder("failed"),
+            rechazar: () => responder("failed", "rejected_by_user"),
           },
         ]);
         return;
@@ -745,11 +844,11 @@ export default function MolChatHostMount() {
     };
     window.addEventListener("message", alMensaje);
     return () => window.removeEventListener("message", alMensaje);
-  }, [cargarCatalogoParaPicker, publicarSesion, router, t]);
+  }, [cargarCatalogoParaPicker, fijarModoEjecucion, iniciar, publicarSesion, router, t]);
 
   const abrir = () => {
     const actual = sesion.current;
-    const caducada = !actual || actual.owner !== cuenta.current || Date.now() - actual.desde > (actual.expiraEnS - 30) * 1000;
+    const caducada = !actual || !actual.token || actual.owner !== cuenta.current || Date.now() - actual.desde > (actual.expiraEnS - 30) * 1000;
     setAbierto(true);
     if (estadoChat) setVisto(`${estadoChat.state}:${estadoChat.text}`);
     if (fase === "listo" && !caducada) {
@@ -765,7 +864,39 @@ export default function MolChatHostMount() {
     if (actual) marco.current?.contentWindow?.postMessage({ type: "molchat-host-hidden" }, actual.url);
     setAbierto(false);
   };
-  useModalFocus(panelRef, { open: abierto && !pickerReceptor, onClose: cerrar, initialFocus: botonMinimizar, opener: botonChat });
+  const esAcoplado = abierto && acoplado && ancho >= ANCHO_MIN_ACOPLADO;
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.style.setProperty(
+      "--molchat-dock-width",
+      esAcoplado ? `${ANCHO_PANEL_MOLCHAT}px` : "0px",
+    );
+    return () => {
+      document.documentElement.style.setProperty("--molchat-dock-width", "0px");
+    };
+  }, [esAcoplado]);
+
+  const alternarAcoplado = () => {
+    setAcoplado((actual) => {
+      const next = !actual;
+      try { window.localStorage.setItem(ACOPLADO_GUARDADO, next ? "1" : "0"); } catch { /* noop */ }
+      return next;
+    });
+  };
+
+  // H2-04: el panel de MolChat es no-modal tanto acoplado como flotante para no bloquear
+  // el espacio de trabajo subyacente; el cierre por Escape se gestiona explícitamente.
+  useEffect(() => {
+    if (!abierto || pickerReceptor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      cerrar();
+      window.requestAnimationFrame(() => botonChat.current?.focus());
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [abierto, pickerReceptor]);
 
   // El botón se arrastra a cualquier sitio y recuerda dónde se dejó; un clic sin moverlo abre o minimiza.
   const empezarArrastre = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -796,7 +927,7 @@ export default function MolChatHostMount() {
   const claveEstado = estadoChat ? `${estadoChat.state}:${estadoChat.text}` : "";
   // Un resultado ya visto con el panel abierto no se repite; lo que está en marcha o espera a la persona, sí.
   const burbuja = !abierto && estadoChat && !(estadoChat.state === "done" && claveEstado === visto) ? estadoChat : null;
-  const lugar: { right: number; bottom: number | null } = posicion ?? { right: 24, bottom: null };
+  const lugar: { right: number; bottom: number | null } = posicion ?? { right: 16, bottom: null };
   // La burbuja se abre hacia el lado con más sitio.
   const aLaIzquierda = lugar.right < ancho / 2;
 
@@ -811,7 +942,7 @@ export default function MolChatHostMount() {
           aria-label={`${t("opt_ai_chat_open")}: ${burbuja.text}`}
           style={{
             position: "fixed", zIndex: 50,
-            bottom: lugar.bottom === null ? "calc(30px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px))" : lugar.bottom + 6,
+            bottom: lugar.bottom === null ? "calc(22px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px))" : lugar.bottom + 6,
             ...(aLaIzquierda ? { right: lugar.right + 64 } : { left: ancho - lugar.right + 12 }),
           }}
         >
@@ -839,7 +970,7 @@ export default function MolChatHostMount() {
         className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         style={{
           position: "fixed",
-          bottom: lugar.bottom === null ? "calc(24px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px))" : lugar.bottom,
+          bottom: lugar.bottom === null ? "calc(16px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px))" : lugar.bottom,
           right: lugar.right,
           touchAction: "none",
           zIndex: 50,
@@ -863,31 +994,37 @@ export default function MolChatHostMount() {
       </button>
 
       {(abierto || sesion.current) && (
-        <div hidden={!abierto} style={{ display: abierto ? undefined : "none", position: "fixed", inset: 0, zIndex: 55, pointerEvents: "none" }}>
-          <div
-            onClick={cerrar}
-            aria-hidden="true"
-            style={{
-              position: "absolute", inset: 0, background: "rgba(0,0,0,0.4)",
-              pointerEvents: "auto",
-            }}
-          />
+        <div hidden={!abierto} style={{ display: abierto ? undefined : "none", position: "fixed", inset: 0, zIndex: acoplado ? 40 : 48, pointerEvents: "none" }}>
           <div
             id="molchat-host-panel"
             ref={panelRef}
             tabIndex={-1}
             role="dialog"
-            aria-modal="true"
+            aria-modal="false"
+            data-docked={esAcoplado ? "true" : "false"}
             aria-labelledby="molchat-host-title"
             style={{
-              position: "absolute", right: 0, top: 76, bottom: 0, width: 420,
+              position: "absolute", right: 0, top: 76, bottom: 0, width: ANCHO_PANEL_MOLCHAT,
               maxWidth: "100vw", background: "var(--bg-secondary)",
               borderLeft: "1px solid var(--border)", display: "flex",
               flexDirection: "column", pointerEvents: "auto",
-              boxShadow: "-8px 0 40px rgba(0,0,0,0.2)",
+              boxShadow: esAcoplado ? "none" : "-8px 0 40px rgba(0,0,0,0.2)",
             }}
           >
             <h2 id="molchat-host-title" className="sr-only">{t("molchat_host_titulo")}</h2>
+            {ancho >= ANCHO_MIN_ACOPLADO && (
+              <button
+                type="button"
+                onClick={alternarAcoplado}
+                aria-pressed={esAcoplado}
+                aria-label={t(esAcoplado ? "molchat_host_flotar" : "molchat_host_acoplar")}
+                title={t(esAcoplado ? "molchat_host_flotar_ayuda" : "molchat_host_acoplar_ayuda")}
+                className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                style={{ position: "absolute", top: 9, right: 48, zIndex: 1, width: 34, height: 34,
+                  display: "grid", placeItems: "center", border: 0, borderRadius: 8,
+                  background: "var(--bg-secondary)", color: esAcoplado ? "var(--accent-strong, #a78bfa)" : "var(--text-secondary)", cursor: "pointer" }}
+              >{esAcoplado ? <SquareArrowOutUpLeft size={15} aria-hidden="true" /> : <PanelRight size={16} aria-hidden="true" />}</button>
+            )}
             <button
               ref={botonMinimizar}
               type="button"
@@ -899,18 +1036,145 @@ export default function MolChatHostMount() {
                 display: "grid", placeItems: "center", border: 0, borderRadius: 8,
                 background: "var(--bg-secondary)", color: "var(--text-secondary)", cursor: "pointer" }}
             ><Minus size={18} aria-hidden="true" /></button>
+            {aviso && (
+              <div role="status" style={{ padding: "8px 16px", fontSize: 13 }}>
+                {aviso}{" "}
+                <button type="button" onClick={() => setAviso(null)}>×</button>
+              </div>
+            )}
+            {fase === "cargando" && (
+              <p style={{ padding: 16 }}>{t("molchat_host_cargando")}</p>
+            )}
+            {fase === "ausente" && (
+              <p style={{ padding: 16 }}>
+                {t("molchat_host_ausente")}
+                {motivo ? ` (${motivo})` : ""}
+              </p>
+            )}
+            {fase === "error" && (
+              <div style={{ padding: 16 }}>
+                <p>{t("molchat_host_error")}{motivo ? `: ${motivo}` : ""}</p>
+                <button type="button" onClick={() => void iniciar()}>
+                  {t("molchat_host_reintentar")}
+                </button>
+              </div>
+            )}
+            {fase === "listo" && sesion.current && (
+              <iframe
+                ref={marco}
+                title={t("molchat_host_titulo")}
+                src={sesion.current.url}
+                allow="microphone"
+                style={{ flex: 1, minHeight: 0, width: "100%", border: "none" }}
+              />
+            )}
+            {/* DEC-03: confirmación en el host (fuera del iframe) para activar Turbo */}
+            {confirmandoTurbo && (
+              <div
+                role="region"
+                aria-label={t("molchat_turbo_confirm_titulo")}
+                data-testid="molchat-host-turbo-confirm"
+                style={{
+                  flexShrink: 0,
+                  padding: "12px 14px",
+                  margin: "8px 12px 10px",
+                  borderRadius: 10,
+                  border: "1px solid var(--status-warning-text, #f59e0b)",
+                  background: "var(--bg-primary)",
+                  fontSize: 12.5,
+                  boxShadow: "0 -4px 16px rgba(0,0,0,0.22)",
+                }}
+              >
+                <p style={{ fontWeight: 600, marginBottom: 6 }}>{t("molchat_turbo_confirm_titulo")}</p>
+                <p style={{ marginBottom: 10, color: "var(--text-secondary)", lineHeight: 1.45 }}>
+                  {t("molchat_turbo_confirm_cuerpo")}
+                </p>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    onClick={() => fijarModoEjecucion("turbo")}
+                    style={{
+                      padding: "6px 11px",
+                      borderRadius: 6,
+                      border: "none",
+                      background: "var(--molchat-violeta, #7c3aed)",
+                      color: "#fff",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {t("molchat_turbo_confirm_aprobar")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoTurbo(false)}
+                    style={{
+                      padding: "6px 11px",
+                      borderRadius: 6,
+                      border: "1px solid var(--border)",
+                      background: "transparent",
+                      color: "var(--text-primary)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {t("molchat_turbo_confirm_cancelar")}
+                  </button>
+                </div>
+              </div>
+            )}
+            {/* DEC-03: franja fija del host mientras Turbo está activo (revocable en 1 clic) */}
+            {executionMode === "turbo" && !confirmandoTurbo && (
+              <div
+                role="status"
+                data-testid="molchat-host-turbo-bar"
+                style={{
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  padding: "6px 12px",
+                  borderTop: "1px solid var(--border)",
+                  background: "var(--status-warning-bg, rgba(245,158,11,0.1))",
+                  color: "var(--status-warning-text, #f59e0b)",
+                  fontSize: 11.5,
+                }}
+              >
+                <span>⚡ {t("molchat_turbo_activo")}</span>
+                <button
+                  type="button"
+                  onClick={() => fijarModoEjecucion("review")}
+                  style={{
+                    flexShrink: 0,
+                    padding: "3px 8px",
+                    borderRadius: 6,
+                    border: "1px solid currentColor",
+                    background: "transparent",
+                    color: "inherit",
+                    cursor: "pointer",
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                >
+                  {t("molchat_turbo_detener")}
+                </button>
+              </div>
+            )}
+            {/* DEC-02: tarjeta de confirmación del host anclada al pie del chat, fuera del iframe */}
             {accionesPendientes.length > 0 && (
               <div
                 role="region"
                 aria-label={t("molchat_confirm_titulo")}
                 data-testid="molchat-host-confirm-card"
                 style={{
+                  flexShrink: 0,
                   padding: "12px 14px",
-                  margin: "48px 12px 8px",
+                  margin: "8px 12px 12px",
                   borderRadius: 10,
                   border: "1px solid var(--accent, #7c3aed)",
                   background: "var(--bg-primary)",
                   fontSize: 13,
+                  boxShadow: "0 -4px 16px rgba(0,0,0,0.22)",
                 }}
               >
                 <p style={{ fontWeight: 600, marginBottom: 6 }}>{t("molchat_confirm_titulo")}</p>
@@ -955,41 +1219,6 @@ export default function MolChatHostMount() {
                   </button>
                 </div>
               </div>
-            )}
-            {aviso && (
-              <div role="status" style={{ padding: "8px 16px", fontSize: 13 }}>
-                {aviso}{" "}
-                <button type="button" onClick={() => setAviso(null)}>×</button>
-              </div>
-            )}
-            {fase === "cargando" && (
-              <p style={{ padding: 16 }}>{t("molchat_host_cargando")}</p>
-            )}
-            {fase === "ausente" && (
-              <p style={{ padding: 16 }}>
-                {t("molchat_host_ausente")}
-                {motivo ? ` (${motivo})` : ""}
-              </p>
-            )}
-            {fase === "error" && (
-              <div style={{ padding: 16 }}>
-                <p>{t("molchat_host_error")}{motivo ? `: ${motivo}` : ""}</p>
-                <button type="button" onClick={() => void iniciar()}>
-                  {t("molchat_host_reintentar")}
-                </button>
-              </div>
-            )}
-            {fase === "listo" && sesion.current && (
-              <iframe
-                ref={marco}
-                title={t("molchat_host_titulo")}
-                src={sesion.current.url}
-                allow="microphone"
-                style={{ flex: 1, width: "100%", border: "none" }}
-              />
-            )}
-            {fase === "listo" && (
-              <span tabIndex={0} data-modal-focus-end className="sr-only" onFocus={() => botonMinimizar.current?.focus()} />
             )}
           </div>
         </div>

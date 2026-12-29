@@ -7,6 +7,17 @@
   --reading-selected: color-mix(in srgb, var(--accent-strong) 9%, var(--bg));
   color: var(--text); font-family: var(--font-sans); min-width: 0;
 }
+.workspace { container-type: inline-size; }
+/* H2-01: rejilla responsiva al ancho útil del workspace (descontando Casos y MolChat acoplado). */
+.viewersGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+@container (min-width: 920px) {
+  .viewersGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .root { width: 100%; max-width: 1600px; font-size: 14px; line-height: 1.65; }
 :global(.light) .root,:global(.light) .workspace { --reading-warning: var(--color-amber-800); --reading-critical: var(--color-rose-800); --reading-positive: var(--color-emerald-800); }
 .root h2,.root h3 { font-style: normal; }

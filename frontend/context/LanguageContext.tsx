@@ -103,6 +103,10 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     molchat_host_reintentar: "Reintentar",
     molchat_host_minimizar: "Minimizar MolChat",
     molchat_host_minimizar_ayuda: "Minimizar: MolChat sigue trabajando y te dice en qué está desde la burbuja",
+    molchat_host_acoplar: "Acoplar MolChat al lateral",
+    molchat_host_flotar: "Mostrar MolChat flotante",
+    molchat_host_acoplar_ayuda: "Acoplar al lateral: divide la pantalla sin tapar Evaluación, Preparación ni Moldex",
+    molchat_host_flotar_ayuda: "Cambiar a panel flotante sobre la pantalla actual",
     molchat_host_mover: "Clic para abrir o minimizar; arrastra para moverlo",
     molchat_host_aprobacion: "MolChat pide aprobar una propuesta: se resuelve en este mismo panel.",
     molchat_confirm_titulo: "Confirmar acción solicitada por MolChat",
@@ -112,6 +116,12 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     molchat_confirm_load_smiles: "Cargar SMILES en el caso «{caseName}»: {smiles}",
     molchat_confirm_assign_receptor: "Asignar el receptor {pdbId} al caso «{caseName}»",
     molchat_confirm_evaluate_case: "Lanzar evaluación de docking del caso «{caseName}»",
+    molchat_turbo_confirm_titulo: "¿Activar modo Turbo (Automático) para MolChat?",
+    molchat_turbo_confirm_cuerpo: "MolChat ejecutará acciones no destructivas (evaluaciones, guardado en Moldex, Molcy, exportaciones y variantes) sin pedir confirmación una por una. Nunca omitirá permisos de red externa, modo sin conexión ni acciones destructivas.",
+    molchat_turbo_confirm_aprobar: "Activar Turbo",
+    molchat_turbo_confirm_cancelar: "Mantener Pedir revisión",
+    molchat_turbo_activo: "Modo Turbo activo · acciones no destructivas automáticas",
+    molchat_turbo_detener: "Pedir revisión",
     molchat_motivo_otra_cuenta: "la petición es de otra cuenta",
     molchat_motivo_plazo_vencido: "se venció el plazo antes de empezar",
     molchat_motivo_sin_corrida_moldex: "la corrida no está entre las guardadas en Moldex",
@@ -125,7 +135,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     molchat_piloto_detenido: "El plan se detuvo",
     molchat_piloto_moleculas: "Moléculas",
     opt_data: "Datos y Respaldo",
-    opt_data_export: "Exportar Bioteca (JSON)",
+    opt_data_export: "Exportar Biblioteca (JSON)",
     opt_data_export_desc: "Descarga todas tus moléculas y resultados en un archivo portátil",
     opt_data_export_success: "Respaldo exportado correctamente",
     opt_data_reset: "Restablecer datos de sesión",
@@ -456,6 +466,10 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     molchat_host_reintentar: "Retry",
     molchat_host_minimizar: "Minimize MolChat",
     molchat_host_minimizar_ayuda: "Minimize: MolChat keeps working and tells you what it is doing from the bubble",
+    molchat_host_acoplar: "Dock MolChat to side pane",
+    molchat_host_flotar: "Float MolChat panel",
+    molchat_host_acoplar_ayuda: "Dock side-by-side without covering Evaluation, Preparation or Moldex",
+    molchat_host_flotar_ayuda: "Switch to floating overlay panel",
     molchat_host_mover: "Click to open or minimize; drag to move it",
     molchat_host_aprobacion: "MolChat asks to approve a proposal: resolve it in this same panel.",
     molchat_confirm_titulo: "Confirm action requested by MolChat",
@@ -465,6 +479,12 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     molchat_confirm_load_smiles: "Load SMILES into case \"{caseName}\": {smiles}",
     molchat_confirm_assign_receptor: "Assign receptor {pdbId} to case \"{caseName}\"",
     molchat_confirm_evaluate_case: "Start docking evaluation for case \"{caseName}\"",
+    molchat_turbo_confirm_titulo: "Enable Turbo (Automatic) mode for MolChat?",
+    molchat_turbo_confirm_cuerpo: "MolChat will run non-destructive actions (evaluations, saving to Moldex, Molcy, exports, and variants) without asking one by one. It will never bypass external network permissions, offline mode, or destructive actions.",
+    molchat_turbo_confirm_aprobar: "Enable Turbo",
+    molchat_turbo_confirm_cancelar: "Keep Request Review",
+    molchat_turbo_activo: "Turbo mode active · non-destructive actions run automatically",
+    molchat_turbo_detener: "Request Review",
     molchat_motivo_otra_cuenta: "the request belongs to another account",
     molchat_motivo_plazo_vencido: "the deadline passed before it started",
     molchat_motivo_sin_corrida_moldex: "the run is not among those saved in Moldex",
@@ -764,6 +784,7 @@ const VALOR_PREHIDRATACION: LanguageContextProps = {
 };
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+const DEVICE_LOCALE_KEY = "moldesign_locale_device";
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const { isLoading: authLoading, user } = useAuth();
@@ -771,19 +792,25 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   // useLayoutEffect corre antes que cualquier useEffect de los hijos, así que
-  // las primeras peticiones de fetchBackend tras resolver la sesión ya llevan
-  // el Accept-Language elegido por el usuario (no el "es" inicial).
+  // las primeras peticiones de fetchBackend ya llevan el Accept-Language del
+  // dispositivo o navegador incluso mientras se resuelve la sesión invitada.
   useIsomorphicLayoutEffect(() => {
-    if (authLoading) return;
     let elegido: Locale = "es";
     try {
-      const saved = getUserItem("moldesign_locale", user?.user_id) as Locale | null;
+      const saved = !authLoading ? (getUserItem("moldesign_locale", user?.user_id) as Locale | null) : null;
       if (saved && MVP_LOCALES.has(saved) && TRANSLATIONS[saved]) {
         elegido = saved;
       } else {
-        const navLang = navigator.language.split("-")[0] as Locale;
-        if (MVP_LOCALES.has(navLang) && TRANSLATIONS[navLang]) {
-          elegido = navLang;
+        const deviceSaved = localStorage.getItem(DEVICE_LOCALE_KEY) as Locale | null;
+        if (deviceSaved && MVP_LOCALES.has(deviceSaved) && TRANSLATIONS[deviceSaved]) {
+          elegido = deviceSaved;
+          // La cuenta nueva adopta en su primer acceso la preferencia previa del dispositivo.
+          if (!authLoading && user) setUserItem("moldesign_locale", deviceSaved, user.user_id);
+        } else {
+          const navLang = navigator.language.split("-")[0] as Locale;
+          if (MVP_LOCALES.has(navLang) && TRANSLATIONS[navLang]) {
+            elegido = navLang;
+          }
         }
       }
     } catch {}
@@ -797,6 +824,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setActiveLocale(l);
     setLocaleState(l);
     try {
+      localStorage.setItem(DEVICE_LOCALE_KEY, l);
       if (user) setUserItem("moldesign_locale", l, user.user_id);
     } catch {}
   }, [user]);

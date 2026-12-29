@@ -32,6 +32,8 @@ class MoleculeRecord:
     #: The same descriptors under the definitions other sources use, as real calculations with their method.
     #: They never replace ``props``; they let a difference with a public source be checked, not assumed.
     variants: list[dict[str, Any]] = field(default_factory=list)
+    lipinski_thresholds: dict[str, int | float] | None = None
+    lipinski_pass: bool | None = None
 
     def __post_init__(self) -> None:
         for value in self.props.values():
@@ -39,6 +41,10 @@ class MoleculeRecord:
                 continue
             if isinstance(value, (int, float)):
                 self.verified_values.add(float(value))
+        if isinstance(self.lipinski_thresholds, dict):
+            for value in self.lipinski_thresholds.values():
+                if not isinstance(value, bool) and isinstance(value, (int, float)):
+                    self.verified_values.add(float(value))
 
 
 def clean_variants(raw: Any) -> list[dict[str, Any]]:
@@ -122,9 +128,23 @@ class PlatformBackend:
             methods = result.get('methods', {})
             if not isinstance(methods, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in methods.items()):
                 methods = {}
+            parsed_props: dict[str, Any] = {k: props[k] for k in keys}
+            qed = props.get('qed')
+            if not isinstance(qed, bool) and isinstance(qed, (int, float)) and math.isfinite(qed):
+                parsed_props['qed'] = qed
+            raw_lipinski = result.get('lipinski_thresholds')
+            lipinski_thresholds: dict[str, int | float] | None = None
+            if (isinstance(raw_lipinski, dict)
+                    and all(isinstance(k, str) and not isinstance(v, bool)
+                            and isinstance(v, (int, float)) and math.isfinite(v)
+                            for k, v in raw_lipinski.items())):
+                lipinski_thresholds = dict(raw_lipinski)
+            raw_lipinski_pass = result.get('lipinski_pass')
+            lipinski_pass = raw_lipinski_pass if isinstance(raw_lipinski_pass, bool) else None
             return MoleculeRecord(name=canonical, smiles=canonical,
-                                  props={k: props[k] for k in keys}, source=source,
-                                  methods=methods, warnings=warnings, variants=clean_variants(result.get('variants')))
+                                  props=parsed_props, source=source,
+                                  methods=methods, warnings=warnings, variants=clean_variants(result.get('variants')),
+                                  lipinski_thresholds=lipinski_thresholds, lipinski_pass=lipinski_pass)
         except (httpx.RequestError, ValueError) as exc:
             raise ToolError("No se pudo verificar o consultar MolDesign") from exc
 

@@ -59,6 +59,7 @@ Para construir y verificar desde un clon, empieza por [CONTRIBUTING.md](../CONTR
 | [100_ADR_MOLCHAT_EXTERNO.md](100_ADR_MOLCHAT_EXTERNO.md) | MolChat independiente y host |
 | [101_PROTOCOLO_MOLCHAT.md](101_PROTOCOLO_MOLCHAT.md) | Contrato con MolChat |
 | [103_PORT_LINUX.md](103_PORT_LINUX.md) | Port a Linux (rama `linux`): receta, actualización desde `main` y diferencias medidas |
+| [versions/1.0.4_linux_novedades.md](versions/1.0.4_linux_novedades.md) | Novedades y cambios de la instantánea 1.0.4 en la rama `linux` (desde `a8be6cf4`) |
 | [LICENSING.md](LICENSING.md) | Explicación de licencias; mandan los textos de raíz |
 
 ## Evidencia e históricos

@@ -1240,7 +1240,17 @@ async def get_evaluation_result(
 
         # La metadata histórica pertenece al snapshot. Si no se registró, queda
         # ausente: el catálogo vigente no puede reconstruir lo que se sabía entonces.
-        return data.model_copy(update={"gnn_attention": None, "gnn_attention_svg": None, "gnn_pharmacophores": None, "mmgbsa_score": None})
+        vigente = await repository.get_evaluation_result(molecule_id)
+        es_vigente = bool(vigente is not None and vigente.task_id == task_id)
+        return data.model_copy(
+            update={
+                "gnn_attention": None,
+                "gnn_attention_svg": None,
+                "gnn_pharmacophores": None,
+                "mmgbsa_score": None,
+                "is_current_run": es_vigente,
+            }
+        )
 
     result = await repository.get_evaluation_result(molecule_id)
     if result is None:
@@ -1251,6 +1261,7 @@ async def get_evaluation_result(
 
     # Mapeo manual de target_hotspots si existe la relación cargada
     data = EvaluationResultRead.model_validate(result)
+    data.is_current_run = True
     if result.molecule and result.molecule.target:
         data.target_hotspots = _coerce_hotspots(result.molecule.target.hotspots)
         data.target_name = result.molecule.target.name

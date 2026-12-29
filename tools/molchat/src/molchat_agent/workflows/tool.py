@@ -42,8 +42,9 @@ ITERATION_GUIDANCE = (
     "stop=first (por defecto) detiene la iteración en la primera molécula que cumple; usa all solo si pidió evaluarlas todas. "
     "Si indicó límites de tiempo, conserva per_molecule_timeout_s (30 a 1800 segundos) y budget_s (60 a 7200 segundos); "
     "no los sustituyas por los valores predeterminados. "
-    "La herramienta no ejecuta nada: deja una tarjeta que la persona aprueba una vez; después el plan corre sin más "
-    "intervención. Nunca digas que se evaluó, guardó o generó algo: di qué quedó pendiente de su aprobación. "
+    "La herramienta no ejecuta nada: deja una tarjeta de aprobación en MolChat; durante la ejecución, las acciones que "
+    "escriben en un caso o lanzan docking pueden pedir confirmación adicional en la ventana principal de MolDesign. "
+    "Nunca digas que se evaluó, guardó o generó algo ni prometas que no requerirá más clics: di qué quedó pendiente de su aprobación. "
     "No llames «cribado» a esto: en MolDesign el cribado es el módulo de lotes y esto es otra cosa; di «iteración» o "
     "«evaluar la lista». ")
 

@@ -396,6 +396,23 @@ export function inputsAreComplete(inputs: CaseInputs | undefined): boolean {
  * quien abría un caso nuevo se encontraba con un botón «Evaluar» deshabilitado
  * por un paso previo que nadie le había explicado.
  */
+const BLOCKER_KEYS: Record<string, string> = {
+  LIGANDO_SMILES_VALIDO: "ev_blocker_smiles",
+  RECEPTOR_PREPARADO_DISPONIBLE: "ev_blocker_receptor",
+  CAJA_VALIDA: "ev_blocker_box",
+  MOTOR_DISPONIBLE: "ev_blocker_engine",
+};
+
+function describeBlockerCode(
+  code: string,
+  translate?: (key: string, values?: Record<string, string | number>) => string,
+): string {
+  const key = BLOCKER_KEYS[code];
+  if (!key || !translate) return code;
+  const translated = translate(key);
+  return translated && translated !== key ? translated : code;
+}
+
 export function describeRunBlock(
   inputs: CaseInputs | undefined,
   preflight: PreflightSummary | undefined,
@@ -405,10 +422,11 @@ export function describeRunBlock(
   if (!inputs?.ligand?.inputSmiles?.trim()) return translate?.("ev_elige_ligando_ejecutar") ?? "Introduce o dibuja un ligando antes de ejecutar.";
   if (!preflight) return null;
   if (preflight.blockers.length > 0) {
+    const items = preflight.blockers.map((code) => describeBlockerCode(code, translate)).join(", ");
     const key = preflight.blockers.length === 1 ? "ev_bloqueante_tecnico" : "ev_bloqueantes_tecnicos";
     return translate?.(key, {
       count: preflight.blockers.length,
-      items: preflight.blockers.join(", "),
+      items,
     }) ?? (
       `La comprobación previa encontró ${preflight.blockers.length} ` +
       `${preflight.blockers.length === 1 ? "bloqueante técnico" : "bloqueantes técnicos"}: ` +

@@ -18,6 +18,7 @@ import { presentError } from "../../lib/frontendError";
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useLanguage } from "../../context/LanguageContext";
+import { anonimizarRutaUsuario } from "../../lib/rutaVisible";
 import { useModalFocus } from "../../hooks/useModalFocus";
 import { FolderOpen, X } from "lucide-react";
 
@@ -290,7 +291,7 @@ export function CreateCaseDialog({
                 </button>
                 <p className="mt-2 break-all font-mono text-[11px] text-[var(--text-secondary)]">
                   {directory
-                    ? `${directory.displayPath}${folderPreview ? ` › ${folderPreview}` : ""}`
+                    ? `${anonimizarRutaUsuario(directory.displayPath)}${folderPreview ? ` › ${folderPreview}` : ""}`
                     : t("auto_440fc8f92285")}
                 </p>
                 {directory?.porDefecto && (

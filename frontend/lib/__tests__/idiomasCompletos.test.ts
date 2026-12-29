@@ -31,8 +31,11 @@ const INTRADUCIBLES = new Set([
   "MolDesign", "Moldex", "MolChat", "AutoDock Vina", "Vina",
   "Ollama", "Qwen3.5 4B", "Qwen2.5 0.5B", "Qwen2.5 1.5B", "sk-...",
   "RDKit", "PDB", "SMILES", "Open Babel", "ESMFold", "TabPFN", "Batch", "Error", "Beta", "Molcy (Beta)",
-  // Los dos programas que Molcy necesita, por su nombre (tarjeta del menú de Descargas).
+  // Los dos programas que Molcy necesita, por su nombre (tarjeta del menú de Descargas y resumen de versiones).
   "Blender + Molecular Nodes",
+  "Blender {blender} · Molecular Nodes {mn}",
+  "Blender {blender}",
+  "Molecular Nodes {version} — {ruta}",
   // Autor y repositorio de MolTalk en «Acerca de»: un nombre propio y una dirección.
   "Dominic Fico · github.com/DomFico/moltalk",
   // Estado de error normalizado en mayúsculas en la telemetría de la corrida.

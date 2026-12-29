@@ -91,9 +91,13 @@ export default function ComunidadPage() {
                   <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                 </div>
                 <div className="flex items-center gap-2">
-                  {connected ? (
+                  {connected && communityTargets.length > 0 ? (
                     <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
                       <Wifi className="w-3 h-3" /> {t("pg_com_conectado")}
+                    </span>
+                  ) : connected ? (
+                    <span className="flex items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--bg-secondary)] px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-muted">
+                      {t("ini_proximamente")}
                     </span>
                   ) : (
                     <span className="flex items-center gap-1.5 rounded-full border border-[var(--border-light)] bg-[var(--bg-secondary)] px-2.5 py-1 text-xs font-bold uppercase tracking-widest text-muted">

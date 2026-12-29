@@ -122,7 +122,7 @@ export const ia: ModuloDeTraduccion = {
     ia_sin_modelos:
       "Sin modelos descargados. Descarga uno de los recomendados de abajo.",
     ia_modelos_recomendados: "Modelos recomendados para descarga local",
-    ia_abrir_carpeta_modelos: "Abrir carpeta de modelos locales (Explorador)",
+    ia_abrir_carpeta_modelos: "Abrir carpeta de modelos locales",
     ia_cuantizacion: "Cuantización",
     ia_cambiar_destino: "Cambiar el destino",
     ia_asignacion_gpu: "Asignación GPU (VRAM)",
@@ -291,7 +291,7 @@ export const ia: ModuloDeTraduccion = {
     ia_url_servidor: "Server URL",
     ia_sin_modelos: "No models downloaded. Download one of the recommended models below.",
     ia_modelos_recomendados: "Models recommended for local download",
-    ia_abrir_carpeta_modelos: "Open the local models folder (File Explorer)",
+    ia_abrir_carpeta_modelos: "Open local models folder",
     ia_cuantizacion: "Quantization",
     ia_cambiar_destino: "Change the destination",
     ia_asignacion_gpu: "GPU allocation (VRAM)",

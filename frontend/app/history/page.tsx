@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ClipboardCheck, Download, X } from "lucide-react";
 
+import { GUEST_TRANSFERRED_EVENT } from "../../lib/traspaso";
 import { useAuth } from "../../lib/auth";
 import { useKeepAliveActive } from "../../context/KeepAliveContext";
 import { getEvaluationHistory, getUserStats, downloadCertificate } from "../../lib/api";
@@ -35,7 +36,7 @@ function formatDate(dateStr: string, locale: string) {
 
 export default function HistoryPage() {
   const { t, locale } = useLanguage();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isGuest, isLoading: authLoading } = useAuth();
   // FIX (keep-alive): /history no se desmonta (KeepAliveLayout). Recargar al
   // volver a esta ruta para que las evaluaciones recién hechas aparezcan.
   const isActive = useKeepAliveActive();
@@ -137,7 +138,15 @@ export default function HistoryPage() {
       .then((data) => { if (!cancelled) setStatsResult({ userId: user.user_id, data }); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, intento]);
+
+  useEffect(() => {
+    const onTransferred = () => {
+      setIntento((n) => n + 1);
+    };
+    window.addEventListener(GUEST_TRANSFERRED_EVENT, onTransferred);
+    return () => window.removeEventListener(GUEST_TRANSFERRED_EVENT, onTransferred);
+  }, []);
 
   // Al VOLVER a la pestaña (keep-alive) se refresca en silencio: la tabla que había se queda hasta que llega la nueva,
   // sin «cargando». Antes `isActive` no cambiaba nunca (el layout no daba el contexto) y una evaluación nueva no
@@ -403,7 +412,7 @@ export default function HistoryPage() {
               ]}
               ctaHref="/evaluation"
               ctaLabel={t("c_lanzar_pipeline")}
-              footerStatus={t("pg_hist_footer_evaluaciones", { user: user?.email ?? user?.username ?? "local" })}
+              footerStatus={t("pg_hist_footer_evaluaciones", { user: isGuest ? t("pg_nav_sesion_local") : (user?.email ?? user?.username ?? "local") })}
             />
             )
           ) : (

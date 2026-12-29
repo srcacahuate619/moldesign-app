@@ -52,7 +52,9 @@ describe("la web del inicio", () => {
   it("el inicio no escribe el dominio a mano ni enlaza rutas que no existen en `site/`", () => {
     const pagina = readFileSync(resolve(process.cwd(), "app/page.tsx"), "utf8");
     expect(pagina).not.toMatch(/amezcua-dev\.com/);
-    expect(pagina).not.toMatch(/\/novedades|\/ciencia/);
+    expect(pagina).not.toMatch(/\/novedades/);
+    // DEC-01 Fase 1: la portada no enlaza la pestaña interna `/ciencia` ni `SITE + "ciencia"`.
+    expect(pagina).not.toMatch(/href=["']\/ciencia["']|SITE\s*\+\s*["']ciencia|ExternalLink[^>]*\/ciencia/);
   });
 
   it("una página de Next sólo exporta la página (otro nombre rompe la comprobación de tipos del build)", () => {

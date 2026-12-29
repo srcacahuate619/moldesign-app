@@ -1,3 +1,4 @@
+const path = require("path");
 const isDesktopBuild = process.env.BUILD_TARGET === "desktop";
 
 /** @type {import('next').NextConfig} */
@@ -39,7 +40,7 @@ const nextConfig = {
   //
   // `noHardcodedApiPort.test.ts` vigila el árbol de código, pero un archivo de
   // entorno entra por debajo del guardián: escanea fuentes, no variables.
-  ...(isDesktopBuild ? { env: { NEXT_PUBLIC_API_URL: "" } } : {}),
+  ...(isDesktopBuild ? { env: { NEXT_PUBLIC_API_URL: "", NEXT_PUBLIC_BUILD_TARGET: "desktop" } } : {}),
 
   // Tauri carga archivos estáticos desde `frontend/out`; el servidor Next no
   // existe dentro del instalador. La build web conserva SSR y sus rutas API.
@@ -112,6 +113,17 @@ const nextConfig = {
       ...config.resolve.alias,
       "pdfjs-dist/build/pdf.worker.mjs": false,
       "pdfjs-dist/build/pdf.worker.min.mjs": false,
+      ...(isDesktopBuild
+        ? {
+            // En escritorio no existen rutas API de NextAuth; anular CloudLogin
+            // y next-auth en resolución evita que next/dynamic emita sus chunks
+            // al export estático (`frontend/out/`).
+            [path.resolve(__dirname, "app/login/CloudLogin")]: false,
+            [path.resolve(__dirname, "app/login/CloudLogin.tsx")]: false,
+            "next-auth": false,
+            "next-auth/react": false,
+          }
+        : {}),
     };
 
     return config;

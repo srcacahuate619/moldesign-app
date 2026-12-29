@@ -10,8 +10,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
 import shutil
+import stat
 import sys
+import tarfile
 import threading
 import urllib.request
 import urllib.parse
@@ -25,11 +28,22 @@ from utils.local_storage import data_dir
 from . import disk, motor, runtime_vc
 
 VERSION = "5.2.2"
-ARCHIVE_ROOT = f"blender-{VERSION}-windows-x64"
-URL = f"https://download.blender.org/release/Blender5.2/{ARCHIVE_ROOT}.zip"
-# Blender Foundation, blender-5.2.2.sha256, consultado 2026-09-29.
-SHA256 = "3849d17a682cba006075aaa3f3597ecb5c9c30ec31035b2e092c53e40679b535"
-DOWNLOAD_BYTES = 404453484
+if sys.platform == "win32":
+    ARCHIVE_ROOT = f"blender-{VERSION}-windows-x64"
+    ARCHIVE_EXT = ".zip"
+    EXECUTABLE_NAME = "blender.exe"
+    URL = f"https://download.blender.org/release/Blender5.2/{ARCHIVE_ROOT}.zip"
+    # Blender Foundation, blender-5.2.2.sha256, consultado 2026-09-29.
+    SHA256 = "3849d17a682cba006075aaa3f3597ecb5c9c30ec31035b2e092c53e40679b535"
+    DOWNLOAD_BYTES = 404453484
+else:
+    ARCHIVE_ROOT = f"blender-{VERSION}-linux-x64"
+    ARCHIVE_EXT = ".tar.xz"
+    EXECUTABLE_NAME = "blender"
+    URL = f"https://download.blender.org/release/Blender5.2/{ARCHIVE_ROOT}.tar.xz"
+    # Blender Foundation, blender-5.2.2-linux-x64.tar.xz, verificado localmente.
+    SHA256 = "84098912789dc450e95697c4184fb8a90acbe5111c2ba4aede3fecb57806a168"
+    DOWNLOAD_BYTES = 383295504
 MAX_UNPACKED = 3 * disk.GIB
 _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="molcy-blender")
 _lock = threading.RLock()
@@ -38,20 +52,24 @@ _state: dict[str, Any] = {"estado": "inactivo"}
 
 
 MENSAJE_PLATAFORMA_NO_SOPORTADA = (
-    "La instalación administrada de Blender de Molcy está soportada hoy en Windows x64; "
-    "en esta plataforma debes configurar un binario de Blender existente o renderizar en Windows."
+    "La instalación administrada de Blender de Molcy está soportada en Windows x64 y Linux x64; "
+    "en esta plataforma configura un binario de Blender existente."
 )
 MOTIVO_PLATAFORMA_NO_SOPORTADA = MENSAJE_PLATAFORMA_NO_SOPORTADA
 
 
 def plataforma_soportada() -> bool:
-    """True sólo donde existe distribución oficial administrada por MolDesign (Windows x64)."""
-    return sys.platform == "win32"
+    """True donde existe distribución oficial administrada por MolDesign (Windows x64 o Linux x86_64)."""
+    if sys.platform == "win32":
+        return True
+    if sys.platform == "linux":
+        return platform.machine().lower() in {"x86_64", "amd64"}
+    return False
 
 
 def blender_path() -> Path:
     """Dónde vive el Blender administrado: siempre en la carpeta de datos del usuario, que siempre es escribible."""
-    return data_dir() / "molcy" / "blender" / ARCHIVE_ROOT / "blender.exe"
+    return data_dir() / "molcy" / "blender" / ARCHIVE_ROOT / EXECUTABLE_NAME
 
 
 def settings_path() -> Path:
@@ -66,17 +84,38 @@ def settings() -> dict[str, Any]:
         return {}
 
 
-def configure(mode: str, blender: str | None, engine: str | None) -> None:
+def normalizar_extensions_dir(raw: str) -> Path:
+    """Normaliza la carpeta elegida por el usuario al directorio `extensions` que contiene `blender_org/molecularnodes`."""
+    elegida = Path(raw or "")
+    if not elegida.is_absolute() or not elegida.is_dir():
+        raise ValueError("La carpeta de Molecular Nodes debe ser una ruta absoluta existente.")
+    resuelta = elegida.resolve()
+    candidatas = [
+        resuelta,
+        resuelta.parent,
+        resuelta.parent.parent if resuelta.parent.name == "blender_org" else None,
+        resuelta / "extensions",
+    ]
+    for cand in candidatas:
+        if cand is not None and (cand / "blender_org" / "molecularnodes" / "blender_manifest.toml").is_file():
+            return cand.resolve()
+    raise ValueError("La carpeta elegida no contiene la extensión Molecular Nodes (blender_org/molecularnodes).")
+
+
+def configure(mode: str, blender: str | None, engine: str | None, extensions_dir: str | None = None) -> None:
     if mode not in {"administrado", "existente"}:
         raise ValueError("Modo de Blender inválido")
+    ext_normalizado: str | None = None
     if mode == "existente":
         path = Path(blender or "")
-        nombres_validos = {"blender.exe"} if sys.platform == "win32" else {"blender", "blender.exe"}
+        nombres_validos = {"blender.exe"} if sys.platform == "win32" else {"blender", "blender.exe", "org.blender.blender"}
         if not path.is_absolute() or not path.is_file() or path.name.lower() not in nombres_validos:
             if sys.platform == "win32":
                 raise ValueError("Elige el blender.exe existente con su ruta absoluta.")
             raise ValueError("Elige el ejecutable blender existente con su ruta absoluta.")
         blender = str(path.resolve())
+        if extensions_dir and extensions_dir.strip():
+            ext_normalizado = str(normalizar_extensions_dir(extensions_dir.strip()))
     if engine:
         if not motor.motor_propio_permitido():
             # El cierre de MolDesign lo pone el motor incluido: no se elige otro desde la aplicación.
@@ -88,7 +127,10 @@ def configure(mode: str, blender: str | None, engine: str | None) -> None:
     path = settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps({"modo": mode, "blender": blender, "motor": engine}), encoding="utf-8")
+    payload: dict[str, Any] = {"modo": mode, "blender": blender, "motor": engine}
+    if ext_normalizado is not None:
+        payload["extensions_dir"] = ext_normalizado
+    temp.write_text(json.dumps(payload), encoding="utf-8")
     os.replace(temp, path)
 
 
@@ -110,6 +152,12 @@ def environment(blender: Path) -> dict[str, str]:
         python = runtime_vc.python_de_blender(blender)
         if python is not None:
             runtime_vc.desplegar_junto_a_python(python)
+    else:
+        ext = settings().get("extensions_dir")
+        if isinstance(ext, str) and ext.strip():
+            ext_path = Path(ext.strip())
+            if ext_path.is_absolute() and ext_path.is_dir():
+                env["BLENDER_USER_EXTENSIONS"] = str(ext_path.resolve())
     return runtime_vc.con_runtime_en_path(env)
 
 
@@ -206,6 +254,63 @@ def _validate_zip(archive: Path) -> None:
             raise ValueError("El ZIP no tiene la estructura o tamaño esperado de Blender.")
 
 
+def _en_raiz_archivo(base_rel: PurePosixPath, target: str) -> bool:
+    """True si un enlace relativo dentro del tar se queda estrictamente dentro de `ARCHIVE_ROOT`."""
+    if not target or target.startswith("/") or "\\" in target:
+        return False
+    combinada = base_rel.parent / PurePosixPath(target)
+    partes: list[str] = []
+    for parte in combinada.parts:
+        if parte in ("", "."):
+            continue
+        if parte == "..":
+            if len(partes) <= 1:
+                return False
+            partes.pop()
+        else:
+            partes.append(parte)
+    return bool(partes) and partes[0] == ARCHIVE_ROOT
+
+
+def _validate_tar(archive: Path) -> None:
+    with tarfile.open(archive, "r:xz") as package:
+        total = 0
+        tiene_ejecutable = False
+        for item in package.getmembers():
+            normalizado = item.name.replace("\\", "/")
+            if normalizado.startswith("./"):
+                normalizado = normalizado[2:]
+            path = PurePosixPath(normalizado)
+            if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] != ARCHIVE_ROOT:
+                raise ValueError("El archivo de Blender contiene una ruta fuera de la instalación.")
+            if item.issym() or item.islnk():
+                destino_ok = (
+                    _en_raiz_archivo(path, item.linkname)
+                    if item.issym()
+                    else (
+                        not PurePosixPath(item.linkname.replace("\\", "/")).is_absolute()
+                        and ".." not in PurePosixPath(item.linkname.replace("\\", "/")).parts
+                        and PurePosixPath(item.linkname.replace("\\", "/")).parts[:1] == (ARCHIVE_ROOT,)
+                    )
+                )
+                if not destino_ok:
+                    raise ValueError("El archivo de Blender contiene un enlace fuera de la instalación.")
+            elif not (item.isfile() or item.isdir()):
+                raise ValueError("El archivo de Blender contiene un tipo de entrada no permitido.")
+            total += item.size
+            if path.as_posix() == f"{ARCHIVE_ROOT}/{EXECUTABLE_NAME}" and item.isfile():
+                tiene_ejecutable = True
+        if total > MAX_UNPACKED or not tiene_ejecutable:
+            raise ValueError("El archivo no tiene la estructura o tamaño esperado de Blender.")
+
+
+def _validate_archive(archive: Path) -> None:
+    if ARCHIVE_EXT == ".zip":
+        _validate_zip(archive)
+    else:
+        _validate_tar(archive)
+
+
 def _sha256_archivo(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -215,10 +320,10 @@ def _sha256_archivo(path: Path) -> str:
 
 
 def _promote(archive: Path, target: Path) -> None:
-    """Extrae el ZIP oficial a una carpeta temporal hermana y lo promueve con un renombrado.
+    """Extrae el archivo oficial a una carpeta temporal hermana y lo promueve con un renombrado.
 
-    El SHA-256 fijado se repite aquí aunque `_download` ya lo comprobó: esta función sólo extrae el ZIP oficial, llegue
-    por el camino que llegue. `_validate_zip` ya rechazó rutas absolutas, `..` y enlaces simbólicos.
+    El SHA-256 fijado se repite aquí aunque `_download` ya lo comprobó: esta función sólo extrae el archivo oficial, llegue
+    por el camino que llegue. `_validate_archive` ya rechazó rutas absolutas, `..` y enlaces que salgan de la instalación.
     """
     if target.resolve() != blender_path().parent.resolve():
         raise ValueError("El destino no pertenece a la instalación administrada de MolDesign.")
@@ -230,15 +335,28 @@ def _promote(archive: Path, target: Path) -> None:
     try:
         stage.mkdir(parents=True)
         _update(fase="instalando")
-        with zipfile.ZipFile(archive) as package:
-            package.extractall(stage)
+        es_zip = archive.suffix.lower() == ".zip" or zipfile.is_zipfile(archive)
+        if es_zip:
+            with zipfile.ZipFile(archive) as package:
+                package.extractall(stage)
+        else:
+            with tarfile.open(archive, "r:xz") as package:
+                package.extractall(stage, filter="tar")
         source = stage / ARCHIVE_ROOT
-        if not (source / "blender.exe").is_file():
-            raise RuntimeError("El ZIP no contiene blender.exe.")
+        ejecutable = source / EXECUTABLE_NAME
+        if not ejecutable.is_file() and es_zip:
+            ejecutable = source / "blender.exe"
+        if not ejecutable.is_file():
+            if es_zip:
+                raise RuntimeError("El ZIP no contiene blender.exe.")
+            raise RuntimeError("El archivo de Blender no contiene el ejecutable blender.")
+        if sys.platform != "win32":
+            modo = ejecutable.stat().st_mode
+            ejecutable.chmod(modo | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         os.replace(source, target)
-    except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+    except (OSError, RuntimeError, zipfile.BadZipFile, tarfile.TarError) as exc:
         raise RuntimeError(
-            "Blender no se instaló. Comprueba el espacio libre y que ningún antivirus bloquee la carpeta de datos de MolDesign."
+            "Blender no se instaló. Comprueba el espacio libre y los permisos en la carpeta de datos de MolDesign."
         ) from exc
     finally:
         # `stage` es una carpeta UUID creada aquí, dentro de la carpeta de datos de Blender; nunca la raíz.
@@ -249,10 +367,10 @@ def _install(blender: Path) -> None:
     cache = data_dir() / "molcy" / "descargas" / uuid.uuid4().hex
     try:
         cache.mkdir(parents=True)
-        archive = cache / "blender.zip"
+        archive = cache / f"blender{ARCHIVE_EXT}"
         _download(archive)
         _update(fase="verificando")
-        _validate_zip(archive)
+        _validate_archive(archive)
         _check_cancel()
         if disk.free_bytes(blender.parent) < MAX_UNPACKED + disk.RESERVE_BYTES:
             raise OSError("Espacio insuficiente antes de instalar Blender.")

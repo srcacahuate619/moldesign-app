@@ -67,7 +67,7 @@ const rows: Array<[string, ResultDataGroup, string, string, string?]> = [
   ["ums_warhead","models","Componente de grupos reactivos UMS","UMS reactive-group component"],
   ["target_family","provenance","Familia del receptor","Receptor family"],
   ["protocolo","provenance","Versión del protocolo de puntuación","Scoring protocol version"],
-  ["engine_used","provenance","Motor utilizado","Engine used"],
+  ["engine_used","models","Motor de hardware del router","Router hardware engine"],
   ["fallback_reason","models","Motivo del modelo de respaldo","Fallback model reason"],
   ["in_applicability_domain","models","Dominio de aplicabilidad del modelo","Model applicability domain"],
   ["model_used","models","Modelo utilizado","Model used"],

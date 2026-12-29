@@ -36,6 +36,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
 import { AlertCircle, Download, FileArchive, FileText, Loader2, Maximize2, Minimize2, RefreshCw, ShieldCheck, ZoomIn, ZoomOut } from "lucide-react";
+import { iframePdfPareceVacio, soportaVisorPdfEmbebido } from "../../lib/pdfPreviewSupport";
 
 import {
   DossierError,
@@ -352,6 +353,20 @@ export function CaseDossierViewer({
   // EV-07: esperar un fotograma tras quedar listo `blobUrl` para que el contenedor
   // flex tenga ancho real antes de montar el iframe PDF (evita recorte horizontal).
   const [iframeMounted, setIframeMounted] = useState(false);
+  // BUG-07: en WebKitGTK (Linux) o navegadores sin complemento PDF el iframe queda en
+  // negro vacío; degradar a un panel claro con nombre de archivo y botón de descarga.
+  const [pdfFallback, setPdfFallback] = useState(() => !soportaVisorPdfEmbebido());
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  useEffect(() => {
+    setPdfFallback(!soportaVisorPdfEmbebido());
+  }, [blobUrl]);
+  useEffect(() => {
+    const el = iframeRef.current;
+    if (!el || pdfFallback) return;
+    const onErr = () => setPdfFallback(true);
+    el.addEventListener("error", onErr);
+    return () => el.removeEventListener("error", onErr);
+  }, [iframeMounted, pdfFallback, blobUrl, fullscreen, pdfViewMode, pdfZoom]);
   useEffect(() => {
     if (state !== "ready" || !blobUrl) {
       setIframeMounted(false);
@@ -371,8 +386,9 @@ export function CaseDossierViewer({
       role="region"
       aria-label={t("ca_dossier_caso")}
       data-dossier-fullscreen={fullscreen || undefined}
+      style={fullscreen ? { right: "var(--molchat-dock-width, 0px)" } : undefined}
       className={fullscreen
-        ? "fixed inset-0 z-[200] flex h-[100dvh] w-screen flex-col overflow-hidden bg-[var(--surface-panel)] font-sans"
+        ? "fixed inset-y-0 left-0 z-[52] flex h-[100dvh] flex-col overflow-hidden bg-[var(--surface-panel)] font-sans transition-[right] duration-150 ease-out"
         : "relative flex min-h-0 w-full flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] font-sans xl:h-full"}
     >
       {/* ── Barra de acciones ────────────────────────────────────────── */}
@@ -560,12 +576,53 @@ export function CaseDossierViewer({
         )}
 
         {state === "ready" && blobUrl && iframeMounted && (
-          <iframe
-            key={buildPdfIframeKey(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
-            src={buildPdfIframeSrc(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
-            className="absolute inset-0 h-full w-full border-none bg-transparent"
-            title={t("ca_dossier_caso")}
-          />
+          pdfFallback ? (
+            <div
+              role="region"
+              aria-label={t("ca_pdf_sin_visor_titulo")}
+              data-pdf-fallback
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
+            >
+              <FileText className="h-10 w-10 text-[var(--accent-strong)]" aria-hidden="true" />
+              <div className="font-bold text-[var(--text)]">{t("ca_pdf_sin_visor_titulo")}</div>
+              <p className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
+                {t("ca_pdf_sin_visor_texto")}
+              </p>
+              <p className="font-mono text-xs text-[var(--text-muted)]">
+                {pdfName ?? dossierPdfFilename(caseRecord.name)}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={downloadPdf}
+                  disabled={!pdfBlob}
+                  className="flex h-10 cursor-pointer items-center gap-2 rounded bg-[var(--accent-fill)] px-4 font-sans text-sm font-semibold text-[var(--text-on-accent)] transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  {t("z_descargar_pdf")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPdfFallback(false)}
+                  className="flex h-10 cursor-pointer items-center gap-2 rounded border border-[var(--border)] px-3 font-sans text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
+                >
+                  {t("ca_pdf_intentar_embebido")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <iframe
+              ref={iframeRef}
+              key={buildPdfIframeKey(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
+              src={buildPdfIframeSrc(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
+              onError={() => setPdfFallback(true)}
+              onLoad={(ev) => {
+                if (iframePdfPareceVacio(ev.currentTarget)) setPdfFallback(true);
+              }}
+              className="absolute inset-0 h-full w-full border-none bg-transparent"
+              title={t("ca_dossier_caso")}
+            />
+          )
         )}
       </div>
     </div>

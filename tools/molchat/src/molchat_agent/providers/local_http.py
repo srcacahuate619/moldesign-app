@@ -25,6 +25,8 @@ from .base import (
     LIMITE_MODELO_PEQUENO,
     HealthCheckResult,
     HealthStatus,
+    PLANNER_BINDING_GUIDANCE,
+    PlanContractError,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
@@ -134,7 +136,7 @@ class LlamaServerProvider:
                     "Eres un planificador de química computacional. Propón SOLO una secuencia "
                     "de herramientas enumeradas en el catálogo. Nunca inventes IDs, SMILES, "
                     "datos de receptores ni resultados. Devuelve el plan como JSON con la "
-                    "estructura indicada."
+                    "estructura indicada. " + PLANNER_BINDING_GUIDANCE
                 )},
                 {"role": "user", "content": json.dumps(
                     {"goal": goal, "capabilities": safe_tools}, ensure_ascii=False)},
@@ -159,6 +161,8 @@ class LlamaServerProvider:
             allowed = [t["name"] for t in read_only_catalog(catalog)]
             return plan_from_content(content, goal, f"llama-server:{self.config.model}",
                                      allowed)
+        except PlanContractError:
+            raise
         except (httpx.RequestError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError("llama-server no entregó un plan válido.") from exc
 
@@ -309,7 +313,7 @@ class OllamaProvider:
                     "Eres un planificador de química computacional. Propón SOLO una secuencia "
                     "de herramientas enumeradas en el catálogo. Nunca inventes IDs, SMILES, "
                     "datos de receptores ni resultados. Devuelve el plan como JSON con la "
-                    "estructura indicada."
+                    "estructura indicada. " + PLANNER_BINDING_GUIDANCE
                 )},
                 {"role": "user", "content": json.dumps(
                     {"goal": goal, "capabilities": safe_tools}, ensure_ascii=False)},
@@ -328,6 +332,8 @@ class OllamaProvider:
             allowed = [t["name"] for t in read_only_catalog(catalog)]
             return plan_from_content(content, goal, f"ollama:{self.config.model}",
                                      allowed)
+        except PlanContractError:
+            raise
         except (httpx.RequestError, KeyError, TypeError, ValueError) as exc:
             raise ProviderError("Ollama no entregó un plan válido.") from exc
 

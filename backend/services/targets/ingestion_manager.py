@@ -151,7 +151,7 @@ async def ingest_new_target(
 
     # 3.5 Cofactors Whitelist (Automatizado si no se provee)
     if cofactors_whitelist is None:
-        cofactors_whitelist = await fetch_target_cofactors_from_rcsb(pdb_id)
+        cofactors_whitelist = await fetch_target_cofactors_from_rcsb(pdb_id, user_id=user_id)
 
     # Asegurarnos de no conservar el ligando principal contra el que vamos a hacer docking
     if main_ligand_name and main_ligand_name in cofactors_whitelist:

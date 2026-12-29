@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from api.dependencies import get_current_user
 from core.config import get_settings
 from core.models import UserORM
-from services.molchat_host import launcher, proveedores, sesion
+from services.molchat_host import launcher, modelos_locales, proveedores, sesion
 
 router = APIRouter(prefix="/molchat-host", tags=["MolChatHost"])
 
@@ -70,15 +70,20 @@ async def propiedades(payload: PropiedadesSolicitud,
                         "el azufre y el fósforo no cuentan",
                 "hbd": "RDKit Lipinski.NHOHCount (enlaces N-H y O-H)",
                 "hba": "RDKit Lipinski.NOCount (número de átomos de N y O)",
+                "qed": "RDKit QED.qed (estimación cuantitativa de drug-likeness, 0 a 1)",
+                "lipinski": "Regla de Lipinski (1997): MW <= 500 Da, LogP <= 5, HBD <= 5, HBA <= 10 (se tolera 1 violación)",
             },
             # Los mismos descriptores con las definiciones de otras fuentes (PubChem: TPSA con S y P, aceptores
             # por patrones). No sustituyen a `properties`; permiten explicar una diferencia con un cálculo.
             "variants": calculate_reference_variants(validacion.canonical_smiles),
+            "lipinski_thresholds": {"mw_max": 500, "logp_max": 5, "hbd_max": 5, "hba_max": 10},
+            "lipinski_pass": props.lipinski_pass,
             "properties": {
                 "mw": props.molecular_weight, "logp": props.log_p,
                 "tpsa": props.tpsa, "hbd": props.hbd, "hba": props.hba,
                 "rot_bonds": props.rotatable_bonds,
                 "heavy_atoms": props.heavy_atom_count, "rings": props.ring_count,
+                "qed": props.qed,
             },
         }
     return await asyncio.to_thread(calcular)
@@ -271,3 +276,55 @@ def credencial(payload: CredencialSolicitud, request: Request,
     if not _sesion_autorizada_para_credencial(request, user):
         raise HTTPException(403, "las credenciales sólo se entregan al sidecar")
     return _responder(lambda: proveedores.credencial(str(user.id), payload.proveedor, payload.host))
+
+
+class ConfigLocalModelSolicitud(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ruta_modelo: str = Field(min_length=1, max_length=2048)
+    activar: bool = True
+
+
+@router.get("/local/estado")
+def local_estado(escanear: bool = False, user: UserORM = Depends(get_current_user)) -> dict:
+    """Estado de `llama-server` integrado, Ollama y modelos `.gguf` encontrados en esta máquina."""
+    return modelos_locales.estado_local(str(user.id), escanear=escanear)
+
+
+@router.post("/local/buscar")
+def local_buscar(user: UserORM = Depends(get_current_user)) -> dict:
+    """Re-escanea el equipo en busca de archivos `.gguf` locales."""
+    return modelos_locales.estado_local(str(user.id), escanear=True)
+
+
+@router.post("/local/llama-server/iniciar")
+def local_llama_iniciar(payload: ConfigLocalModelSolicitud,
+                        user: UserORM = Depends(get_current_user)) -> dict:
+    """Arranca `llama-server` en el puerto local con el `.gguf` elegido por el usuario."""
+    try:
+        return modelos_locales.iniciar_llama_server(str(user.id), payload.ruta_modelo, activar=payload.activar)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+class ToggleLocalProveedorSolicitud(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    habilitado: bool
+
+
+@router.put("/local/{proveedor}/habilitado")
+def local_toggle_habilitado(
+    proveedor: str,
+    payload: ToggleLocalProveedorSolicitud,
+    user: UserORM = Depends(get_current_user),
+) -> dict:
+    """Enciende o apaga un proveedor local (`llama-server` u `ollama`) para esta cuenta."""
+    try:
+        return modelos_locales.configurar_habilitado_local(str(user.id), proveedor, payload.habilitado)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/local/llama-server/detener")
+def local_llama_detener(user: UserORM = Depends(get_current_user)) -> dict:
+    """Detiene el proceso `llama-server` gestionado por MolDesign."""
+    return modelos_locales.detener_llama_server(str(user.id))

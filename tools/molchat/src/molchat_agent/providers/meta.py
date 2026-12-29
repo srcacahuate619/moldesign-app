@@ -23,6 +23,7 @@ from .base import (
     ESPERA_REMOTA_S,
     HealthCheckResult,
     HealthStatus,
+    PLANNER_BINDING_GUIDANCE,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
@@ -150,7 +151,7 @@ class MetaProvider:
                     "datos de receptores ni resultados. Si faltan datos, usa solamente "
                     "list_targets u otra consulta válida. No realices diagnóstico clínico. "
                     "No hay ejecución en esta llamada. El protocolo científico lo decide MolDesign. "
-                    "Devuelve el plan como JSON con la estructura indicada."
+                    "Devuelve el plan como JSON con la estructura indicada. " + PLANNER_BINDING_GUIDANCE
                 )},
                 {"role": "user", "content": json.dumps(
                     {"goal": goal, "capabilities": safe_tools}, ensure_ascii=False)},

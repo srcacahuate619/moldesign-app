@@ -180,6 +180,7 @@ function MolcyWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const [revelando, setRevelando] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const userId = user?.user_id;
   const ownerRef = useRef(userId);
   ownerRef.current = userId;
@@ -665,7 +666,13 @@ function MolcyWorkspace() {
             </>}
             {/* Debajo del guion visual, donde se ve: sin Blender y Molecular Nodes no hay vídeo ni fotos (pedido del propietario, 2026-10-12). */}
             {faltaPaquete && <div className="border-t border-[var(--border)] p-5" data-testid="molcy-paquete-estudio">
-              <PaqueteMolcyCard contexto="estudio" onListo={usarRenderizador} onInstalando={setPaqueteInstalando} />
+              <PaqueteMolcyCard
+                contexto="estudio"
+                rendererExterno={renderer}
+                onListo={usarRenderizador}
+                onInstalando={setPaqueteInstalando}
+                onAbrirConfiguracion={() => setSetupOpen(true)}
+              />
             </div>}
           </section>
 
@@ -678,7 +685,7 @@ function MolcyWorkspace() {
                   className={`flex items-center gap-2 border px-3 py-3 text-left text-xs font-semibold ${mode === id ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)]" : "border-[var(--border)]"}`}>
                   {id === "video" ? <Film size={16} className="text-[var(--accent-strong)]" /> : <Camera size={16} className="text-[var(--accent-strong)]" />}
                   <span><span className="block">{t(id === "video" ? "cy_mode_video" : "cy_mode_photo")}</span>
-                    <span className="mt-0.5 block font-mono text-[10px] font-normal text-[var(--text-dim)]">{t(id === "video" ? "cy_mode_video_hint" : "cy_mode_photo_hint")}</span></span>
+                    <span className="mt-0.5 block font-mono text-[10px] font-normal text-[var(--text-dim)]">{t(id === "video" ? "cy_mode_video_hint" : (renderer?.disponible && !canPhotoGpu ? "cy_mode_photo_hint_cpu" : "cy_mode_photo_hint"))}</span></span>
                 </button>)}
               </div>
               {mode === "video" && <>
@@ -707,22 +714,31 @@ function MolcyWorkspace() {
                 </button>)}
               </div>
               <h3 className="mt-6 text-sm font-bold">{t("cy_device_title")}</h3>
-              <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label={t("cy_device_title")}>
-                {(["gpu", "cpu"] as const).map((id) => <button key={id} type="button" aria-pressed={device === id}
-                  disabled={id === "gpu" ? !canPhotoGpu : !renderer?.foto_disponible}
-                  onClick={() => setDevice(id)}
-                  className={`border px-3 py-3 text-left text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${device === id ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)]" : "border-[var(--border)]"}`}>
-                  {t(id === "gpu" ? "cy_photo_device_gpu" : "cy_photo_device_cpu")}
-                  {id === "gpu" && canPhotoGpu && renderer?.foto_gpu_nombres?.[0] && <span className="mt-1 block font-mono text-[10px] font-normal text-[var(--text-dim)]">{renderer.foto_gpu_nombres[0]}</span>}
-                  {id === "gpu" && canPhotoGpu && <span className="mt-1 block font-mono text-[10px] text-[var(--accent-strong)]">{t("cy_device_recommended")}</span>}
-                </button>)}
-              </div>
+              {(() => {
+                const photoGpuMissingText = renderer?.gpu_disponible && renderer?.gpu_nombre
+                  ? t("cy_photo_gpu_missing_with_eevee", { gpu: renderer.gpu_nombre })
+                  : t("cy_photo_gpu_missing");
+                return <>
+                  <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-label={t("cy_device_title")}>
+                    {(["gpu", "cpu"] as const).map((id) => <button key={id} type="button" aria-pressed={device === id}
+                      disabled={id === "gpu" ? !canPhotoGpu : !renderer?.foto_disponible}
+                      title={id === "gpu" && !canPhotoGpu ? photoGpuMissingText : undefined}
+                      aria-describedby={id === "gpu" && !canPhotoGpu ? "molcy-photo-gpu-missing" : undefined}
+                      onClick={() => setDevice(id)}
+                      className={`border px-3 py-3 text-left text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${device === id ? "border-[var(--accent-strong)] bg-[var(--bg-secondary)]" : "border-[var(--border)]"}`}>
+                      {t(id === "gpu" ? "cy_photo_device_gpu" : "cy_photo_device_cpu")}
+                      {id === "gpu" && canPhotoGpu && renderer?.foto_gpu_nombres?.[0] && <span className="mt-1 block font-mono text-[10px] font-normal text-[var(--text-dim)]">{renderer.foto_gpu_nombres[0]}</span>}
+                      {id === "gpu" && canPhotoGpu && <span className="mt-1 block font-mono text-[10px] text-[var(--accent-strong)]">{t("cy_device_recommended")}</span>}
+                    </button>)}
+                  </div>
+                  {renderer?.disponible && !canPhotoGpu && <p id="molcy-photo-gpu-missing" className="mt-2 border-l-2 border-amber-400/70 pl-2.5 text-xs leading-5 text-[var(--text-muted)]">{photoGpuMissingText}</p>}
+                </>;
+              })()}
               <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]">{t("cy_photo_same_result")}</p>
               {device === "cpu" && renderer?.foto_disponible && renderer.cpu_hilos_configurables && <CpuControls
                 renderer={renderer} threads={cpuThreads} onThreads={setSelectedThreads} busy={busy} />}
               {device === "cpu" && resourcesError && <p id="molcy-recursos-cpu" role="alert" className="mt-3 text-base leading-6 text-[var(--status-warning-text)]">{t("cy_resources_error")}</p>}
               {device === "cpu" && renderer?.foto_disponible && !renderer.cpu_hilos_configurables && <p className="mt-2 text-xs text-[var(--text-muted)]">{t("cy_cpu_threads_update")}</p>}
-              {renderer?.disponible && !canPhotoGpu && <p className="mt-2 text-xs text-[var(--text-muted)]">{renderer.motivo_foto_gpu || t("cy_photo_gpu_missing")}</p>}
               {renderer?.disponible && !renderer.foto_disponible && <p className="mt-2 text-xs text-[var(--text-muted)]">{renderer.motivo_foto || t("cy_photo_unavailable")}</p>}
               <p className="mt-2 text-xs leading-5 text-[var(--text-muted)]" data-testid="aviso-marca">{t("cy_photo_mark_note")}</p>
               {sameSession && <p className="mt-2 text-xs leading-5 text-[var(--text-secondary)]">{t("cy_photo_same_session")}</p>}
@@ -753,15 +769,20 @@ function MolcyWorkspace() {
                 disabled={Boolean(submitting || historyBusy || jobEstado === "en_cola" || jobEstado === "renderizando")} />}
               <button ref={botonGenerar} type="button" disabled={!canGenerate} onClick={() => { void generate(); }} aria-describedby={descripcionGenerar} className="button-primary mt-4 flex w-full cursor-pointer items-center justify-between px-4 py-4 text-sm font-bold transition-colors disabled:cursor-not-allowed"><span className="flex items-center gap-2">{mode === "video" ? <WandSparkles size={17} /> : <Camera size={17} />}{mode === "video" ? c.generate : c.preparePhotos}</span><ArrowRight size={16} /></button>
               {estadoGenerar && <p id="molcy-disabled" role="status" className="mt-3 text-xs leading-5 text-[var(--text-dim)]">{estadoGenerar}</p>}
-              <RendererSettings renderer={renderer} onChanged={refreshRenderer}
-                busy={Boolean(submitting || historyBusy || paqueteInstalando || jobEstado === "en_cola" || jobEstado === "renderizando")} />
+              <RendererSettings
+                renderer={renderer}
+                onChanged={refreshRenderer}
+                externalOpen={setupOpen}
+                onExternalOpenChange={setSetupOpen}
+                busy={Boolean(submitting || historyBusy || paqueteInstalando || jobEstado === "en_cola" || jobEstado === "renderizando")}
+              />
               {renderer?.disponible && !diskBudget?.disponible && <p id="molcy-espacio" role="alert" className="mt-3 text-xs text-[var(--status-error-text)]">{diskBudget?.motivo || (!diskBudget && renderer?.espacio_motivo) || (diskBudget ? t("cy_space_low", { free: (diskBudget.libre_bytes / 2**30).toFixed(1), required: (diskBudget.necesario_bytes / 2**30).toFixed(1) }) : t("cy_space_unknown"))}</p>}
               {error && <p role="alert" className="mt-3 text-xs text-[var(--status-error-text)]">{error}</p>}
               {job && <div className="mt-4 border border-[var(--border)] p-3 text-xs">
                 <p className="font-semibold">{esSesionDeFotos ? t(job.estado === "completo" ? "cy_photo_state_ready"
                   : job.fase === "foto" ? "cy_photo_state_taking" : job.fase === "vista" ? "cy_photo_state_previewing"
                   : job.estado === "en_cola" || job.estado === "renderizando" ? "cy_photo_state_preparing" : `cy_${job.estado}`) : t(`cy_${job.estado}`)}</p>
-                {job.dispositivo === "cpu" && job.cpu_hilos != null && <p className="mt-1">{t("cy_cpu_job_threads", { count: job.cpu_hilos })}</p>}
+                {job.dispositivo === "cpu" && job.cpu_hilos != null && <p className="mt-1">{job.cpu_hilos === 1 ? t("cy_cpu_job_threads_one") : t("cy_cpu_job_threads", { count: job.cpu_hilos })}</p>}
                 {["en_cola", "renderizando"].includes(job.estado) && <button type="button"
                   onClick={() => cancelarMolcy(job.id).then(next => setJob(current => current?.id === next.id ? next : current)).catch((e: Error) => setError(presentError(e, t)))}
                   className="mt-2 border border-[var(--border)] px-3 py-2">{t("cy_cancel_render")}</button>}
@@ -773,7 +794,13 @@ function MolcyWorkspace() {
                   {job.progreso && job.restante_render_principal_s != null && <span className="mt-1 block">{t("cy_eta_main", { minutes: Math.max(1, Math.ceil(job.restante_render_principal_s / 60)) })}</span>}
                   {job.progreso && job.restante_render_principal_s == null && <span className="mt-1 block">{t(job.progreso.fotogramas >= job.progreso.total ? "cy_finalizing" : "cy_eta_calibrating")}</span>}
                 </p>}
-                {job.motivo && <p role="alert" className="mt-2">{causaNoDisponible(job) ? t(`cy_unavailable_${causaNoDisponible(job)}`) : job.motivo}</p>}
+                {job.motivo && <p role="alert" className="mt-2">{
+                  causaNoDisponible(job)
+                    ? t(`cy_unavailable_${causaNoDisponible(job)}`)
+                    : (job.estado === "cancelado" && /^render cancel/i.test(job.motivo))
+                      ? t("cy_cancelado_motivo")
+                      : job.motivo
+                }</p>}
                 {job.estado === "completo" && !esSesionDeFotos && <DownloadButton onDownload={() => descargarMolcy(job.id)} onError={e => setError(presentError(e, t))} className="mt-3 border border-[var(--accent-strong)] px-3 py-2 font-semibold">{t("cy_descargar")}</DownloadButton>}
                 {job.estado === "completo" && !esSesionDeFotos && <button type="button" disabled={revelando}
                   onClick={async () => {

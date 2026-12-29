@@ -186,6 +186,7 @@ async def test_el_orquestador_no_convierte_el_bloqueo_en_un_hueco(monkeypatch):
         return None
 
     monkeypatch.setattr(interpreter, "generate_local_report", sin_local)
+    monkeypatch.setattr(interpreter, "generate_ollama_report", sin_local)
 
     with pytest.raises(interpreter.ReporteBloqueado):
         await interpreter.generate_ai_report(_peticion(ALICE))
@@ -206,6 +207,7 @@ async def test_un_destino_bloqueado_no_corta_la_cadena(monkeypatch):
         return "un párrafo."
 
     monkeypatch.setattr(interpreter, "generate_local_report", sin_local)
+    monkeypatch.setattr(interpreter, "generate_ollama_report", sin_local)
     monkeypatch.setattr(interpreter, "generate_gemini_report", gemini_contesta)
 
     assert await interpreter.generate_ai_report(_peticion(ALICE)) == "un párrafo."
@@ -234,6 +236,7 @@ async def test_el_envoltorio_seguro_no_se_traga_el_bloqueo(monkeypatch):
         return None
 
     monkeypatch.setattr(interpreter, "generate_local_report", sin_local)
+    monkeypatch.setattr(interpreter, "generate_ollama_report", sin_local)
 
     with pytest.raises(interpreter.ReporteBloqueado):
         await interpreter.safe_generate_ai_report(_peticion(ALICE))

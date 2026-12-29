@@ -87,8 +87,15 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const origenInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  }, [error]);
 
   // ¿La estructura dice de dónde viene? Lo decide el backend con la regla de la subida. En A y B se mira el archivo; en
   // C, la estructura de origen (el PDBQT ya perdió el factor B). El envío espera a la respuesta: no hay carrera.
@@ -524,7 +531,7 @@ export function CustomReceptorModal({ onClose, onSuccess, antiDiana = false }: C
               </div>
 
               {error && (
-                <div role="alert" className="bg-[var(--status-error-bg)] border border-[var(--status-error-text)] text-[var(--status-error-text)] p-3 rounded-xl text-xs flex items-start gap-2">
+                <div ref={errorRef} role="alert" className="bg-[var(--status-error-bg)] border border-[var(--status-error-text)] text-[var(--status-error-text)] p-3 rounded-xl text-xs flex items-start gap-2">
                   <Info className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="leading-relaxed">{error}</span>
                 </div>

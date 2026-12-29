@@ -4,7 +4,7 @@
 import { Translated, useLanguage } from "@/context/LanguageContext";
 import { memo, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { liberarVisor3D, pdbDelBolsillo, pintarVisor3D } from "../lib/visor3d";
+import { crearVisor3D, liberarVisor3D, pdbDelBolsillo, pintarVisor3D } from "../lib/visor3d";
 import { residueKeyOf } from "../lib/pdb/parse";
 import { comprobarWebGL, type EstadoWebGL } from "../lib/webgl";
 
@@ -591,10 +591,24 @@ export const MoleculeViewer3D = memo(function MoleculeViewer3D({
       if (!viewerRef.current) {
         // Use a neutral gray/black bg instead of blue-tinted
         const bgColor = document.documentElement.classList.contains('dark') ? "#0a0a0a" : "#ffffff";
-        viewerRef.current = $3dmol.createViewer(containerRef.current, {
-          backgroundColor: bgColor,
-          antialias: true,
-        });
+        try {
+          const creado = crearVisor3D($3dmol, containerRef.current, {
+            backgroundColor: bgColor,
+            antialias: true,
+          });
+          if (!creado) {
+            setContextoPerdido(true);
+            setModelsLoaded(false);
+            return;
+          }
+          viewerRef.current = creado;
+        } catch (error) {
+          console.error("[MoleculeViewer3D] createViewer failed:", error);
+          viewerRef.current = null;
+          setContextoPerdido(true);
+          setModelsLoaded(false);
+          return;
+        }
         escenaRef.current = null;
         estiloRef.current = null;
       }

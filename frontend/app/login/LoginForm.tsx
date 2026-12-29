@@ -19,12 +19,14 @@ interface LoginFormProps {
   oauthEnabled: boolean;
   onGoogleSignIn?: () => void;
   oauthStatus?: string;
+  onContinueWithoutAccount?: () => void | Promise<void>;
 }
 
 export function LoginForm({
   mode, setMode, email, setEmail, username, setUsername,
   password, setPassword, confirmPassword, setConfirmPassword,
   busy, error, onSubmit, oauthEnabled, onGoogleSignIn, oauthStatus,
+  onContinueWithoutAccount,
 }: LoginFormProps) {
   const { t, locale } = useLanguage();
 
@@ -244,6 +246,18 @@ export function LoginForm({
             )}
           </button>
         </form>
+
+        {onContinueWithoutAccount && (
+          <button
+            type="button"
+            data-testid="continue-without-login"
+            disabled={busy}
+            onClick={() => void onContinueWithoutAccount()}
+            className="w-full rounded-xl border border-[var(--border)] bg-transparent py-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-light)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)] disabled:opacity-50 font-mono"
+          >
+            {t("pg_login_seguir_sin_cuenta")}
+          </button>
+        )}
 
         {oauthEnabled && (
           <>

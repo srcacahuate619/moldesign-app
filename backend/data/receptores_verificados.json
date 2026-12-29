@@ -6,7 +6,9 @@
       "experimento": "CAL-D-01-R4-2-VMAT2-8T69",
       "fecha": "2026-10-24",
       "receta_receptor": 7,
+      "plataforma_medida": "windows",
       "receptor_sha256": "8fc027cae876631f30518b27823ce175e844bbe9e7bc10554653a7766e21468d",
+      "receptor_sha256_lf": "0e7380d47d1dfdb0d10ca7dbf086725a29f35e856425a4a0177f5ab513e1b1ae",
       "protocolo": {
         "exhaustiveness": 8,
         "num_poses": 9,

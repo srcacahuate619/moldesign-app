@@ -67,9 +67,12 @@ export default function HomePage() {
               <div><p className="flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.18em] text-[var(--accent-strong)]"><ShieldCheck size={15} />{t("ini_que_es")}</p><ul className="mt-3 space-y-2">{CLAVES_DE_LO_QUE_ES.map((clave) => <li key={clave} className="text-sm leading-6 text-[var(--text-secondary)]">{t(clave)}</li>)}</ul></div>
               <div><p className="font-mono text-[11px] font-bold tracking-[0.18em] text-[var(--text-dim)]">{t("ini_que_no_es")}</p><ul className="mt-3 space-y-2">{CLAVES_DE_LO_QUE_NO_ES.map((clave) => <li key={clave} className="text-sm leading-6 text-[var(--text-secondary)]">{t(clave)}</li>)}</ul></div>
             </article>
-            <article className="flex min-h-[220px] flex-col justify-between border-b border-[var(--border)] p-6 sm:p-8">
+            <article
+              data-testid="tarjeta-ciencia-abierta"
+              className="flex min-h-[220px] flex-col justify-between border-b border-[var(--border)] p-6 sm:p-8"
+            >
               <div><p className="flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.18em] text-[var(--accent-strong)]"><FlaskConical size={15} />{t("ini_ciencia")}</p><h2 className="mt-5 max-w-md font-display text-2xl font-bold leading-tight [overflow-wrap:anywhere] sm:text-3xl">{t("ini_ciencia_titulo")}</h2><p className="mt-3 max-w-md text-sm leading-6 text-[var(--text-secondary)]">{t("ini_ciencia_intro")}</p></div>
-              <div className="mt-7"><span className="block font-mono text-3xl font-bold">{register?.total ?? "—"}</span><span className="text-xs text-[var(--text-dim)]">{register ? t("ini_artefactos") : t("ini_registro_no_disponible")}</span></div>
+              <div className="mt-7 flex items-end justify-between gap-4"><div><span className="block font-mono text-3xl font-bold">{register?.total ?? "—"}</span><span className="text-xs text-[var(--text-dim)]">{register ? t("ini_artefactos") : t("ini_registro_no_disponible")}</span></div><MoreLink href={SITE} text={t("ini_sitio")} /></div>
             </article>
             <article className="flex min-h-[220px] flex-col justify-between border-b border-[var(--border)] bg-[var(--bg-card)] p-6 sm:p-8">
               <div><div className="flex flex-wrap items-center gap-3"><p className="flex items-center gap-2 font-mono text-[11px] font-bold tracking-[0.18em] text-[var(--accent-strong)]"><Radio size={15} />{t("ini_comunidad")}</p><span className="border border-[var(--border-light)] px-2 py-1 font-mono text-[10px] uppercase tracking-[0.09em] text-[var(--text-dim)]">{t("ini_proximamente")}</span></div><h2 className="mt-5 max-w-md font-display text-2xl font-bold leading-tight [overflow-wrap:anywhere] sm:text-3xl">{t("ini_comunidad_titulo")}</h2><p className="mt-3 max-w-md text-sm leading-6 text-[var(--text-secondary)]">{t("ini_comunidad_intro")}</p></div>

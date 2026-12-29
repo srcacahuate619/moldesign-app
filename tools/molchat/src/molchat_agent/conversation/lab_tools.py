@@ -15,6 +15,7 @@ abstention payloads.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+import asyncio
 import re
 from typing import Any
 import uuid
@@ -46,12 +47,14 @@ LAB_TOOLS_GUIDANCE = (
     "sin pedir UUIDs manualmente; get_run_receipt para comprobar la procedencia y recibo de una corrida; "
     "inspect_interactions para citar contactos reales ligando-receptor (residuos y distancias en Å) de una pose; "
     "check_receptor_readiness para auditar si un receptor está listo, qué avisos/metales/calibración tiene y ejecutar preflight sin docking; "
-    "inspect_sar para leer la tabla SAR real con Tanimoto y abstenciones de comparabilidad; "
+    "audit_case_preparation para ejecutar la auditoría completa de 5 bloques de la pestaña Preparación (estado BLOQUEADO/REVISION/TRANSFERIBLE, bloqueantes, revisiones e incertidumbres) sobre una corrida terminada; "
+    "inspect_sar para leer la tabla SAR real con Tanimoto (Morgan r=2, 1024 bits) y abstenciones de comparabilidad; "
     "validate_analog_candidates para verificar con RDKit cualquier análogo antes de proponer SMILES (validez, PAINS/Brenk, propiedades y Tanimoto); "
     "list_anti_targets para ver el panel de anti-dianas; "
     "check_runtime_resources para consultar motores instalados, CPU/RAM/GPU y disponibilidad de Molcy/Blender antes de proponer cálculos costosos; "
+    "search_external_receptors para buscar estructuras experimentales en RCSB PDB por nombre de proteína cuando el receptor no está en el catálogo local; "
     "chembl_lookup (bioactividad experimental publicada) y pdb_lookup (metadatos RCSB PDB) solo cuando la cuenta los haya autorizado en Ajustes. "
-    "No inventes interacciones, Ki, IC50, SMILES ni métricas que no haya devuelto una herramienta. "
+    "No inventes interacciones, Ki, IC50, SMILES, coordenadas de caja ni métricas que no haya devuelto una herramienta. "
 )
 
 
@@ -600,6 +603,7 @@ def inspect_sar_tool(bridge: MolDesignBridge) -> Tool:
         return {
             "status": "ok",
             "source": "MolDesign GET /sar (Tanimoto Morgan r=2 1024 bits; abstención ante protocolos distintos)",
+            "fingerprint_params": {"kind": "Morgan", "radius": 2, "bits": 1024, "use_chirality": False},
             "molecule_id": mol_id,
             "task_id": task_id,
             "target_pdb_id": data.get("target_pdb_id"),
@@ -642,10 +646,12 @@ def check_runtime_resources_tool(bridge: MolDesignBridge) -> Tool:
         if not getattr(bridge, "token", None):
             return {"status": "unavailable", "message": "Se necesita una sesión de MolDesign."}
 
-        eng_code, eng_data = await _get_json(bridge, "/evaluation/engines", timeout=20.0)
-        hw_code, hw_data = await _get_json(bridge, "/hardware", timeout=20.0)
-        ram_code, ram_data = await _get_json(bridge, "/rescoring/ram", timeout=15.0)
-        molcy_code, molcy_data = await _get_json(bridge, "/molcy/renderizador", timeout=25.0)
+        (eng_code, eng_data), (hw_code, hw_data), (ram_code, ram_data), (molcy_code, molcy_data) = await asyncio.gather(
+            _get_json(bridge, "/evaluation/engines", timeout=20.0),
+            _get_json(bridge, "/hardware", timeout=20.0),
+            _get_json(bridge, "/rescoring/ram", timeout=15.0),
+            _get_json(bridge, "/molcy/renderizador", timeout=60.0),
+        )
 
         engines_summary: dict[str, Any] = {}
         if eng_code == 200 and isinstance(eng_data, dict):
@@ -674,9 +680,22 @@ def check_runtime_resources_tool(bridge: MolDesignBridge) -> Tool:
             ),
             "molcy_renderer": (
                 {
-                    k: molcy_data.get(k)
-                    for k in ("disponible", "motivo", "gpu_disponible", "motivo_gpu", "blender_version")
-                    if molcy_data.get(k) is not None
+                    **{
+                        k: molcy_data.get(k)
+                        for k in (
+                            "disponible", "motivo", "gpu_disponible", "motivo_gpu",
+                            "foto_disponible", "foto_gpu_disponible", "motivo_foto_gpu",
+                            "blender_version",
+                        )
+                        if molcy_data.get(k) is not None
+                    },
+                    "video_eevee_gpu_disponible": bool(molcy_data.get("gpu_disponible")),
+                    "foto_cpu_disponible": bool(molcy_data.get("foto_disponible")),
+                    "foto_cycles_gpu_disponible": bool(molcy_data.get("foto_gpu_disponible")),
+                    "nota_gpu": (
+                        "gpu_disponible indica si Blender EEVEE puede renderizar vídeo en la GPU (incluidas GPU integradas con OpenGL/Vulkan); "
+                        "foto_gpu_disponible indica aceleración Cycles GPU (CUDA/OpenCL/HIP); foto_disponible indica que Estudio de fotos funciona en CPU."
+                    ),
                 }
                 if (molcy_code == 200 and isinstance(molcy_data, dict))
                 else "unavailable"
@@ -688,7 +707,207 @@ def check_runtime_resources_tool(bridge: MolDesignBridge) -> Tool:
     return Tool(
         "check_runtime_resources",
         "Solo lectura. Diagnostica los recursos reales de esta máquina y qué motores están instalados y listos en MolDesign: "
-        "AutoDock Vina, ESMFold, CPU, RAM libre, GPU/VRAM/CUDA y disponibilidad de Blender/GPU para vídeos Molcy.",
+        "AutoDock Vina, ESMFold, CPU, RAM libre, GPU/VRAM/CUDA y disponibilidad de Blender para vídeos (GPU) y Estudio de fotos (CPU o GPU) en Molcy.",
+        schema,
+        run,
+    )
+
+
+def audit_case_preparation_tool(bridge: MolDesignBridge) -> Tool:
+    """Read-only: run MolDesign's 5-block Preparation readiness audit on a finished run."""
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        mid, tid, abstention = await resolve_molecule_id(
+            bridge,
+            molecule_id=args.get("molecule_id"),
+            task_id=args.get("task_id"),
+        )
+        if abstention is not None or mid is None:
+            return abstention or {"status": "invalid", "message": "Indica molecule_id o task_id."}
+
+        case_name = str(args.get("case_name") or "").strip()[:120] or f"Corrida {(tid or mid)[:8]}"
+        case_id = str(args.get("case_id") or "").strip()[:120] or f"audit-{(tid or mid)[:12]}"
+        projection: dict[str, Any] = {
+            "projection_version": 1,
+            "case_id": case_id,
+            "name": case_name,
+            **({"run": {"task_id": tid}} if tid else {}),
+        }
+        code, data = await _post_json(
+            bridge, f"/evaluation/dossier/{mid}/preparacion", projection, timeout=60.0
+        )
+        if code in (401, 403):
+            return {"status": "unavailable", "message": "Sesión de MolDesign no autorizada para auditar Preparación."}
+        if code == 404:
+            return {"status": "not_found", "molecule_id": mid, "task_id": tid,
+                    "message": "No se encontró esa corrida para auditar en Preparación."}
+        if code == 409:
+            detail = data.get("detail") if isinstance(data, dict) else None
+            return {"status": "not_auditable", "molecule_id": mid, "task_id": tid,
+                    "message": str(detail or "La corrida aún no es auditable en Preparación.")[:300]}
+        if code != 200 or not isinstance(data, dict):
+            return {"status": "unavailable", "message": "No se pudo obtener la auditoría de Preparación en MolDesign."}
+
+        _BLOCK_TITLES = {
+            "receptor": "Receptor",
+            "ligando": "Ligando",
+            "pose": "Pose",
+            "entorno": "Entorno",
+            "procedencia": "Procedencia",
+        }
+        compact_blocks: list[dict[str, Any]] = []
+        raw_blocks = data.get("bloques") if isinstance(data.get("bloques"), list) else []
+        total_requisitos = 0
+        for blk in raw_blocks[:8]:
+            if not isinstance(blk, dict):
+                continue
+            blk_id = blk.get("id") or blk.get("clave")
+            # MolDesign 1.0.4 returns `bloques[*].requisitos`; accept legacy `controles` as fallback.
+            raw_reqs = blk.get("requisitos") if isinstance(blk.get("requisitos"), list) else (
+                blk.get("controles") if isinstance(blk.get("controles"), list) else []
+            )
+            compact_reqs: list[dict[str, Any]] = []
+            for req in raw_reqs[:25]:
+                if not isinstance(req, dict):
+                    continue
+                entry: dict[str, Any] = {}
+                for k in (
+                    "clave", "codigo", "etiqueta", "titulo", "valor", "estado",
+                    "razon", "resumen", "motivo", "imprescindible", "accion_recomendada",
+                    "fuente", "severidad",
+                ):
+                    if req.get(k) is not None:
+                        entry[k] = req.get(k)
+                if isinstance(req.get("rutinaria"), dict) and req["rutinaria"].get("motivo"):
+                    entry["rutinaria"] = req["rutinaria"]["motivo"]
+                if isinstance(req.get("decision"), dict):
+                    entry["decision"] = req["decision"]
+                if entry:
+                    compact_reqs.append(entry)
+            total_requisitos += len(compact_reqs)
+            compact_blocks.append({
+                "id": blk_id,
+                "titulo": blk.get("titulo") or blk.get("nombre") or _BLOCK_TITLES.get(str(blk_id or "").lower(), blk_id),
+                "estado": blk.get("estado"),
+                "solo_rutinaria": blk.get("solo_rutinaria"),
+                "total_requisitos": len(raw_reqs),
+                "requisitos": compact_reqs,
+            })
+
+        en_revision = data.get("en_revision") if isinstance(data.get("en_revision"), list) else (
+            data.get("revisiones") if isinstance(data.get("revisiones"), list) else []
+        )
+        en_revision_rutinaria = (
+            data.get("en_revision_rutinaria") if isinstance(data.get("en_revision_rutinaria"), list) else []
+        )
+        decididos = data.get("decididos") if isinstance(data.get("decididos"), list) else []
+        razon_global = data.get("razon") or data.get("resumen")
+
+        return {
+            "status": "ok",
+            "source": "MolDesign POST /evaluation/dossier/{molecule_id}/preparacion (5 bloques de Preparación)",
+            "molecule_id": mid,
+            "task_id": tid,
+            "estado": data.get("estado"),
+            "razon": razon_global,
+            "resumen": razon_global,
+            "alcance": data.get("alcance"),
+            "transferencia_fep_demostrada": data.get("transferencia_fep_demostrada"),
+            "bloqueantes": data.get("bloqueantes") if isinstance(data.get("bloqueantes"), list) else [],
+            "en_revision": en_revision,
+            "en_revision_rutinaria": en_revision_rutinaria,
+            "solo_rutinaria": data.get("solo_rutinaria"),
+            "decididos": decididos,
+            "revisiones": en_revision,
+            "total_requisitos": total_requisitos,
+            "corrida": data.get("corrida") if isinstance(data.get("corrida"), dict) else None,
+            "paquete": data.get("paquete") if isinstance(data.get("paquete"), dict) else None,
+            "bloques": compact_blocks,
+            "note": (
+                "La abstención (BLOQUEADO o REVISION) es una salida científica válida. "
+                "Distingue bloqueantes, revisiones propias del caso y revisiones rutinarias (`en_revision_rutinaria`). "
+                "Nunca ocultes un bloqueante ni afirmes que un paquete está certificado por un proveedor externo."
+            ),
+        }
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "molecule_id": {"type": "string", "maxLength": 64},
+            "task_id": {"type": "string", "maxLength": 128},
+            "case_name": {"type": "string", "maxLength": 120},
+            "case_id": {"type": "string", "maxLength": 120},
+        },
+        "required": [],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "audit_case_preparation",
+        "Solo lectura. Ejecuta la auditoría completa de 5 bloques de la pestaña Preparación sobre una corrida terminada "
+        "(pasa task_id o molecule_id, y opcionalmente case_name). Devuelve el estado real (BLOQUEADO, REVISION o TRANSFERIBLE), "
+        "bloqueantes, revisiones e incertidumbres estructurales. No guarda ni modifica nada.",
+        schema,
+        run,
+    )
+
+
+def search_external_receptors_tool(bridge: MolDesignBridge) -> Tool:
+    """Read-only: search RCSB PDB experimental structures by protein name via MolDesign backend."""
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        query = str(args.get("query") or "").strip()
+        if len(query) < 2:
+            return {"status": "invalid", "message": "Indica un nombre de proteína o consulta de al menos 2 caracteres."}
+        max_results = int(args.get("max_results") or 8)
+        max_results = max(1, min(15, max_results))
+        code, data = await _post_json(
+            bridge,
+            "/targets/resolve-name",
+            {"query": query[:120], "max_results": max_results},
+            timeout=30.0,
+        )
+        if code == 403:
+            return {
+                "status": "permission_denied",
+                "message": (
+                    "La cuenta no ha autorizado la búsqueda en RCSB PDB (search.rcsb.org / data.rcsb.org) o "
+                    "MolDesign está en modo sin conexión. Autoriza ambos destinos en Ajustes → Fronteras de red."
+                ),
+            }
+        if code != 200 or not isinstance(data, dict) or not isinstance(data.get("results"), list):
+            return {"status": "unavailable", "message": "No se pudo consultar RCSB PDB desde MolDesign."}
+        hits = [
+            {
+                k: row.get(k)
+                for k in ("pdb_id", "title", "method", "resolution", "organism")
+                if row.get(k) is not None
+            }
+            for row in data["results"][:max_results]
+            if isinstance(row, dict) and isinstance(row.get("pdb_id"), str)
+        ]
+        return {
+            "status": "ok",
+            "source": "MolDesign POST /targets/resolve-name (RCSB PDB Search API v2)",
+            "query": query,
+            "total": len(hits),
+            "results": hits,
+            "note": (
+                "Estos resultados proceden de RCSB PDB externo y NO están calibrados ni verificados en MolDesign. "
+                "Para importarlos como receptor privado en «Tus receptores», usa la propuesta de importación externa."
+            ),
+        }
+
+    schema = {
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "minLength": 2, "maxLength": 120},
+            "max_results": {"type": "integer", "minimum": 1, "maximum": 15},
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "search_external_receptors",
+        "Solo lectura. Busca estructuras experimentales en RCSB PDB por nombre de proteína (p. ej. EGFR, CDK4, VMAT2) "
+        "a través del backend de MolDesign (requiere permiso de red RCSB). No descarga ni importa nada.",
         schema,
         run,
     )

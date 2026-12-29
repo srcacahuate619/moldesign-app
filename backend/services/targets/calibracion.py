@@ -145,13 +145,17 @@ def respaldo_de_calibracion(target: Any | None) -> dict[str, Any] | None:
     if getattr(target, "is_private", False) or getattr(target, "is_community", False):
         return None
     # Import diferido: el módulo de sección importa la preparación al validar.
-    from services.targets.seccion_catalogo import verificacion_del_receptor
+    from services.targets.seccion_catalogo import (
+        hashes_validos_del_sello,
+        verificacion_del_receptor,
+    )
 
     entrada = verificacion_del_receptor(getattr(target, "pdb_id", None))
     if not entrada:
         return None
     cal = entrada["calibracion"]
-    return {
+    hashes_validos = hashes_validos_del_sello(entrada)
+    respaldo: dict[str, Any] = {
         "rho": float(cal["rho"]),
         "ic95": [float(v) for v in cal["ic95"]],
         "n": int(cal["n"]),
@@ -159,7 +163,12 @@ def respaldo_de_calibracion(target: Any | None) -> dict[str, Any] | None:
         "endpoint": str(cal["endpoint"]),
         "protocolo": dict(entrada["protocolo"]),
         "receptor_sha256": entrada["receptor_sha256"],
+        "receptor_sha256_validos": hashes_validos,
     }
+    sha_lf = entrada.get("receptor_sha256_lf")
+    if isinstance(sha_lf, str) and sha_lf:
+        respaldo["receptor_sha256_lf"] = sha_lf
+    return respaldo
 
 
 def _rho_de_la_fila(target: Any) -> float | None:

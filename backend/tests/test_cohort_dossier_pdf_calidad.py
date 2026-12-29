@@ -307,34 +307,54 @@ def test_identidad_fecha_orden_y_formato_ef_en_pdf():
     assert next(r for r in tabla_met_frac[1:] if r[0] == "EF@10%")[2] == "1.5/2"
 
 
-@pytest.mark.parametrize("kwargs, esperado_es, esperado_en", [
+@pytest.mark.parametrize("plataforma, kwargs, esperado_es, esperado_en", [
     (
+        "windows",
         {"pdb_id": "8T69", "exhaustiveness": 8, "num_poses": 9, "seed": 42},
         "Verificado",
         "Verified",
     ),
     (
+        "linux",
+        {"pdb_id": "8T69", "exhaustiveness": 8, "num_poses": 9, "seed": 42},
+        "Verificado (medido en Windows; no reproducido en Linux)",
+        "Verified (measured on Windows; not reproduced on Linux)",
+    ),
+    (
+        "windows",
         {"pdb_id": "8T69", "exhaustiveness": 2, "num_poses": 3, "seed": 42},
         "Verificado · no describe esta corrida (difiere en: exhaustividad, poses)",
         "Verified · does not describe this run (differs in: exhaustiveness, poses)",
     ),
     (
+        "linux",
+        {"pdb_id": "8T69", "exhaustiveness": 2, "num_poses": 3, "seed": 42},
+        "Verificado · no describe esta corrida (difiere en: exhaustividad, poses; medido en Windows, no reproducido en Linux)",
+        "Verified · does not describe this run (differs in: exhaustiveness, poses; measured on Windows, not reproduced on Linux)",
+    ),
+    (
+        "windows",
         {"pdb_id": "8T69", "prepared_sha256": None, "exhaustiveness": 8, "num_poses": 9, "seed": 42},
         "Verificado · no describe esta corrida (sin declarar: receptor)",
         "Verified · does not describe this run (not declared: receptor)",
     ),
     (
+        "windows",
         {"pdb_id": "7E2Y"},
         "Demostración",
         "Demo",
     ),
     (
+        "windows",
         {"pdb_id": "USR_CUSTOM1"},
         "Receptor propio",
         "User receptor",
     ),
 ])
-def test_estado_en_catalogo_no_exagera_verificacion(kwargs, esperado_es, esperado_en):
+def test_estado_en_catalogo_no_exagera_verificacion(monkeypatch, plataforma, kwargs, esperado_es, esperado_en):
+    from services.targets import seccion_catalogo as sc
+
+    monkeypatch.setattr(sc, "plataforma_actual", lambda: plataforma)
     ev = _evidencia_completa(**kwargs)
     _, _, tablas_es, _, _ = _capturar_render(ev, idioma="es")
     _, _, tablas_en, _, _ = _capturar_render(ev, idioma="en")

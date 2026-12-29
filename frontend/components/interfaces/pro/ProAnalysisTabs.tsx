@@ -275,12 +275,16 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
     setSelectedPoseRank(rank);
   };
 
-  // El badge contaba TODOS los avisos, así que una corrida con cinco notas de
-  // procedencia y ninguna alerta enseñaba un «5» tan llamativo como una con
-  // cinco fallos. Ahora cuenta las que exigen atención —crítica o precaución—;
-  // el resto sigue estando en la pestaña, sin gritar desde la botonera.
+  // El badge de la pestaña cuenta sólo lo que exige atención (crítica o precaución,
+  // incluido FUERA_DE_DOMINIO); el encabezado de la sección muestra el recuento
+  // exacto de tarjetas renderizadas debajo para no contradecir lo que se ve.
   const avisosDeLaCorrida = normalizarAvisos(result?.scientific_warnings);
-  const warningsCount = cuentaQueImporta(avisosDeLaCorrida);
+  const avisosDerivadosCount =
+    (result?.in_applicability_domain === false ? 1 : 0)
+    + (result?.model_used != null && result?.model_used !== "family" ? 1 : 0);
+  const totalAvisosCount = avisosDeLaCorrida.length + avisosDerivadosCount;
+  const warningsCount = cuentaQueImporta(avisosDeLaCorrida)
+    + (result?.in_applicability_domain === false ? 1 : 0);
 
   useEffect(() => {
     setSelectedPoseRank((current) => (current != null && poseRanks.includes(current) ? current : poseRanks[0] ?? null));
@@ -421,9 +425,14 @@ export const ProAnalysisTabs: React.FC<ProAnalysisTabsProps> = ({
               <h3 id="analysis-alerts-title" className="font-sans text-base font-bold uppercase tracking-[0.14em] text-zinc-300">
                 {t("pr_analysis_alerts_reservations")}
               </h3>
-              {warningsCount > 0 && (
-                <span className="rounded border border-amber-500/30 px-1.5 py-0.5 font-mono text-sm text-amber-300">
-                  {warningsCount}
+              {totalAvisosCount > 0 && (
+                <span
+                  data-testid="analysis-alerts-count"
+                  className="rounded border border-amber-500/30 px-1.5 py-0.5 font-mono text-sm text-amber-300"
+                >
+                  {warningsCount > 0 && warningsCount < totalAvisosCount
+                    ? t("pr_alertas_resumen_badge", { total: totalAvisosCount, alerts: warningsCount })
+                    : totalAvisosCount}
                 </span>
               )}
             </div>

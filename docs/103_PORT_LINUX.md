@@ -3,6 +3,8 @@
 > Este documento vive en la rama `linux` y puede copiarse tal cual a `main`. Los scripts que
 > cita (`scripts/install_linux.sh` y los `*_linux.*`) sólo existen en `linux`. Las reglas para que
 > el trabajo de `main` siga funcionando en Linux están en `AGENTS.md`, sección «Plataformas».
+> El resumen completo de novedades y cambios de la instantánea 1.0.4 en esta rama está en
+> [`versions/1.0.4_linux_novedades.md`](versions/1.0.4_linux_novedades.md).
 
 Fecha: 2026-12-22. Equipo de medida: Ubuntu 24.04 (KDE/X11), x86_64, 4 núcleos,
 13 GB de RAM, GPU AMD Vega (sin CUDA).
@@ -132,14 +134,26 @@ la rama `linux` deja de divergir y las fusiones no pueden chocar.
    CRLF reproduce el hash de Windows), pero el PDBQT del ligando sí cambia
    (conformero de RDKit) y Vina es otro binario. Determinista: dos ejecuciones
    seguidas dan los mismos hashes.
-2. **Sellos «Verificado» medidos en Windows** (p. ej. 8T69, hash de receptor
-   `8fc027ca…`) no coinciden byte a byte en Linux por lo anterior. No se
-   re-sellaron: un sello se mide, no se traslada.
+2. **Sellos «Verificado» medidos en Windows** (p. ej. 8T69, `CAL-D-01-R4-2-VMAT2-8T69`):
+   Meeko conserva su salida nativa por plataforma (CRLF en Windows, `8fc027ca…`, manteniendo
+   invariante la receta 7 y el golden de Windows; LF en Linux, `0e7380d4…`, que convertido a
+   CRLF reproduce byte a byte el `8fc027ca…` sellado en Windows, bajo guardián en
+   `backend/tests/test_seccion_catalogo.py`). Sin embargo, medido el 2026-12-27 sobre
+   `8T69` + `YHL (3R,11bR)` en Linux (Vina 1.2.7, RDKit 2025.9.6), el conformero 3D y el
+   binario Linux dan 4 de 5 semillas ≤ 2 Å (frente a 5/5 en Windows) y el panel de 89 Ki
+   no se ha remedido en Linux. Por eso el sello declara `plataforma_medida: "windows"` y
+   la interfaz, el dossier y el PDF muestran «Verificado (medido en Windows; no reproducido
+   en Linux)» en vez de trasladar la medida en silencio.
 3. **Sin traza de búsqueda de Vina.** `vina_trace` existe sólo para Windows, así
    que en Linux no hay vídeo de la búsqueda de Molcy. La puerta lo declara.
-4. **Sin probar en Linux:** el render Blender de Molcy y la ruta CUDA de MolChat
-   (aquí no hay NVIDIA).
-5. **MolChat:** llama-server b10199 viaja; el modelo `.gguf` se descarga desde
+4. **Visor PDF embebido en WebKitGTK.** La ventana de Tauri en Linux usa WebKitGTK,
+   que no incluye un complemento nativo de vista previa PDF dentro de `<iframe src="blob:…">`.
+   En lugar de mostrar un recuadro vacío (o añadir `pdfjs-dist` al bundle), tanto el
+   dossier del caso como el informe de Lotes muestran un panel de respaldo con el nombre
+   del archivo, el botón para descargar el PDF y la opción de intentar el visor embebido.
+5. **Sin probar en Linux:** el render Blender con GPU dedicada NVIDIA y la ruta CUDA de
+   MolChat (en este equipo AMD Vega, las tomas y fotos de Molcy se verificaron en CPU).
+6. **MolChat:** llama-server b10199 viaja; el modelo `.gguf` se descarga desde
    Opciones ▸ Modelos, como en Windows.
 
 ## Next.js
@@ -170,3 +184,14 @@ de Vitest en verde.
 - 106/106 pruebas de Rust; clippy `-D warnings` limpio. 382 pruebas de
   `scripts/tests` y de las del backend que miran el bundle, 9 saltadas.
 - Todas las puertas de la cadena de build en verde.
+
+## Retirada de `/ciencia` (`DEC-01`, 2026-12-28)
+
+- **Fase 1 (aplicada en 1.0.4):** retirada la pestaña `/ciencia` de la barra de
+  navegación (escritorio y móvil) y el enlace interno desde la tarjeta «Ciencia abierta»
+  de la portada. La ruta `/ciencia` y el enlace offline `/ciencia?exp=...` del sello
+  verificado (`8T69` en `InsigniaDelCatalogo.tsx`) permanecen activos para no romper la
+  verificación sin red.
+- **Fase 2 (pendiente):** eliminar físicamente la ruta `frontend/app/ciencia` y sus
+  activos una vez que el sitio web público (`https://moldesign.amezcua-dev.com/`) aloje
+  anclas estables por experimento y se defina la experiencia offline del sello.

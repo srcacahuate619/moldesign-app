@@ -43,9 +43,9 @@ describe("navegación: pestaña activa", () => {
     expect(pestanaActiva("/molcy")).toBe("molcy");
     expect(pestanaActiva("/moldex/MOL-1")).toBe("moldex");
     expect(pestanaActiva("/history")).toBe("history");
+    expect(pestanaActiva("/ciencia")).toBe("ciencia");
     // Páginas que no son pestañas de la barra: ninguna se ilumina.
     expect(pestanaActiva("/login")).toBeNull();
-    expect(pestanaActiva("/ciencia")).toBeNull();
     expect(pestanaActiva("/molcyx")).toBeNull();
   });
 
@@ -92,5 +92,12 @@ describe("navegación: pestaña activa", () => {
     for (const a of historial) expect(a).toHaveAttribute("aria-current", "page");
     const evaluacion = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/evaluation");
     for (const a of evaluacion) expect(a).not.toHaveAttribute("aria-current");
+  });
+
+  it("DEC-01 Fase 1: no muestra la pestaña /ciencia en escritorio ni en el menú móvil", () => {
+    render(<Navigation />);
+    expect(screen.getAllByRole("link").some((a) => a.getAttribute("href") === "/ciencia")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menú" }));
+    expect(screen.getAllByRole("link").some((a) => a.getAttribute("href") === "/ciencia")).toBe(false);
   });
 });

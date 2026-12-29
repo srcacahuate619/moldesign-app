@@ -24,7 +24,7 @@ from core.models import EvaluationRunORM, MoleculeORM, TargetORM, UserORM
 from db.repository import Repository
 from services.molcy.package import construir_paquete, sha256
 from services.docking import search_trace
-from services.molcy import addon, cpu, disk, fotos, gpu, renderer, installation, salidas, storage
+from services.molcy import addon, cpu, disk, fotos, gpu, procedencia_publica, renderer, installation, salidas, storage
 from services.molcy import ensamble as evidencia_ensamble
 from services.molcy.presentacion import PresentacionMolcy, EnsambleFluido, normalizar as normalizar_ajustes
 from services.targets.access import get_target_for_user, target_is_accessible
@@ -265,7 +265,7 @@ async def estimacion_foto(req: EstimacionFoto, user: UserORM = Depends(get_curre
     hilos = None
     if req.dispositivo == "cpu":
         try:
-            hilos = cpu.validar_hilos(req.cpu_hilos)
+            hilos, _ = cpu.ajustar_hilos(req.cpu_hilos)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
     elif req.cpu_hilos is not None:
@@ -518,16 +518,18 @@ class NuevasFotos(BaseModel):
     salida_id: str | None = Field(default=None, max_length=64)
 
 
-def _hilos_pedidos(dispositivo: str, cpu_hilos: int | None, capacidad: dict | None = None) -> None:
+def _hilos_pedidos(dispositivo: str, cpu_hilos: int | None, capacidad: dict | None = None) -> tuple[int | None, int | None]:
     if dispositivo == "gpu" and cpu_hilos is not None:
         raise HTTPException(422, "La cantidad de hilos sólo se configura con la CPU.")
     if dispositivo == "cpu":
         try:
-            cpu.validar_hilos(cpu_hilos)
+            hilos, ajustado_desde = cpu.ajustar_hilos(cpu_hilos)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if capacidad is not None and cpu_hilos is not None and not capacidad.get("cpu_hilos_configurables"):
             raise HTTPException(409, "Actualiza el motor Molcy para poder elegir los hilos de CPU.")
+        return hilos, ajustado_desde
+    return None, None
 
 
 def _capacidad_de_fotos(capacidad: dict, dispositivo: str) -> None:
@@ -550,7 +552,7 @@ async def crear_fotos(req: NuevasFotos, user: UserORM = Depends(get_current_user
             _instalacion_estable()
             capacidad = await asyncio.to_thread(renderer.detectar)
             _capacidad_de_fotos(capacidad, req.dispositivo)
-            _hilos_pedidos(req.dispositivo, req.cpu_hilos, capacidad)
+            hilos_efectivos, ajustado_desde = _hilos_pedidos(req.dispositivo, req.cpu_hilos, capacidad)
             ev = await _evidencia(req, user, db)
             fluido = _fluido_efectivo(req, ev)
             target = ev["target"]
@@ -565,11 +567,13 @@ async def crear_fotos(req: NuevasFotos, user: UserORM = Depends(get_current_user
                 _escribir_paquete(root, ev)
                 fotos.iniciar(root, job_id=job_id, pdb_id=target.pdb_id, sujeto=ev["sujeto"], escena=req.escena,
                               orientacion=req.orientacion, dispositivo=req.dispositivo, capacidad=capacidad,
-                              fuente=ev["fuente"], cpu_hilos=req.cpu_hilos,
+                              fuente=ev["fuente"], cpu_hilos=hilos_efectivos,
                               presentacion=req.presentacion.model_dump(by_alias=True), ensamble_fluido=fluido)
             except (OSError, ValueError) as exc:
                 raise _fallo_al_construir(root, job_id, ev["fuente"], exc, tipo="fotos") from exc
             return {"id": job_id, "estado": "en_cola", "tipo": "fotos",
+                    **({"cpu_hilos": hilos_efectivos} if hilos_efectivos is not None else {}),
+                    **({"cpu_hilos_ajustados_desde": ajustado_desde} if ajustado_desde is not None else {}),
                     "ajustes": normalizar_ajustes(req.presentacion.model_dump(by_alias=True), fluido)}
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
@@ -596,10 +600,13 @@ async def _pedir_en_sesion(job_id: uuid.UUID, user: UserORM, operacion: str, fot
             _instalacion_estable()
             capacidad = await asyncio.to_thread(renderer.detectar)
             _capacidad_de_fotos(capacidad, dispositivo)
-            _hilos_pedidos(dispositivo, cpu_hilos, capacidad)
-            return fotos.pedir(str(user.id), str(job_id), operacion=operacion, fotograma=fotograma,
-                               dispositivo=dispositivo, capacidad=capacidad, resolucion=resolucion,
-                               cpu_hilos=cpu_hilos)
+            hilos_efectivos, ajustado_desde = _hilos_pedidos(dispositivo, cpu_hilos, capacidad)
+            resultado = fotos.pedir(str(user.id), str(job_id), operacion=operacion, fotograma=fotograma,
+                                    dispositivo=dispositivo, capacidad=capacidad, resolucion=resolucion,
+                                    cpu_hilos=hilos_efectivos)
+            if ajustado_desde is not None:
+                resultado = {**resultado, "cpu_hilos_ajustados_desde": ajustado_desde}
+            return resultado
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except (OSError, ValueError) as exc:
@@ -699,6 +706,7 @@ class ConfiguracionRenderizador(BaseModel):
     modo: Literal["administrado", "existente"]
     blender: str | None = None
     motor: str | None = None
+    extensions_dir: str | None = None
 
 
 @router.put("/configuracion")
@@ -708,7 +716,7 @@ def configurar(req: ConfiguracionRenderizador, _user: UserORM = Depends(get_curr
         if renderer._reserved:
             raise HTTPException(409, "Espera a que termine el render antes de cambiar su instalación.")
         try:
-            installation.configure(req.modo, req.blender, req.motor)
+            installation.configure(req.modo, req.blender, req.motor, req.extensions_dir)
             renderer._ultima_capacidad.clear()
         except (ValueError, OSError) as exc:
             raise HTTPException(409, str(exc)) from exc
@@ -795,7 +803,9 @@ def procedencia(job_id: uuid.UUID, user: UserORM = Depends(get_current_user)):
                      for p in (root / "escenas").rglob("MANIFEST.sha256")}
     except (OSError, ValueError) as exc:
         raise HTTPException(409, "La procedencia del vídeo no se pudo leer.") from exc
-    return {"schema": "molcy.procedencia/1", "trabajo": value, "build": build, "manifiestos": manifests}
+    return procedencia_publica.sanear_procedencia_publica(
+        {"schema": "molcy.procedencia/1", "trabajo": value, "build": build, "manifiestos": manifests}
+    )
 
 
 def _procedencia_de_fotos(user: UserORM, job_id: uuid.UUID, value: dict) -> dict:
@@ -818,7 +828,9 @@ def _procedencia_de_fotos(user: UserORM, job_id: uuid.UUID, value: dict) -> dict
                      for p in (root / "escenas").rglob("MANIFEST.sha256")}
     except (OSError, ValueError, KeyError, LookupError) as exc:
         raise HTTPException(409, "La procedencia de las fotos no se pudo leer.") from exc
-    return {"schema": "molcy.procedencia/1", "trabajo": value, "build": build, "fotos": actas, "manifiestos": manifests}
+    return procedencia_publica.sanear_procedencia_publica(
+        {"schema": "molcy.procedencia/1", "trabajo": value, "build": build, "fotos": actas, "manifiestos": manifests}
+    )
 
 
 @router.post("/trabajos/{job_id}/acceso")

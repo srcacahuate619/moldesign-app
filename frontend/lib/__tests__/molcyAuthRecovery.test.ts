@@ -3,7 +3,7 @@ vi.mock("../config", () => ({ getApiUrl: vi.fn(async () => "http://127.0.0.1:180
 const desktop = vi.hoisted(() => ({ login: vi.fn(), remembered: { user_id: "qa2", username: "desktop", email: "qa2@local" } }));
 vi.mock("../desktopAuth", () => ({ desktopLogin: desktop.login }));
 vi.mock("../traspaso", () => ({ invitadoRecordado: () => desktop.remembered, recordarInvitado: vi.fn() }));
-import { crearMolcy, fuentesMolcy } from "../molcy";
+import { crearMolcy, fuentesMolcy, trabajosMolcy } from "../molcy";
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const session = (owner = "qa2", token = "caducado") => localStorage.setItem("moldesign_auth", JSON.stringify({ token, refreshToken: "refresh", user: { user_id: owner } }));
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); session(); Object.assign(window, { __TAURI__: {} }); });
@@ -37,5 +37,19 @@ describe("QA2-008: recuperación de sesión Molcy", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "Espera a que termine el render" }, 409)));
     await expect(crearMolcy({ origen: "moldex", id: "m1", task_id: "run1", escena: "resultado", formato: "previsualizacion", dispositivo: "cpu" })).rejects.toThrow("Espera a que termine el render");
     expect(desktop.login).not.toHaveBeenCalled();
+  });
+
+  it("H1-03: un 401 en el sondeo de fondo de /molcy/trabajos nunca borra la sesión ni dispara auth_expired", async () => {
+    desktop.login.mockRejectedValue(new Error("sin sesion"));
+    const expired = vi.fn();
+    window.addEventListener("auth_expired", expired);
+    vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "No autorizado" }, 401)));
+    try {
+      await expect(trabajosMolcy({ background: true })).rejects.toThrow();
+      expect(expired).not.toHaveBeenCalled();
+      expect(localStorage.getItem("moldesign_auth")).not.toBeNull();
+    } finally {
+      window.removeEventListener("auth_expired", expired);
+    }
   });
 });

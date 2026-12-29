@@ -27,7 +27,7 @@ from rdkit.Chem.FilterCatalog import FilterCatalog, FilterCatalogParams
 @lru_cache(maxsize=1)
 def _get_pains_catalog() -> FilterCatalog:
     params = FilterCatalogParams()
-    params.AddCatalog(FilterCatalogParams.FilterCatalogs.PAINS)
+    params.AddCatalog(FilterCatalogParams.FilterCatalogs.PAINS_A)
     params.AddCatalog(FilterCatalogParams.FilterCatalogs.PAINS_B)
     params.AddCatalog(FilterCatalogParams.FilterCatalogs.PAINS_C)
     return FilterCatalog(params)
@@ -67,24 +67,28 @@ def check_pains(smiles: str) -> dict[str, Any]:
 
 
 def pains_en_mol(mol) -> list[dict[str, Any]]:
-    """Las coincidencias PAINS de `mol`, con los índices de sus átomos (los de `mol`)."""
+    """Las coincidencias PAINS de `mol`, deduplicadas por familia, con los índices de sus átomos."""
     catalog = _get_pains_catalog()
     entries = catalog.GetMatches(mol)
 
-    matches = []
+    by_name: dict[str, set[int]] = {}
+    order: list[str] = []
     for entry in entries:
         matcher = entry.GetDescription()
-        # Get atom indices from each filter match
-        atom_indices = []
+        if matcher not in by_name:
+            by_name[matcher] = set()
+            order.append(matcher)
         for fm in entry.GetFilterMatches(mol):
             for pair in fm.atomPairs:
-                atom_indices.append(pair.target)
-        matches.append({
+                by_name[matcher].add(pair.target)
+    return [
+        {
             "name": matcher,
             "description": _pains_descriptions.get(matcher, "PAINS substructure match"),
-            "atom_indices": sorted(set(atom_indices)),
-        })
-    return matches
+            "atom_indices": sorted(by_name[matcher]),
+        }
+        for matcher in order
+    ]
 
 
 def is_pains(smiles: str) -> bool | None:

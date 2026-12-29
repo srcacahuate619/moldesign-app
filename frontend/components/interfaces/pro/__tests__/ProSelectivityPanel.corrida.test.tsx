@@ -95,4 +95,13 @@ describe("la selectividad se recupera para la corrida seleccionada", () => {
     expect(api.read.mock.calls.every(args => args[0] === "mol" && args[1] === "run-A")).toBe(true);
     expect(screen.queryByText("-11.0 kcal/mol")).toBeNull();
   });
+
+  it("deshabilita EVALUAR y muestra aviso previo cuando is_current_run es false (BUG-06)", async () => {
+    api.read.mockResolvedValue({ ...result("run-A", -4), is_current_run: false });
+    render(<ProSelectivityPanel moleculeId="mol" taskId="run-A" onTargetAffinity={-6.6} />);
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(/ya no es la vigente/i);
+    expect(screen.getByRole("button", { name: "Reevaluar" })).toBeDisabled();
+    expect(api.dock).not.toHaveBeenCalled();
+  });
 });

@@ -367,7 +367,7 @@ describe("ciclo del panel", () => {
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     mensaje(SESION.url, { type: "molchat-ui-ready" });
     await waitFor(() => expect(postea).toHaveBeenCalledWith(
-      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "light" }, SESION.url,
+      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "light", execution_mode: "review" }, SESION.url,
     ));
   });
   it("abre perezoso: estado, sesión, iframe", async () => {
@@ -401,7 +401,7 @@ describe("ciclo del panel", () => {
     mensaje("http://127.0.0.1:52368", { type: "molchat-ui-ready" });
     await waitFor(() => expect(postea).toHaveBeenCalledTimes(1));
     expect(postea).toHaveBeenCalledWith(
-      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "dark" },
+      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "dark", execution_mode: "review" },
       SESION.url,
     );
     mensaje("https://evil.example.com", { type: "molchat-ui-ready" });
@@ -415,7 +415,7 @@ describe("ciclo del panel", () => {
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     mensaje(SESION.url, { type: "molchat-ui-ready" });
     await waitFor(() => expect(postea).toHaveBeenCalledWith(
-      { type: "molchat-host-session", token: SESION.token, locale: "en", theme: "dark" }, SESION.url,
+      { type: "molchat-host-session", token: SESION.token, locale: "en", theme: "dark", execution_mode: "review" }, SESION.url,
     ));
   });
 
@@ -617,6 +617,113 @@ describe("selectores deterministas de Planes", () => {
       ),
     );
     expect(screen.queryByTestId("mock-target-selector-modal")).toBeNull();
+  });
+});
+
+describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
+  it("acopla en escritorio >=1280px, expone --molchat-dock-width y alterna a flotante", async () => {
+    const prevWidth = window.innerWidth;
+    window.localStorage.removeItem("molchat-panel-acoplado");
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+    try {
+      await abrir();
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.getAttribute("data-docked")).toBe("true");
+      expect(dialog.getAttribute("aria-modal")).toBe("false");
+      expect(document.documentElement.style.getPropertyValue("--molchat-dock-width")).toBe("420px");
+      fireEvent.click(screen.getByRole("button", { name: "molchat_host_flotar" }));
+      await waitFor(() => expect(dialog.getAttribute("data-docked")).toBe("false"));
+      expect(document.documentElement.style.getPropertyValue("--molchat-dock-width")).toBe("0px");
+      expect(window.localStorage.getItem("molchat-panel-acoplado")).toBe("0");
+      fireEvent.click(screen.getByRole("button", { name: "molchat_host_acoplar" }));
+      await waitFor(() => expect(dialog.getAttribute("data-docked")).toBe("true"));
+      expect(document.documentElement.style.getPropertyValue("--molchat-dock-width")).toBe("420px");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: prevWidth });
+      window.localStorage.removeItem("molchat-panel-acoplado");
+    }
+  });
+
+  it("retira una tarjeta de confirmación expirada cuando MolChat envía cancel_pending_action", async () => {
+    await abrir();
+    const reqId = "c".repeat(32);
+    mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: reqId, case_name: "caso-expirado" });
+    expect(screen.getByRole("button", { name: "molchat_confirm_aprobar" })).toBeTruthy();
+    // Un origen externo no puede cancelar la tarjeta.
+    mensaje("https://evil.example.com", { type: "molchat-host-message", kind: "cancel_pending_action", request_id: reqId });
+    expect(screen.getByRole("button", { name: "molchat_confirm_aprobar" })).toBeTruthy();
+    // El iframe sí puede retirarla al expirar el timeout.
+    mensaje(SESION.url, { type: "molchat-host-message", kind: "cancel_pending_action", request_id: reqId });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "molchat_confirm_aprobar" })).toBeNull());
+  });
+
+  it("DEC-02 y H2-04: confirmación al pie (después del iframe) y modo flotante no-modal cerrable con Escape", async () => {
+    const prevWidth = window.innerWidth;
+    window.localStorage.setItem("molchat-panel-acoplado", "0");
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+    try {
+      await abrir();
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.getAttribute("data-docked")).toBe("false");
+      expect(dialog.getAttribute("aria-modal")).toBe("false");
+      const iframe = screen.getByTitle("molchat_host_titulo");
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: "d".repeat(32), case_name: "caso-pie" });
+      const card = screen.getByTestId("molchat-host-confirm-card");
+      // DEC-02: la tarjeta del host va DESPUÉS del iframe en el DOM (al pie del panel).
+      expect(Boolean(iframe.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+      // H2-04: Escape cierra el panel flotante aunque no sea modal.
+      fireEvent.keyDown(window, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: prevWidth });
+      window.localStorage.removeItem("molchat-panel-acoplado");
+    }
+  });
+
+  it("DEC-03: modo Turbo requiere confirmación en el host, auto-ejecuta acciones no destructivas y se revoca en 1 clic", async () => {
+    window.localStorage.removeItem("molchat:exec-mode:v1:test-owner");
+    try {
+      await abrir();
+      const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+      const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+      const listener = vi.fn((event: Event) => {
+        const detail = (event as CustomEvent).detail;
+        detail.handled = true;
+        detail.respond({ status: "started", task_id: "task-turbo-1" });
+      });
+      window.addEventListener("molchat-evaluate-case", listener);
+      try {
+        // El iframe pide cambiar a Turbo: NO se activa solo; el host muestra confirmación propia.
+        mensaje(SESION.url, { type: "molchat-host-message", kind: "set_execution_mode", mode: "turbo" });
+        const turboConfirm = screen.getByTestId("molchat-host-turbo-confirm");
+        expect(turboConfirm).toBeTruthy();
+        expect(screen.queryByTestId("molchat-host-turbo-bar")).toBeNull();
+
+        // El usuario confirma fuera del iframe en la tarjeta del host.
+        fireEvent.click(within(turboConfirm).getByRole("button", { name: "molchat_turbo_confirm_aprobar" }));
+        await waitFor(() => expect(screen.getByTestId("molchat-host-turbo-bar")).toBeTruthy());
+        expect(postea).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "molchat-host-session", execution_mode: "turbo" }),
+          SESION.url,
+        );
+
+        // En Turbo, evaluate_case se ejecuta automáticamente sin frenar en tarjeta manual.
+        mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: "e".repeat(32), case_name: "caso-turbo" });
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId("molchat-host-confirm-card")).toBeNull();
+
+        // Revocación instantánea en 1 clic vuelve a Pedir revisión.
+        fireEvent.click(within(screen.getByTestId("molchat-host-turbo-bar")).getByRole("button", { name: "molchat_turbo_detener" }));
+        await waitFor(() => expect(screen.queryByTestId("molchat-host-turbo-bar")).toBeNull());
+        mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: "f".repeat(32), case_name: "caso-review" });
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId("molchat-host-confirm-card")).toBeTruthy();
+      } finally {
+        window.removeEventListener("molchat-evaluate-case", listener);
+      }
+    } finally {
+      window.localStorage.removeItem("molchat:exec-mode:v1:test-owner");
+    }
   });
 });
 

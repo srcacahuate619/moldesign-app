@@ -99,6 +99,27 @@ def test_esmfold_aterriza_donde_el_catalogo_de_motores_lo_busca():
     )
 
 
+def _archivos_declarados_del_modulo(modulo: dict) -> set[str]:
+    destino = str(modulo.get("destination") or "").strip("/")
+    requeridos = modulo.get("required_files") or ([modulo["filename"]] if modulo.get("filename") else [])
+    return {f"{destino}/{nombre}".lstrip("/") for nombre in requeridos}
+
+
+def test_manifiesto_declara_todos_los_archivos_de_esmfold():
+    """Una sola fuente de verdad (BUG-03): los archivos que verifica el launcher
+    tienen que ser exactamente los que exige `services/motores/catalogo.py::ESMFOLD_ARCHIVOS`."""
+    from services.motores.catalogo import ESMFOLD_ARCHIVOS
+
+    datos = json.loads(MANIFIESTO.read_text(encoding="utf-8"))
+    esmfold = next(m for m in datos["modules"] if m["id"] == "esmfold-weights")
+    declarados = _archivos_declarados_del_modulo(esmfold)
+    assert declarados == set(ESMFOLD_ARCHIVOS)
+
+    # Control negativo: omitir cualquiera de los archivos pequeños rompe la paridad.
+    incompleto = {**esmfold, "required_files": [f for f in esmfold["required_files"] if f != "config.json"]}
+    assert _archivos_declarados_del_modulo(incompleto) != set(ESMFOLD_ARCHIVOS)
+
+
 @pytest.mark.parametrize("modulo", ["llm-qwen15", "esmfold-weights"])
 def test_ningun_destino_duplica_el_segmento_de_la_raiz(modulo):
     """El fallo concreto: `…/models` + `models/llm/` = `…/models/models/llm`."""

@@ -82,8 +82,21 @@ class ResumenPdbqt:
         }
 
 
+def canonizar_pdbqt(datos: bytes) -> bytes:
+    """Normaliza saltos de línea a LF para que el artefacto y su SHA-256 coincidan entre Windows y Linux."""
+    return datos.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
 def sha256_de(datos: bytes) -> str:
     return hashlib.sha256(datos).hexdigest()
+
+
+def coincide_sha_pdbqt(datos: bytes, esperado: str) -> bool:
+    """Comprueba el hash exacto o su equivalente LF para perfiles subidos antes de canonizar saltos de línea."""
+    if sha256_de(datos) == esperado:
+        return True
+    canon = canonizar_pdbqt(datos)
+    return canon != datos and sha256_de(canon) == esperado
 
 
 def _tipo(linea: str) -> str:

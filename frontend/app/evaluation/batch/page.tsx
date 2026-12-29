@@ -38,6 +38,7 @@ import {
   AlertTriangle, ArrowLeft, CheckCircle2, Download, FileArchive, FileSpreadsheet,
   FileText, Loader2, Play, RefreshCw, Save, Search, XCircle,
 } from "lucide-react";
+import { iframePdfPareceVacio, soportaVisorPdfEmbebido } from "../../../lib/pdfPreviewSupport";
 
 import {
   CONTROL_ROLE_KEYS, CohortError, ROW_STATUS_KEYS, RUN_STATUS_KEYS,
@@ -264,7 +265,16 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfNombre, setPdfNombre] = useState<string | null>(null);
+  const [pdfFallback, setPdfFallback] = useState<boolean>(() => !soportaVisorPdfEmbebido());
+  const pdfIframeRef = useRef<HTMLIFrameElement | null>(null);
   const objectUrl = useRef<string | null>(null);
+  useEffect(() => {
+    const el = pdfIframeRef.current;
+    if (!el || pdfFallback) return;
+    const onErr = () => setPdfFallback(true);
+    el.addEventListener("error", onErr);
+    return () => el.removeEventListener("error", onErr);
+  }, [pdfUrl, pdfFallback]);
   const [zipGuardado, setZipGuardado] = useState<string | null>(null);
   const [informePedido, setInformePedido] = useState<{ runId: string; revision: number } | null>(null);
 
@@ -272,6 +282,7 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = url;
     setPdfUrl(url);
+    setPdfFallback(!soportaVisorPdfEmbebido());
   }, []);
 
   useEffect(() => {
@@ -1156,7 +1167,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                         {estudioGuardado.receptor.pdb_id}
                         {estudioGuardado.receptor.chain ? ` · ${estudioGuardado.receptor.chain}` : ""}
                       </span>
-                      <InsigniaDelCatalogo compacta pdbId={estudioGuardado.receptor.pdb_id} />
+                      <InsigniaDelCatalogo compacta sinCorrida pdbId={estudioGuardado.receptor.pdb_id} corrida={evidencia ? { receptor_sha256: evidencia.receptor.prepared_sha256, docking_protocol: evidencia.effective_config } : undefined} />
                     </dd>
                   </div>
                   <div className="bg-[var(--bg-secondary)] px-4 py-3">
@@ -1549,7 +1560,46 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 )}
                 <div className="mt-4 h-[70vh] min-h-[24rem] overflow-hidden border border-[var(--border)] bg-[var(--bg-secondary)]">
                   {pdfUrl ? (
-                    <iframe src={`${pdfUrl}#toolbar=0&view=FitH`} title={t("lo_dossier_cohorte")} className="h-full w-full border-none" />
+                    pdfFallback ? (
+                      <div
+                        role="region"
+                        aria-label={t("ca_pdf_sin_visor_titulo")}
+                        data-pdf-fallback
+                        className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
+                      >
+                        <FileText className="h-10 w-10 text-[var(--accent-strong)]" aria-hidden="true" />
+                        <div className="font-bold text-[var(--text)]">{t("ca_pdf_sin_visor_titulo")}</div>
+                        <p className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
+                          {t("ca_pdf_sin_visor_texto")}
+                        </p>
+                        {pdfNombre && (
+                          <p className="font-mono text-xs text-[var(--text-muted)]">{pdfNombre}</p>
+                        )}
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                          <button type="button" className={PRIMARIO} onClick={descargarPdf} disabled={!pdfBlob}>
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" /> {t("z_descargar_pdf")}
+                          </button>
+                          <button
+                            type="button"
+                            className={SECUNDARIO}
+                            onClick={() => setPdfFallback(false)}
+                          >
+                            {t("ca_pdf_intentar_embebido")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <iframe
+                        ref={pdfIframeRef}
+                        src={`${pdfUrl}#toolbar=0&view=FitH`}
+                        title={t("lo_dossier_cohorte")}
+                        onError={() => setPdfFallback(true)}
+                        onLoad={(ev) => {
+                          if (iframePdfPareceVacio(ev.currentTarget)) setPdfFallback(true);
+                        }}
+                        className="h-full w-full border-none"
+                      />
+                    )
                   ) : ocupado === "informe" ? (
                     <div className="flex h-full items-center justify-center gap-2 text-xs text-zinc-500 dark:text-white/60">
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1585,7 +1635,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                       }`}>
                       <span className="block truncate text-xs font-bold">{item.name}</span>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[var(--text-dim)] [&>[role=note]]:mt-0">
-                        <InsigniaDelCatalogo compacta pdbId={item.receptor_pdb_id} />
+                        <InsigniaDelCatalogo compacta sinCorrida pdbId={item.receptor_pdb_id} />
                         <span>{item.receptor_pdb_id} · {item.summary.eligible_rows}/{item.summary.total_rows} {t("lo_elegibles_sufijo")}</span>
                       </span>
                     </button>

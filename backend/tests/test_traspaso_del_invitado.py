@@ -180,3 +180,128 @@ class TestElEndpoint:
 
         assert respuesta.moleculas_traspasadas == 0
         assert respuesta.cohortes_traspasadas == 0
+
+    @pytest.mark.asyncio
+    async def test_desktop_login_exige_secreto_salvo_bandera_qa_explicita(self, monkeypatch, tmp_path):
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from api import auth as api_auth
+        from api.routers.auth import router as auth_router
+        from core.database import get_db
+        from core.models import Base
+
+        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'guest_qa.sqlite'}")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def db_override():
+            async with factory() as session:
+                yield session
+                await session.commit()
+
+        app = FastAPI()
+        app.include_router(auth_router)
+        app.dependency_overrides[get_db] = db_override
+
+        monkeypatch.delenv("MOLDESIGN_ALLOW_BROWSER_GUEST", raising=False)
+        monkeypatch.setenv("MOLDESIGN_LAUNCH_TOKEN", "x" * 40)
+        try:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
+                assert (await client.get("/auth/desktop-login")).status_code == 403
+
+                monkeypatch.setenv("MOLDESIGN_ALLOW_BROWSER_GUEST", "1")
+                monkeypatch.delenv("MOLDESIGN_LAUNCH_TOKEN", raising=False)
+                api_auth._BROWSER_GUEST_SECRET = None
+                ok = await client.get("/auth/desktop-login")
+                assert ok.status_code == 200, ok.text
+                body = ok.json()
+                assert body["is_guest"] is True
+                assert body["access_token"]
+        finally:
+            await engine.dispose()
+
+    @pytest.mark.asyncio
+    async def test_traspaso_transfiere_tambien_task_owner_y_evaluation_request(self, monkeypatch, tmp_path):
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+        from sqlalchemy import select
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from api import auth as api_auth
+        from api.routers.auth import router as auth_router
+        from core.database import get_db
+        from core.models import Base, EvaluationRequestORM, EvaluationRunORM, MoleculeORM, TargetORM
+        from utils.cache import cache
+
+        engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'traspaso_task.sqlite'}")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+
+        async def db_override():
+            async with factory() as session:
+                yield session
+                await session.commit()
+
+        app = FastAPI()
+        app.include_router(auth_router)
+        app.dependency_overrides[get_db] = db_override
+
+        monkeypatch.setenv("MOLDESIGN_ALLOW_BROWSER_GUEST", "1")
+        monkeypatch.delenv("MOLDESIGN_LAUNCH_TOKEN", raising=False)
+        api_auth._BROWSER_GUEST_SECRET = None
+
+        try:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
+                guest = (await client.get("/auth/desktop-login")).json()
+                guest_uid = uuid.UUID(guest["user_id"])
+
+                reg = await client.post("/auth/register", json={
+                    "email": f"nuevo_{uuid.uuid4().hex[:8]}@example.org",
+                    "username": f"nuevo_{uuid.uuid4().hex[:8]}",
+                    "password": "ClaveSegura123!",
+                })
+                assert reg.status_code == 201, reg.text
+                cuenta = reg.json()
+                nuevo_uid = uuid.UUID(cuenta["user_id"])
+
+                target_id = uuid.uuid4()
+                mol_id = uuid.uuid4()
+                task_id = f"task-traspaso-{uuid.uuid4().hex[:8]}"
+                async with factory() as db:
+                    db.add(TargetORM(
+                        id=target_id, pdb_id="8T69", name="VMAT2", chain="A",
+                        grid_center_x=0.0, grid_center_y=0.0, grid_center_z=0.0,
+                    ))
+                    db.add(MoleculeORM(
+                        id=mol_id, user_id=guest_uid, target_id=target_id,
+                        smiles="CCO", smiles_hash="a" * 64, name="Etanol Invitado", status="evaluated",
+                    ))
+                    db.add(EvaluationRequestORM(
+                        task_id=task_id, owner_id=str(guest_uid), configuration_json={"smiles": "CCO"}, status="SUCCESS",
+                    ))
+                    db.add(EvaluationRunORM(
+                        task_id=task_id, molecule_id=mol_id,
+                        snapshot_json={"affinity_kcal": -6.5}, status="SUCCESS",
+                    ))
+                    await db.commit()
+                await cache.set(f"task_owner:{task_id}", str(guest_uid), ttl=3600)
+
+                res = await client.post(
+                    "/auth/traspaso",
+                    headers={"Authorization": f"Bearer {cuenta['access_token']}"},
+                    json={"molecule_ids": [str(mol_id)], "cohort_ids": [], "guest_token": guest["access_token"]},
+                )
+                assert res.status_code == 200, res.text
+                assert res.json()["moleculas_traspasadas"] == 1
+
+                # Verificar que la caché y EvaluationRequestORM ahora pertenecen al dueño nuevo (no 403 en /evaluation/status).
+                assert await cache.get(f"task_owner:{task_id}") == str(nuevo_uid)
+                async with factory() as db:
+                    req_row = (await db.execute(select(EvaluationRequestORM).where(EvaluationRequestORM.task_id == task_id))).scalar_one()
+                    assert req_row.owner_id == str(nuevo_uid)
+                    mol_row = (await db.execute(select(MoleculeORM).where(MoleculeORM.id == mol_id))).scalar_one()
+                    assert mol_row.user_id == nuevo_uid
+        finally:
+            await engine.dispose()

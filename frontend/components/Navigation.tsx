@@ -14,14 +14,14 @@ import { NativeJobNotifications } from "./NativeJobNotifications";
 import { DownloadNotifications } from "./DownloadNotifications";
 import { PildoraBeta } from "./ui/PildoraBeta";
 
-export type Pestana = "inicio" | "preparacion" | "molcy" | "batch" | "evaluation" | "moldex" | "history";
+export type Pestana = "inicio" | "ciencia" | "preparacion" | "molcy" | "batch" | "evaluation" | "moldex" | "history";
 
 /** La pestaña en la que está el usuario. Batch vive bajo /evaluation, así que se mira antes. */
 export function pestanaActiva(pathname: string | null): Pestana | null {
   const ruta = (pathname || "/").replace(/\/+$/, "") || "/";
   if (ruta === "/") return "inicio";
   if (ruta === "/evaluation/batch" || ruta.startsWith("/evaluation/batch/")) return "batch";
-  for (const pestana of ["preparacion", "molcy", "evaluation", "moldex", "history"] as const) {
+  for (const pestana of ["ciencia", "preparacion", "molcy", "evaluation", "moldex", "history"] as const) {
     if (ruta === `/${pestana}` || ruta.startsWith(`/${pestana}/`)) return pestana;
   }
   return null;
@@ -30,7 +30,8 @@ export function pestanaActiva(pathname: string | null): Pestana | null {
 export function Navigation() {
   const { t } = useLanguage();
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user, isGuest, logout } = useAuth();
+  const isPersonalAccount = Boolean(user && !isGuest);
   const [isOpen, setIsOpen] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
   const optionsBtnRef = useRef<HTMLButtonElement>(null);
@@ -77,9 +78,10 @@ export function Navigation() {
             </button>
           </div>
 
-          {/* Enlaces izquierdos: trabajo científico y comunicación visual.
-              Las rutas históricas /comunidad y /ciencia siguen conservadas. */}
-          <div className="hidden md:flex absolute right-[calc(50%+34px)] top-1/2 -translate-y-1/2 items-center gap-2 z-10">
+          {/* Enlaces izquierdos: preparación, comunicación visual y cribado por lotes.
+              DEC-01 Fase 1 (2026-12-28): /ciencia se retira de la navegación pública;
+              la ruta interna sigue viva hasta Fase 2 para sellos offline (8T69). */}
+          <div className="hidden md:flex absolute right-[calc(50%+34px)] top-1/2 -translate-y-1/2 items-center gap-1.5 z-10">
             <Link href="/preparacion" aria-current={actual("preparacion")} className={pestanaClass("preparacion")}>
               {t("pg_nav_preparacion")}
             </Link>
@@ -136,11 +138,11 @@ export function Navigation() {
                 largo, «USUARIO DE ESCRITORIO» (castellano, sin sesión): a 1100 px lo pisaba 63 px, y con el nombre
                 visible la campana pisaba «HISTORIAL» hasta 1360 px (9 px); desde 1380 px, nada. Por eso no se enseña
                 por debajo de 1440 px, con margen. Sin el nombre, de 1024 a 1420 px no se pisa nada. */}
-            <span className={`${linkBaseClass} hidden max-w-28 truncate font-normal text-dim min-[1440px]:inline`} title={user?.username}>
-              {user ? user.username : t("pg_nav_usuario_escritorio")}
+            <span className={`${linkBaseClass} hidden max-w-28 truncate font-normal text-dim min-[1440px]:inline`} title={isPersonalAccount ? user?.username : isGuest ? t("pg_nav_sesion_local") : t("pg_nav_usuario_escritorio")}>
+              {isPersonalAccount ? user?.username : isGuest ? t("pg_nav_sesion_local") : t("pg_nav_usuario_escritorio")}
             </span>
 
-            {user ? (
+            {isPersonalAccount ? (
               <button
                 onClick={logout}
                 className={`${linkBaseClass} cursor-pointer text-theme hover:text-purple-500 dark:hover:text-purple-300`}
@@ -220,8 +222,8 @@ export function Navigation() {
                 {t("pg_nav_historial")}
               </Link>
               <div className="flex items-center justify-between border-t border-[var(--border)] pt-4">
-                <span className="text-dim">{user ? user.username : t("pg_nav_usuario_escritorio")}</span>
-                {user ? (
+                <span className="text-dim">{isPersonalAccount ? user?.username : isGuest ? t("pg_nav_sesion_local") : t("pg_nav_usuario_escritorio")}</span>
+                {isPersonalAccount ? (
                   <button onClick={() => { logout(); setIsOpen(false); }} className="text-theme hover:text-purple-500 dark:hover:text-purple-300">
                     {t("pg_nav_salir")}
                   </button>

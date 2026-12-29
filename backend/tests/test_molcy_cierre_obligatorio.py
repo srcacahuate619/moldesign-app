@@ -140,14 +140,16 @@ def _ejecutar(monkeypatch, tmp_path, *, dispositivo, formato, video_s, acta, pre
         assert 0 < kwargs["cpu_rate"] <= 7500
         # El render corre en la carpeta del trabajo, nunca en la del backend (BUG-molcy-render-WindowsApps).
         assert os.path.normcase(kwargs["cwd"]) == os.path.normcase(str(root))
-        assert command[command.index("-Python") + 1] == str(python_falso)  # el halo y el sellado usan el Python auxiliar
+        py_flag = "-Python" if "-Python" in command else "--python"
+        assert command[command.index(py_flag) + 1] == str(python_falso)  # el halo y el sellado usan el Python auxiliar
         sufijo = estado["id"].replace("-", "")[:12]
         salida = root / "salida"
         video = salida / f"1HSG_sitio_activo_{formato}_{sufijo}.mp4"
         escribir_mp4(video, video_s)
         datos = json.loads(json.dumps(acta))
         if presentacion is not None:
-            ruta_receta = Path(command[command.index("-Ajustes") + 1])
+            aj_flag = "-Ajustes" if "-Ajustes" in command else "--ajustes"
+            ruta_receta = Path(command[command.index(aj_flag) + 1])
             entrada = json.loads(ruta_receta.read_text(encoding="utf-8"))
             assert entrada == estado["ajustes"]
             if acreditar_receta:

@@ -215,7 +215,7 @@ def _limpiar_modelos(entrada: dict[str, Any], crudos: list[str]) -> list[str]:
         if modelo not in vistos:
             vistos.add(modelo)
             salida.append(modelo)
-        if len(salida) >= 200:
+        if len(salida) >= 1000:
             break
     return salida
 
@@ -252,6 +252,11 @@ def _descubrir_modelos(entrada: dict[str, Any], api_key: str) -> tuple[list[str]
         return [], motivo
 
     if resp.status_code in (401, 403):
+        if entrada["id"] == "openai" and api_key.startswith("vck_"):
+            return [], (
+                f"Clave rechazada por {entrada['host']} (HTTP {resp.status_code}): "
+                "parece una clave de Vercel AI Gateway (vck_); úsala en el proveedor «Vercel AI Gateway»."
+            )
         return [], f"Clave rechazada por {entrada['host']} (HTTP {resp.status_code})"
     if resp.status_code >= 400 or resp.is_redirect:
         return [], f"{entrada['host']} devolvió HTTP {resp.status_code}"
@@ -318,6 +323,7 @@ def _vista(e: dict[str, Any], cfg: dict[str, Any], autorizados: dict[str, Any],
         "modelos_error": reg.get("error"),
         "clave": {"configurada": bool(clave), "pista": _pista(clave)} if e["requiere_clave"] else None,
         "autorizado": autorizado,
+        "habilitado": True if e["remoto"] else (cfg.get("enabled") is not False),
         "activo": activo == e["id"],
     }
 
@@ -440,6 +446,8 @@ def sincronizar_modelos_proveedor(
             raise ProveedorError(409, {"motivo": "sin_clave"})
         if f"{proveedor}@{e['host']}" not in pcs.cargar_consentimientos(user_id):
             raise ProveedorError(409, {"motivo": "sin_autorizacion"})
+    elif cfg.get("enabled") is False:
+        raise ProveedorError(409, {"motivo": "proveedor_apagado"})
     consulta = fetcher or _descubrir_modelos
     modelos, error = consulta(e, clave)
     previo = _cache_cuenta(user_id).get(proveedor) or {}
@@ -472,6 +480,8 @@ def sincronizar_modelos_todos(
         if e["remoto"] and sin_red:
             continue  # se conserva su última lista; no se consulta
         if not e["requiere_clave"]:
+            if pcs.load_provider_config(e["id"], user_id).get("enabled") is False:
+                continue  # proveedor local apagado: no se sondea ni arranca
             objetivos.append((e, ""))
         else:
             clave = pcs.load_provider_config(e["id"], user_id).get("api_key") or ""
@@ -503,11 +513,21 @@ def sincronizar_modelos_todos(
     return estado(user_id)
 
 
+def _detener_llama_al_cambiar() -> None:
+    """Al dejar de usar `llama-server` (o pasar a un proveedor online), libera su memoria."""
+    try:
+        from services.molchat_host import modelos_locales
+        modelos_locales.detener_si_administrado()
+    except Exception:
+        pass
+
+
 def elegir_activo(user_id: str, proveedor: str | None, modelo: str | None = None) -> dict[str, Any]:
     """Proveedor activo de la cuenta (o ninguno). Un remoto exige clave y autorización."""
     entradas = _entradas_o_error()
     if proveedor is None:
         pcs.save_active_provider(None, user_id)  # type: ignore[arg-type]
+        _detener_llama_al_cambiar()
         return estado(user_id)
     e = _entrada(entradas, proveedor)
     if e["requiere_clave"]:
@@ -516,10 +536,14 @@ def elegir_activo(user_id: str, proveedor: str | None, modelo: str | None = None
             raise ProveedorError(409, {"motivo": "sin_clave"})
         if f"{proveedor}@{e['host']}" not in pcs.cargar_consentimientos(user_id):
             raise ProveedorError(409, {"motivo": "sin_autorizacion"})
+    elif pcs.load_provider_config(proveedor, user_id).get("enabled") is False:
+        raise ProveedorError(409, {"motivo": "proveedor_apagado"})
     elegido = _validar_modelo(e, modelo)
     if elegido is not None:
         pcs.save_provider_config(proveedor, user_id=user_id, model=elegido)
     pcs.save_active_provider(proveedor, user_id)
+    if proveedor != "llama-server":
+        _detener_llama_al_cambiar()
     return estado(user_id)
 
 
@@ -540,6 +564,14 @@ def credencial(user_id: str, proveedor: str | None, host: str) -> dict[str, Any]
     cfg = pcs.load_provider_config(elegido, user_id)
     modelo = cfg.get("model") or e["modelo_por_defecto"]
     if not e["requiere_clave"]:
+        if cfg.get("enabled") is False:
+            raise ProveedorError(409, {"motivo": "proveedor_apagado"})
+        if elegido == "llama-server":
+            try:
+                from services.molchat_host import modelos_locales
+                modelos_locales.asegurar_llama_server_si_configurado(user_id)
+            except Exception:
+                pass
         return {"proveedor": elegido, "modelo": modelo, "api_key": None}
     clave = cfg.get("api_key") or ""
     if not clave:

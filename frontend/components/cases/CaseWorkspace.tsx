@@ -39,6 +39,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../context/LanguageContext";
+import { anonimizarRutaUsuario } from "../../lib/rutaVisible";
 import { etapaDeEvaluacionChat, marcarEtapaDeEvaluacionChat } from "../../lib/evaluacionDesdeChat";
 import resultStyles from "../interfaces/pro/ResultPanels.module.css";
 import dynamic from "next/dynamic";
@@ -932,8 +933,8 @@ export function CaseWorkspace() {
           >
             <p>
               <strong>{relocationConflict.name}</strong> {t("auto_72ef951a4533")}{" "}
-              <span className="break-all font-mono">{relocationConflict.registeredPath}</span>{t("auto_cc3fb7ae5b1e")}{" "}
-              <span className="break-all font-mono">{relocationConflict.displayPath}</span>{t("ca_nada_cambiado")}
+              <span className="break-all font-mono">{anonimizarRutaUsuario(relocationConflict.registeredPath)}</span>{t("auto_cc3fb7ae5b1e")}{" "}
+              <span className="break-all font-mono">{anonimizarRutaUsuario(relocationConflict.displayPath)}</span>{t("ca_nada_cambiado")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
@@ -968,7 +969,7 @@ export function CaseWorkspace() {
           >
             <p>
               {t("auto_222f750aceb4")}{" "}
-              <span className="break-all font-mono text-zinc-400">{pendingFolder.displayPath}</span>{" "}
+              <span className="break-all font-mono text-zinc-400">{anonimizarRutaUsuario(pendingFolder.displayPath)}</span>{" "}
               {t("auto_1e6cb1e6dc11")} <code className="font-mono">case.json</code>{t("ca_no_se_importa_solo")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">

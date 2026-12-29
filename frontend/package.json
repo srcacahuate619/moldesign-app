@@ -15,7 +15,7 @@
     "dev": "cross-env NEXT_DIST_DIR=.next-dev next dev --webpack",
     "prebuild": "node scripts/check-build-lock.js && npm run check:external-links",
     "build": "next build --webpack",
-    "build:desktop": "cross-env BUILD_TARGET=desktop NEXT_PUBLIC_API_URL= npm run build",
+    "build:desktop": "cross-env BUILD_TARGET=desktop NEXT_PUBLIC_API_URL= npm run build && npm run check:tailwind-var-fallback && npm run check:desktop-no-nextauth",
     "check:runtime-arbol": "node scripts/check-runtime-arbol.mjs",
     "provision:runtime": "python ../scripts/provision_python_embed.py --fetch",
     "check:csp": "node scripts/check-prod-csp.js",
@@ -54,6 +54,8 @@
     "check:dossier-embebido": "node scripts/py-embebido.mjs ../scripts/verify_embedded_dossier.py ..",
     "postbuild": "node scripts/normalize-next-rsc-export.mjs && npm run check:solana-boundary",
     "check:solana-boundary": "node scripts/check-solana-browser-boundary.mjs",
+    "check:tailwind-var-fallback": "node scripts/check-tailwind-var-fallback.mjs",
+    "check:desktop-no-nextauth": "node scripts/check-desktop-no-nextauth.mjs",
     "check:npm-audit": "node scripts/check-npm-audit.mjs",
     "test:i18n:export": "npm run build:desktop && node e2e/i18n-export.mjs",
     "check:i18n": "node scripts/finish-i18n-frontend.cjs --check"

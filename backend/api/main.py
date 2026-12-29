@@ -367,12 +367,19 @@ async def handle_invalid_request(request: Request, exc) -> JSONResponse:
     # Sanitizar sólo la representación del error, nunca los datos científicos.
     import math
     from fastapi.encoders import jsonable_encoder
+    from core.i18n import translate_text
 
     def safe(value):
         if isinstance(value, float) and not math.isfinite(value):
             return str(value)
         if isinstance(value, dict):
-            return {key: safe(item) for key, item in value.items()}
+            limpio = {key: safe(item) for key, item in value.items()}
+            if isinstance(limpio.get("msg"), str):
+                msg = limpio["msg"]
+                if msg.startswith("Value error, "):
+                    msg = msg[len("Value error, "):]
+                limpio["msg"] = translate_text(msg)
+            return limpio
         if isinstance(value, list):
             return [safe(item) for item in value]
         return value
@@ -389,6 +396,22 @@ async def handle_moldesign_error(request: Request, exc: MolDesignError) -> JSONR
         detail=exc.detail,
         path=request.url.path,
     )
+    from core.exceptions import ProteinPreparationError
+    if isinstance(exc, ProteinPreparationError):
+        from services.targets.errores_subida import desde_preparacion
+        from core.i18n import current_locale
+
+        sanitizado = desde_preparacion(exc)
+        texto = sanitizado.en if current_locale() == "en" else sanitizado.es
+        return JSONResponse(
+            status_code=exc.http_code,
+            content={
+                "error": type(exc).__name__,
+                "code": sanitizado.codigo,
+                "message": texto,
+                "detail": texto,
+            },
+        )
     return JSONResponse(
         status_code=exc.http_code,
         content=exc.to_dict(),

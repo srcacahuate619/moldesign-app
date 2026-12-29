@@ -643,21 +643,38 @@ def render_turn_pdf(nb: dict[str, Any]) -> bytes | None:
             return escape(shown)
 
         def rich_text(value: Any) -> str:
-            """Convert inline markdown (**bold**, *italic*, `code`) to safe ReportLab XML after escaping."""
+            """Convert inline markdown (**`code`**, **bold**, *italic*, `code`) to safe ReportLab XML.
+
+            Applies bold/italic ONLY outside ``<font>`` code spans so nested markup such as
+            ``**`codigo`**`` or `` `a*b` *c* `` never produces crossed XML tags.
+            """
             escaped = clean_text(value)
-            # Replace inline code first, then bold/italic across the result so **`code`** works cleanly
-            parts = _re.split(r"(`[^`]+`)", escaped)
+            # Tokenize **`code`** and `code` first; style only plain text segments between them.
+            tokens = _re.split(r"(\*\*`[^`\n]+`\*\*|`[^`\n]+`)", escaped)
             out_parts: list[str] = []
-            for part in parts:
-                if len(part) >= 2 and part.startswith("`") and part.endswith("`"):
-                    out_parts.append(f'<font name="Courier" size="8" color="#334155">{part[1:-1]}</font>')
+            for tok in tokens:
+                if not tok:
+                    continue
+                if len(tok) > 6 and tok.startswith("**`") and tok.endswith("`**"):
+                    out_parts.append(f'<b><font name="Courier" size="8" color="#334155">{tok[3:-3]}</font></b>')
+                elif len(tok) >= 2 and tok.startswith("`") and tok.endswith("`"):
+                    out_parts.append(f'<font name="Courier" size="8" color="#334155">{tok[1:-1]}</font>')
                 else:
-                    out_parts.append(part)
-            joined = "".join(out_parts)
-            joined = _re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", joined)
-            joined = _re.sub(r"__([^_]+)__", r"<b>\1</b>", joined)
-            joined = _re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", joined)
-            return joined
+                    seg = _re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", tok)
+                    seg = _re.sub(r"__([^_]+)__", r"<b>\1</b>", seg)
+                    seg = _re.sub(r"(?<!\*)\*([^*\n]+)\*(?!\*)", r"<i>\1</i>", seg)
+                    out_parts.append(seg)
+            return "".join(out_parts)
+
+        def safe_para(value: Any, style: ParagraphStyle, *, is_rich: bool = True, prefix: str = "") -> Paragraph:
+            """Build a ReportLab Paragraph that never aborts a turn on exotic inline markup."""
+            raw_str = "" if value is None else str(value)
+            if is_rich:
+                try:
+                    return Paragraph(f"{prefix}{rich_text(raw_str)}", style)
+                except Exception:  # noqa: BLE001
+                    return Paragraph(f"{prefix}{clean_text(raw_str)}", style)
+            return Paragraph(f"{prefix}{clean_text(raw_str)}", style)
 
         ink = colors.HexColor("#0F172A")
         muted = colors.HexColor("#475569")
@@ -686,7 +703,7 @@ def render_turn_pdf(nb: dict[str, Any]) -> bytes | None:
             raw_str = "" if val is None else str(val)
             has_long_token = any(len(tok) >= 22 for tok in raw_str.split())
             st = break_st if has_long_token else normal_st
-            return Paragraph(rich_text(raw_str) if is_rich else clean_text(raw_str), st)
+            return safe_para(raw_str, st, is_rich=is_rich)
 
         def is_table_row(line: str) -> bool:
             s = line.strip()
@@ -720,7 +737,7 @@ def render_turn_pdf(nb: dict[str, Any]) -> bytes | None:
             t_cell = cell_style if ncols <= 7 else ParagraphStyle("cell_narrow", parent=cell_style, fontSize=6.4, leading=8.4)
             t_break = cell_break if ncols <= 7 else ParagraphStyle("cell_narrow_break", parent=t_cell, wordWrap="CJK")
             t_head = cell_bold if ncols <= 7 else ParagraphStyle("head_narrow", parent=cell_bold, fontSize=6.4, leading=8.4)
-            data = [[Paragraph(rich_text(c), t_head) for c in norm[0]]]
+            data = [[safe_para(c, t_head, is_rich=True) for c in norm[0]]]
             for r in norm[1:]:
                 data.append([cell_para(c, t_cell, t_break, is_rich=True) for c in r])
             tbl = Table(data, colWidths=col_widths, repeatRows=1)
@@ -763,7 +780,7 @@ def render_turn_pdf(nb: dict[str, Any]) -> bytes | None:
 
         # Prompt callout with left accent bar
         story.append(Paragraph(clean_text(tr("Consulta", "Request")), h2))
-        prompt_paras = [Paragraph(rich_text(p.strip()), callout_style)
+        prompt_paras = [safe_para(p.strip(), callout_style, is_rich=True)
                         for p in str(nb.get("prompt") or _unrecorded()).splitlines() if p.strip()]
         if prompt_paras:
             prompt_box = Table([[prompt_paras]], colWidths=[page_w])
@@ -801,20 +818,22 @@ def render_turn_pdf(nb: dict[str, Any]) -> bytes | None:
             if line in ("---", "***", "___"):
                 story.append(HRFlowable(width="100%", thickness=0.5, color=border_col, spaceBefore=5, spaceAfter=5))
             elif line.startswith("### "):
-                story.append(Paragraph(rich_text(line[4:].strip()), h3))
+                story.append(safe_para(line[4:].strip(), h3))
             elif line.startswith("## "):
-                story.append(Paragraph(rich_text(line[3:].strip()), h3))
+                story.append(safe_para(line[3:].strip(), h3))
             elif line.startswith("# "):
-                story.append(Paragraph(rich_text(line[2:].strip()), h3))
+                story.append(safe_para(line[2:].strip(), h3))
+            elif line.startswith("> "):
+                story.append(safe_para(line[2:].strip(), callout_style))
             elif _re.fullmatch(r"\*\*[^*]{3,140}\*\*", line) or _re.match(r"^\d+\)\s+\S", line):
                 # Standalone bold section header or numbered major heading ("1) Tu laboratorio...")
-                story.append(Paragraph(rich_text(line.strip("*").strip()), h3))
+                story.append(safe_para(line.strip("*").strip(), h3))
             elif line.startswith(("- ", "• ", "* ")):
-                story.append(Paragraph(f"• {rich_text(line[2:].strip())}", bullet_style))
+                story.append(safe_para(line[2:].strip(), bullet_style, prefix="• "))
             elif _re.match(r"^\d+\.\s+\S", line):
-                story.append(Paragraph(rich_text(line), bullet_style))
+                story.append(safe_para(line, bullet_style))
             else:
-                story.append(Paragraph(rich_text(line), body))
+                story.append(safe_para(line, body))
             idx += 1
 
         # Executed steps table

@@ -78,9 +78,8 @@ export const legal: ModuloDeTraduccion = {
     lg_terminos_5_titulo: "5. Servicios opcionales",
     lg_terminos_5:
       "Algunas funciones sólo operan si el usuario configura o descarga recursos "
-      + "externos, entre ellos Hugging Face, DiffDock, ColabFold, RFdiffusion, "
-      + "Solana o proveedores de IA. Su disponibilidad y condiciones dependen de "
-      + "cada proveedor.",
+      + "externos, entre ellos Hugging Face, Solana o proveedores de IA. Su "
+      + "disponibilidad y condiciones dependen de cada proveedor.",
     lg_terminos_6_titulo: "6. Sin garantía",
     lg_terminos_6:
       "El software se proporciona «tal cual», sin garantías expresas o "
@@ -151,7 +150,7 @@ export const legal: ModuloDeTraduccion = {
     lg_rol_vcruntime: "Bibliotecas de ejecución de los programas nativos; no las cubre la licencia de MolDesign",
     lg_rol_esmfold: "Plegado de péptidos; sus pesos se descargan a petición",
     lg_rol_llama: "Inferencia LLM local",
-    lg_rol_vina: "Docking, e incluye vina_trace, una copia modificada que registra la búsqueda",
+    lg_rol_vina: "Docking; en Windows incluye además vina_trace, una copia modificada que registra la búsqueda",
     lg_rol_rtmscore: "Rescoring de investigación",
     lg_rol_rcsb: "Estructuras y metadatos estructurales base · 381 receptores curados · cita científica recomendada",
     lg_rol_uniprot: "Fuente: UniProtKB; descripciones funcionales · traducción/adaptación al español: MolDesign",
@@ -227,9 +226,8 @@ export const legal: ModuloDeTraduccion = {
     lg_terminos_5_titulo: "5. Optional services",
     lg_terminos_5:
       "Some features only work if the user configures or downloads external "
-      + "resources, among them Hugging Face, DiffDock, ColabFold, RFdiffusion, "
-      + "Solana or AI providers. Their availability and terms depend on each "
-      + "provider.",
+      + "resources, among them Hugging Face, Solana or AI providers. Their "
+      + "availability and terms depend on each provider.",
     lg_terminos_6_titulo: "6. No warranty",
     lg_terminos_6:
       "The software is provided “as is”, without warranties express or "
@@ -295,7 +293,7 @@ export const legal: ModuloDeTraduccion = {
     lg_rol_vcruntime: "Runtime libraries of the native programs; not covered by MolDesign's license",
     lg_rol_esmfold: "Peptide folding; its weights are downloaded on request",
     lg_rol_llama: "Local LLM inference",
-    lg_rol_vina: "Docking, including vina_trace, a modified copy that records the search",
+    lg_rol_vina: "Docking; on Windows it also includes vina_trace, a modified copy that records the search",
     lg_rol_rtmscore: "Research rescoring",
     lg_rol_rcsb: "Base structures and structural metadata · 381 curated receptors · recommended scientific citation",
     lg_rol_uniprot: "Source: UniProtKB; functional descriptions · translation/adaptation into Spanish: MolDesign",

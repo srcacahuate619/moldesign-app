@@ -5,6 +5,7 @@ import { presentError } from "../../lib/frontendError";
 import { useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { elegirCarpetaSalidaMolcy, fijarSalidaMolcy, type MolcySalida } from "@/lib/molcy";
+import { anonimizarRutaUsuario } from "@/lib/rutaVisible";
 
 /** Elección de este vídeo: una carpeta concreta, la ubicación por defecto, o nada (se aplica «todos» si existe). */
 export type EleccionDeEsteVideo = { id: string; ruta: string } | "predeterminada" | null;
@@ -60,14 +61,14 @@ export function OutputFolder({ salida, esteVideo, onEsteVideo, onSalida, disable
       <h3 id="molcy-out-title" className="font-semibold">{t("cy_out_title")}</h3>
       <p className="mt-1 break-all text-[var(--text-secondary)]" data-testid="molcy-out-estado">
         {esteVideo === "predeterminada" ? t("cy_out_this_default")
-          : esteVideo ? t("cy_out_this", { path: esteVideo.ruta })
-          : salida.global ? t("cy_out_global", { path: salida.global.ruta })
+          : esteVideo ? t("cy_out_this", { path: anonimizarRutaUsuario(esteVideo.ruta) })
+          : salida.global ? t("cy_out_global", { path: anonimizarRutaUsuario(salida.global.ruta) })
           : t("cy_out_default")}
       </p>
       {salida.problema && !esteVideo && <p role="alert" className="mt-1 text-red-400">{t("cy_out_problem", { reason: salida.problema })}</p>}
       {pendiente ? (
         <div className="mt-2">
-          <p className="break-all">{t("cy_out_picked", { path: pendiente.display_path })}</p>
+          <p className="break-all">{t("cy_out_picked", { path: anonimizarRutaUsuario(pendiente.display_path) })}</p>
           <p className="mt-1 text-[var(--text-muted)]">{t("cy_out_subfolder")}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" className={boton} disabled={busy || disabled} onClick={forAll}>{t("cy_out_for_all")}</button>

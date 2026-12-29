@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from utils.windows_paths import ruta_para_programa
-from . import cpu, disk, marca_foto, renderer, storage
+from . import cpu, disk, marca_foto, procedencia_publica, renderer, storage
 from . import presentacion as receta_visual
 from .process import run_owned
 from .python_auxiliar import python_auxiliar
@@ -156,7 +156,10 @@ def iniciar(root: Path, *, job_id: str, pdb_id: str, sujeto: str, escena: str, o
               "fuente": fuente, "renderizador": {**capacidad, **cpu.recursos()},
               "momentos": [], "fotos": [], "vistas": {}, "creado_s": time.time()}
     if dispositivo == "cpu":
-        estado["cpu_hilos"] = cpu.validar_hilos(cpu_hilos)
+        hilos_efectivos, ajustado_desde = cpu.ajustar_hilos(cpu_hilos)
+        estado["cpu_hilos"] = hilos_efectivos
+        if ajustado_desde is not None:
+            estado["cpu_hilos_ajustados_desde"] = ajustado_desde
     receta_visual.guardar(root, estado, presentacion=presentacion, ensamble_fluido=ensamble_fluido)
     renderer.guardar_estado(root, estado)
     renderer.encolar(job_id, _preparar, root, estado)
@@ -275,13 +278,14 @@ def pedir(user_id: str, job_id: str, *, operacion: str, fotograma: int, disposit
         ancho, alto = ((LADO_VISTA, round(LADO_VISTA * formato["alto"] / formato["ancho"]))
                        if formato["ancho"] >= formato["alto"] else
                        (round(LADO_VISTA * formato["ancho"] / formato["alto"]), LADO_VISTA))
-    hilos = cpu.validar_hilos(cpu_hilos) if dispositivo == "cpu" else None
+    hilos, ajustado_desde = cpu.ajustar_hilos(cpu_hilos) if dispositivo == "cpu" else (None, None)
     if dispositivo == "gpu" and not capacidad.get("foto_gpu_disponible"):
         raise SesionNoDisponible(capacidad.get("motivo_foto_gpu") or "Cycles no encontró una GPU en este equipo.")
     n_foto = len(estado.get("fotos") or []) + 1
     op = {"tipo": operacion, "estado": "en_cola", "fotograma": fotograma, "dispositivo": dispositivo,
           "ancho": ancho, "alto": alto, "muestras": MUESTRAS_FOTO if operacion == "foto" else MUESTRAS_VISTA,
           "resolucion": resolucion if operacion == "foto" else None, "cpu_hilos": hilos,
+          **({"cpu_hilos_ajustados_desde": ajustado_desde} if ajustado_desde is not None else {}),
           "nombre": (f"foto_{n_foto:02d}_{_sufijo(estado)}" if operacion == "foto"
                      else f"vista_{fotograma:04d}_{_sufijo(estado)}"),
           "pedido_s": time.time()}
@@ -386,7 +390,7 @@ def _entregar(root: Path, estado: dict[str, Any], op: dict[str, Any], acta: dict
     ajustes = acta.get("render_ajustes") or {}
     fuente = estado.get("fuente") or {}
     creado = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-    procedencia = {
+    procedencia = procedencia_publica.sanear_procedencia_publica({
         "schema": "moldesign.molcy.foto/1", "moldesign": APP_VERSION, "creado": creado,
         "molcy": {"motor_commit": cfg.get("motor_commit"), "motor_licencia": cfg.get("motor_licencia"),
                   "blender": ajustes.get("blender")},
@@ -400,11 +404,12 @@ def _entregar(root: Path, estado: dict[str, Any], op: dict[str, Any], acta: dict
         "png_del_motor_sha256": acta["png"]["sha256"],
         "escena_sha256": estado["escena_fotos"]["sha256"],
         "ajustes": estado.get("ajustes"), "ajustes_sha256": estado.get("ajustes_sha256"),
-    }
+    })
     receptor = fuente.get("target_name") or estado["pdb_id"]
+    blender_etiqueta = procedencia_publica.sanear_texto_publico(str(ajustes.get("blender") or ""))
     textos = {
         "Title": f"{receptor} · {estado['pdb_id']} · Molcy",
-        "Software": f"MolDesign {APP_VERSION} · Molcy {str(cfg.get('motor_commit') or '')[:7]} · Blender {ajustes.get('blender') or ''}".strip(),
+        "Software": f"MolDesign {APP_VERSION} · Molcy {str(cfg.get('motor_commit') or '')[:7]} · Blender {blender_etiqueta}".strip(),
         "Source": "MolDesign · Molcy (Cycles)",
         "Description": (f"Escena {estado['escena']} de {estado['pdb_id']}, fotograma {op['fotograma']}"
                         + (f", corrida {fuente['task_id']}" if fuente.get("task_id") else "")

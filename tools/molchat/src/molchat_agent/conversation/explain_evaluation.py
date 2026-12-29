@@ -51,17 +51,29 @@ def _text(value: Any, limit: int) -> str | None:
 
 def _condition(result: dict[str, Any]) -> dict[str, Any]:
     protocol = result.get("docking_protocol") if isinstance(result.get("docking_protocol"), dict) else {}
+    prov = protocol.get("execution_provenance") if isinstance(protocol.get("execution_provenance"), dict) else {}
+    catalogo = result.get("catalogo") if isinstance(result.get("catalogo"), dict) else {}
     condition: dict[str, Any] = {}
-    if (engine := _text(protocol.get("engine"), 40)):
+    engine = _text(result.get("engine_efectivo") or prov.get("engine") or protocol.get("engine"), 40)
+    if engine:
         condition["engine"] = engine
     if (version := _text(result.get("vina_version"), 40)):
         condition["vina_version"] = version
-    for key in ("exhaustiveness", "num_poses"):
-        if type(protocol.get(key)) is int:
-            condition[key] = protocol[key]
+    exh = result.get("exhaustiveness_efectiva") if type(result.get("exhaustiveness_efectiva")) is int else protocol.get("exhaustiveness")
+    if type(exh) is int:
+        condition["exhaustiveness"] = exh
+    nposes = result.get("num_poses_solicitadas") if type(result.get("num_poses_solicitadas")) is int else protocol.get("num_poses")
+    if type(nposes) is int:
+        condition["num_poses"] = nposes
     seed = result.get("vina_random_seed") if type(result.get("vina_random_seed")) is int else protocol.get("seed")
     if type(seed) is int:
         condition["seed"] = seed
+    for box_key in ("grid_center", "grid_size"):
+        box_val = protocol.get(box_key) or prov.get(box_key)
+        if isinstance(box_val, list) and len(box_val) == 3 and all(_number(v) is not None for v in box_val):
+            condition[box_key] = [round(float(v), 3) for v in box_val]
+    if isinstance(catalogo.get("difiere_en"), list) and catalogo["difiere_en"]:
+        condition["seal_differs_in"] = [str(item)[:60] for item in catalogo["difiere_en"][:8]]
     if (name := _text(result.get("target_name"), 120)):
         condition["receptor"] = name
     return condition
@@ -74,7 +86,36 @@ def _calibration(result: dict[str, Any]) -> dict[str, Any]:
     entry: dict[str, Any] = {"level": cal["nivel"].strip()[:40], "summary": _text(cal.get("resumen"), 300),
                              "warning": _text(cal.get("advertencia"), 600), "reason": _text(cal.get("motivo"), 300),
                              "backing": None}
+    catalogo = result.get("catalogo") if isinstance(result.get("catalogo"), dict) else None
+    protocol = result.get("docking_protocol") if isinstance(result.get("docking_protocol"), dict) else {}
+    prov = protocol.get("execution_provenance") if isinstance(protocol.get("execution_provenance"), dict) else {}
+    run_sha = _text(prov.get("receptor_sha256"), 128)
     backing = cal.get("respaldo")
+    valid_shas: set[str] = set()
+    if isinstance(backing, dict):
+        for sha_key in ("receptor_sha256", "receptor_sha256_lf"):
+            sha_val = _text(backing.get(sha_key), 128)
+            if sha_val:
+                valid_shas.add(sha_val)
+        sha_list = backing.get("receptor_sha256_validos")
+        if isinstance(sha_list, list):
+            for sha_item in sha_list:
+                sha_val = _text(sha_item, 128)
+                if sha_val:
+                    valid_shas.add(sha_val)
+    seal_mismatch = (
+        (catalogo is not None and catalogo.get("aplica_a_esta_corrida") is False and catalogo.get("seccion") == "verificado")
+        or (bool(run_sha) and bool(valid_shas) and run_sha not in valid_shas)
+    )
+    if seal_mismatch:
+        entry["applies_to_this_run"] = False
+        mismatch_note = (
+            "El receptor es Verificado, pero esta corrida usó otro receptor preparado o parámetros distintos: "
+            "la calibración no describe esta corrida."
+        )
+        entry["warning"] = f"{entry['warning']} {mismatch_note}".strip() if entry.get("warning") else mismatch_note
+    elif entry["level"] == "calibrado":
+        entry["applies_to_this_run"] = True
     if isinstance(backing, dict) and _number(backing.get("rho")) is not None:
         interval = backing.get("ic95")
         low, high = (interval if isinstance(interval, list) and len(interval) == 2 else (None, None))
@@ -117,6 +158,64 @@ def _protocol(result: dict[str, Any]) -> dict[str, Any] | None:
             "differences": [_text(item, 60) for item in differences[:5] if _text(item, 60)] if isinstance(differences, list) else []}
 
 
+def _posebusters_summary(result: dict[str, Any]) -> dict[str, Any] | None:
+    """Extract PoseBusters / physical validation from `structural_evidence` (1.0.4) or legacy fields."""
+    se = result.get("structural_evidence")
+    if isinstance(se, dict):
+        stage = _text(se.get("stage_status") or se.get("status") or se.get("estado"), 40)
+        engine = _text(se.get("validation_engine") or se.get("engine"), 80)
+        poses = se.get("poses") if isinstance(se.get("poses"), list) else []
+        poses_eval = se.get("poses_evaluated") if type(se.get("poses_evaluated")) is int else (len(poses) if poses else None)
+        poses_prod = se.get("poses_produced") if type(se.get("poses_produced")) is int else None
+        status_poses = [p for p in poses if isinstance(p, dict) and isinstance(p.get("status"), str) and p["status"].strip()]
+        passed_poses = sum(1 for p in status_poses if p["status"].strip().lower() in {"passed", "pass", "ok", "pasa"})
+        failed_poses = sum(1 for p in status_poses if p["status"].strip().lower() in {"failed", "fail", "falla"})
+        top1_pose = next(
+            (p for p in poses if isinstance(p, dict) and (p.get("rank") == 1 or p.get("pose_rank") == 1)),
+            poses[0] if poses and isinstance(poses[0], dict) else None,
+        )
+        top1_checks = None
+        if isinstance(top1_pose, dict):
+            checks = top1_pose.get("checks")
+            if isinstance(checks, dict) and checks:
+                ok_c = sum(
+                    1 for v in checks.values()
+                    if v is True or (isinstance(v, str) and v.strip().lower() in {"pasa", "passed", "pass", "ok"})
+                )
+                top1_checks = f"{ok_c}/{len(checks)}"
+            elif isinstance(checks, list) and checks:
+                ok_c = sum(
+                    1 for c in checks
+                    if isinstance(c, dict) and (
+                        c.get("passed") is True
+                        or str(c.get("estado") or c.get("status") or "").strip().lower() in {"pasa", "passed", "pass", "ok"}
+                    )
+                )
+                top1_checks = f"{ok_c}/{len(checks)}"
+        if stage or engine or poses_eval is not None:
+            summary: dict[str, Any] = {}
+            if stage:
+                summary["status"] = stage
+            if engine:
+                summary["engine"] = engine
+            if poses_eval is not None:
+                summary["poses_evaluated"] = poses_eval
+            if poses_prod is not None:
+                summary["poses_produced"] = poses_prod
+            if status_poses:
+                summary["poses_passed"] = passed_poses
+                summary["poses_failed"] = failed_poses
+            if top1_checks:
+                summary["top1_checks"] = top1_checks
+            return summary
+    pb = result.get("posebusters") or result.get("physical_validation")
+    if isinstance(pb, dict):
+        pb_status = _text(pb.get("status") or pb.get("estado") or pb.get("overall_status"), 40)
+        if pb_status:
+            return {"status": pb_status}
+    return None
+
+
 def build_evaluation_facts(task_id: str, job: dict[str, Any]) -> dict[str, Any]:
     """The explainable facts of one job, from an allowlist; see the module docstring."""
     out: dict[str, Any] = {"status": "ok", "task_id": task_id, "task_status": job["status"],
@@ -147,6 +246,24 @@ def build_evaluation_facts(task_id: str, job: dict[str, Any]) -> dict[str, Any]:
     out["protocol"] = _protocol(result)
     if out["protocol"] is None:
         absent.append("protocolo")
+    protocol_raw = result.get("docking_protocol") if isinstance(result.get("docking_protocol"), dict) else {}
+    prov_raw = protocol_raw.get("execution_provenance") if isinstance(protocol_raw.get("execution_provenance"), dict) else {}
+    provenance_hashes: dict[str, str] = {}
+    for src_key, out_key in (
+        ("receptor_sha256", "receptor_sha256"),
+        ("poses_sha256", "poses_sha256"),
+        ("ligand_pdbqt_sha256", "ligand_pdbqt_sha256"),
+    ):
+        val = _text(prov_raw.get(src_key), 128) or _text(result.get(src_key), 128)
+        if val:
+            provenance_hashes[out_key] = val
+    if provenance_hashes:
+        out["provenance_hashes"] = provenance_hashes
+    pb_info = _posebusters_summary(result)
+    if pb_info:
+        out["posebusters"] = pb_info
+        if pb_info.get("status"):
+            out["posebusters_status"] = pb_info["status"]
     out["absent"] = absent
     out["reading_rules"] = list(_READING_RULES)
     return out
@@ -161,7 +278,10 @@ def declared_limits(facts: dict[str, Any]) -> str:
     calibration = facts.get("calibration") or {}
     if calibration.get("level") is None:
         return "Calibración del receptor: MolDesign no la declara en esta corrida; ausente no significa calibrado."
-    parts = [f"Calibración declarada por MolDesign: {calibration.get('summary') or calibration['level']}."]
+    if calibration.get("applies_to_this_run") is False:
+        parts = ["Calibración declarada por MolDesign: el receptor figura como calibrado, pero NO aplica a esta corrida (receptor preparado o parámetros distintos)."]
+    else:
+        parts = [f"Calibración declarada por MolDesign: {calibration.get('summary') or calibration['level']}."]
     if calibration.get("warning"):
         parts.append(calibration["warning"])
     return " ".join(parts)
@@ -179,6 +299,8 @@ def evidence_values(facts: dict[str, Any]) -> dict[str, str]:
                 values[label] = str(affinity["condition"][key])
     calibration = facts.get("calibration") or {}
     values["calibración"] = str(calibration.get("level") or "no declarada")
+    if calibration.get("applies_to_this_run") is not None:
+        values["aplica a esta corrida"] = "sí" if calibration["applies_to_this_run"] else "no"
     backing = calibration.get("backing")
     if isinstance(backing, dict):
         values["ρ de Spearman"] = str(backing["spearman_rho"])
@@ -186,6 +308,25 @@ def evidence_values(facts: dict[str, Any]) -> dict[str, str]:
             values["IC 95 %"] = f"{backing['ci95'][0]} a {backing['ci95'][1]}"
         if backing.get("n") is not None:
             values["n"] = str(backing["n"])
+    pb = facts.get("posebusters")
+    if isinstance(pb, dict) and pb.get("status"):
+        parts = [str(pb["status"])]
+        if pb.get("engine"):
+            parts.append(str(pb["engine"]))
+        if pb.get("poses_evaluated") is not None and pb.get("poses_passed") is not None:
+            parts.append(f"{pb['poses_passed']}/{pb['poses_evaluated']} poses")
+        elif pb.get("poses_evaluated") is not None:
+            parts.append(f"{pb['poses_evaluated']} poses")
+        if pb.get("top1_checks"):
+            parts.append(f"top-1 {pb['top1_checks']}")
+        values["PoseBusters"] = " · ".join(parts)
+    elif isinstance(facts.get("posebusters_status"), str):
+        values["PoseBusters"] = facts["posebusters_status"]
+    hashes = facts.get("provenance_hashes")
+    if isinstance(hashes, dict):
+        for hkey in ("receptor_sha256", "poses_sha256"):
+            if hashes.get(hkey):
+                values[hkey] = str(hashes[hkey])
     warnings = facts.get("warnings")
     values["avisos científicos"] = str(warnings["count"]) if isinstance(warnings, dict) else "no declarados"
     protocol = facts.get("protocol")

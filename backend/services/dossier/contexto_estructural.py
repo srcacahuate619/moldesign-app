@@ -98,6 +98,8 @@ class ContextoEstructural:
     poses_medidas: int = 0
     #: (cadena, número, inserción) → Å al ligando de cada cadena lateral truncada.
     truncadas: dict[tuple[str, str, str], float] = field(default_factory=dict)
+    #: La misma truncada → rangos de las poses guardadas a ≤ UMBRAL_RESIDUO_A del residuo.
+    truncadas_poses: dict[tuple[str, str, str], list[int]] = field(default_factory=dict)
     #: cadena → residuos de proteína fuera del receptor a ≤ UMBRAL_ESPECIE_A del ligando.
     excluidas: dict[str, int] | None = None
     #: [(«A:131», entrada, plantilla, Å)] de His, y de estados no estándar, a ≤ UMBRAL_RESIDUO_A.
@@ -171,7 +173,14 @@ class _Atomo:
 
     @property
     def polar(self) -> bool:
-        """N u O: lo que puede dar o aceptar un puente de hidrógeno. Sin columna, por el nombre."""
+        """N u O: lo que puede dar o aceptar un puente de hidrógeno. Sin columna, por el nombre.
+
+        Excluye iones metálicos monoatómicos del PDB cuyo símbolo empieza por N u O (p. ej. NA=sodio,
+        NI=níquel, OS=osmio) sin afectar los tipos AutoDock NA/OA en proteínas o ligandos orgánicos.
+        """
+        elem = self.elemento.upper()
+        if elem and elem in METALES_PDB and self.residuo.upper() in METALES_PDB:
+            return False
         return (self.elemento or self.nombre)[:1] in ("N", "O")
 
     @property
@@ -759,9 +768,14 @@ def _medir(eval_result: Any, pdb_id: str | None) -> ContextoEstructural:
     for truncada in prep.get("truncated_sidechains") or []:
         clave = (str(truncada.get("chain")), str(truncada.get("residue_number")),
                  str(truncada.get("insertion_code") or ""))
-        distancia = _al_ligando(por_residuo.get((*clave, str(truncada.get("name"))), []))
+        atomos_truncada = por_residuo.get((*clave, str(truncada.get("name"))), [])
+        distancia = _al_ligando(atomos_truncada)
         if distancia is not None:
             contexto.truncadas[clave] = distancia
+            coords_truncada = [a.xyz for a in atomos_truncada]
+            contexto.truncadas_poses[clave] = sorted(
+                rango for rango, pose_k in poses.items()
+                if (d := _distancia(coords_truncada, [[a.xyz for a in pose_k]])) is not None and d <= UMBRAL_RESIDUO_A)
 
     # Conformaciones alternativas de las cadenas del receptor cerca del ligando,
     # con la regla de `preparer._filter_pdb_content`: la de mayor ocupación (A si empatan).

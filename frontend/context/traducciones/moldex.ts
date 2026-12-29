@@ -34,8 +34,8 @@ export const moldex: ModuloDeTraduccion = {
       "El motor local está listo, pero Moldex no pudo leer la biblioteca. Revisa el detalle y vuelve a intentarlo.",
     mx_motor_no_disponible:
       "El motor local todavía no está listo. Revisa su estado y vuelve a intentarlo.",
-    mx_error_bioteca: "Error al cargar la bioteca:",
-    mx_error_bioteca_sin_detalle: "Error al cargar la bioteca.",
+    mx_error_bioteca: "Error al cargar la biblioteca:",
+    mx_error_bioteca_sin_detalle: "Error al cargar la biblioteca.",
     mx_descarga_fallida: "No se pudo completar la descarga.",
     mx_sin_resultados: "No se encontraron moléculas con esos filtros.",
     mx_donde_guarda: "¿Dónde se guarda esto?",
@@ -73,10 +73,11 @@ export const moldex: ModuloDeTraduccion = {
     mx_paso_disena_d: "con el Ketcher Editor",
     mx_paso_acopla: "Acopla",
     mx_paso_guarda: "Guarda",
-    mx_paso_guarda_d: "salva en tu bioteca",
+    mx_paso_guarda_d: "salva en tu biblioteca",
 
     // ── Orden de la lista ─────────────────────────────────────────
     mx_orden_recientes: "🕒 RECIENTES",
+    mx_orden_afinidad: "AFINIDAD VINA (MEJOR)",
     mx_orden_indice_mayor: "ÍNDICE HISTÓRICO MAYOR",
     mx_orden_indice_menor: "ÍNDICE HISTÓRICO MENOR",
     mx_indice_compuesto: "ÍNDICE COMPUESTO HEREDADO",
@@ -110,12 +111,12 @@ export const moldex: ModuloDeTraduccion = {
     mx_llevame_a_ella: "acabo de guardar, llévame a ella",
 
     // ── Vistas y acciones de Moldex ───────────────────────────────
-    mx_sincronizando_bioteca: "Sincronizando bioteca",
-    mx_bioteca_en_espera: "Bioteca en espera",
+    mx_sincronizando_bioteca: "Sincronizando biblioteca",
+    mx_bioteca_en_espera: "Biblioteca en espera",
     mx_paso_acopla_d: "con Vina; modelos de demostración con peso 0",
     mx_paso_acopla_vina_d: "con AutoDock Vina",
-    mx_subtitulo_bioteca: "Bioteca",
-    mx_tab_bioteca: "Ver bioteca",
+    mx_subtitulo_bioteca: "Biblioteca",
+    mx_tab_bioteca: "Ver biblioteca",
     mx_filter_all: "Todos",
     mx_alcance_registro: "El registro de devnet guarda un memo con el hash del SMILES, el score redondeado, el PDB, la fecha y la wallet. No acredita la integridad del informe, del receptor ni de las poses, no identifica la revisión del documento, no demuestra que la pose sea válida ni que la conclusión científica sea correcta, y no sustituye evidencia experimental.",
     mx_tab_estructura_3d: "Ver estructura 3D",
@@ -196,6 +197,7 @@ export const moldex: ModuloDeTraduccion = {
     mx_paso_guarda_d: "keep it in your library",
 
     mx_orden_recientes: "🕒 MOST RECENT",
+    mx_orden_afinidad: "VINA AFFINITY (BEST)",
     mx_orden_indice_mayor: "HIGHEST HISTORICAL INDEX",
     mx_orden_indice_menor: "LOWEST HISTORICAL INDEX",
     mx_indice_compuesto: "LEGACY COMPOSITE INDEX",

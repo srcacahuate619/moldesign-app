@@ -387,7 +387,7 @@ export function ProSarTab({
           </span>
         </div>
         <span className="text-sm font-sans uppercase tracking-wider text-[var(--text-secondary)] border border-[var(--border)] rounded px-2 py-0.5">
-          {loading ? t("auto_11febafc08d5") : t("pr_frontend_093", { v0: analogosReales.length })}
+          {loading ? t("auto_11febafc08d5") : analogosReales.length === 1 ? t("pr_frontend_093_uno") : t("pr_frontend_093", { v0: analogosReales.length })}
         </span>
       </div>
 

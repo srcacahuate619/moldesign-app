@@ -6,7 +6,7 @@
   "licencia_texto": "LICENSE",
   "fuente": {
     "proyecto": "moldesign-molchat",
-    "commit": "99af10fda345524e8106607fd9912ddc3ede614e",
+    "commit": "c2691b55b8e28dec9005222811c571963d8993c0",
     "rama": "publicar/molchat-1.0.4",
     "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
   },
@@ -74,8 +74,8 @@
       "sha256": "38fba2bc53836dc7af4f1bdf1f804e71be1fd151b45d4064dd58f54ed9dab247"
     },
     "src/molchat_agent/conversation/analog_tools.py": {
-      "bytes": 8875,
-      "sha256": "86d9d6cc4ea34a50f5d59452df62649445165ab1dc1b23ea3026a5a88dad4da1"
+      "bytes": 9492,
+      "sha256": "abc9e2a43ba1644b472888ad9fc469ccfc4ce66a6be0cc075a641de5b91d3b29"
     },
     "src/molchat_agent/conversation/case_selection.py": {
       "bytes": 2051,
@@ -98,36 +98,36 @@
       "sha256": "8b68295974c04fb0c38b0b763d480aaf1edbaeaced1184bedd00cae9b8ddcbd2"
     },
     "src/molchat_agent/conversation/evidence.py": {
-      "bytes": 11240,
-      "sha256": "198b65bd1a56c65d4031b64ad409570522f3ce1f368fb9efa624ef35ff5441f7"
+      "bytes": 13537,
+      "sha256": "b9a8e7ec61246e2fd57717e81e6a1281d27d9dd8c95208d6b8b9719ffe842d26"
     },
     "src/molchat_agent/conversation/explain_evaluation.py": {
-      "bytes": 11290,
-      "sha256": "ce80cd1b3b26e2b5c1728524b78f3a22782f6eb53c6a4ef20a5fcb674a657f54"
+      "bytes": 19178,
+      "sha256": "fec582c568958d2fe24d9fe6a5e89e1270672b88e7261739a0857be0ec9f07a1"
     },
     "src/molchat_agent/conversation/external_science.py": {
       "bytes": 17237,
       "sha256": "6f2912a6b4bd882bc01fa5366ea833faa2096e93d34bf762e7d36e2f19ee223c"
     },
     "src/molchat_agent/conversation/harness_tools.py": {
-      "bytes": 20962,
-      "sha256": "463a5cf81931bf9ef06d4a666088458e39d3a3f242568436b80c27c6decc1a95"
+      "bytes": 23476,
+      "sha256": "12f9b785e6b21a802554f532ff3eb37654c790ebd39c5d909839631a9d356348"
     },
     "src/molchat_agent/conversation/intents.py": {
-      "bytes": 16316,
-      "sha256": "a7ecff1c7831fe9cec6d73763fab1062d6e338a51f2f2aa17f7402fbec88400d"
+      "bytes": 19160,
+      "sha256": "89abec799b03d0a89f0299f213bb1249fbda70ef02bc022423d2c05baee1a500"
     },
     "src/molchat_agent/conversation/lab_tools.py": {
-      "bytes": 33520,
-      "sha256": "28366c87c910989aee233dbcc39e641dcee2f9676deab7b5848a40d5730ab1a1"
+      "bytes": 44677,
+      "sha256": "ca5a874ddd8f11b39cf650bf1a5c82b88ad5f6c3658be3849c2f903095084585"
     },
     "src/molchat_agent/conversation/memory.py": {
       "bytes": 22163,
       "sha256": "88eed20e45e1fd92fa9c8f30bc9d143565fae45f2ef2f7aea325a0e8212bd254"
     },
     "src/molchat_agent/conversation/product_actions.py": {
-      "bytes": 51686,
-      "sha256": "e683c2b19d5f55edb52f90dc54b508746e7d9a7861fde0c1609cb6fd7bf7cc30"
+      "bytes": 75699,
+      "sha256": "741fdf8d21fe4006cb6e2691a4e81539aadad7acb35af12d9a31101a84a369a5"
     },
     "src/molchat_agent/conversation/prompts.py": {
       "bytes": 687,
@@ -150,8 +150,8 @@
       "sha256": "a8bd30512ddf1deda707c02d4e139ac22f2c8afd9a5bb87deb9701950d8c7ff2"
     },
     "src/molchat_agent/conversation/tools.py": {
-      "bytes": 7768,
-      "sha256": "f7051dcbf1e6525bd1969817f217192096dc0c6284a222db5428f4e65469885c"
+      "bytes": 9072,
+      "sha256": "b6c2b9660b049a769497795aee512248180f1154ecea4e1b11738801b1eecf52"
     },
     "src/molchat_agent/executor.py": {
       "bytes": 25000,
@@ -194,44 +194,44 @@
       "sha256": "e903aa39dcb3a5ae33c8cb35e97d974104b04d278dc7c4bbaae3b026a6ea3a8f"
     },
     "src/molchat_agent/providers/alojado.py": {
-      "bytes": 3038,
-      "sha256": "914d8265190c2dbd523f38ac172950b7487ef5e6d66bfa08e0dfcd9d92495749"
+      "bytes": 3245,
+      "sha256": "3cd0c494addddbba98cf7e8868a90495fe777cdfbc70fc1207bd04354c31948f"
     },
     "src/molchat_agent/providers/base.py": {
-      "bytes": 10864,
-      "sha256": "fa5dd556a08b3104a2c78759c9f40d11ff68ad7f71d7b19bbdf3842c2a5d1886"
+      "bytes": 12946,
+      "sha256": "7f7132b454e8f088420ddc9a6cd4c06f8fa5a27c8cfcf9d42a9f751015a3c6f0"
     },
     "src/molchat_agent/providers/catalogo.json": {
-      "bytes": 4568,
-      "sha256": "0958f26c9ae9ec5275aa8954647c6139c6ea790aa46269e00db44538397ebf18"
+      "bytes": 5199,
+      "sha256": "ab9418cd64984a3f20c00a364c1dd27d8a132919b9480ecf797410f896a114e6"
     },
     "src/molchat_agent/providers/catalogo.py": {
       "bytes": 3242,
       "sha256": "18e6e0d8378a08277a3ab31db4ef161d1db480e8117aed89b25e1d6c1f1a4b63"
     },
     "src/molchat_agent/providers/claude.py": {
-      "bytes": 8142,
-      "sha256": "07bbfe2be42dfdc738ce34a7916bc75c368515810d01d546ca54792ac6d05eea"
+      "bytes": 8275,
+      "sha256": "998c39b5fe92933751a039eaa8ce69d69167c7fdcf48a84733de7157b2faae6e"
     },
     "src/molchat_agent/providers/fake.py": {
       "bytes": 3122,
       "sha256": "44df0f254ba4aa8f932cbd7e652efae8f9898aff17f68b3b17aebec0331b9230"
     },
     "src/molchat_agent/providers/gemini.py": {
-      "bytes": 9325,
-      "sha256": "428a02d6edda0bc9d7d4b9a2c66f9c745b13f953087ce8e1dd59ad41e1c729f4"
+      "bytes": 9458,
+      "sha256": "9c5de0fe393862f21d467290787c59a6e9156c8bd48753ec85ccabb8c57c11f2"
     },
     "src/molchat_agent/providers/local_http.py": {
-      "bytes": 15993,
-      "sha256": "85b371b346b20f2a5ce017d4e729942e0153f6aee73673648fb1d58bc29895d6"
+      "bytes": 16206,
+      "sha256": "d6258eb5e4d2f0cf69fc64e126b6d41b165bd6040a8c7c63c5e84aefd3ad63ab"
     },
     "src/molchat_agent/providers/meta.py": {
-      "bytes": 9857,
-      "sha256": "7b63a044c54455926de7128b797a6ae08987ba403c971a4c1fa2eba203f1936b"
+      "bytes": 9915,
+      "sha256": "e1f7c57cb6143f344d5b84924731930dbf99bb694ecdcf0c79d0cc66c845c732"
     },
     "src/molchat_agent/providers/openai_compatible.py": {
-      "bytes": 13764,
-      "sha256": "9993ba78fb416b5b2027591712136519ba79ec62a798083e5f8199c9ff5eea59"
+      "bytes": 13897,
+      "sha256": "73c09279ff17a0bb6abf2dc9adc4969f3f4f8afe52de9c1e03a0bd4c197572ef"
     },
     "src/molchat_agent/providers/registry.py": {
       "bytes": 20869,
@@ -254,8 +254,8 @@
       "sha256": "d563103f2a3506b6b0d2c549d37ca9aa02a66373795108964ed47902038e4ebf"
     },
     "src/molchat_agent/server/app.py": {
-      "bytes": 142293,
-      "sha256": "596c14b44761fa86cc690daf79ea62ed4627a64cf0caa7be0f7d39397e035c59"
+      "bytes": 157796,
+      "sha256": "78d3e195f32ff68f50b5c68490678fca2c75d5040841304bdf0e550e9df11d83"
     },
     "src/molchat_agent/server/auth.py": {
       "bytes": 5062,
@@ -342,28 +342,28 @@
       "sha256": "e9516b28379c18d8850d52b187fb507c88a73094ba9779bc21df6e91b114bc97"
     },
     "src/molchat_agent/workflows/notebook.py": {
-      "bytes": 52143,
-      "sha256": "cb4b16a7a5c09046a313507eda3b7542dc2997f235be862d6b1f470e652cf1f3"
+      "bytes": 53176,
+      "sha256": "19fa4144a32078c1b624d6ce9dbd26ea7541e6dc3797cdc8eaa75dcc91e9eec2"
     },
     "src/molchat_agent/workflows/run_record.py": {
       "bytes": 7368,
       "sha256": "bb540d4d896488cde628427061ecb660eb732fa3fd5d2849dfb774f306db55fd"
     },
     "src/molchat_agent/workflows/service.py": {
-      "bytes": 30404,
-      "sha256": "a4d80069fbf74e01c4c949aa20887835aa172bcd9dd9b25f100747912cb8979c"
+      "bytes": 30452,
+      "sha256": "aad7f36b8fe09f9ee833baa1ed06a2a1ebd6755322be45c75246724ecf7483aa"
     },
     "src/molchat_agent/workflows/tool.py": {
-      "bytes": 7079,
-      "sha256": "af633af8020011f5d1bba34a23e0cf0ed2f37e68082decc5a589c1f02a4f43b3"
+      "bytes": 7227,
+      "sha256": "d823be5223d0bdd1d6b01a5d481c6f6eec44b2e15caf760c355b7731340a4837"
     },
-    "ui/dist/assets/index-B70syDwy.js": {
-      "bytes": 364176,
-      "sha256": "5bd5241ea460f825e90822e98c2306c2930ce13d0c189648f9eee6cdc4bc3137"
+    "ui/dist/assets/index-DnVPexhO.js": {
+      "bytes": 381747,
+      "sha256": "869819b4fd01b9fc9fc83194b6980b355fadc71528224a1ebd84f1babc063ee9"
     },
-    "ui/dist/assets/index-uZjOh1Ar.css": {
-      "bytes": 29058,
-      "sha256": "9440dc2c30e23738776cd0d20454f32555bd93d0fca9b973821f94640e06c878"
+    "ui/dist/assets/index-KaZ-gnxN.css": {
+      "bytes": 32504,
+      "sha256": "1bce3620c4177b6d716ad031e23af514ef770636dd81e6f2ee4cedab985a90a2"
     },
     "ui/dist/assets/sse-OCYvckpI.js": {
       "bytes": 319,
@@ -371,8 +371,8 @@
     },
     "ui/dist/index.html": {
       "bytes": 392,
-      "sha256": "51ebb5c7f84159a9aad08361bef7c1acfa7793baa857b27ffee930a49b8e710a"
+      "sha256": "1ba12b9a22075882529c76993fc2d595c8d9670e53390566299aa477924f62f6"
     }
   },
-  "sha256_conjunto": "b6ab21d449cd5d4d3b3444b2fa9e07dffc0714e2226a23ba4a3e28739a4c686d"
+  "sha256_conjunto": "c09c727ddf85ddb679ac72556629a606a17b607a974439e558d70ec3b872e76a"
 }

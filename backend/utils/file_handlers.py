@@ -176,6 +176,7 @@ async def search_rcsb_by_name(
     query: str,
     max_results: int = 10,
     min_resolution: float | None = None,
+    user_id: str | None = None,
 ) -> list[dict]:
     """
     Buscar estructuras en RCSB PDB por nombre de proteína usando RCSB Search API v2.
@@ -184,6 +185,7 @@ async def search_rcsb_by_name(
         query: Nombre de la proteína (ej: "EGFR", "5-HT1A", "CDK4")
         max_results: Máximo de resultados a retornar
         min_resolution: Resolución mínima en Å (default None = sin filtro)
+        user_id: Cuenta autenticada para consentimiento de red por destino.
 
     Returns:
         Lista de dicts con: pdb_id, title, method, resolution, organism, ligands
@@ -191,8 +193,8 @@ async def search_rcsb_by_name(
     import httpx
 
     search_url = "https://search.rcsb.org/rcsbsearch/v2/query"
-    from services.red import exigir_permiso
-    exigir_permiso(search_url, None)
+    from services.red import SalidaNoAutorizada, exigir_permiso
+    exigir_permiso(search_url, user_id)
 
     search_payload = {
         "query": {
@@ -229,8 +231,10 @@ async def search_rcsb_by_name(
     log.info("searching_rcsb_by_name", query=query, url=search_url)
 
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
             resp = await client.post(search_url, json=search_payload)
+            if resp.is_redirect or 300 <= resp.status_code < 400:
+                raise ValueError("Redirección HTTP rechazada por política de red.")
             resp.raise_for_status()
             data = resp.json()
 
@@ -240,7 +244,7 @@ async def search_rcsb_by_name(
         # Fetch details for each result
         results = []
         for pdb_id in result_ids:
-            detail = await _fetch_rcsb_entry_detail(pdb_id)
+            detail = await _fetch_rcsb_entry_detail(pdb_id, user_id=user_id)
             if detail:
                 results.append(detail)
 
@@ -250,12 +254,14 @@ async def search_rcsb_by_name(
 
         return results
 
+    except (SalidaNoAutorizada, ValueError):
+        raise
     except Exception as e:
         log.error("rcsb_search_failed", query=query, error=str(e))
         return []
 
 
-async def _fetch_rcsb_entry_detail(pdb_id: str) -> dict | None:
+async def _fetch_rcsb_entry_detail(pdb_id: str, user_id: str | None = None) -> dict | None:
     """Fetch detailed metadata for a PDB entry from RCSB Data API."""
     import httpx
 
@@ -264,11 +270,13 @@ async def _fetch_rcsb_entry_detail(pdb_id: str) -> dict | None:
     if not is_rcsb_pdb_id(pdb_id):
         raise ValueError("PDB ID inválido")
     detail_url = f"https://data.rcsb.org/rest/v1/core/entry/{pdb_id}"
-    from services.red import exigir_permiso
-    exigir_permiso(detail_url, None)
+    from services.red import SalidaNoAutorizada, exigir_permiso
+    exigir_permiso(detail_url, user_id)
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             resp = await client.get(detail_url)
+            if resp.is_redirect or 300 <= resp.status_code < 400:
+                raise ValueError("Redirección HTTP rechazada por política de red.")
             if resp.status_code != 200:
                 return None
             data = resp.json()
@@ -298,12 +306,17 @@ async def _fetch_rcsb_entry_detail(pdb_id: str) -> dict | None:
             "organism": organism,
         }
 
+    except (SalidaNoAutorizada, ValueError):
+        raise
     except Exception as e:
         log.warning("rcsb_entry_detail_failed", pdb_id=pdb_id, error=str(e))
         return None
 
 
 # ── Descarga desde RCSB PDB ───────────────────────────────────────────────────
+
+MAX_RCSB_DOWNLOAD_BYTES = 31 * 1024 * 1024  # 31 MiB streaming cap (R6)
+
 
 async def download_pdb_from_rcsb(pdb_id: str, user_id: str | None = None) -> str:
     """
@@ -332,17 +345,31 @@ async def download_pdb_from_rcsb(pdb_id: str, user_id: str | None = None) -> str
             log.info("pdb_from_local_cache", pdb_id=pdb_id)
             return content
 
-    # 2. Descarga desde RCSB
+    # 2. Descarga desde RCSB (sin redirecciones 302 y con tope de 31 MiB en streaming, R6)
     url = f"https://files.rcsb.org/download/{pdb_id}.pdb"
-    from services.red import exigir_permiso
+    from services.red import SalidaNoAutorizada, exigir_permiso
     exigir_permiso(url, user_id)
     log.info("descargando estructura PDB desde RCSB", pdb_id=pdb_id, url=url)
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.get(url)
-            response.raise_for_status()
-        content = response.text
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=False) as client:
+            async with client.stream("GET", url) as response:
+                if response.is_redirect or 300 <= response.status_code < 400:
+                    raise ValueError("Redirección HTTP rechazada por política de red.")
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                if content_length and content_length.isdigit() and int(content_length) > MAX_RCSB_DOWNLOAD_BYTES:
+                    raise ValueError("El archivo PDB excede el tope de 31 MiB.")
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes(8192):
+                    total += len(chunk)
+                    if total > MAX_RCSB_DOWNLOAD_BYTES:
+                        raise ValueError("El archivo PDB excede el tope de 31 MiB.")
+                    chunks.append(chunk)
+        content = b"".join(chunks).decode("utf-8", errors="replace")
+    except (SalidaNoAutorizada, ValueError):
+        raise
     except Exception as e:
         raise RuntimeError(
             f"No se pudo obtener la estructura PDB '{pdb_id}'. "
@@ -365,7 +392,7 @@ async def download_pdb_from_rcsb(pdb_id: str, user_id: str | None = None) -> str
     return content
 
 
-async def fetch_target_cofactors_from_rcsb(pdb_id: str) -> list[str]:
+async def fetch_target_cofactors_from_rcsb(pdb_id: str, user_id: str | None = None) -> list[str]:
     """
     Descarga la metadata oficial de RCSB PDB para descubrir cofactores orgánicos y metales
     esenciales de una proteína. Devuelve una lista de los IDs (3 letras) de todos los 
@@ -376,8 +403,8 @@ async def fetch_target_cofactors_from_rcsb(pdb_id: str) -> list[str]:
     if not is_rcsb_pdb_id(pdb_id):
         raise ValueError("PDB ID inválido")
     url = f"https://data.rcsb.org/rest/v1/core/entry/{pdb_id}"
-    from services.red import exigir_permiso
-    exigir_permiso(url, None)
+    from services.red import SalidaNoAutorizada, exigir_permiso
+    exigir_permiso(url, user_id)
     log.info("buscando cofactores en RCSB PDB", pdb_id=pdb_id, url=url)
 
     cofactors = set()
@@ -385,21 +412,33 @@ async def fetch_target_cofactors_from_rcsb(pdb_id: str) -> list[str]:
     # Excluir explícitamente cristalográficos, azúcares y solventes comunes
     skip_res = {"HOH", "WAT", "DOD", "SO4", "PO4", "PEG", "EDO", "ACT", "GOL", "DMS", "CL", "BR", "IOD"}
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    import json as _json
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
         try:
-            response = await client.get(url)
-            if response.status_code == 200:
-                data = response.json()
-                nonpolymers = data.get("nonpolymer_entities", [])
-                for entity in nonpolymers:
-                    comp = entity.get("nonpolymer_comp", {})
-                    comp_id = comp.get("chem_comp_id", "").upper()
+            async with client.stream("GET", url) as response:
+                if response.is_redirect or 300 <= response.status_code < 400:
+                    raise ValueError("Redirección HTTP rechazada por política de red.")
+                if response.status_code == 200:
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes(8192):
+                        total += len(chunk)
+                        if total > MAX_RCSB_DOWNLOAD_BYTES:
+                            raise ValueError("La respuesta de RCSB excede el tope de 31 MiB.")
+                        chunks.append(chunk)
+                    data = _json.loads(b"".join(chunks).decode("utf-8"))
+                    nonpolymers = data.get("nonpolymer_entities", [])
+                    for entity in nonpolymers:
+                        comp = entity.get("nonpolymer_comp", {})
+                        comp_id = comp.get("chem_comp_id", "").upper()
 
-                    if not comp_id or comp_id in skip_res:
-                        continue
+                        if not comp_id or comp_id in skip_res:
+                            continue
 
-                    # Añadir a la lista de cofactores permitidos
-                    cofactors.add(comp_id)
+                        # Añadir a la lista de cofactores permitidos
+                        cofactors.add(comp_id)
+        except (SalidaNoAutorizada, ValueError):
+            raise
 
             return list(cofactors)
         except Exception as e:

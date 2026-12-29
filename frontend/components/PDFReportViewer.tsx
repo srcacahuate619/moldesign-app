@@ -14,6 +14,7 @@ import {
   PDF_ZOOM_MIN,
   type PdfViewMode,
 } from "../lib/pdfViewerUrl";
+import { iframePdfPareceVacio, soportaVisorPdfEmbebido } from "../lib/pdfPreviewSupport";
 import { Download, Maximize, Minimize2, FileText, Loader2, ShieldCheck, AlertCircle, ZoomIn, ZoomOut } from "lucide-react";
 import { CertificationModal, type CertificationSuccess } from "./CertificationModal";
 
@@ -42,6 +43,11 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
   const fullscreen = nativeFullscreen || fallbackFullscreen;
   const [pdfViewMode, setPdfViewMode] = useState<PdfViewMode>("fitH");
   const [pdfZoom, setPdfZoom] = useState<number>(100);
+  const [pdfFallback, setPdfFallback] = useState<boolean>(() => !soportaVisorPdfEmbebido());
+
+  useEffect(() => {
+    setPdfFallback(!soportaVisorPdfEmbebido());
+  }, [blobUrl]);
 
   useEffect(() => {
     const syncFullscreen = () => {
@@ -216,7 +222,7 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
           </div>
           
           <div className="flex flex-wrap items-center gap-2">
-            {fullscreen && (
+            {fullscreen && !pdfFallback && (
               <div
                 role="group"
                 aria-label={t("pn_pdf_zoom_controls")}
@@ -297,7 +303,7 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
         {/* El aviso ocupa su altura real antes del PDF, incluso si el texto envuelve. */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg-secondary)]">
           {!isCertified && (
-            <div className="shrink-0 bg-[var(--status-warning-bg)] border-b border-[var(--status-warning-text)] px-4 py-2 flex items-center justify-between backdrop-blur-md">
+            <div className="shrink-0 bg-[var(--status-warning-bg)] border-b border-[var(--status-warning-text)] px-4 py-2 flex items-center justify-between">
               <div className="flex items-center gap-2 text-[var(--status-warning-text)] text-sm font-medium">
                 <AlertCircle className="w-4 h-4" />
                 <span>{t("pn_dossier_sin_registro")}</span>
@@ -317,12 +323,51 @@ export function PDFReportViewer({ moleculeId, taskId, isCertified, onCertify, is
           
           <div className="relative min-h-0 flex-1">
             {blobUrl && iframeMounted && (
-              <iframe
-                key={buildPdfIframeKey(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
-                src={buildPdfIframeSrc(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
-                className="absolute inset-0 h-full w-full border-none bg-transparent"
-                title={t("pn_dossier_vista_previa")}
-              />
+              pdfFallback ? (
+                <div
+                  role="region"
+                  aria-label={t("ca_pdf_sin_visor_titulo")}
+                  data-pdf-fallback
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center"
+                >
+                  <FileText className="h-10 w-10 text-[var(--accent-strong)]" aria-hidden="true" />
+                  <div className="font-bold text-[var(--text)]">{t("ca_pdf_sin_visor_titulo")}</div>
+                  <p className="max-w-md text-sm leading-relaxed text-[var(--text-secondary)]">
+                    {t("ca_pdf_sin_visor_texto")}
+                  </p>
+                  <p className="font-mono text-xs text-[var(--text-muted)]">
+                    {t(isCertified ? "pn_pdf_recibo_name" : "pn_pdf_corrida_name", { id: moleculeId.split('-')[0].toUpperCase() })}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => downloadCertificate(moleculeId, "general", taskId)}
+                      className="flex h-10 cursor-pointer items-center gap-2 rounded bg-[var(--accent-fill)] px-4 font-sans text-sm font-semibold text-[var(--text-on-accent)] transition-colors hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      {t("z_descargar_pdf")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPdfFallback(false)}
+                      className="flex h-10 cursor-pointer items-center gap-2 rounded border border-[var(--border)] px-3 font-sans text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)]"
+                    >
+                      {t("ca_pdf_intentar_embebido")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <iframe
+                  key={buildPdfIframeKey(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
+                  src={buildPdfIframeSrc(blobUrl, { fullscreen, mode: pdfViewMode, zoom: pdfZoom })}
+                  onError={() => setPdfFallback(true)}
+                  onLoad={(ev) => {
+                    if (iframePdfPareceVacio(ev.currentTarget)) setPdfFallback(true);
+                  }}
+                  className="absolute inset-0 h-full w-full border-none bg-transparent"
+                  title={t("pn_dossier_vista_previa")}
+                />
+              )
             )}
           </div>
         </div>

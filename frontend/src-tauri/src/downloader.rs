@@ -159,12 +159,42 @@ pub fn get_resource_dir(app: AppHandle) -> Result<String, String> {
 /// fija esa correspondencia: si alguien cambia un destino del manifiesto o una
 /// ruta de búsqueda del backend, falla en vez de descubrirse con una descarga
 /// de 8,4 GB que no sirve.
+fn is_dir_writable(dir: &Path) -> bool {
+    if !dir.is_dir() {
+        return false;
+    }
+    let probe = dir.join(format!(".moldesign-write-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn select_model_root(
+    packaged: bool,
+    resource_dir: Option<PathBuf>,
+    persistent_dir: Option<PathBuf>,
+    resource_writable: bool,
+) -> Option<PathBuf> {
+    if packaged || !resource_writable {
+        return persistent_dir.or(resource_dir);
+    }
+    resource_dir.or(persistent_dir)
+}
+
 fn model_root(app: &AppHandle) -> Result<PathBuf, String> {
-    let candidate = if crate::is_packaged_app() {
-        crate::persistent_data_dir(app)
-    } else {
-        app.path().resource_dir().ok()
-    };
+    let packaged = crate::is_packaged_app();
+    let resource_dir = app.path().resource_dir().ok();
+    let persistent_dir = crate::persistent_data_dir(app);
+    let resource_writable = resource_dir.as_deref().is_some_and(is_dir_writable);
+    let candidate = select_model_root(packaged, resource_dir, persistent_dir, resource_writable);
     let Some(root) = candidate else {
         return Err("No se puede resolver el directorio de descargas".into());
     };
@@ -842,5 +872,23 @@ mod tests {
         assert!(validate_download_url("https://cdn-lfs.huggingface.co/peso.bin").is_ok());
         assert!(validate_download_url("http://huggingface.co/peso.bin").is_err());
         assert!(validate_download_url("https://example.com/peso.bin").is_err());
+    }
+
+    #[test]
+    fn model_root_usa_directorio_persistente_si_resource_dir_es_solo_lectura() {
+        let res = PathBuf::from("/usr/lib/MolDesign");
+        let home = PathBuf::from("/home/user/MolDesign");
+        assert_eq!(
+            select_model_root(false, Some(res.clone()), Some(home.clone()), false),
+            Some(home.clone())
+        );
+        assert_eq!(
+            select_model_root(true, Some(res.clone()), Some(home.clone()), true),
+            Some(home.clone())
+        );
+        assert_eq!(
+            select_model_root(false, Some(res.clone()), Some(home), true),
+            Some(res)
+        );
     }
 }

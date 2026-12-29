@@ -97,7 +97,7 @@ export const paginas: ModuloDeTraduccion = {
     pg_hist_protocolo_d: "Preparación del receptor o protocolo distintos de los actuales: revisa esas condiciones antes de comparar afinidades.",
     pg_hist_error_conexion: "Error de conexión: no se pudo establecer contacto con el motor local de MolDesign. Revisa su estado en la aplicación y vuelve a intentarlo.",
     pg_hist_descargar_recibo: "Descargar recibo de integridad PDF",
-    pg_hist_acceso_bloqueado: "Acceso Bloqueado",
+    pg_hist_acceso_bloqueado: "Historial de tu cuenta",
     pg_hist_ritual_inicia: "Inicia",
     pg_hist_ritual_conecta: "Conecta",
     pg_hist_ritual_solana: "wallet Solana opcional",
@@ -144,10 +144,10 @@ export const paginas: ModuloDeTraduccion = {
     pg_mx_cargando: "cargando moléculas · modo molecular",
     pg_mx_reintentar: "Reintentar conexión",
     pg_mx_vacio:
-      "Aún no hay evaluaciones guardadas en tu bioteca. Cada entrada conserva una "
+      "Aún no hay evaluaciones guardadas en tu biblioteca. Cada entrada conserva una "
       + "evaluación, sus resultados observados y, cuando existe, un recibo de "
       + "integridad.",
-    pg_mx_cero_guardadas: "0 moléculas guardadas · bioteca local",
+    pg_mx_cero_guardadas: "0 moléculas guardadas · biblioteca local",
     pg_mx_contexto_target: "CONTEXTO DEL TARGET",
     pg_mx_auditoria: "AUDITORÍA CIENTÍFICA",
     pg_mx_sin_advertencias:
@@ -215,8 +215,15 @@ export const paginas: ModuloDeTraduccion = {
     pg_nav_moldex: "Moldex",
     pg_nav_historial: "HISTORIAL",
     pg_nav_usuario_escritorio: "Usuario de escritorio",
+    pg_nav_sesion_local: "Sesión local",
     pg_nav_salir: "SALIR",
     pg_nav_entrar: "ENTRAR",
+    pg_login_seguir_sin_cuenta: "Seguir sin iniciar sesión",
+    pg_eval_sin_sesion_titulo: "Sesión local disponible sin iniciar sesión",
+    pg_eval_sin_sesion_desc: "Puedes empezar a evaluar en sesión local o entrar con tu cuenta para mantener tus evaluaciones separadas de las de otros compañeros.",
+    pg_eval_continuar_local: "Continuar en sesión local",
+    pg_traspaso_ir_evaluacion: "Abrir Evaluación",
+    pg_traspaso_ver_moldex: "Ver en Moldex",
 
     // ── Inicio ────────────────────────────────────────────────────
     pg_inicio_iniciando_red_3d: "Iniciando Red 3D...",
@@ -338,7 +345,7 @@ export const paginas: ModuloDeTraduccion = {
     pg_hist_protocolo_d: "Receptor preparation or protocol differ from current ones: review these conditions before comparing affinities.",
     pg_hist_error_conexion: "Connection error: the local MolDesign engine could not be reached. Check its status in the application and try again.",
     pg_hist_descargar_recibo: "Download integrity receipt PDF",
-    pg_hist_acceso_bloqueado: "Access Blocked",
+    pg_hist_acceso_bloqueado: "Your account history",
     pg_hist_ritual_inicia: "Sign in",
     pg_hist_ritual_conecta: "Connect",
     pg_hist_ritual_solana: "optional Solana wallet",
@@ -451,8 +458,15 @@ export const paginas: ModuloDeTraduccion = {
     pg_nav_moldex: "Moldex",
     pg_nav_historial: "HISTORY",
     pg_nav_usuario_escritorio: "Desktop User",
+    pg_nav_sesion_local: "Local session",
     pg_nav_salir: "SIGN OUT",
     pg_nav_entrar: "SIGN IN",
+    pg_login_seguir_sin_cuenta: "Continue without signing in",
+    pg_eval_sin_sesion_titulo: "Local session available without signing in",
+    pg_eval_sin_sesion_desc: "You can start evaluating in a local session or sign in with your account to keep your evaluations separate from colleagues.",
+    pg_eval_continuar_local: "Continue in local session",
+    pg_traspaso_ir_evaluacion: "Open Evaluation",
+    pg_traspaso_ver_moldex: "View in Moldex",
 
     // ── Inicio ────────────────────────────────────────────────────
     pg_inicio_iniciando_red_3d: "Starting 3D Network...",

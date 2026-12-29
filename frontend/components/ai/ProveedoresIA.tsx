@@ -9,11 +9,13 @@
 // caracteres, y el campo se vacía al guardar.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Cpu, Globe, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, Cpu, FolderOpen, Globe, Play, Power, RefreshCw, Search, ShieldCheck, Square } from "lucide-react";
 
 import { useLanguage } from "@/context/LanguageContext";
 import { getAuthHeaders } from "@/lib/api";
 import { fetchBackend } from "@/lib/backendFetch";
+import { anonimizarRutaUsuario } from "@/lib/rutaVisible";
+import { invoke, isTauriAvailable } from "@/lib/tauri";
 
 export interface ProveedorIA {
   id: string;
@@ -30,7 +32,42 @@ export interface ProveedorIA {
   modelos_error?: string | null;
   clave: { configurada: boolean; pista: string } | null;
   autorizado: boolean | null;
+  habilitado?: boolean;
   activo: boolean;
+}
+
+export interface ModeloGgufLocal {
+  ruta: string;
+  nombre: string;
+  tamano_bytes: number;
+  carpeta: string;
+  origen: string;
+}
+
+export interface EstadoLocalMolChat {
+  llama_server: {
+    habilitado?: boolean;
+    binario_disponible: boolean;
+    ejecutando: boolean;
+    administrado: boolean;
+    puerto: number;
+    modelo_cargado: string | null;
+    modelo_ruta: string | null;
+    error: string | null;
+  };
+  ollama: {
+    habilitado?: boolean;
+    instalado: boolean;
+    ejecutando: boolean;
+    host: string;
+  };
+  modelos_gguf: ModeloGgufLocal[];
+}
+
+function formatearTamanoBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
 export interface EstadoProveedores {
@@ -59,6 +96,7 @@ async function mensajeDeRechazo(respuesta: Response, traducir: Traducir): Promis
   const detalle = cuerpo && typeof cuerpo === "object" ? cuerpo.detail : undefined;
   const motivo = detalle && typeof detalle === "object" ? String(detalle.motivo ?? "") : "";
   if (respuesta.status === 409 && motivo === "destino_cambiado") return traducir("ia_prov_error_destino");
+  if (respuesta.status === 409 && motivo === "proveedor_apagado") return traducir("ia_prov_error_apagado");
   if (respuesta.status === 403 && motivo === "modo_offline") return traducir("ia_prov_error_offline");
   if (respuesta.status === 422) return traducir("ia_prov_error_formato");
   if (respuesta.status === 409) return traducir("ia_prov_necesita_clave");
@@ -66,10 +104,11 @@ async function mensajeDeRechazo(respuesta: Response, traducir: Traducir): Promis
   return traducir("ia_prov_error_generico");
 }
 
-function formatearFecha(iso: string | null | undefined): string {
+function formatearFecha(iso: string | null | undefined, locale?: string): string {
   if (!iso) return "";
   try {
-    return new Date(iso).toLocaleString(undefined, {
+    const tag = locale === "en" ? "en-US" : "es-ES";
+    return new Date(iso).toLocaleString(tag, {
       month: "short",
       day: "numeric",
       hour: "2-digit",
@@ -81,12 +120,15 @@ function formatearFecha(iso: string | null | undefined): string {
 }
 
 export function ProveedoresIA() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const tRef = useRef(t);
   tRef.current = t;
   const traducir: Traducir = useCallback((clave, valores) => tRef.current(clave, valores), []);
   const [estado, setEstado] = useState<EstadoProveedores | null>(null);
+  const [estadoLocal, setEstadoLocal] = useState<EstadoLocalMolChat | null>(null);
+  const [localOcupado, setLocalOcupado] = useState(false);
   const [cargaError, setCargaError] = useState(false);
+  const [sinSesion, setSinSesion] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<FiltroProveedores>("todos");
   const [abiertoId, setAbiertoId] = useState<string | null>(null);
@@ -94,11 +136,23 @@ export function ProveedoresIA() {
   const autoSyncHecho = useRef(false);
 
   const cargar = useCallback(async (): Promise<EstadoProveedores | null> => {
+    const authHeaders = getAuthHeaders();
+    if (!authHeaders.Authorization) {
+      setSinSesion(true);
+      setCargaError(false);
+      return null;
+    }
     try {
-      const respuesta = await fetchBackend("/molchat-host/proveedores", { headers: getAuthHeaders() });
+      const respuesta = await fetchBackend("/molchat-host/proveedores", { headers: authHeaders });
+      if (respuesta.status === 401) {
+        setSinSesion(true);
+        setCargaError(false);
+        return null;
+      }
       if (!respuesta.ok) throw new Error(String(respuesta.status));
       const datos = (await respuesta.json()) as EstadoProveedores;
       setEstado(datos);
+      setSinSesion(false);
       setCargaError(false);
       return datos;
     } catch {
@@ -153,13 +207,126 @@ export function ProveedoresIA() {
     [cargar, traducir],
   );
 
+  const cargarLocal = useCallback(async (escanear = false): Promise<void> => {
+    const authHeaders = getAuthHeaders();
+    if (!authHeaders.Authorization) return;
+    try {
+      const ruta = escanear ? "/molchat-host/local/buscar" : "/molchat-host/local/estado";
+      const respuesta = await fetchBackend(ruta, {
+        method: escanear ? "POST" : "GET",
+        headers: authHeaders,
+      });
+      if (!respuesta.ok) return;
+      const datos = (await respuesta.json()) as Partial<EstadoLocalMolChat>;
+      if (datos && datos.llama_server && datos.ollama && Array.isArray(datos.modelos_gguf)) {
+        setEstadoLocal(datos as EstadoLocalMolChat);
+      }
+    } catch {
+      /* En pruebas o instalaciones antiguas el endpoint local puede no existir */
+    }
+  }, []);
+
+  const iniciarLlamaLocal = useCallback(
+    async (rutaModelo: string) => {
+      setLocalOcupado(true);
+      setAviso(null);
+      try {
+        const respuesta = await fetchBackend("/molchat-host/local/llama-server/iniciar", {
+          method: "POST",
+          headers: { ...CABECERAS_JSON, ...getAuthHeaders() },
+          body: JSON.stringify({ ruta_modelo: rutaModelo, activar: true }),
+        });
+        if (!respuesta.ok) {
+          const cuerpo = await respuesta.json().catch(() => ({}));
+          const detalle = cuerpo && typeof cuerpo === "object" ? cuerpo.detail : null;
+          setAviso(typeof detalle === "string" && detalle ? detalle : traducir("ia_prov_error_generico"));
+          return;
+        }
+        const datos = (await respuesta.json()) as EstadoLocalMolChat;
+        setEstadoLocal(datos);
+        await cargar();
+      } catch {
+        setAviso(traducir("ia_prov_error_generico"));
+      } finally {
+        setLocalOcupado(false);
+      }
+    },
+    [cargar, traducir],
+  );
+
+  const detenerLlamaLocal = useCallback(async () => {
+    setLocalOcupado(true);
+    setAviso(null);
+    try {
+      const respuesta = await fetchBackend("/molchat-host/local/llama-server/detener", {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      if (respuesta.ok) {
+        setEstadoLocal((await respuesta.json()) as EstadoLocalMolChat);
+      }
+      await cargar();
+    } catch {
+      setAviso(traducir("ia_prov_error_generico"));
+    } finally {
+      setLocalOcupado(false);
+    }
+  }, [cargar, traducir]);
+
+  const buscarGgufLocal = useCallback(async () => {
+    setLocalOcupado(true);
+    try {
+      await cargarLocal(true);
+    } finally {
+      setLocalOcupado(false);
+    }
+  }, [cargarLocal]);
+
+  const toggleLocalHabilitado = useCallback(
+    async (proveedorId: string, habilitado: boolean) => {
+      setLocalOcupado(true);
+      setAviso(null);
+      try {
+        const respuesta = await fetchBackend(
+          `/molchat-host/local/${encodeURIComponent(proveedorId)}/habilitado`,
+          {
+            method: "PUT",
+            headers: { ...CABECERAS_JSON, ...getAuthHeaders() },
+            body: JSON.stringify({ habilitado }),
+          },
+        );
+        if (!respuesta.ok) {
+          setAviso(await mensajeDeRechazo(respuesta, traducir));
+          return;
+        }
+        const datos = (await respuesta.json()) as Partial<EstadoLocalMolChat>;
+        if (datos && datos.llama_server && datos.ollama && Array.isArray(datos.modelos_gguf)) {
+          setEstadoLocal(datos as EstadoLocalMolChat);
+        }
+        await cargar();
+      } catch {
+        setAviso(traducir("ia_prov_error_generico"));
+      } finally {
+        setLocalOcupado(false);
+      }
+    },
+    [cargar, traducir],
+  );
+
   useEffect(() => {
     let vivo = true;
     void cargar().then((datos) => {
-      if (!vivo || !datos?.disponible || autoSyncHecho.current) return;
-      // Si hay algún proveedor autorizado o local sin caché o con caché vencida (>6 h), sincronizamos en segundo plano.
+      if (!vivo || !datos?.disponible) return;
+      void cargarLocal(false);
+      if (autoSyncHecho.current) return;
+      // Solo sincronizamos en segundo plano proveedores remotos autorizados o un proveedor local
+      // que esté encendido y activo; así no se sondean puertos locales ni se muestran errores
+      // innecesarios cuando la persona usa un modelo en línea.
       const necesita = datos.proveedores.some(
-        (p) => (!p.remoto || (p.clave?.configurada && p.autorizado)) && cacheModelosVencida(p.modelos_actualizado_en),
+        (p) =>
+          (p.remoto
+            ? Boolean(p.clave?.configurada && p.autorizado)
+            : p.habilitado !== false && p.activo) && cacheModelosVencida(p.modelos_actualizado_en),
       );
       if (necesita) {
         autoSyncHecho.current = true;
@@ -169,7 +336,7 @@ export function ProveedoresIA() {
     return () => {
       vivo = false;
     };
-  }, [cargar, sincronizarTodos]);
+  }, [cargar, cargarLocal, sincronizarTodos]);
 
   const operar = async (ruta: string, metodo: string, cuerpo?: unknown, exito?: string) => {
     setAviso(null);
@@ -185,6 +352,9 @@ export function ProveedoresIA() {
       }
       if (exito) setAviso(exito);
       await cargar();
+      if (ruta === "/molchat-host/proveedores/activo") {
+        void cargarLocal(false);
+      }
       return true;
     } catch {
       setAviso(traducir("ia_prov_error_generico"));
@@ -201,6 +371,13 @@ export function ProveedoresIA() {
     };
   }, [estado]);
 
+  if (sinSesion) {
+    return (
+      <p role="status" className="p-4 text-sm text-[var(--text-secondary)]">
+        {traducir("ia_prov_requiere_sesion")}
+      </p>
+    );
+  }
   if (cargaError) {
     return (
       <p role="alert" className="p-4 text-sm text-[var(--text-secondary)]">
@@ -360,7 +537,14 @@ export function ProveedoresIA() {
                 sincronizando={sincronizando === proveedor.id || sincronizando === "todos"}
                 onSincronizar={() => void sincronizarUno(proveedor.id)}
                 traducir={traducir}
+                locale={locale}
                 operar={operar}
+                estadoLocal={estadoLocal}
+                localOcupado={localOcupado}
+                onBuscarGguf={() => void buscarGgufLocal()}
+                onIniciarGguf={(ruta) => void iniciarLlamaLocal(ruta)}
+                onDetenerLlama={() => void detenerLlamaLocal()}
+                onToggleLocal={(hab) => void toggleLocalHabilitado(proveedor.id, hab)}
               />
             ))}
           </ul>
@@ -384,6 +568,7 @@ export function ProveedoresIA() {
                 sincronizando={sincronizando === proveedor.id || sincronizando === "todos"}
                 onSincronizar={() => void sincronizarUno(proveedor.id)}
                 traducir={traducir}
+                locale={locale}
                 operar={operar}
               />
             ))}
@@ -402,6 +587,13 @@ interface FilaProps {
   onSincronizar: () => void;
   traducir: Traducir;
   operar: (ruta: string, metodo: string, cuerpo?: unknown, exito?: string) => Promise<boolean>;
+  estadoLocal?: EstadoLocalMolChat | null;
+  localOcupado?: boolean;
+  onBuscarGguf?: () => void;
+  onIniciarGguf?: (ruta: string) => void;
+  onDetenerLlama?: () => void;
+  onToggleLocal?: (habilitado: boolean) => void;
+  locale?: string;
 }
 
 function FilaProveedor({
@@ -411,13 +603,23 @@ function FilaProveedor({
   sincronizando,
   onSincronizar,
   traducir,
+  locale,
   operar,
+  estadoLocal,
+  localOcupado = false,
+  onBuscarGguf,
+  onIniciarGguf,
+  onDetenerLlama,
+  onToggleLocal,
 }: FilaProps) {
   const [clave, setClave] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [modoManual, setModoManual] = useState(false);
   const [modeloManual, setModeloManual] = useState(proveedor.modelo);
+  const [rutaGgufManual, setRutaGgufManual] = useState("");
+  const [mostrarRutaManual, setMostrarRutaManual] = useState(false);
   const [enCurso, setEnCurso] = useState(false);
+  const desktop = isTauriAvailable();
 
   useEffect(() => {
     setModeloManual(proveedor.modelo);
@@ -426,7 +628,20 @@ function FilaProveedor({
   const rutaClave = `/molchat-host/proveedores/${encodeURIComponent(proveedor.id)}/clave`;
   const rutaModelo = `/molchat-host/proveedores/${encodeURIComponent(proveedor.id)}/modelo`;
   const claveGuardada = proveedor.clave?.configurada === true;
-  const puedeUsarse = !proveedor.requiere_clave || (claveGuardada && proveedor.autorizado === true);
+  const esLocalControlable = !proveedor.remoto && (proveedor.id === "llama-server" || proveedor.id === "ollama");
+  const localHabilitado = !esLocalControlable
+    ? true
+    : proveedor.id === "llama-server"
+      ? (estadoLocal?.llama_server.habilitado ?? proveedor.habilitado) !== false
+      : (estadoLocal?.ollama.habilitado ?? proveedor.habilitado) !== false;
+  const localCorriendo =
+    proveedor.id === "llama-server"
+      ? Boolean(estadoLocal?.llama_server.ejecutando)
+      : proveedor.id === "ollama"
+        ? Boolean(estadoLocal?.ollama.ejecutando)
+        : false;
+  const puedeUsarse =
+    (!proveedor.requiere_clave && localHabilitado) || (claveGuardada && proveedor.autorizado === true);
   const idClave = `clave-${proveedor.id}`;
   const idModelo = `modelo-${proveedor.id}`;
 
@@ -478,40 +693,60 @@ function FilaProveedor({
     setEnCurso(false);
   };
 
-  const estadoPill = proveedor.activo
+  const estadoPill = !localHabilitado
     ? {
-        texto: traducir("ia_prov_activo"),
-        estilo: {
-          background: "color-mix(in srgb, var(--accent-fill) 20%, transparent)",
-          color: "var(--accent-strong)",
-        },
+        texto: traducir("ia_local_apagado"),
+        estilo: { background: "var(--bg)", color: "var(--text-dim)" },
       }
-    : !proveedor.remoto
+    : proveedor.activo
       ? {
-          texto:
-            descubiertos.length > 0
-              ? traducir("ia_prov_modelos_badge", { n: String(descubiertos.length) })
-              : traducir("ia_prov_local"),
-          estilo: { background: "var(--status-ok-bg)", color: "var(--status-ok-text)" },
+          texto: traducir("ia_prov_activo"),
+          estilo: {
+            background: "color-mix(in srgb, var(--accent-fill) 20%, transparent)",
+            color: "var(--accent-strong)",
+          },
         }
-      : claveGuardada && proveedor.autorizado
-        ? {
-            texto: traducir("ia_prov_listo_pista", { pista: proveedor.clave?.pista ?? "" }),
-            estilo: { background: "var(--status-ok-bg)", color: "var(--status-ok-text)" },
-          }
-        : {
-            texto: traducir("ia_prov_sin_clave"),
-            estilo: { background: "var(--bg)", color: "var(--text-dim)" },
-          };
+      : !proveedor.remoto
+        ? esLocalControlable && estadoLocal
+          ? localCorriendo
+            ? {
+                texto:
+                  descubiertos.length > 0
+                    ? traducir("ia_prov_modelos_badge", { n: String(descubiertos.length) })
+                    : traducir("ia_local_en_marcha"),
+                estilo: { background: "var(--status-ok-bg)", color: "var(--status-ok-text)" },
+              }
+            : {
+                texto: traducir("ia_local_detenido"),
+                estilo: { background: "var(--bg)", color: "var(--text-dim)" },
+              }
+          : {
+              texto:
+                descubiertos.length > 0
+                  ? traducir("ia_prov_modelos_badge", { n: String(descubiertos.length) })
+                  : traducir("ia_prov_local"),
+              estilo: { background: "var(--status-ok-bg)", color: "var(--status-ok-text)" },
+            }
+        : claveGuardada && proveedor.autorizado
+          ? {
+              texto: traducir("ia_prov_listo_pista", { pista: proveedor.clave?.pista ?? "" }),
+              estilo: { background: "var(--status-ok-bg)", color: "var(--status-ok-text)" },
+            }
+          : {
+              texto: traducir("ia_prov_sin_clave"),
+              estilo: { background: "var(--bg)", color: "var(--text-dim)" },
+            };
 
   return (
     <li
       className={`overflow-hidden rounded-xl border bg-[var(--bg-card)] transition-colors ${
-        proveedor.activo
-          ? "border-[color-mix(in_srgb,var(--accent-strong)_50%,transparent)]"
-          : abierto
-            ? "border-[var(--border-light)]"
-            : "border-[var(--border)]"
+        !localHabilitado
+          ? "border-[var(--border)] opacity-75"
+          : proveedor.activo
+            ? "border-[color-mix(in_srgb,var(--accent-strong)_50%,transparent)]"
+            : abierto
+              ? "border-[var(--border-light)]"
+              : "border-[var(--border)]"
       }`}
     >
       {/* Fila compacta (~54px cerrada) */}
@@ -539,7 +774,7 @@ function FilaProveedor({
           </div>
         </button>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           {!proveedor.activo && puedeUsarse && (
             <button
               type="button"
@@ -553,6 +788,39 @@ function FilaProveedor({
               className="button-primary cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-medium disabled:opacity-50"
             >
               {traducir("ia_prov_usar_corto")}
+            </button>
+          )}
+          {esLocalControlable && onToggleLocal && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={localHabilitado}
+              aria-label={
+                localHabilitado
+                  ? traducir("ia_local_apagar_aria", { nombre: proveedor.nombre })
+                  : traducir("ia_local_encender_aria", { nombre: proveedor.nombre })
+              }
+              title={localHabilitado ? traducir("ia_local_apagar") : traducir("ia_local_encender")}
+              disabled={localOcupado}
+              onClick={() => onToggleLocal(!localHabilitado)}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-strong)] disabled:opacity-50 ${
+                localHabilitado && localCorriendo
+                  ? "border-[color-mix(in_srgb,var(--status-ok-text)_40%,transparent)] bg-[var(--status-ok-bg)]"
+                  : localHabilitado
+                    ? "border-[var(--border-light)] bg-[var(--bg-secondary)]"
+                    : "border-[var(--border-light)] bg-[var(--bg)]"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-3.5 w-3.5 rounded-full transition-transform ${
+                  localHabilitado && localCorriendo
+                    ? "translate-x-4 bg-[var(--status-ok-text)]"
+                    : localHabilitado
+                      ? "translate-x-4 bg-[var(--text-secondary)]"
+                      : "translate-x-0.5 bg-[var(--text-dim)]"
+                }`}
+              />
             </button>
           )}
           <button
@@ -574,6 +842,30 @@ function FilaProveedor({
       {/* Panel desplegado: frontera de red, clave y selector automático de modelos */}
       {abierto && (
         <div className="space-y-3 border-t border-[var(--border)] bg-[var(--bg)] p-3">
+          {esLocalControlable && !localHabilitado ? (
+            <div className="space-y-2.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-3">
+              <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                {traducir("ia_local_apagado_aviso")}
+              </p>
+              {proveedor.id === "ollama" && estadoLocal?.ollama.instalado && (
+                <p className="text-[11px] leading-snug text-[var(--text-dim)]">
+                  {traducir("ia_local_ollama_apagado_externo")}
+                </p>
+              )}
+              {onToggleLocal && (
+                <button
+                  type="button"
+                  disabled={localOcupado}
+                  onClick={() => onToggleLocal(true)}
+                  className="button-primary inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+                >
+                  <Power size={12} aria-hidden="true" />
+                  <span>{traducir("ia_local_encender")}</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
           {/* Aviso de frontera de privacidad */}
           <div
             className="flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[11.5px] leading-snug"
@@ -662,6 +954,161 @@ function FilaProveedor({
             </form>
           )}
 
+          {/* Controles del motor local integrado (llama-server) y diagnóstico de Ollama */}
+          {proveedor.id === "llama-server" && estadoLocal && (
+            <div className="space-y-2 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-[var(--text)]">
+                  {traducir("ia_local_motor_titulo")}
+                </span>
+                <span
+                  className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                  style={{
+                    background: estadoLocal.llama_server.ejecutando ? "var(--status-ok-bg)" : "var(--bg)",
+                    color: estadoLocal.llama_server.ejecutando ? "var(--status-ok-text)" : "var(--text-dim)",
+                  }}
+                >
+                  {estadoLocal.llama_server.ejecutando
+                    ? estadoLocal.llama_server.modelo_cargado
+                      ? traducir("ia_local_motor_corriendo", { modelo: estadoLocal.llama_server.modelo_cargado })
+                      : traducir("ia_local_motor_corriendo_sin_nombre", { puerto: String(estadoLocal.llama_server.puerto) })
+                    : traducir("ia_local_motor_detenido")}
+                </span>
+              </div>
+
+              {!estadoLocal.llama_server.binario_disponible && (
+                <p className="rounded-md bg-[var(--status-error-bg)] px-2 py-1.5 text-[11px] text-[var(--status-error-text)]">
+                  {traducir("ia_local_motor_sin_binario")}
+                </p>
+              )}
+
+              {estadoLocal.llama_server.error && (
+                <p className="rounded-md bg-[var(--status-error-bg)] px-2 py-1.5 text-[11px] text-[var(--status-error-text)]">
+                  {estadoLocal.llama_server.error}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-1.5">
+                {onBuscarGguf && (
+                  <button
+                    type="button"
+                    disabled={localOcupado}
+                    onClick={onBuscarGguf}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--accent-strong)] disabled:opacity-50"
+                  >
+                    <Search size={12} aria-hidden="true" />
+                    <span>{localOcupado ? traducir("ia_local_buscando") : traducir("ia_local_buscar_gguf")}</span>
+                  </button>
+                )}
+                {desktop && onIniciarGguf && (
+                  <button
+                    type="button"
+                    disabled={localOcupado || !estadoLocal.llama_server.binario_disponible}
+                    onClick={() => {
+                      void invoke<string | null>("molchat_pick_gguf_model").then((picked) => {
+                        if (picked) onIniciarGguf(picked);
+                      });
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--accent-strong)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-strong)] hover:bg-[var(--bg-alt)] disabled:opacity-50"
+                  >
+                    <FolderOpen size={12} aria-hidden="true" />
+                    <span>{traducir("ia_local_elegir_gguf")}</span>
+                  </button>
+                )}
+                {estadoLocal.llama_server.ejecutando && estadoLocal.llama_server.administrado && onDetenerLlama && (
+                  <button
+                    type="button"
+                    disabled={localOcupado}
+                    onClick={onDetenerLlama}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text)] disabled:opacity-50"
+                  >
+                    <Square size={11} aria-hidden="true" />
+                    <span>{traducir("ia_local_detener")}</span>
+                  </button>
+                )}
+              </div>
+
+              {estadoLocal.modelos_gguf.length > 0 ? (
+                <ul className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
+                  {estadoLocal.modelos_gguf.map((m) => (
+                    <li
+                      key={m.ruta}
+                      className="flex items-center justify-between gap-2 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-mono text-[11px] text-[var(--text)]">{m.nombre}</p>
+                        <p
+                          className="truncate text-[10px] text-[var(--text-dim)]"
+                          title={anonimizarRutaUsuario(m.carpeta)}
+                        >
+                          {formatearTamanoBytes(m.tamano_bytes)} · {anonimizarRutaUsuario(m.carpeta)}
+                        </p>
+                      </div>
+                      {onIniciarGguf && (
+                        <button
+                          type="button"
+                          disabled={localOcupado || !estadoLocal.llama_server.binario_disponible}
+                          onClick={() => onIniciarGguf(m.ruta)}
+                          className="button-primary inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[10.5px] font-medium disabled:opacity-50"
+                        >
+                          <Play size={10} aria-hidden="true" />
+                          <span>{localOcupado ? traducir("ia_local_iniciando") : traducir("ia_local_usar_modelo")}</span>
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+                  {traducir("ia_local_sin_gguf")}
+                </p>
+              )}
+
+              {onIniciarGguf && (
+                <div>
+                  {!mostrarRutaManual ? (
+                    <button
+                      type="button"
+                      onClick={() => setMostrarRutaManual(true)}
+                      className="cursor-pointer text-[11px] text-[var(--text-dim)] underline-offset-2 hover:text-[var(--text-secondary)] hover:underline"
+                    >
+                      {traducir("ia_local_ruta_manual")}
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        value={rutaGgufManual}
+                        onChange={(e) => setRutaGgufManual(e.target.value)}
+                        placeholder={traducir("ia_local_ruta_placeholder")}
+                        className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 font-mono text-xs text-[var(--text)]"
+                      />
+                      <button
+                        type="button"
+                        disabled={!rutaGgufManual.trim() || localOcupado || !estadoLocal.llama_server.binario_disponible}
+                        onClick={() => onIniciarGguf(rutaGgufManual.trim())}
+                        className="cursor-pointer rounded-md border border-[var(--accent-strong)] px-2.5 py-1 text-xs text-[var(--accent-strong)] disabled:opacity-50"
+                      >
+                        {traducir("ia_local_iniciar")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {proveedor.id === "ollama" && estadoLocal && (
+            <p
+              className="rounded-md border border-[var(--border)] bg-[var(--bg-card)] px-2.5 py-1.5 text-[11px] text-[var(--text-secondary)]"
+            >
+              {estadoLocal.ollama.ejecutando
+                ? traducir("ia_local_ollama_activo", { host: estadoLocal.ollama.host })
+                : estadoLocal.ollama.instalado
+                  ? traducir("ia_local_ollama_detenido")
+                  : traducir("ia_local_ollama_no_instalado")}
+            </p>
+          )}
+
           {/* Selector automático de modelos (lista JSON cacheada) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -733,7 +1180,7 @@ function FilaProveedor({
                   <span>
                     {usandoRespaldo
                       ? traducir("ia_prov_modelos_respaldo")
-                      : `${traducir("ia_prov_modelos_cache")}${proveedor.modelos_actualizado_en ? ` · ${formatearFecha(proveedor.modelos_actualizado_en)}` : ""}`}
+                      : `${traducir("ia_prov_modelos_cache")}${proveedor.modelos_actualizado_en ? ` · ${formatearFecha(proveedor.modelos_actualizado_en, locale)}` : ""}`}
                   </span>
                   <span className="font-mono">
                     {traducir("ia_prov_modelos_cuenta", { n: String(listaModelos.length) })}
@@ -810,12 +1257,25 @@ function FilaProveedor({
                 {traducir("ia_prov_usar")}
               </button>
             )}
+            {esLocalControlable && onToggleLocal && (
+              <button
+                type="button"
+                disabled={localOcupado}
+                onClick={() => onToggleLocal(false)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--border-light)] hover:text-[var(--text)] disabled:opacity-50"
+              >
+                <Power size={12} aria-hidden="true" />
+                <span>{traducir("ia_local_apagar")}</span>
+              </button>
+            )}
             {!puedeUsarse && (
               <span className="text-[11px] text-[var(--text-dim)]">
                 {traducir("ia_prov_necesita_clave")}
               </span>
             )}
           </div>
+            </>
+          )}
         </div>
       )}
     </li>

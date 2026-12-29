@@ -228,6 +228,12 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
   // 409 vale para toda la evaluación, así que apaga la ampliación del panel
   // entero en vez de dejar que se repita contra cada anti-diana.
   const [ampliacionNoDisponible, setAmpliacionNoDisponible] = useState<string | null>(null);
+  const ampliacionAlertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ampliacionNoDisponible !== null) {
+      ampliacionAlertRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  }, [ampliacionNoDisponible]);
   // Por anti-diana: «se intentó reevaluar, falló, y se conserva lo anterior».
   const [avisoDeReevaluacion, setAvisoDeReevaluacion] = useState<Record<string, string>>({});
   // DOC 71, DEFECTOS B1 y B2 — LO QUE DE VERDAD LOS ARREGLA.
@@ -352,7 +358,8 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
   // en curso ni compite con el auto-poll.
   useEffect(() => {
     if (!moleculeId) return;
-    if (Object.keys(resultsMapRef.current).length > 0) return;
+    const yaHayResultados = Object.keys(resultsMapRef.current).length > 0;
+    if (yaHayResultados && !taskId) return;
     let cancelado = false;
     (async () => {
       try {
@@ -360,13 +367,21 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
           ? await getEvaluationResult(moleculeId, taskId)
           : await getEvaluationResult(moleculeId);
         if (cancelado) return;
-        if (!data) { setResultReadError(t("pr_sel_result_read_error")); return; }
-        if (taskId && data.task_id !== taskId) {
-          setResultReadError(t("pr_sel_result_identity_mismatch"));
-          setBgWaiting(false);
+        if (!data) {
+          if (!yaHayResultados) setResultReadError(t("pr_sel_result_read_error"));
           return;
         }
-        if (!Array.isArray(data.anti_target_results)) return;
+        if (taskId && data.task_id !== taskId) {
+          if (!yaHayResultados) {
+            setResultReadError(t("pr_sel_result_identity_mismatch"));
+            setBgWaiting(false);
+          }
+          return;
+        }
+        if (taskId && data.is_current_run === false) {
+          setAmpliacionNoDisponible(t("pr_sel_corrida_no_vigente"));
+        }
+        if (yaHayResultados || !Array.isArray(data.anti_target_results)) return;
         setResultReadError(null);
         const map: Record<string, any> = {};
         data.anti_target_results.forEach((t: any) => {
@@ -724,7 +739,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
       : colorDeMargen(deltaDeltaG);
 
   return (
-    <div className="space-y-4 font-sans text-sm sm:text-sm">
+    <div className="space-y-4 pb-20 font-sans text-sm sm:text-sm">
       {resultReadError && (
         <div role="alert" className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 text-base leading-6 text-[var(--status-warning-text)]">
           <p>{resultReadError}</p>
@@ -763,6 +778,7 @@ const ProSelectivitySession: React.FC<ProSelectivityPanelProps> = ({
           ya registrado se conserva y aquí se dice por qué no se puede ampliar. */}
       {ampliacionNoDisponible !== null && (
         <div
+          ref={ampliacionAlertRef}
           role="alert"
           className="rounded-xl border border-[var(--status-warning-text)] bg-[var(--status-warning-bg)] px-3 py-2 font-sans text-base leading-6 text-[var(--status-warning-text)]"
         >

@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth";
 import {
   ACTIVITY_DISMISS_EVENT,
   ACTIVITY_NOTIFICATION_EVENT,
+  dismissActivityNotification,
   emitActivityNotification,
   activityHref,
   listenForFileDownloads,
@@ -29,6 +30,9 @@ const MAX_ACTIVITY = 40;
 const BIENVENIDA_KEY = "moldesign_activity_bienvenida_modelos";
 /** La de Blender + Molecular Nodes va aparte: necesita el backend, y quien ya vio la de los modelos también debe verla una vez. */
 const BIENVENIDA_MOLCY_KEY = "moldesign_activity_bienvenida_molcy";
+/** Aviso no agresivo en la campana cuando se usa la sesión local invitada (sin cuenta personal). */
+const BIENVENIDA_CUENTA_KEY = "moldesign_activity_bienvenida_cuenta";
+const ID_AVISO_SESION_LOCAL = "general:sesion-local-sugerencia";
 /** Para qué sirve cada modelo, en la sugerencia de bienvenida. */
 const SUGERENCIA_POR_MODULO: Readonly<Record<string, string>> = {
   "llm-qwen15": "nt_sugerencia_qwen_msg",
@@ -90,7 +94,7 @@ function enVuelo(status: string | undefined): boolean {
 export function DownloadNotifications() {
   const { t } = useLanguage();
   const { manifest, models, progress, initialized, engine } = useDownload();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const userId = user?.user_id;
   const [open, setOpen] = useState(false);
   const [activity, setActivity] = useState<ActivityNotification[]>([]);
@@ -229,6 +233,28 @@ export function DownloadNotifications() {
     // `t` cambia con el idioma; la bienvenida no se repite por eso.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialized, userId, motorListo]);
+
+  // Sugerencia no agresiva en la campana cuando el investigador trabaja en la sesión local sin cuenta:
+  // explica que puede seguir así o iniciar sesión para separar sus evaluaciones en equipos compartidos.
+  // Se emite una vez por sesión invitada y se retira automáticamente al entrar en una cuenta personal.
+  useEffect(() => {
+    if (!initialized || !userId) return;
+    if (!isGuest) {
+      dismissActivityNotification(ID_AVISO_SESION_LOCAL);
+      return;
+    }
+    if (getUserItem(BIENVENIDA_CUENTA_KEY, userId)) return;
+    setUserItem(BIENVENIDA_CUENTA_KEY, new Date().toISOString(), userId);
+    emitActivityNotification({
+      id: ID_AVISO_SESION_LOCAL,
+      source: "general",
+      status: "info",
+      titleKey: "nt_sesion_local_titulo",
+      messageKey: "nt_sesion_local_msg",
+      progress: null,
+      href: "/login",
+    });
+  }, [initialized, userId, isGuest]);
 
   const unreadCount = activity.filter((item) => !item.read).length;
   const enCurso = activity.some((item) => item.status === "in_progress");

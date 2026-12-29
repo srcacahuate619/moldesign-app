@@ -233,11 +233,96 @@ export function visorSinContexto(visor: Visor3Dmol | null | undefined): boolean 
  * (`resize()` reconstruye el renderizador cuando el contenedor tiene tamaño) y, si sigue sin contexto, no se dibuja:
  * el que llama enseña que la vista se perdió y ofrece reabrirla.
  */
+/** Resultado memorizado de si `OffscreenCanvas` puede crear un contexto WebGL2. */
+let soporteOffscreenWebGL2: boolean | null = null;
+
+/**
+ * ¿Puede `OffscreenCanvas` crear un contexto WebGL2 en este motor web?
+ *
+ * En WebKitGTK 2.52.6 (`gir1.2-webkit2-4.1`), `typeof OffscreenCanvas !== "undefined"` es `true`
+ * y `<canvas>.getContext("webgl2")` funciona, pero `new OffscreenCanvas(1, 1).getContext("webgl2")`
+ * devuelve `null`. La build empaquetada de 3Dmol entra en esa rama, queda con `this._gl = null` y
+ * lanza en `setDefaultGLState()` (`this._gl.clearDepth(1)`). Comprobarlo una vez permite ocultarlo
+ * sólo durante `createViewer()` / `resize()` para que 3Dmol dibuje en el `<canvas>` directamente.
+ */
+export function soportaOffscreenWebGL2(): boolean {
+  if (soporteOffscreenWebGL2 !== null) return soporteOffscreenWebGL2;
+  if (typeof globalThis === "undefined") return false;
+  const Offscreen = (globalThis as { OffscreenCanvas?: new (w: number, h: number) => { getContext: (t: string) => unknown } }).OffscreenCanvas;
+  if (typeof Offscreen !== "function") {
+    soporteOffscreenWebGL2 = false;
+    return false;
+  }
+  try {
+    const lienzo = new Offscreen(1, 1);
+    const gl = lienzo.getContext("webgl2") as ContextoGL | null;
+    if (!gl) {
+      soporteOffscreenWebGL2 = false;
+      return false;
+    }
+    try {
+      gl.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+    } catch {
+      /* si no permite perderlo, igual ya sabemos que existe */
+    }
+    soporteOffscreenWebGL2 = true;
+    return true;
+  } catch {
+    soporteOffscreenWebGL2 = false;
+    return false;
+  }
+}
+
+/** Olvida el resultado memorizado de `soportaOffscreenWebGL2` (para pruebas). */
+export function reiniciarPruebaOffscreenWebGL2(): void {
+  soporteOffscreenWebGL2 = null;
+}
+
+function ejecutarSinOffscreenInvalido<T>(fn: () => T): T {
+  const globalObj = typeof globalThis !== "undefined" ? (globalThis as Record<string, unknown>) : null;
+  if (!globalObj || typeof globalObj.OffscreenCanvas === "undefined" || soportaOffscreenWebGL2()) {
+    return fn();
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(globalObj, "OffscreenCanvas");
+  const original = globalObj.OffscreenCanvas;
+  let ocultadoConDefine = false;
+  try {
+    if (!descriptor || descriptor.writable) {
+      globalObj.OffscreenCanvas = undefined;
+    } else if (descriptor.configurable) {
+      Object.defineProperty(globalObj, "OffscreenCanvas", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+      ocultadoConDefine = true;
+    }
+    return fn();
+  } finally {
+    if (ocultadoConDefine && descriptor) {
+      Object.defineProperty(globalObj, "OffscreenCanvas", descriptor);
+    } else if (!descriptor || descriptor.writable) {
+      globalObj.OffscreenCanvas = original;
+    }
+  }
+}
+
+/**
+ * Crea un visor 3Dmol evitando el `OffscreenCanvas` sin WebGL2 de WebKitGTK.
+ */
+export function crearVisor3D(
+  $3dmol: { createViewer: (el: HTMLElement, cfg: Record<string, unknown>) => any },
+  contenedor: HTMLElement,
+  opciones: Record<string, unknown>,
+): any {
+  return ejecutarSinOffscreenInvalido(() => $3dmol.createViewer(contenedor, opciones));
+}
+
 export function pintarVisor3D(visor: Visor3Dmol | null | undefined): boolean {
   if (!visor) return false;
   try {
     if (visorSinContexto(visor)) {
-      visor.resize?.();
+      ejecutarSinOffscreenInvalido(() => visor.resize?.());
       if (visorSinContexto(visor)) return false;
     }
     visor.render?.();

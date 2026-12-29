@@ -23,6 +23,8 @@ from .base import (
     ESPERA_REMOTA_S,
     HealthCheckResult,
     HealthStatus,
+    PLANNER_BINDING_GUIDANCE,
+    PlanContractError,
     ProviderConfig,
     ProviderError,
     ProviderInfo,
@@ -42,7 +44,7 @@ _PLANNER_SYSTEM = (
     "Eres un planificador de química computacional. Propón SOLO una secuencia "
     "de herramientas enumeradas en el catálogo. Nunca inventes IDs, SMILES, "
     "datos de receptores ni resultados. Devuelve el plan como JSON con la "
-    "estructura indicada."
+    "estructura indicada. " + PLANNER_BINDING_GUIDANCE
 )
 
 
@@ -167,6 +169,8 @@ class ClaudeProvider:
             allowed = [t["name"] for t in read_only_catalog(catalog)]
             return plan_from_content(content, goal, f"claude:{self.config.model}",
                                       allowed)
+        except PlanContractError:
+            raise
         except (httpx.RequestError, KeyError, IndexError, TypeError, ValueError) as exc:
             raise ProviderError("Claude no entregó un plan válido.") from exc
 

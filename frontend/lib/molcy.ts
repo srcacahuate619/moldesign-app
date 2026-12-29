@@ -2,7 +2,7 @@ import { FrontendError, frontendMessage } from "./frontendError";
 import { getApiUrl } from "./config";
 import { fetchBackend } from "./backendFetch";
 import { invoke } from "./tauri";
-import { getAuthHeaders, mensajeDelError, requestAuthenticatedJson } from "./api";
+import { getAuthHeaders, mensajeDelError, requestAuthenticatedJson, type AuthenticatedRequestInit } from "./api";
 import { beginFileDownload, handoffFileDownload, failFileDownload } from "./activityNotifications";
 
 /** Las escenas que Molcy sabe contar. Una desconocida invalida el listado entero (`validarMolcy`). */
@@ -29,12 +29,19 @@ export type BlenderEncontrado = {
   apto: boolean | null;
   tambien?: string[];
 };
+export type MolecularNodesEncontrado = {
+  ruta: string;
+  version: string | null;
+  origen: string;
+};
 export type MolcyRenderer = {
   disponible: boolean;
   motivo: string | null;
   motivo_codigo?: "falta_addon" | "addon_no_carga" | "cpu_no_disponible" | "falta_blender" | "blender_antiguo" | "motor_alterado";
   /** El VÍDEO: sólo con GPU (EEVEE) desde el 2026-10-08. */
   gpu_disponible?: boolean;
+  gpu_vendor?: string | null;
+  gpu_nombre?: string | null;
   gpu_memoria?: "automatica";
   motivo_gpu?: string | null;
   /** Las FOTOS: Cycles en CPU siempre (si el motor sabe tomarlas) y en GPU si Cycles rindió con una. */
@@ -43,6 +50,7 @@ export type MolcyRenderer = {
   foto_gpu_disponible?: boolean;
   foto_gpu_tipo?: string | null;
   foto_gpu_nombres?: string[];
+  motivo_foto_gpu_codigo?: string | null;
   motivo_foto_gpu?: string | null;
   cpu_hilos?: number;
   cpu_logicos?: number;
@@ -69,6 +77,8 @@ export type MolcyRenderer = {
   motor_licencia?: string | null;
   /** Los Blender hallados (instalador oficial, Steam, Tienda, gestores, ZIP…), el mejor primero. */
   blenders_encontrados?: BlenderEncontrado[];
+  /** Instalaciones existentes de Molecular Nodes halladas en perfiles locales o junto a Blender. */
+  molecular_nodes_encontrados?: MolecularNodesEncontrado[];
   espacio?: Record<string, { libre_bytes: number; necesario_bytes: number; disponible: boolean; motivo?: string }> | null;
   /** Espacio para una foto de cada resolución (720p…4k) en la carpeta de salida. */
   espacio_fotos?: Record<string, { libre_bytes: number; necesario_bytes: number; disponible: boolean; motivo?: string }> | null;
@@ -185,7 +195,7 @@ export const vistaMolcy = (id: string, req: MolcyVistaRequest) =>
 export const estimacionFotoMolcy = (req: { orientacion: MolcyOrientacion; resolucion: MolcyResolucion; dispositivo: "cpu" | "gpu"; cpu_hilos?: number },
   signal?: AbortSignal) => peticion<MolcyFotoEstimate>("/molcy/fotos/estimacion", { ...json(req), signal });
 
-async function peticion<T>(path: string, init?: RequestInit): Promise<T> {
+async function peticion<T>(path: string, init?: AuthenticatedRequestInit): Promise<T> {
   const value = await requestAuthenticatedJson<unknown>(path, init).catch(cause => {
     if (cause instanceof FrontendError) throw cause;
     const detail = mensajeDelError(cause).trim();
@@ -222,6 +232,8 @@ export const fijarSalidaMolcy = (salidaId: string | null) => peticion<MolcySalid
 });
 /** Abre el selector nativo; `null` si la persona lo cancela. */
 export const elegirCarpetaSalidaMolcy = () => invoke<MolcyCarpetaElegida | null>("molcy_pick_output_dir");
+export const elegirBinarioBlenderMolcy = () => invoke<string | null>("molcy_pick_blender_binary");
+export const elegirCarpetaMolecularNodesMolcy = () => invoke<string | null>("molcy_pick_molecular_nodes_dir");
 export const estadoAddonMolcy = () => peticion<MolcyAddon>("/molcy/addon");
 export const instalarAddonMolcy = () => peticion<MolcyAddon>("/molcy/addon", { method: "POST" });
 export const estadoMolcy = (id: string) => peticion<MolcyJob>(`/molcy/trabajos/${encodeURIComponent(id)}`);
@@ -333,7 +345,7 @@ export type MolcyInstallation = {
   reserva_bytes: number;
   recibidos_bytes?: number;
   instalado: boolean;
-  configuracion: { modo?: "administrado" | "existente"; blender?: string | null; motor?: string | null };
+  configuracion: { modo?: "administrado" | "existente"; blender?: string | null; motor?: string | null; extensions_dir?: string | null };
 };
 /** Lo que pesa Molecular Nodes, medido una vez con Blender 5.2 y Molecular Nodes 520.2.0 (ver `cy_addon_reason`). */
 export const MOLECULAR_NODES_MB_MEDIDOS = 133;
@@ -350,7 +362,8 @@ export const cancelarBlenderMolcy = () => peticion<MolcyInstallation>("/molcy/bl
 export const configurarMolcy = (config: MolcyInstallation["configuracion"]) => peticion<MolcyInstallation>("/molcy/configuracion", {
   method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config),
 });
-export const trabajosMolcy = () => peticion<{ trabajos: MolcyJob[] }>("/molcy/trabajos");
+export const trabajosMolcy = (opts?: { background?: boolean }) =>
+  peticion<{ trabajos: MolcyJob[] }>("/molcy/trabajos", opts?.background ? { background: true } : undefined);
 export const cancelarMolcy = (id: string) => peticion<MolcyJob>(`/molcy/trabajos/${encodeURIComponent(id)}/cancelar`, { method: "POST" });
 export const eliminarMolcy = (id: string) => peticion<{ eliminado: boolean }>(`/molcy/trabajos/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const revelarMolcy = (id: string) => peticion<{ ruta: string; tipo: "video" | "foto" | "carpeta" }>(

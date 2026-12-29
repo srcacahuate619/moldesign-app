@@ -103,10 +103,24 @@ export function ResultPropertiesPanel({
             </dd>
           </div>)}
           <div className={styles.row}><dt>{t("pr_param_pains")}</dt><dd><span className={styles.badge} data-state={result.is_pains==null?"not_evaluated":result.is_pains?"review":"passed"}>
-            {result.is_pains==null?t("c_no_registrado"):result.is_pains?`${result.pains_matches?.length??0} ${t("pr_param_coincidencias")}`:t("pr_param_no")}
+            {result.is_pains==null?t("c_no_registrado"):result.is_pains?`${result.pains_matches?.length??0} ${t((result.pains_matches?.length??0)===1?"pr_param_coincidencia":"pr_param_coincidencias")}`:t("pr_param_no")}
           </span></dd></div>
         </dl>
-        {Boolean(result.pains_matches?.length)&&<ul className={styles.warning}>{result.pains_matches!.map((match,index)=><li key={index}>{match}</li>)}</ul>}
+        {Boolean(result.pains_matches?.length)&&<ul className={styles.warning}>{result.pains_matches!.map((match,index)=>{
+          const rawDesc = match && typeof match === "object" && typeof (match as { description?: unknown }).description === "string"
+            ? (match as { description: string }).description
+            : "";
+          const desc = rawDesc === "PAINS substructure match" ? t("pr_pains_subestructura_match") : rawDesc;
+          const label = typeof match === "string"
+            ? match
+            : match && typeof match === "object"
+              ? [
+                  typeof (match as { name?: unknown }).name === "string" ? (match as { name: string }).name : "",
+                  desc,
+                ].filter(Boolean).join(" — ") || JSON.stringify(match)
+              : String(match);
+          return <li key={index}>{label}</li>;
+        })}</ul>}
       </div>
     </details>
 

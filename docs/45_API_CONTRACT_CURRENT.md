@@ -6,10 +6,10 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 
 ## Identidad del snapshot
 
-- Paths: **152**
-- Operaciones HTTP: **160**
+- Paths: **158**
+- Operaciones HTTP: **166**
 - Versión declarada: `1.0.4`
-- SHA-256: `da8fdf7cb677ee916eb61ad2045188aba63c92a96d7dfadfbd4fb65b102a9fb2`
+- SHA-256: `89734ce20b46df5af7569db5ae477c249e19c18124f95a9a522290ec06e8e4b3`
 - Schema completo: [api/openapi-current.json](api/openapi-current.json)
 - Regenerar: `python scripts/generate_openapi_contract.py --write`
 - Verificar en CI: `python scripts/generate_openapi_contract.py --check`
@@ -101,6 +101,11 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 | `GET` | `/history/stats` | `get_stats_history_stats_get` | Estadísticas del usuario | Historial de evaluaciones |
 | `GET` | `/molchat-host/contract` | `contrato_molchat_host_contract_get` | Contrato | MolChatHost |
 | `POST` | `/molchat-host/credencial` | `credencial_molchat_host_credencial_post` | Credencial | MolChatHost |
+| `POST` | `/molchat-host/local/buscar` | `local_buscar_molchat_host_local_buscar_post` | Local Buscar | MolChatHost |
+| `GET` | `/molchat-host/local/estado` | `local_estado_molchat_host_local_estado_get` | Local Estado | MolChatHost |
+| `POST` | `/molchat-host/local/llama-server/detener` | `local_llama_detener_molchat_host_local_llama_server_detener_post` | Local Llama Detener | MolChatHost |
+| `POST` | `/molchat-host/local/llama-server/iniciar` | `local_llama_iniciar_molchat_host_local_llama_server_iniciar_post` | Local Llama Iniciar | MolChatHost |
+| `PUT` | `/molchat-host/local/{proveedor}/habilitado` | `local_toggle_habilitado_molchat_host_local__proveedor__habilitado_put` | Local Toggle Habilitado | MolChatHost |
 | `POST` | `/molchat-host/properties` | `propiedades_molchat_host_properties_post` | Propiedades | MolChatHost |
 | `GET` | `/molchat-host/proveedores` | `proveedores_de_cuenta_molchat_host_proveedores_get` | Proveedores De Cuenta | MolChatHost |
 | `PUT` | `/molchat-host/proveedores/activo` | `elegir_activo_molchat_host_proveedores_activo_put` | Elegir Activo | MolChatHost |
@@ -172,6 +177,7 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 | `GET` | `/targets/alphafold/search` | `alphafold_search_targets_alphafold_search_get` | Buscar proteínas por nombre de gen | Targets biológicos |
 | `GET` | `/targets/community` | `get_community_targets_targets_community_get` | Targets compartidos por la comunidad | Targets biológicos |
 | `POST` | `/targets/community/download/{pdb_id}` | `download_community_target_targets_community_download__pdb_id__post` | Descargar target de la comunidad | Targets biológicos |
+| `POST` | `/targets/importar-externo` | `import_external_target_targets_importar_externo_post` | Importar receptor externo (RCSB PDB o AlphaFold DB) como receptor privado del usuario | Targets biológicos |
 | `POST` | `/targets/ingest` | `ingest_target_targets_ingest_post` | Ingesta científica de una nueva proteína | Targets biológicos |
 | `POST` | `/targets/resolve-name` | `resolve_target_name_targets_resolve_name_post` | Buscar estructuras en RCSB PDB por nombre de proteína | Targets biológicos |
 | `POST` | `/targets/upload` | `upload_custom_target_targets_upload_post` | Subir y preparar un target personalizado | Targets biológicos |

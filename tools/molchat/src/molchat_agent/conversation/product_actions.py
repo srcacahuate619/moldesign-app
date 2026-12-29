@@ -28,16 +28,19 @@ from .harness_tools import fetch_job
 from .lab_tools import resolve_molecule_id
 from .tool_loop import Tool
 
-SAVE, VIDEO = "save_moldex", "molcy_video"
+SAVE, VIDEO, PHOTOS = "save_moldex", "molcy_video", "molcy_photos"
 SELECTIVITY, BATCH, DOSSIER = "selectivity_panel", "batch_screening", "export_dossier"
+TARGET_VARIANT, IMPORT_EXTERNAL = "target_variant", "import_external_receptor"
 PROPOSAL_TTL_S = 900
 MAX_PENDING = 20
 
 SCENES = ("resultado", "receptor", "busqueda", "ensamble")
 FORMATS = ("horizontal", "vertical", "previsualizacion")
+ORIENTATIONS = ("horizontal", "vertical")
 RECEPTOR_MODES = ("automatico", "visible", "oculto")
 _FORMAT_LABEL = {"horizontal": "horizontal (biblioteca)", "vertical": "vertical (redes)",
                  "previsualizacion": "previsualización (rápida)"}
+_ORIENTATION_LABEL = {"horizontal": "horizontal (16:9)", "vertical": "vertical (9:16)"}
 _SCENE_LABEL = {"resultado": "resultado", "receptor": "receptor", "busqueda": "búsqueda", "ensamble": "ensamble"}
 
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -46,17 +49,21 @@ _UUID_RE_OR_ID = re.compile(r"[A-Za-z0-9_-]{8,80}")
 
 #: Appended to the hosted system prompt. Static: no user data is formatted in.
 ACTIONS_GUIDANCE = (
-    "Guardar una corrida en Moldex, generar un vídeo con Molcy, lanzar un panel de selectividad contra anti-dianas, "
-    "lanzar un cribado por lotes (batch) o exportar el dossier PDF/ZIP tienen efecto: usa save_to_moldex, request_molcy_video, "
-    "propose_selectivity_panel, propose_batch_screening o propose_dossier_export solo si el usuario lo pidió. "
-    "Esas herramientas no ejecutan nada: dejan una propuesta que la persona confirma con un botón. "
-    "Nunca digas que se guardó, empezó, exportó o ejecutó; di qué quedó pendiente de su confirmación. "
-    "Un vídeo solo puede salir de una corrida guardada en Moldex: si no lo está, la propuesta del vídeo la guarda primero. "
-    "Si el usuario no dijo la escena (resultado, receptor, búsqueda o ensamble) o el formato (horizontal, vertical o previsualización), "
+    "Guardar una corrida en Moldex, generar un vídeo o una sesión de fotos con Molcy, lanzar un panel de selectividad contra anti-dianas, "
+    "lanzar un cribado por lotes (batch), exportar el dossier PDF/ZIP, crear una variante privada de un receptor o importar un receptor externo "
+    "desde RCSB PDB / AlphaFold DB tienen efecto: usa la herramienta de propuesta correspondiente solo si el usuario lo pidió. "
+    "Molcy tiene DOS modos reales: Vídeo (requiere GPU compatible) y Estudio de fotos (funciona en CPU o GPU; nunca digas que Molcy no hace fotos). "
+    "Esas herramientas no ejecutan nada por sí solas: dejan una tarjeta de propuesta (confirmada por la persona o ejecutada según el modo de permisos del anfitrión). "
+    "Nunca digas que se guardó, empezó, exportó, importó o ejecutó antes de confirmarse; di qué quedó preparado. "
+    "REGLAS ESTRICTAS DE RECEPTORES EXTERNOS Y VARIANTES: jamás inventes coordenadas de caja (x, y, z) para estructuras apo o de AlphaFold DB "
+    "(si faltan coordenadas humanas explícitas, abstente e indica que puede usar «Subir receptor»); jamás propongas listas de cofactores ni declares "
+    "procedencia por tu cuenta; declara siempre que un receptor importado o variante pasa a «Tus receptores» (privado, NO calibrado ni verificado). "
+    "Un vídeo o sesión de fotos solo puede salir de una corrida guardada en Moldex: si no lo está, la propuesta la guarda primero. "
+    "Si el usuario no dijo la escena (resultado, receptor, búsqueda o ensamble) o el formato/orientación (horizontal, vertical o previsualización para vídeo; horizontal o vertical para fotos), "
     "pregúntalo antes de proponer. Personaliza solo lo que el usuario pidió (título, colores en #RRGGBB, receptor visible u oculto, "
-    "etiquetas, contactos); el cierre de MolDesign es obligatorio y no se puede quitar. Si no hay GPU o Blender, dilo: no se instala "
-    "nada desde el chat. Para saber cómo va un vídeo ya pedido usa get_molcy_video_status con su job_id; para seguir un batch usa "
-    "get_batch_status con su batch_id. ")
+    "etiquetas, contactos); el cierre de MolDesign es obligatorio y no se puede quitar. Si no hay GPU para vídeo, ofrece Estudio de fotos en CPU si el equipo admite fotos; no se instala "
+    "nada desde el chat. Para saber cómo va un trabajo de Molcy ya pedido usa la consulta de estado de Molcy con su identificador; para seguir un lote usa "
+    "la consulta de estado de lote con su identificador. ")
 
 
 @dataclass
@@ -286,6 +293,91 @@ async def prepare_video(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[s
             "summary": {"title": "Generar vídeo con Molcy", "lines": lines, "saves_first": save_first}}
 
 
+async def prepare_photos(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[str, Any]:
+    scene = args["scene"]
+    orientation = args.get("orientation", "horizontal")
+    if scene not in SCENES or orientation not in ORIENTATIONS:
+        return {"status": "invalid", "message": "Escena u orientación no válidas (usa horizontal o vertical)."}
+    recipe, problem = build_presentation(args)
+    if problem:
+        return {"status": "invalid", "message": problem}
+    ref, abstention = await _job_ref(bridge, args["task_id"].strip())
+    if abstention is not None:
+        return abstention
+    entry, listed = await _moldex_entry(bridge, ref)
+    save_first = entry is None
+    if entry is not None:
+        if not entry.get("disponible"):
+            return {"status": "source_unavailable", "message": entry.get("motivo") or "Esta corrida no puede abrir un estudio de fotos."}
+        available = [item for item in entry.get("escenas_disponibles", []) if item in SCENES]
+        if scene not in available:
+            return {"status": "scene_unavailable", "available_scenes": available,
+                    "message": f"La escena «{scene}» no está disponible para esta corrida."}
+    elif not listed:
+        return {"status": "unavailable", "message": "No se pudo consultar qué corridas están disponibles en Molcy."}
+    code, renderer = await _http(bridge, "GET", "/molcy/renderizador", timeout=120)
+    if code != 200 or not isinstance(renderer, dict):
+        return {"status": "unavailable", "message": "No se pudo comprobar si este equipo puede preparar fotos en Molcy."}
+    if not renderer.get("disponible") or not renderer.get("foto_disponible", renderer.get("disponible")):
+        return {"status": "renderer_unavailable",
+                "message": str(renderer.get("motivo") or "El estudio de fotos de Molcy no está disponible en este equipo.")[:300]}
+    device = "gpu" if renderer.get("foto_gpu_disponible") else "cpu"
+    device_note = (
+        "Dispositivo: GPU (Cycles)."
+        if device == "gpu"
+        else "Dispositivo: CPU (las fotos funcionan sin GPU dedicada; puedes seguirlas en Molcy)."
+    )
+    lines = [
+        f"Corrida {ref['task_id']}" + (f" · receptor {ref['receptor']}" if ref["receptor"] else ""),
+        f"Escena: {_SCENE_LABEL[scene]} · Orientación: {_ORIENTATION_LABEL[orientation]}",
+        *_presentation_lines(recipe or {}),
+    ]
+    if save_first:
+        lines.append("Se guardará primero en Moldex: las fotos solo pueden salir de una corrida guardada.")
+    lines.append(device_note)
+    return {
+        "status": "ready",
+        "spec": {
+            "molecule_id": ref["molecule_id"],
+            "task_id": ref["task_id"],
+            "scene": scene,
+            "orientation": orientation,
+            "device": device,
+            "presentation": recipe or {},
+            "save_first": save_first,
+        },
+        "summary": {"title": "Preparar estudio de fotos con Molcy", "lines": lines, "saves_first": save_first},
+    }
+
+
+async def run_photos(bridge: MolDesignBridge, spec: dict[str, Any]) -> dict[str, Any]:
+    if spec.get("save_first"):
+        saved = await run_save(bridge, {"molecule_id": spec["molecule_id"], "task_id": spec["task_id"], "name": None})
+        if saved.get("status") != "saved":
+            return saved
+    body: dict[str, Any] = {
+        "origen": "moldex",
+        "id": spec["molecule_id"],
+        "task_id": spec["task_id"],
+        "escena": spec["scene"],
+        "orientacion": spec.get("orientation", "horizontal"),
+        "dispositivo": spec.get("device", "cpu"),
+    }
+    if spec.get("presentation"):
+        body["presentacion"] = spec["presentation"]
+    code, data = await _http(bridge, "POST", "/molcy/fotos", body=body, timeout=60.0)
+    if code in (200, 202) and isinstance(data, dict) and isinstance(data.get("id"), str):
+        return {
+            "status": "started",
+            "job_id": data["id"],
+            "message": tr(
+                f"Sesión de fotos en cola en Molcy (trabajo {data['id']}).",
+                f"Photo session queued in Molcy (job {data['id']}).",
+            ),
+        }
+    return _failure(code, data, tr("No se pudo iniciar la sesión de fotos en Molcy.", "Could not start photo session in Molcy."))
+
+
 async def _http_bytes(
     bridge: MolDesignBridge,
     method: str,
@@ -442,7 +534,7 @@ async def prepare_batch(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[s
         if not isinstance(item, dict):
             continue
         raw_name = str(item.get("name") or f"MOL-{idx:03d}").strip()
-        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)[:60] or f"MOL-{idx:03d}"
+        safe_name = re.sub(r"[^\w._-]+", "_", raw_name, flags=re.UNICODE).strip("_")[:60] or f"MOL-{idx:03d}"
         smiles = str(item.get("smiles") or "").strip()
         mol = Chem.MolFromSmiles(smiles) if smiles else None
         if mol is None:
@@ -668,12 +760,18 @@ async def run_proposal(bridge: MolDesignBridge, proposal: Proposal) -> dict[str,
         return await run_save(bridge, proposal.spec)
     if proposal.kind == VIDEO:
         return await run_video(bridge, proposal.spec)
+    if proposal.kind == PHOTOS:
+        return await run_photos(bridge, proposal.spec)
     if proposal.kind == SELECTIVITY:
         return await run_selectivity(bridge, proposal.spec)
     if proposal.kind == BATCH:
         return await run_batch(bridge, proposal.spec)
     if proposal.kind == DOSSIER:
         return await run_dossier(bridge, proposal)
+    if proposal.kind == TARGET_VARIANT:
+        return await run_target_variant(bridge, proposal.spec)
+    if proposal.kind == IMPORT_EXTERNAL:
+        return await run_external_receptor_import(bridge, proposal.spec)
     return {"status": "failed", "message": "Acción no reconocida."}
 
 
@@ -682,15 +780,28 @@ def outcome_text(proposal: Proposal, outcome: dict[str, Any]) -> str:
     what = {
         SAVE: "Guardar en Moldex",
         VIDEO: "Generar vídeo con Molcy",
+        PHOTOS: "Estudio de fotos con Molcy",
         SELECTIVITY: "Panel de selectividad",
         BATCH: "Cribado por lotes (Batch)",
         DOSSIER: "Exportar dossier",
+        TARGET_VARIANT: "Crear variante privada de receptor",
+        IMPORT_EXTERNAL: "Importar receptor externo",
     }.get(proposal.kind, "Acción")
     status = outcome.get("status")
     if proposal.state == "cancelled":
         return f"{what}: cancelado; no se hizo nada."
+    if status == "created" and proposal.kind == TARGET_VARIANT:
+        return (f"{what}: variante creada en «Tus receptores» como {outcome.get('pdb_id')} "
+                f"(«{outcome.get('name', '')}», privado y sin calibrar).")
+    if status == "imported" and proposal.kind == IMPORT_EXTERNAL:
+        return (f"{what}: receptor importado en «Tus receptores» como {outcome.get('pdb_id')} "
+                f"(«{outcome.get('name', '')}», privado y sin calibrar).")
+    if status == "site_not_detected":
+        return f"{what}: sitio de unión no detectado automáticamente. {outcome.get('message') or ''}"
     if status == "started" and proposal.kind == VIDEO:
         return f"{what}: vídeo en cola en Molcy (trabajo {outcome['job_id']}). Puedes seguirlo en la pestaña Molcy o preguntarme cómo va."
+    if status == "started" and proposal.kind == PHOTOS:
+        return f"{what}: sesión de fotos en cola en Molcy (trabajo {outcome['job_id']}). Puedes ver las tomas en la pestaña Molcy o preguntarme cómo va."
     if status == "started" and proposal.kind == BATCH:
         return f"{what}: lote iniciado ({outcome.get('batch_id')}) con {outcome.get('total_molecules')} moléculas. Puedes preguntarme su estado cuando quieras."
     if status == "saved":
@@ -720,16 +831,29 @@ _SAVE_CLAIM = re.compile(r"(?<!no )(?<!sin )\b(?:se\s+(?:ha\s+)?guard[oó]|se\s+
 _VIDEO_CLAIM = re.compile(r"(?<!no )(?<!sin )\b(?:se\s+(?:ha\s+)?(?:gener[oó]|inici[oó]|empez[oó]|puso|envi[oó]|mand[oó]|cre[oó])|"
                           r"se\s+ha\s+(?:generado|iniciado|puesto|enviado|creado)|he\s+(?:generado|iniciado|puesto|enviado|creado)|"
                           r"generé|inicié|puse|envié)\b[^.\n]{0,60}\bv[ií]deo\b", re.I)
+_STRICT_PENDING_CLAIM = re.compile(
+    r"(?<!no )(?<!sin )\b(?:"
+    r"ya\s+est[áa]\s+guardad[ao]|"
+    r"(?:se\s+(?:ha\s+)?|he\s+)?(?:export[oó]|exportado|export[ée]|descarg[oó]|descargado|descargu[ée]|"
+    r"lanz[oó]|lanzado|lanc[ée]|inici[oó]|iniciado|inici[ée]|gener[oó]|generado|gener[ée]|envi[oó]|enviado|envi[ée])"
+    r"[^.\n]{0,60}\b(?:pdf|zip|dossier|paquete|lote|batch|panel|selectividad|fotos?|v[ií]deo|moldex|variante|receptor)\b"
+    r")",
+    re.I,
+)
 
 
-def mask_unconfirmed_actions(text: str) -> str:
-    """Correct claims that a save or a video was done: only the person's click does either.
+def mask_unconfirmed_actions(text: str, *, strict: bool = False) -> str:
+    """Correct claims that an action was already executed: only the person's click does it.
 
-    Narrow on purpose (past-tense action verbs): a sentence like "ya está guardada" is not rewritten here,
-    because ``save_to_moldex`` answers ``already_saved`` when MolDesign says so.
+    With ``strict=False`` (default), narrow on purpose so ``already_saved`` answers are kept.
+    With ``strict=True`` (when composing LLM commentary alongside pending proposals), also
+    masks claims that a proposed export/batch/selectivity/photo/save is already done.
     """
     text = _SAVE_CLAIM.sub("No se confirmó el guardado en Moldex", text)
-    return _VIDEO_CLAIM.sub("No se confirmó que el vídeo haya empezado", text)
+    text = _VIDEO_CLAIM.sub("No se confirmó que el vídeo haya empezado", text)
+    if strict:
+        text = _STRICT_PENDING_CLAIM.sub("Queda pendiente de tu confirmación en la tarjeta", text)
+    return text
 
 
 # ── Tools ─────────────────────────────────────────────────────────────────────────────────────────
@@ -789,6 +913,34 @@ def molcy_video_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
                 "El cierre de MolDesign es obligatorio. Úsala solo si el usuario pidió el vídeo.", schema, request)
 
 
+def molcy_photos_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
+    async def request(args: dict[str, Any]) -> dict[str, Any]:
+        prepared = await prepare_photos(bridge, args)
+        if prepared["status"] != "ready":
+            return prepared
+        proposal = propose(PHOTOS, prepared["spec"], prepared["summary"])
+        if proposal is None:
+            return {"status": "busy", "message": "Ya hay una propuesta de este tipo en este turno o demasiadas pendientes."}
+        return _awaiting(proposal, prepared["summary"])
+
+    color = {"type": "string", "maxLength": 7}
+    switch = {"type": "string", "enum": ["si", "no"], "maxLength": 2}
+    schema = {"type": "object", "properties": {
+        "task_id": {"type": "string", "maxLength": 128},
+        "scene": {"type": "string", "enum": list(SCENES), "maxLength": 10},
+        "orientation": {"type": "string", "enum": list(ORIENTATIONS), "maxLength": 12},
+        "title": {"type": "string", "maxLength": 80},
+        "receptor": {"type": "string", "enum": list(RECEPTOR_MODES), "maxLength": 10},
+        "color_receptor": color, "color_residuos": color, "color_polar": color, "color_apolar": color,
+        "show_previous": switch, "labels": switch, "contacts": switch},
+        "required": ["task_id", "scene"], "additionalProperties": False}
+    return Tool("request_molcy_photos", "Prepara una sesión de Estudio de fotos en Molcy (funciona en CPU o GPU) para una corrida "
+                "terminada (task_id de evaluate_case). No renderiza: comprueba corrida, escena y equipo, y deja una propuesta que "
+                "la persona confirma con un botón. Si la corrida no está en Moldex, la propuesta la guarda primero. "
+                "scene: resultado, receptor, busqueda o ensamble. orientation: horizontal o vertical (por defecto horizontal). "
+                "Úsala cuando el usuario pida una foto, imagen fija o estudio de fotos en Molcy.", schema, request)
+
+
 def molcy_video_status_tool(bridge: MolDesignBridge) -> Tool:
     """Read-only: what Molcy says about a job the person already confirmed."""
     async def status(args: dict[str, Any]) -> dict[str, Any]:
@@ -824,8 +976,12 @@ def molcy_video_status_tool(bridge: MolDesignBridge) -> Tool:
 
 
 def list_anti_targets_tool(bridge: MolDesignBridge) -> Tool:
-    """Read-only: inspect default, Bowes 2012 validated, and user anti-targets."""
-    async def run(_args: dict[str, Any]) -> dict[str, Any]:
+    """Read-only: inspect default, Bowes 2012 validated, and user anti-targets (paginated)."""
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        offset = int(args.get("offset") or 0)
+        limit = int(args.get("limit") or 35)
+        offset = max(0, offset)
+        limit = max(1, min(100, limit))
         code, data = await _http(bridge, "GET", "/pro/anti-targets")
         if code != 200 or not isinstance(data, dict) or not isinstance(data.get("anti_targets"), list):
             return {"status": "unavailable", "message": "No se pudo consultar la lista de anti-dianas en MolDesign."}
@@ -839,9 +995,10 @@ def list_anti_targets_tool(bridge: MolDesignBridge) -> Tool:
                     for k in ("pdb_id", "name", "category", "risk", "threshold_kcal", "source", "por_defecto", "disponible")
                     if row.get(k) is not None
                 })
-        returned = compact[:35]
+        returned = compact[offset:offset + limit]
+        has_more = offset + len(returned) < len(compact)
         by_source: dict[str, int] = {}
-        for row in returned:
+        for row in compact:
             src = str(row.get("source") or "other")
             by_source[src] = by_source.get(src, 0) + 1
         return {
@@ -850,15 +1007,27 @@ def list_anti_targets_tool(bridge: MolDesignBridge) -> Tool:
             "total": len(data["anti_targets"]),
             "max_per_panel": 10,
             "selectable_count": len(compact),
+            "offset": offset,
+            "limit": limit,
             "returned_count": len(returned),
+            "has_more": has_more,
+            "next_offset": (offset + len(returned)) if has_more else None,
             "counts_by_source": by_source,
             "anti_targets": returned,
         }
 
-    schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    schema = {
+        "type": "object",
+        "properties": {
+            "offset": {"type": "integer", "minimum": 0, "maximum": 500},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+        },
+        "required": [],
+        "additionalProperties": False,
+    }
     return Tool(
         "list_anti_targets",
-        "Solo lectura. Lista las anti-dianas de seguridad disponibles en MolDesign (panel por defecto, Bowes 2012 validadas y propias del usuario).",
+        "Solo lectura. Lista las anti-dianas de seguridad disponibles en MolDesign (panel por defecto, Bowes 2012 validadas y propias del usuario). Admite paginación opcional con offset y limit.",
         schema,
         run,
     )
@@ -951,27 +1120,42 @@ def get_batch_status_tool(bridge: MolDesignBridge) -> Tool:
         if code != 200 or not isinstance(data, dict):
             return {"status": "unavailable", "message": "No se pudo consultar el estado del lote en MolDesign."}
         rows = data.get("results") if isinstance(data.get("results"), list) else []
-        top_rows = [
-            {
+        top_rows: list[dict[str, Any]] = []
+        for r in rows[:20]:
+            if not isinstance(r, dict):
+                continue
+            item = {
                 k: r.get(k)
-                for k in ("name", "smiles", "target_pdb_id", "status", "affinity_kcal", "error")
+                for k in (
+                    "name", "smiles", "target_pdb_id", "status", "affinity_kcal",
+                    "task_id", "molecule_id", "molecular_weight", "log_p", "tpsa",
+                    "qed", "is_pains", "error",
+                )
                 if r.get(k) is not None
             }
-            for r in rows[:15]
-            if isinstance(r, dict)
-        ]
+            se = r.get("structural_evidence")
+            if isinstance(se, dict) and se.get("stage_status"):
+                item["posebusters_status"] = se.get("stage_status")
+            top_rows.append(item)
         return {
             "status": "ok",
             "source": "MolDesign GET /evaluation/batch",
             "batch_id": data.get("batch_id", batch_id),
             "batch_status": data.get("status"),
+            "active_task_id": data.get("active_task_id"),
             "total": data.get("total"),
             "completed": data.get("completed"),
             "failed": data.get("failed"),
             "invalid_input": data.get("invalid_input"),
             "targets": data.get("targets"),
             "ranking_policy": data.get("ranking_policy"),
+            "ranking_mixto": data.get("ranking_mixto"),
             "results": top_rows,
+            "note": (
+                "Este lote corre en la cola de cribado por lotes (`/evaluation/batch/{batch_id}`). "
+                "No crea automáticamente una Cohorte congelada en la pestaña Batch ni alimenta `inspect_sar` por sí solo; "
+                "cada fila con `task_id` o `molecule_id` puede inspeccionarse con `explain_evaluation` o `audit_case_preparation`."
+            ),
         }
 
     schema = {
@@ -1013,6 +1197,265 @@ def propose_dossier_export_tool(bridge: MolDesignBridge, propose: Propose) -> To
         "propose_dossier_export",
         "Prepara la exportación del dossier PDF o paquete reproducible ZIP de una evaluación terminada (pasa task_id o molecule_id y format='pdf'|'zip'). "
         "NO genera ni descarga nada hasta que el usuario pulse Confirmar en la tarjeta.",
+        schema,
+        run,
+    )
+
+
+def _clean_box_triple(raw: Any, *, min_v: float, max_v: float) -> list[float] | None:
+    if not isinstance(raw, list) or len(raw) != 3:
+        return None
+    out: list[float] = []
+    for item in raw:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return None
+        val = float(item)
+        if not (min_v <= val <= max_v):
+            return None
+        out.append(round(val, 3))
+    return out
+
+
+async def prepare_target_variant(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[str, Any]:
+    parent_id = str(args.get("parent_pdb_id") or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_-]{3,32}", parent_id):
+        return {"status": "invalid", "message": "Identificador del receptor padre no válido."}
+    name = str(args.get("name") or "").strip()[:120]
+    if len(name) < 2:
+        return {"status": "invalid", "message": "Indica un nombre descriptivo para la variante privada."}
+    chain = str(args.get("chain_id") or "").strip().upper()[:4] or None
+    center = _clean_box_triple(args.get("grid_center"), min_v=-5000.0, max_v=5000.0) if args.get("grid_center") is not None else None
+    size = _clean_box_triple(args.get("grid_size"), min_v=5.0, max_v=60.0) if args.get("grid_size") is not None else None
+    if args.get("grid_center") is not None and center is None:
+        return {"status": "invalid", "message": "grid_center debe ser una lista [x, y, z] de tres números válidos."}
+    if args.get("grid_size") is not None and size is None:
+        return {"status": "invalid", "message": "grid_size debe ser [sx, sy, sz] entre 5 y 60 Å."}
+
+    code, targets = await _http(bridge, "GET", "/targets/")
+    if code != 200 or not isinstance(targets, list):
+        return {"status": "unavailable", "message": "No se pudo consultar el catálogo de receptores en MolDesign."}
+    parent = next(
+        (t for t in targets if isinstance(t, dict) and str(t.get("pdb_id") or "").upper() == parent_id),
+        None,
+    )
+    if parent is None:
+        return {"status": "not_found", "message": f"No se encontró el receptor padre «{parent_id}» en tu catálogo ni en Tus receptores."}
+
+    spec: dict[str, Any] = {"parent_pdb_id": parent_id, "name": name}
+    if chain:
+        spec["chain_id"] = chain
+    if center is not None:
+        spec["grid_center"] = center
+    if size is not None:
+        spec["grid_size"] = size
+
+    lines = [
+        f"Receptor base: {parent_id} ({parent.get('name') or parent_id})",
+        f"Nombre de la variante: {name}",
+        f"Cadena: {chain or parent.get('chain') or 'A'}",
+    ]
+    if center is not None:
+        lines.append(f"Centro de caja (aportado explícitamente): {center[0]}, {center[1]}, {center[2]} Å")
+    if size is not None:
+        lines.append(f"Tamaño de caja: {size[0]} × {size[1]} × {size[2]} Å")
+    lines.append("Destino: Tus receptores (privado e inmutable; sin red; no está calibrado ni verificado).")
+    return {
+        "status": "ready",
+        "spec": spec,
+        "summary": {"title": "Crear variante privada de receptor", "lines": lines},
+    }
+
+
+async def run_target_variant(bridge: MolDesignBridge, spec: dict[str, Any]) -> dict[str, Any]:
+    parent_id = spec["parent_pdb_id"]
+    body: dict[str, Any] = {"name": spec["name"]}
+    for key in ("chain_id", "grid_center", "grid_size"):
+        if key in spec and spec[key] is not None:
+            body[key] = spec[key]
+    code, data = await _http(bridge, "POST", f"/targets/{parent_id}/variants", body=body, timeout=120.0)
+    if code in (200, 201) and isinstance(data, dict) and isinstance(data.get("pdb_id"), str):
+        return {
+            "status": "created",
+            "pdb_id": data["pdb_id"],
+            "name": data.get("name") or spec["name"],
+            "message": tr(
+                f"Variante privada creada en «Tus receptores» como {data['pdb_id']} (sin calibrar).",
+                f"Private variant created in «Your receptors» as {data['pdb_id']} (uncalibrated).",
+            ),
+        }
+    return _failure(code, data, tr("No se pudo crear la variante de receptor.", "Could not create receptor variant."))
+
+
+def propose_target_variant_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        prepared = await prepare_target_variant(bridge, args)
+        if prepared["status"] != "ready":
+            return prepared
+        proposal = propose(TARGET_VARIANT, prepared["spec"], prepared["summary"])
+        if proposal is None:
+            return {"status": "busy", "message": "Ya hay una propuesta idéntica en este turno o demasiadas pendientes."}
+        return _awaiting(proposal, prepared["summary"])
+
+    center_triple = {
+        "type": "array", "minItems": 3, "maxItems": 3,
+        "items": {"type": "number", "minimum": -5000.0, "maximum": 5000.0},
+    }
+    size_triple = {
+        "type": "array", "minItems": 3, "maxItems": 3,
+        "items": {"type": "number", "minimum": 5.0, "maximum": 60.0},
+    }
+    schema = {
+        "type": "object",
+        "properties": {
+            "parent_pdb_id": {"type": "string", "minLength": 3, "maxLength": 32},
+            "name": {"type": "string", "minLength": 2, "maxLength": 120},
+            "chain_id": {"type": "string", "minLength": 1, "maxLength": 4},
+            "grid_center": center_triple,
+            "grid_size": size_triple,
+        },
+        "required": ["parent_pdb_id", "name"],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "propose_target_variant",
+        "Prepara crear una variante privada e inmutable de un receptor existente en MolDesign (sin usar red; "
+        "cambia cadena, nombre o caja solo si el usuario lo pidió). Nunca inventa coordenadas ni lista de cofactores. "
+        "NO crea nada hasta que se confirme.",
+        schema,
+        run,
+    )
+
+
+async def prepare_external_receptor_import(bridge: MolDesignBridge, args: dict[str, Any]) -> dict[str, Any]:
+    source = str(args.get("source") or "").strip().lower()
+    if source not in ("rcsb", "alphafold"):
+        return {"status": "invalid", "message": "La fuente debe ser 'rcsb' (RCSB PDB) o 'alphafold' (AlphaFold DB)."}
+    ident = str(args.get("identifier") or "").strip().upper()
+    if source == "rcsb" and not re.fullmatch(r"[0-9][A-Z0-9]{3}", ident):
+        return {"status": "invalid", "message": f"PDB ID no válido para RCSB: «{ident}» (debe tener 4 caracteres, p. ej. 1M17)."}
+    if source == "alphafold" and not re.fullmatch(r"[A-Z0-9]{6,10}", ident):
+        return {"status": "invalid", "message": f"Identificador UniProt no válido para AlphaFold DB: «{ident}»."}
+    center = _clean_box_triple(args.get("grid_center"), min_v=-5000.0, max_v=5000.0) if args.get("grid_center") is not None else None
+    size = _clean_box_triple(args.get("grid_size"), min_v=5.0, max_v=60.0) if args.get("grid_size") is not None else None
+    if args.get("grid_center") is not None and center is None:
+        return {"status": "invalid", "message": "grid_center debe ser [x, y, z] numérico."}
+    if args.get("grid_size") is not None and size is None:
+        return {"status": "invalid", "message": "grid_size debe ser [sx, sy, sz] entre 5 y 60 Å."}
+
+    if source == "alphafold" and center is None:
+        return {
+            "status": "site_not_detected",
+            "code": "SITIO_NO_DETECTADO",
+            "message": (
+                f"Las predicciones de AlphaFold DB ({ident}) no contienen ligando co-cristalizado. "
+                "MolChat nunca inventa coordenadas del sitio de unión: aporta un centro de caja explícito (x, y, z en Å) "
+                "o sube la estructura manualmente desde «Subir receptor»."
+            ),
+        }
+
+    chain = str(args.get("chain_id") or "A").strip().upper()[:4] or "A"
+    name = str(args.get("name") or "").strip()[:120] or (
+        f"{ident} (RCSB PDB)" if source == "rcsb" else f"{ident} (AlphaFold DB)"
+    )
+    spec: dict[str, Any] = {
+        "fuente": source,
+        "identificador": ident,
+        "nombre": name,
+        "chain_id": chain,
+    }
+    if center is not None:
+        spec["grid_center"] = center
+    if size is not None:
+        spec["grid_size"] = size
+
+    host_label = "files.rcsb.org (rcsb-archivos)" if source == "rcsb" else "alphafold.ebi.ac.uk (alphafold)"
+    lines = [
+        f"Fuente externa: {'RCSB PDB' if source == 'rcsb' else 'AlphaFold DB'} · {ident}",
+        f"Destino de red (backend): {host_label}",
+        f"Nombre y cadena: {name} · cadena {chain}",
+        (
+            f"Centro de caja (aportado por ti): {center[0]}, {center[1]}, {center[2]} Å"
+            if center is not None
+            else "Sitio de unión: detección automática desde el ligando co-cristalizado (si es apo, se abstendrá con 409)."
+        ),
+        "Se guardará en «Tus receptores» (privado, con procedencia SHA-256; NO calibrado ni verificado).",
+    ]
+    return {
+        "status": "ready",
+        "spec": spec,
+        "summary": {"title": f"Importar receptor externo ({ident})", "lines": lines},
+    }
+
+
+async def run_external_receptor_import(bridge: MolDesignBridge, spec: dict[str, Any]) -> dict[str, Any]:
+    code, data = await _http(bridge, "POST", "/targets/importar-externo", body=spec, timeout=120.0)
+    if code in (200, 201) and isinstance(data, dict) and isinstance(data.get("pdb_id"), str):
+        return {
+            "status": "imported",
+            "pdb_id": data["pdb_id"],
+            "name": data.get("name") or spec.get("nombre") or spec["identificador"],
+            "message": tr(
+                f"Receptor importado en «Tus receptores» como {data['pdb_id']} (privado, sin calibrar ni verificar).",
+                f"Receptor imported into «Your receptors» as {data['pdb_id']} (private, uncalibrated and unverified).",
+            ),
+        }
+    if code == 409:
+        detail = data.get("detail") if isinstance(data, dict) else None
+        msg = detail.get("detail") if isinstance(detail, dict) and isinstance(detail.get("detail"), str) else (
+            detail if isinstance(detail, str) else "No se detectó ligando de referencia en la estructura."
+        )
+        hint = detail.get("sugerencia") if isinstance(detail, dict) and isinstance(detail.get("sugerencia"), str) else (
+            "Usa «Subir receptor» para indicar coordenadas explícitas (x, y, z en Å)."
+        )
+        return {"status": "site_not_detected", "code": "SITIO_NO_DETECTADO", "message": f"{msg} {hint}".strip()}
+    if code == 403:
+        dest = "RCSB Archivos (files.rcsb.org)" if spec.get("fuente") == "rcsb" else "AlphaFold DB (alphafold.ebi.ac.uk)"
+        return {
+            "status": "permission_denied",
+            "message": tr(
+                f"Salida de red bloqueada para {dest} (o modo sin conexión activo). Autorízalo en Ajustes → Fronteras de red.",
+                f"Network access blocked for {dest} (or offline mode enabled). Authorize it in Settings → Network boundaries.",
+            ),
+        }
+    return _failure(code, data, tr("No se pudo importar el receptor externo.", "Could not import external receptor."))
+
+
+def propose_external_receptor_import_tool(bridge: MolDesignBridge, propose: Propose) -> Tool:
+    async def run(args: dict[str, Any]) -> dict[str, Any]:
+        prepared = await prepare_external_receptor_import(bridge, args)
+        if prepared["status"] != "ready":
+            return prepared
+        proposal = propose(IMPORT_EXTERNAL, prepared["spec"], prepared["summary"])
+        if proposal is None:
+            return {"status": "busy", "message": "Ya hay una propuesta idéntica en este turno o demasiadas pendientes."}
+        return _awaiting(proposal, prepared["summary"])
+
+    center_triple = {
+        "type": "array", "minItems": 3, "maxItems": 3,
+        "items": {"type": "number", "minimum": -5000.0, "maximum": 5000.0},
+    }
+    size_triple = {
+        "type": "array", "minItems": 3, "maxItems": 3,
+        "items": {"type": "number", "minimum": 5.0, "maximum": 60.0},
+    }
+    schema = {
+        "type": "object",
+        "properties": {
+            "source": {"type": "string", "enum": ["rcsb", "alphafold"]},
+            "identifier": {"type": "string", "minLength": 4, "maxLength": 20},
+            "name": {"type": "string", "maxLength": 120},
+            "chain_id": {"type": "string", "minLength": 1, "maxLength": 4},
+            "grid_center": center_triple,
+            "grid_size": size_triple,
+        },
+        "required": ["source", "identifier"],
+        "additionalProperties": False,
+    }
+    return Tool(
+        "propose_external_receptor_import",
+        "Prepara la descarga e importación segura en el backend de MolDesign de un receptor externo desde RCSB PDB "
+        "o AlphaFold DB hacia «Tus receptores» (privado, sin calibrar). Jamás inventes grid_center: pásalo SOLO si "
+        "la persona dio coordenadas explícitas; si es apo o AlphaFold sin coordenadas se abstendrá honestamente.",
         schema,
         run,
     )

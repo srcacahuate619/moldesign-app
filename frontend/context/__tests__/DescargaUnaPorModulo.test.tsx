@@ -194,6 +194,7 @@ describe("descargar de nuevo un modelo instalado", () => {
     mockTauriInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === "get_resource_dir") return "C:\app\resources";
       if (cmd === "verify_model") return true;
+      if (cmd === "file_exists") return true;
       if (cmd === "active_downloads") return [];
       if (cmd === "download_model") return new Promise<void>((_resolve, reject) => { rechazar = reject; });
       if (cmd === "cancel_download") { rechazar("Descarga cancelada por el usuario"); return undefined; }

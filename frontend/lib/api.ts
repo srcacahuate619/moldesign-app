@@ -267,14 +267,21 @@ async function attemptRefresh(): Promise<boolean> {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export interface AuthenticatedRequestInit extends RequestInit {
+  /** Petición de sondeo en segundo plano: puede renovar sesión, pero un 401 final
+   *  nunca expulsa al usuario ni dispara `auth_expired` ni redirige a `/login`. */
+  background?: boolean;
+}
+
+async function request<T>(path: string, init?: AuthenticatedRequestInit): Promise<T> {
+  const { background = false, ...restInit } = init ?? {};
   const fetchInit = {
-    ...init,
+    ...restInit,
     headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+      ...(restInit?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       "ngrok-skip-browser-warning": "true",
       ...getAuthHeaders(),
-      ...(init?.headers || {}),
+      ...(restInit?.headers || {}),
     },
     cache: "no-store" as RequestCache,
   };
@@ -295,7 +302,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (getSessionOwner() !== ownerAtStart) {
       throw new ApiError(401, await response.text());
     }
-    const failedAuth = (fetchInit.headers as Record<string, string>).Authorization;
+    const failedAuth = new Headers(fetchInit.headers).get("Authorization") ?? undefined;
     const currentAuth = getAuthHeaders().Authorization;
     // Otra petición pudo renovar mientras ésta esperaba su respuesta 401.
     const refreshed = currentAuth && currentAuth !== failedAuth
@@ -307,19 +314,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
           ...fetchInit,
           headers: { ...fetchInit.headers, ...getAuthHeaders() },
         });
-      } catch {
+      } catch (err) {
+        if (init?.signal?.aborted) throw err;
         throw new FrontendError(ERROR_DE_CONEXION);
       }
     }
-    if (response.status === 401 && typeof window !== "undefined") {
+    if (response.status === 401 && !background && typeof window !== "undefined") {
       // No invalidar una cuenta que cambió durante la petición.
       const latestAuth = getAuthHeaders().Authorization;
       if (!latestAuth || latestAuth === (refreshed ? recoveryAuth : failedAuth)) {
         localStorage.removeItem("moldesign_auth");
         window.dispatchEvent(new Event("auth_expired"));
-        if (!window.location.pathname.startsWith("/evaluation")) {
-          window.location.href = "/login?expired=true";
-        }
       }
     }
   }
@@ -333,7 +338,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 /** Cliente JSON compartido: renovación de sesión y recuperación del puerto, sin cambiar de propietario. */
-export function requestAuthenticatedJson<T>(path: string, init?: RequestInit): Promise<T> {
+export function requestAuthenticatedJson<T>(path: string, init?: AuthenticatedRequestInit): Promise<T> {
   return request<T>(path, init);
 }
 
@@ -703,10 +708,14 @@ export async function traspasarDelInvitado(
   cohortIds: string[] = [],
 ): Promise<{ moleculas_traspasadas: number; cohortes_traspasadas: number; corridas_traspasadas?: number }> {
   // La cuenta destino prueba que controla también la sesión invitada de este
-  // arranque. El token se pide por IPC justo antes del traspaso y no se guarda
+  // arranque. El token se pide justo antes del traspaso y no se guarda
   // en localStorage junto a la cuenta personal.
-  if (!isDesktopRuntime()) throw new FrontendError(frontendMessage("pn_traspaso_requiere_escritorio"));
-  const guest = await desktopLogin();
+  let guest;
+  try {
+    guest = await desktopLogin();
+  } catch {
+    throw new FrontendError(frontendMessage("pn_traspaso_requiere_escritorio"));
+  }
   return request("/auth/traspaso", {
     method: "POST",
     body: JSON.stringify({

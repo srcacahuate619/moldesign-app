@@ -21,7 +21,7 @@ import type { ModuloDeTraduccion } from "./index";
 
 export const opciones: ModuloDeTraduccion = {
   es: {
-    op_frontend_158: "moldesign_bioteca.{v0}",
+    op_frontend_158: "moldesign_biblioteca.{v0}",
     op_frontend_159: "No se pudieron exportar los datos locales.",
     op_frontend_160: "¿Borrar las fichas, los receptores y el historial del almacenamiento local heredado? Los casos de estudio se conservan.",
     op_comprobando_motores: "Comprobando motores disponibles…",

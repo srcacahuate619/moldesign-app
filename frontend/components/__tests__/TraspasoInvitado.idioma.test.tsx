@@ -23,9 +23,23 @@ vi.mock("../../lib/traspaso", async load => ({
 
 afterEach(cleanup);
 
+it("Traspaso se monta como modal flotante sin desplazar el cuerpo principal", async () => {
+  const { container } = render(<TraspasoInvitado />);
+  const offer = await screen.findByRole("dialog", { name: "Work done as a guest" });
+  const overlay = screen.getByTestId("traspaso-invitado-overlay");
+
+  expect(container.firstChild).toBeNull();
+  expect(overlay.className).toContain("fixed");
+  expect(overlay.className).toContain("inset-0");
+  expect(offer).toHaveAttribute("aria-modal", "true");
+
+  fireEvent.click(within(offer).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog", { name: "Work done as a guest" })).not.toBeInTheDocument();
+});
+
 it("Traspaso nombra el fallo real y mantiene el mensaje de reintento", async () => {
   render(<TraspasoInvitado />);
-  const offer = await screen.findByRole("region", { name: "Work done as a guest" });
+  const offer = await screen.findByRole("dialog", { name: "Work done as a guest" });
   fireEvent.click(within(offer).getByRole("button", { name: /move/i }));
   expect(await within(offer).findByText("Could not transfer: QA response. Nothing moved; you can try again."))
     .toBeInTheDocument();

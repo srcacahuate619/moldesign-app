@@ -24,7 +24,7 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { type ReactNode } from "react";
 
 import { useDownload } from "../../hooks/useDownload";
-import { DownloadProvider, FALLBACK_MANIFEST, isMolDesignHealthPayload, toEngineStatus } from "../DownloadProvider";
+import { DownloadProvider, FALLBACK_MANIFEST, isMolDesignHealthPayload, reconciliarModulosConMotores, toEngineStatus } from "../DownloadProvider";
 import { apiUrlSnapshot, getApiUrl, resetApiUrl } from "../../lib/config";
 import { mockFetch, mockTauriInvoke, setTauriEnv } from "../../vitest.setup";
 
@@ -66,7 +66,7 @@ describe("DownloadProvider — bootstrap y checkModules", () => {
     mockFetch.mockReset();
   });
 
-  it("en entorno no-Tauri (jsdom) marca todos los módulos ready inmediatamente", async () => {
+  it("en entorno no-Tauri (jsdom) marca todos los módulos ready inmediatamente cuando el backend no responde", async () => {
     const { result } = renderHook(() => useDownload(), { wrapper });
 
     await waitFor(() => {
@@ -74,6 +74,59 @@ describe("DownloadProvider — bootstrap y checkModules", () => {
     });
     expect(result.current.models["llm-qwen15"]).toBe("ready");
     expect(result.current.isLauncherMode).toBe(false); // todo ready → false
+  });
+
+  it("en entorno no-Tauri reconcilia esmfold-weights contra GET /evaluation/engines (BUG-03)", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse({
+        docking: [{ id: "vina", estado: "listo", disponible: true }],
+        peptido: [{
+          id: "esmfold",
+          estado: "no_instalado",
+          disponible: false,
+          modulo_launcher: "esmfold-weights",
+          archivos_faltantes: ["esmfold/models/pytorch_model.bin"],
+        }],
+      }),
+    );
+    const { result } = renderHook(() => useDownload(), { wrapper });
+    await waitFor(() => expect(result.current.initialized).toBe(true));
+    await waitFor(() => expect(result.current.models["esmfold-weights"]).toBe("missing"));
+  });
+
+  it("checkModules marca esmfold-weights como missing si falta uno de sus archivos pequeños (BUG-03)", async () => {
+    setTauriEnv(true);
+    mockFetch.mockResolvedValue(jsonResponse(HEALTHY_BODY));
+    mockTauriInvoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "get_resource_dir") return "/opt/moldesign";
+      if (cmd === "verify_model") return true;
+      if (cmd === "file_exists") {
+        // Falta config.json aunque pytorch_model.bin exista y su SHA-256 coincida.
+        return !String(args?.dest ?? "").endsWith("config.json");
+      }
+      if (cmd === "ensure_backend") return { state: "ready", port: 8000, detail: null };
+      if (cmd === "active_downloads") return [];
+      throw new Error(`Unexpected Tauri invoke: ${cmd}`);
+    });
+    const { result } = renderHook(() => useDownload(), { wrapper });
+    await waitFor(() => expect(result.current.initialized).toBe(true));
+    await waitFor(() => expect(result.current.models["esmfold-weights"]).toBe("missing"));
+    expect(
+      reconciliarModulosConMotores(
+        { "esmfold-weights": "ready" },
+        FALLBACK_MANIFEST,
+        { peptido: [{ id: "esmfold", estado: "no_instalado", archivos_faltantes: ["esmfold/models/config.json"] }] },
+      )["esmfold-weights"],
+    ).toBe("missing");
+    // Integridad: si verify_model falló (missing), /evaluation/engines (que sólo mira
+    // existencia en disco, no SHA-256) nunca puede ascender el módulo a ready.
+    expect(
+      reconciliarModulosConMotores(
+        { "esmfold-weights": "missing" },
+        FALLBACK_MANIFEST,
+        { peptido: [{ id: "esmfold", estado: "instalado_apagado", disponible: true, archivos_faltantes: [] }] },
+      )["esmfold-weights"],
+    ).toBe("missing");
   });
 
   it("checkModules marca 'ready' cuando Tauri file_exists + verify_model resuelven true", async () => {

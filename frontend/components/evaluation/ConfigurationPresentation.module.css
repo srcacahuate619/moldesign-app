@@ -12,7 +12,7 @@
 .systemCompact { min-width: 0; grid-column: 2; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 20px; color: var(--text); font: 13px/1.65 var(--font-sans); text-align: left; }
 /* Dos columnas: título y receptor a la izquierda; corrida de origen y caja a la derecha, una bajo la otra. */
 .systemCompactTop, .systemCompactFacts { display: contents; }
-.systemCompactTitle { font: 600 14px/1.6 var(--font-sans); }
+.systemCompactTitle { font: 600 14px/1.6 var(--font-sans); min-width: 0; overflow-wrap: break-word; }
 .systemCompactRun { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; justify-self: end; }
 .systemCompactRun code { color: var(--text); font: 13px/1.65 var(--font-mono); overflow-wrap: anywhere; }
 .systemCompactLabel { color: var(--text-muted); }

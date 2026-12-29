@@ -11,8 +11,10 @@
  * vídeo de Molcy (`WEB` en `tools/molcy/scripts/marca/cierre.py`); una prueba exige que los tres coincidan. Todas
  * las llamadas a la acción van a su PORTADA, que existe siempre. Antes fue `molecule-design.amezcua-dev.com` (del
  * 10-04 al 10-11) y, unas horas del 10-11, `moldesignapp.amezcua-dev.com`, por error; antes aún,
- * `moldesign.amezcua-dev.com` con dos rutas, `/novedades` y `/ciencia`, que no existían. `/ciencia/` ya existe en
- * `site/`, pero la app no enlaza a ella hasta que esté publicada y comprobada en línea.
+ * `moldesign.amezcua-dev.com` con dos rutas, `/novedades` y `/ciencia`, que no existían.
+ * DEC-01 (2026-12-28): Fase 1 retira `/ciencia` de la barra de navegación y de la portada (la documentación
+ * científica abierta se publica en la web); Fase 2 (eliminación definitiva de la ruta interna `/ciencia`)
+ * queda pendiente hasta que el sitio público aloje anclas estables para los sellos offline (p. ej. 8T69).
  */
 export const SITE = "https://moldesign.amezcua-dev.com/";
 

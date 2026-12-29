@@ -32,7 +32,7 @@ export const inicio: ModuloDeTraduccion = {
       "Nuevo: la proteína VMAT2 (8T69) es el primer receptor verificado: superó una prueba con datos reales. Ordena mejor que el azar una serie de análogos, sin predecir sus valores.",
     ini_nota_7: "Mejorado: en Preparación, una segunda copia de la molécula de referencia cerca de la zona de unión se avisa y pide revisión. Antes se quitaba sin decirlo.",
     ini_nota_8: "Cambiado: la puntuación de Moldex (0 a 100) es ahora «índice heredado». En las dos series estudiadas no se demostró que ordene mejor que la puntuación de docking de Vina, así que no decide nada por sí sola.",
-    ini_nota_9: "Nuevo: Windows te avisa cuando termina una evaluación o un Batch (una serie de moléculas), aunque MolDesign esté en segundo plano.",
+    ini_nota_9: "Nuevo: el sistema te avisa cuando termina una evaluación o un Batch (una serie de moléculas), aunque MolDesign esté en segundo plano.",
     ini_que_es: "QUÉ ES",
     ini_que_no_es: "QUÉ NO ES",
     ini_es_1:
@@ -147,7 +147,7 @@ export const inicio: ModuloDeTraduccion = {
       "New: the protein VMAT2 (8T69) is the first verified receptor: it passed a test with real data. It ranks analogues better than chance, without predicting their values.",
     ini_nota_7: "Improved: in Preparation, a second copy of the reference molecule near the binding site is now flagged for review. Before, it was removed silently.",
     ini_nota_8: "Changed: the 0–100 score in Moldex is now a “legacy index”. In the two series studied, it was not shown to rank molecules better than Vina's docking score, so it decides nothing alone.",
-    ini_nota_9: "New: Windows notifies you when an evaluation or a Batch (a series of molecules) finishes, even if MolDesign is in the background.",
+    ini_nota_9: "New: your system notifies you when an evaluation or a Batch (a series of molecules) finishes, even if MolDesign is in the background.",
     ini_que_es: "WHAT IT IS",
     ini_que_no_es: "WHAT IT IS NOT",
     ini_es_1:

@@ -28,6 +28,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -203,6 +204,8 @@ def desplegar_junto_a_python(python: Path) -> list[str]:
 
 def con_runtime_en_path(env: dict[str, str]) -> dict[str, str]:
     """El mismo entorno con la carpeta verificada delante del PATH (sólo para el subproceso; si no verifica, sin cambios)."""
+    if sys.platform != "win32" and not os.environ.get("MOLDESIGN_VC_RUNTIME_DIR"):
+        return env
     origen, _, _ = runtime_verificado()
     if origen is None:
         return env

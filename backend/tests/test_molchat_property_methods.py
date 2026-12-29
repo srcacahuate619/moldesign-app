@@ -76,7 +76,7 @@ def test_hba_del_producto_cuenta_n_y_o_y_la_variante_cuenta_aceptores_de_rdkit()
 
 def test_las_variantes_no_sustituyen_a_las_propiedades_del_producto():
     data = _propiedades(CLOPIDOGREL)
-    assert set(data['properties']) == {'mw', 'logp', 'tpsa', 'hbd', 'hba', 'rot_bonds', 'heavy_atoms', 'rings'}
+    assert set(data['properties']) == {'mw', 'logp', 'tpsa', 'hbd', 'hba', 'rot_bonds', 'heavy_atoms', 'rings', 'qed'}
     assert all(set(item) == {'name', 'applies_to', 'unit', 'value', 'method'} for item in data['variants'])
 
 

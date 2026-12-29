@@ -45,7 +45,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
         version: "1.2.7",
         kind: "Tercero",
         availability: "Incluido",
-        description: "Motor de docking que genera y puntúa poses ligando–receptor. Incluye vina_trace, una copia de Vina 1.2.7 que registra la búsqueda para la escena «Búsqueda» de Molcy.",
+        description: "Motor de docking que genera y puntúa poses ligando–receptor. En Windows incluye además vina_trace, una copia de Vina 1.2.7 que registra la búsqueda para la escena «Búsqueda» de Molcy.",
         credit: "AutoDock / Scripps Research",
       },
       {
@@ -294,7 +294,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
       },
       {
         name: "MolChat",
-        version: "99af10f",
+        version: "c2691b5",
         kind: "MolDesign",
         availability: "Incluido",
         description: "Asistente de laboratorio. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte que habla con MolDesign por HTTP local. Arranca sin proveedor de IA activo.",
@@ -454,7 +454,7 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
   },
   {
     name: "MolChat",
-    version: "99af10f",
+    version: "c2691b5",
     license: "GPL-3.0-or-later",
     role: "Asistente de laboratorio; obra propia de MolDesign que corre en un proceso aparte y habla por HTTP local",
     sourceUrl: "https://github.com/srcacahuate619/moldesign-molchat",
@@ -582,7 +582,7 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
     name: "AutoDock Vina",
     version: "1.2.7",
     license: "Apache-2.0",
-    role: "Docking, e incluye vina_trace, una copia modificada que registra la búsqueda",
+    role: "Docking; en Windows incluye además vina_trace, una copia modificada que registra la búsqueda",
     sourceUrl: "https://github.com/ccsb-scripps/AutoDock-Vina",
     linkage: "subproceso",
   },

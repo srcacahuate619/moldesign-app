@@ -39,10 +39,25 @@ def terminate_owned(process) -> None:
                        creationflags=BANDERAS_SIN_VENTANA, cwd=str(system_root / "System32"))
     else:
         import signal
-        os.killpg(process.pid, signal.SIGKILL)
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
     if process.poll() is None:
         process.kill()
     process.wait(timeout=30)
+    if os.name != "nt":
+        # Tras SIGKILL al grupo, un descendiente huérfano puede tardar unos ms en ser
+        # recogido por init/subreaper; esperar brevemente asegura que todo el grupo salió.
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                break
+            except PermissionError:
+                break
+            time.sleep(0.02)
 
 
 class WindowsJob:

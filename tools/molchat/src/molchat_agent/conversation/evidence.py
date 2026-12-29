@@ -78,7 +78,8 @@ def numeric_leaves(value: Any) -> set[float]:
             if math.isfinite(item):
                 found.add(float(item))
         elif isinstance(item, str):
-            found.update(to_float(raw) for _s, _e, raw in _iter_claim_numbers(item))
+            protected = _protected_starts(item, frozenset())
+            found.update(to_float(raw) for s, _e, raw in _iter_claim_numbers(item) if s not in protected)
         elif isinstance(item, dict):
             pending.extend(item.values())
         elif isinstance(item, (list, tuple)):
@@ -86,16 +87,32 @@ def numeric_leaves(value: Any) -> set[float]:
     return found
 
 
+#: Unidad física o de ensayo inmediatamente posterior a un número en texto corrido.
+#: Evita que una cifra inventada con unidad (`3.8A`, `3.2 nM`, `-9.1 kcal/mol`) pase
+#: por la tolerancia laxa `±0.25` contra un entero pequeño del saco (`N4`, `HBD=3`, `poses=9`).
+_PHYSICAL_UNIT_AFTER_RE = re.compile(
+    r"^\s*(?:kcal/mol|kJ/mol|nM|uM|µM|μM|mM|pM|fM|kDa|Da|mg|µg|μg|ug|mL|Å|A(?![A-Za-z0-9]))"
+)
+
+
 def _backed(raw: str, claimed: float, verified: Collection[float], tolerance: float,
-            exact: Collection[float]) -> bool:
+            exact: Collection[float], *, tight_unit: bool = False) -> bool:
     """``verified`` keeps its wide tolerance; ``exact`` demands the claim's own precision.
 
     A claim backed by ``exact`` must be the stored value rounded to the decimals
     the claim writes: 0.4 and 0.39 agree, 0.3 and 0.39 do not.
+    Small integers (`|v| <= 20`) never loosely back a fractional float (`3.8` vs `4`)
+    or a glued/physical-unit claim (`3.8A` vs `4`).
     """
-    if any(abs(claimed - value) <= tolerance for value in verified):
-        return True
     half = 0.5 * 10 ** -_decimals(raw) + 1e-9
+    is_fractional = ("." in raw or "," in raw) and not float(claimed).is_integer()
+    for value in verified:
+        small_int = float(value).is_integer() and abs(value) <= 20.0
+        if (tight_unit and small_int) or (is_fractional and small_int):
+            if abs(claimed - value) <= half:
+                return True
+        elif abs(claimed - value) <= tolerance:
+            return True
     return any(abs(claimed - value) <= half for value in exact)
 
 
@@ -151,9 +168,24 @@ def context_literals(text: str) -> set[str]:
 
 _FIXED_CONTEXT_LITERALS = frozenset({
     "IC50", "EC50", "GI50", "LD50", "LC50", "CC50", "ED50", "ID50", "TD50",
-    "IC90", "EC90", "IC95", "CI95", "IC 95", "CI 95", "p53",
+    "IC90", "EC90", "IC95", "CI95", "IC 95", "CI 95", "95 %", "95%", "p53",
+    "1024 bits", "2048 bits", "Morgan r=2",
     "Ertl 2000", "Lipinski 1997", "Bowes 2012",
 })
+
+#: Identificadores alfanuméricos propios del dominio (genes SLC18A2, fórmulas C8H11NO3,
+#: ChEMBL, residuos TYR433A, modelos deepseek-v4.1-flash, PDB IDs 8T69/1BN1, hashes hex
+#: SHA-256 de 16-64 caracteres y versiones semver 1.0.4) que NO deben mutilarse con
+#: `[dato no verificado]`. Nunca empareja cifras con unidades físicas pegadas
+#: (12nM, 50uM, 450Da, -9.5kcal/mol, 2.5A, 30s, 500mg).
+_IDENTIFIER_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_=\[\]#])(?:"
+    r"(?=[0-9a-fA-F]*[a-fA-F])(?=[0-9a-fA-F]*\d)[0-9a-fA-F]{16,64}"
+    r"|[A-Za-z][A-Za-z0-9_-]*\d[A-Za-z0-9_.-]*"
+    r"|[0-9][A-Z][A-Z0-9]{2}"
+    r"|\d+(?:\.\d+){2,}"
+    r")(?![A-Za-z0-9_=\[\]#])"
+)
 
 
 def _iter_claim_numbers(text: str):
@@ -168,7 +200,11 @@ def _iter_claim_numbers(text: str):
                 or bool(re.match(r"[A-Za-z][,)\]]", text[end:]))
             )
             after_comma_prefix = start >= 2 and text[start - 1] == "," and text[start - 2].isdigit()
-            if after_comma_list or after_iupac_hyphen or after_comma_prefix:
+            after_index_label = bool(
+                not raw.startswith(("-", "−"))
+                and re.search(r"(?:índices?|indices?|átomos?|atoms?)\s+$", text[max(0, start - 20):start], re.I)
+            )
+            if after_comma_list or after_iupac_hyphen or after_comma_prefix or after_index_label:
                 for sub in re.finditer(r"(?:^|(?<=,))[-−]?\d+", raw):
                     yield start + sub.start(), start + sub.end(), sub.group(0)
                 continue
@@ -177,6 +213,8 @@ def _iter_claim_numbers(text: str):
 
 def _protected_starts(text: str, literals: frozenset[str]) -> set[int]:
     starts: set[int] = set()
+    for match in _IDENTIFIER_TOKEN_RE.finditer(text):
+        starts.update(match.start() + number.start() for number in _NUMBER_RE.finditer(match.group(0)))
     for literal in literals | _FIXED_CONTEXT_LITERALS:
         if not literal:
             continue
@@ -251,7 +289,8 @@ def redact_unverified(text: str, verified: set[float],
             except ValueError:
                 pieces.append(raw)
             else:
-                pieces.append(raw if _backed(raw, claimed, verified, tolerance, exact)
+                tight_unit = bool(_PHYSICAL_UNIT_AFTER_RE.match(text[end:end + 16]))
+                pieces.append(raw if _backed(raw, claimed, verified, tolerance, exact, tight_unit=tight_unit)
                               else tr("[dato no verificado]", "[unverified value]"))
         pos = end
     pieces.append(text[pos:])
@@ -274,7 +313,7 @@ def verify_numbers(text: str, verified: set[float], tolerance: float = 0.25,
     """
     problems: list[str] = []
     ordinal_starts = _ordinal_starts(text) | _protected_starts(text, literals)
-    for start, _end, raw in _iter_claim_numbers(text):
+    for start, end, raw in _iter_claim_numbers(text):
         if raw in quotable:
             continue
         if start in ordinal_starts:
@@ -283,6 +322,7 @@ def verify_numbers(text: str, verified: set[float], tolerance: float = 0.25,
             claimed = to_float(raw)
         except ValueError:
             continue
-        if not _backed(raw, claimed, verified, tolerance, exact):
+        tight_unit = bool(_PHYSICAL_UNIT_AFTER_RE.match(text[end:end + 16]))
+        if not _backed(raw, claimed, verified, tolerance, exact, tight_unit=tight_unit):
             problems.append(f"número {raw} sin herramienta que lo respalde")
     return problems

@@ -75,7 +75,7 @@ const rutas = [
   { ruta: "/preparacion", titulo: ["Antes del siguiente cálculo.", "Before the next calculation."] },
   { ruta: "/evaluation", boton: ["Crear un caso", "Create a case"] },
   { ruta: "/evaluation/batch", titulo: ["Cohortes", "Cohorts"] },
-  { ruta: "/moldex", titulo: ["Bioteca en espera", "Library on standby"] },
+  { ruta: "/moldex", titulo: ["Biblioteca en espera", "Library on standby"] },
   { ruta: "/history", titulo: ["Historial de evaluaciones", "Evaluation history"] },
   { ruta: "/molcy", titulo: ["Una evaluación. Una historia verificable.", "One evaluation. A verifiable story."] },
   { ruta: "/login", titulo: ["Inicio de Sesión Local", "Local Login"] },
@@ -174,7 +174,7 @@ for (const idioma of idiomas) {
           await expect(panel).toBeVisible();
           await expect(panel).toHaveAccessibleName(etiqueta[indice]);
           await expect(panel).toHaveCSS("opacity", "1");
-          const modal = id !== "campana";
+          const modal = id !== "campana" && id !== "molchat";
           await expect(panel).toHaveAttribute("aria-modal", String(modal));
           if (id === "molchat") {
             await expect(panel.locator("iframe")).toBeVisible();

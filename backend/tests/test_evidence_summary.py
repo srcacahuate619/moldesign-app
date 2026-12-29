@@ -180,6 +180,17 @@ def test_con_todo_registrado_dice_registrada_y_declara_no_demostrada():
     assert summary["reproducibility"]["reconstruction"]["missing"] == []
 
 
+def test_con_todo_registrado_en_ingles_dice_recorded():
+    token = set_request_locale("en")
+    try:
+        summary, dimension = _reproducibilidad()
+    finally:
+        reset_request_locale(token)
+    assert dimension["status_label"] == "RECORDED"
+    assert "REGISTRADA" not in dimension["status_label"]
+    assert summary["status"] == "ready"
+
+
 def test_el_resumen_traduce_solo_el_texto_visible_y_conserva_datos() -> None:
     aviso = (
         "Preparación en condición desolvatada: la estructura depositada no tenía aguas "

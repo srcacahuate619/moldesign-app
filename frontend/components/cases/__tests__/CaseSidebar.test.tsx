@@ -171,7 +171,7 @@ describe("CaseSidebar", () => {
     fireEvent.click(trigger);
     const menu = screen.getByRole("menu", { name: "Opciones de «Serie»" });
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Fijar arriba", "Renombrar", "Mostrar en el Explorador", "Archivar (reversible)", "Eliminar (a la Papelera)",
+      "Fijar arriba", "Renombrar", "Mostrar en la carpeta", "Archivar (reversible)", "Eliminar (a la Papelera)",
     ]);
     expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
     fireEvent.keyDown(menu, { key: "End" });

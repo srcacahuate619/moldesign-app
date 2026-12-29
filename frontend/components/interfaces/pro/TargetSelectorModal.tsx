@@ -231,7 +231,7 @@ export default function TargetSelectorModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 lg:p-8" role="presentation">
+    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 lg:p-8" role="presentation">
       
       {/* Backdrop con Blur Soft Glassmorphism */}
       <div 
@@ -534,7 +534,7 @@ export default function TargetSelectorModal({
                             {targetObj.pdb_id}
                           </span>
                           <span className="text-xs font-mono text-[var(--text-secondary)] truncate">
-                            {targetObj.organism || t("pn_organismo_humano")}
+                            {targetObj.organism || t("pn_organismo_no_declarado")}
                           </span>
                         </div>
 

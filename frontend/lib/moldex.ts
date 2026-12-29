@@ -485,6 +485,25 @@ export function porScore(
 }
 
 /**
+ * Comparador por afinidad Vina (kcal/mol; más negativo = mejor), dejando
+ * siempre al final las fichas sin afinidad medida.
+ */
+export function porAfinidad(
+  direccion: "asc" | "desc" = "asc",
+): (a: Pick<MoldexMolecule, "metrics">, b: Pick<MoldexMolecule, "metrics">) => number {
+  return (a, b) => {
+    const aa = a.metrics?.affinity ?? null;
+    const ab = b.metrics?.affinity ?? null;
+
+    if (aa === null && ab === null) return 0;
+    if (aa === null) return 1;
+    if (ab === null) return -1;
+
+    return direccion === "asc" ? aa - ab : ab - aa;
+  };
+}
+
+/**
  * Cómo se enseña la CL-GNN en la ficha de Moldex.
  *
  * Es la salida sigmoide de un modelo **sin calibrar** para los pesos que viajan,

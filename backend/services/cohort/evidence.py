@@ -878,7 +878,7 @@ def build_receptor_catalog_status(
             difiere.append("motor")
         aplica = False
 
-    return {
+    resultado = {
         "seccion": catalogo["seccion"],
         "pdb_id": catalogo["pdb_id"],
         "aplica_a_esta_corrida": aplica,
@@ -886,6 +886,10 @@ def build_receptor_catalog_status(
         "sin_declarar": sin_declarar,
         "avisos": list(catalogo["avisos"]),
     }
+    for clave in ("plataforma_medida", "plataforma_corrida", "medido_en_otra_plataforma"):
+        if clave in catalogo:
+            resultado[clave] = catalogo[clave]
+    return resultado
 
 
 def _load_verified_preparation_report(
@@ -1278,7 +1282,7 @@ LIMITES_DE_LA_EVIDENCIA = (
     "no una medida de energía libre.",
     "No hay puntuación agregada ni ranking de candidatos: este resumen no ordena "
     "moléculas por mérito farmacológico.",
-    "Las filas `failed` y `not_evaluated` no son evidencia negativa sobre sus "
+    "Las filas «Fallida» y «No evaluada» no son evidencia negativa sobre sus "
     "moléculas: describen lo que le pasó al motor.",
 )
 

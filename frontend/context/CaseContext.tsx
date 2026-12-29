@@ -46,6 +46,7 @@ import {
   type OpenFolderOutcome,
   type RegistryHealth,
 } from "../lib/cases/repository";
+import { GUEST_TRANSFERRED_EVENT } from "../lib/traspaso";
 import { CaseSaveQueue, type SaveOutcome } from "../lib/cases/saveQueue";
 import { caseWithRun, touchCase } from "../lib/cases/schema";
 import { conDecision, registrarEscritorDeDecisiones } from "../lib/decisionesDeCaso";
@@ -375,6 +376,18 @@ export function CaseProvider({
       cancelled = true;
     };
   }, [repository]);
+
+  // Al aceptar el traspaso del invitado a esta cuenta, recargar la lista de casos al instante sin recargar la página.
+  useEffect(() => {
+    const onTransferred = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ destinoUserId?: string }>).detail;
+      if (!detail?.destinoUserId || detail.destinoUserId === ownerUserId) {
+        void refresh();
+      }
+    };
+    window.addEventListener(GUEST_TRANSFERRED_EVENT, onTransferred);
+    return () => window.removeEventListener(GUEST_TRANSFERRED_EVENT, onTransferred);
+  }, [ownerUserId, refresh]);
 
   // La salud del índice se CONSUME, no sólo se expone. Un registro corrupto
   // produce una lista vacía idéntica a la de un primer arranque, y presentarla

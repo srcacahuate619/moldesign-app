@@ -113,11 +113,19 @@ def test_lanzador_externo_con_motor_falso(monkeypatch, tmp_path: Path) -> None:
 
     def fake_run(cmd, **kwargs):
         calls.append((cmd, kwargs))
-        # PowerShell es siempre una ruta de Windows: el motor se lanza con `correr_caso.ps1`.
-        assert PureWindowsPath(cmd[0]).is_absolute()
-        assert Path(cmd[cmd.index("-Blender") + 1]).is_absolute()
-        assert cmd[cmd.index("-Renderizador") + 1] == "gpu"
-        assert cmd[cmd.index("-Python") + 1] == str(python_falso)
+        if sys.platform == "win32":
+            # PowerShell es siempre una ruta de Windows: el motor se lanza con `correr_caso.ps1`.
+            assert PureWindowsPath(cmd[0]).is_absolute()
+            assert Path(cmd[cmd.index("-Blender") + 1]).is_absolute()
+            assert cmd[cmd.index("-Renderizador") + 1] == "gpu"
+            assert cmd[cmd.index("-Python") + 1] == str(python_falso)
+        else:
+            # En Linux/Unix se ejecuta el corredor Python (`correr_caso_unix.py`) con el Python auxiliar.
+            assert Path(cmd[0]).is_absolute()
+            assert Path(cmd[1]).name == "correr_caso_unix.py"
+            assert Path(cmd[cmd.index("--blender") + 1]).is_absolute()
+            assert cmd[cmd.index("--renderizador") + 1] == "gpu"
+            assert cmd[cmd.index("--python") + 1] == str(python_falso)
         assert kwargs["env"]["MOLCY_SCENES_DIR"] == str(root / "escenas")
         assert kwargs["env"]["MOLCY_BRAND_CACHE_DIR"].endswith("molcy\\cache\\cierre") or kwargs["env"]["MOLCY_BRAND_CACHE_DIR"].endswith("molcy/cache/cierre")
         return real_run([sys.executable, str(fake), str(root / "salida"), video, build, str(video_listo), str(acta_lista)],

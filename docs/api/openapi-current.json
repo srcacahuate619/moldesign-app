@@ -1634,6 +1634,27 @@
         "title": "ColoresLineas",
         "type": "object"
       },
+      "ConfigLocalModelSolicitud": {
+        "additionalProperties": false,
+        "properties": {
+          "activar": {
+            "default": true,
+            "title": "Activar",
+            "type": "boolean"
+          },
+          "ruta_modelo": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Ruta Modelo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ruta_modelo"
+        ],
+        "title": "ConfigLocalModelSolicitud",
+        "type": "object"
+      },
       "ConfiguracionDeclarada": {
         "additionalProperties": false,
         "description": "Caja, motor y parámetros que el preflight inspeccionó.",
@@ -1772,6 +1793,17 @@
               }
             ],
             "title": "Blender"
+          },
+          "extensions_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extensions Dir"
           },
           "modo": {
             "enum": [
@@ -3206,6 +3238,17 @@
             "title": "Is Control",
             "type": "boolean"
           },
+          "is_current_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Current Run"
+          },
           "is_pains": {
             "anyOf": [
               {
@@ -4536,6 +4579,103 @@
           "has_next"
         ],
         "title": "HistoryResponse",
+        "type": "object"
+      },
+      "ImportExternalTargetRequest": {
+        "additionalProperties": false,
+        "description": "Importación externa segura desde RCSB PDB o AlphaFold DB hacia «Tus receptores» (privado).\n\nContrato estricto (`extra=\"forbid\"`): no acepta `cofactors_whitelist` (MET-01-R1 = NO_GO)\nni `fuente_declarada` (la procedencia la fija el backend a partir del origen verificado).",
+        "properties": {
+          "chain_id": {
+            "default": "A",
+            "description": "Cadena preferida (por defecto A)",
+            "maxLength": 4,
+            "minLength": 1,
+            "title": "Chain Id",
+            "type": "string"
+          },
+          "fuente": {
+            "description": "Fuente externa verificada: rcsb o alphafold",
+            "enum": [
+              "rcsb",
+              "alphafold"
+            ],
+            "title": "Fuente",
+            "type": "string"
+          },
+          "grid_center": {
+            "anyOf": [
+              {
+                "maxItems": 3,
+                "minItems": 3,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Centro de caja (x, y, z) en Å únicamente si la persona lo aportó explícitamente",
+            "title": "Grid Center"
+          },
+          "grid_size": {
+            "default": [
+              20.0,
+              20.0,
+              20.0
+            ],
+            "description": "Dimensiones de caja (sx, sy, sz) en Å",
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Grid Size",
+            "type": "array"
+          },
+          "identificador": {
+            "description": "PDB ID (4 chars) o UniProt accession",
+            "maxLength": 20,
+            "minLength": 4,
+            "title": "Identificador",
+            "type": "string"
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nombre descriptivo opcional",
+            "title": "Nombre"
+          }
+        },
+        "required": [
+          "fuente",
+          "identificador"
+        ],
+        "title": "ImportExternalTargetRequest",
         "type": "object"
       },
       "InputsDeclarados": {
@@ -7131,7 +7271,6 @@
           "username": {
             "maxLength": 50,
             "minLength": 3,
-            "pattern": "^[a-zA-Z0-9_-]+$",
             "title": "Username",
             "type": "string"
           }
@@ -8344,6 +8483,20 @@
           "name"
         ],
         "title": "TargetVariantRequest",
+        "type": "object"
+      },
+      "ToggleLocalProveedorSolicitud": {
+        "additionalProperties": false,
+        "properties": {
+          "habilitado": {
+            "title": "Habilitado",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "habilitado"
+        ],
+        "title": "ToggleLocalProveedorSolicitud",
         "type": "object"
       },
       "TraspasoRequest": {
@@ -14130,6 +14283,305 @@
         ]
       }
     },
+    "/molchat-host/local/buscar": {
+      "post": {
+        "description": "Re-escanea el equipo en busca de archivos `.gguf` locales.",
+        "operationId": "local_buscar_molchat_host_local_buscar_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Local Buscar Molchat Host Local Buscar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Local Buscar",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/local/estado": {
+      "get": {
+        "description": "Estado de `llama-server` integrado, Ollama y modelos `.gguf` encontrados en esta máquina.",
+        "operationId": "local_estado_molchat_host_local_estado_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "escanear",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Escanear",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Local Estado Molchat Host Local Estado Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Local Estado",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/local/llama-server/detener": {
+      "post": {
+        "description": "Detiene el proceso `llama-server` gestionado por MolDesign.",
+        "operationId": "local_llama_detener_molchat_host_local_llama_server_detener_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Local Llama Detener Molchat Host Local Llama Server Detener Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Local Llama Detener",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/local/llama-server/iniciar": {
+      "post": {
+        "description": "Arranca `llama-server` en el puerto local con el `.gguf` elegido por el usuario.",
+        "operationId": "local_llama_iniciar_molchat_host_local_llama_server_iniciar_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigLocalModelSolicitud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Local Llama Iniciar Molchat Host Local Llama Server Iniciar Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Local Llama Iniciar",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
+    "/molchat-host/local/{proveedor}/habilitado": {
+      "put": {
+        "description": "Enciende o apaga un proveedor local (`llama-server` u `ollama`) para esta cuenta.",
+        "operationId": "local_toggle_habilitado_molchat_host_local__proveedor__habilitado_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "proveedor",
+            "required": true,
+            "schema": {
+              "title": "Proveedor",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleLocalProveedorSolicitud"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Local Toggle Habilitado Molchat Host Local  Proveedor  Habilitado Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Local Toggle Habilitado",
+        "tags": [
+          "MolChatHost"
+        ]
+      }
+    },
     "/molchat-host/properties": {
       "post": {
         "description": "Descriptores reales del producto; se abstiene si la validación falla.",
@@ -18278,6 +18730,66 @@
           }
         },
         "summary": "Descargar target de la comunidad",
+        "tags": [
+          "Targets biológicos"
+        ]
+      }
+    },
+    "/targets/importar-externo": {
+      "post": {
+        "description": "Descarga el receptor únicamente en el backend respetando `red.py` (`MOLDESIGN_OFFLINE=1` y\npermiso por cuenta), sella URL/fecha/SHA-256 en `perfil_receptor` y lo guarda privado en\n«Tus receptores» (`is_private=True`). Nunca inventa coordenadas de caja ni promociona a Verificados.",
+        "operationId": "import_external_target_targets_importar_externo_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportExternalTargetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Target"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Importar receptor externo (RCSB PDB o AlphaFold DB) como receptor privado del usuario",
         "tags": [
           "Targets biológicos"
         ]

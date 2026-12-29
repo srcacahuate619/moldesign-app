@@ -345,6 +345,19 @@ PLANTILLAS_ES_EN: tuple[tuple[str, str], ...] = (
      "quedó a {n3} Å o menos.",
      "{count} break(s) within {m} Å of the box: Vina searches next to them, and none of the {total} saved poses came "
      "within {n3} Å."),
+    ("{count} de las {total} poses guardadas quedan a {m} Å o menos de una cadena lateral truncada (rangos {ids1}): "
+     "la cavidad en esas poses pierde esos grupos.",
+     "{count} of the {total} saved poses lie within {m} Å of a truncated side chain (ranks {ids1}): "
+     "the pocket in those poses misses those groups."),
+    ("{count} truncada(s) a {m} Å o menos de la caja ({frase1}): Vina busca junto a ellas, y ninguna de las {total} "
+     "poses guardadas quedó a {n3} Å o menos.",
+     "{count} truncated side chain(s) within {m} Å of the box ({frase1}): Vina searches next to them, and none of the "
+     "{total} saved poses came within {n3} Å."),
+    ("{count} truncada(s) a {m} Å o menos de la caja ({frase1}): Vina busca junto a ellas aunque el ligando de "
+     "referencia quede más lejos.",
+     "{count} truncated side chain(s) within {m} Å of the box ({frase1}): Vina searches next to them even though the "
+     "reference ligand lies farther away."),
+    ("({n1} Å de la caja)", "({n1} Å from the box)"),
     ("El depósito traía hidrógenos que contradecían su propia estructura y se retiraron antes de Meeko: "
      "{n1} His sin hidrógeno en ND1 ni NE2 (la plantilla eligió su estado como en un depósito sin hidrógenos) "
      "y {n2} HG de cisteínas con puente disulfuro.",
@@ -1193,8 +1206,40 @@ PLANTILLAS_ES_EN: tuple[tuple[str, str], ...] = (
         'Measured with exhaustiveness {e}, {p} poses and seed {s}.',
     ),
     (
+        'Verificado (medido en {medida}; no reproducido en {actual}) · ρ = {rho} (IC 95 %: {a}–{b}; n = {n}; {endpoint}, {panel}).',
+        'Verified (measured on {medida}; not reproduced on {actual}) · ρ = {rho} (95% CI: {a}–{b}; n = {n}; {endpoint}, {panel}).',
+    ),
+    (
+        'Verificado (medido en {medida}; no reproducido en {actual})',
+        'Verified (measured on {medida}; not reproduced on {actual})',
+    ),
+    (
+        'El sello se midió en {medida}; las cifras no se han reproducido en {actual}.',
+        'The seal was measured on {medida}; the figures have not been reproduced on {actual}.',
+    ),
+    (
+        'Además, el sello se midió en {medida} y no se ha reproducido en {actual}.',
+        'In addition, the seal was measured on {medida} and has not been reproduced on {actual}.',
+    ),
+    (
+        'medido en {medida}, no reproducido en {actual}',
+        'measured on {medida}, not reproduced on {actual}',
+    ),
+    (
         'Verificado · ρ = {rho} (IC 95 %: {a}–{b}; n = {n}; {endpoint}, {panel}).',
         'Verified · ρ = {rho} (95% CI: {a}–{b}; n = {n}; {endpoint}, {panel}).',
+    ),
+    (
+        'Meeko no puede parametrizar un enlace covalente o puente disulfuro de esta estructura ({pares}). No se acopla contra un receptor incompleto.',
+        'Meeko cannot parameterize a covalent bond or disulfide bridge in this structure ({pares}). Docking against an incomplete receptor is not allowed.',
+    ),
+    (
+        'Meeko encontró estados de protonación ambiguos en el residuo {residuo} y no puede construir el receptor automáticamente.',
+        'Meeko found ambiguous protonation states on residue {residuo} and cannot build the receptor automatically.',
+    ),
+    (
+        'Meeko no puede construir el receptor automáticamente para esta estructura.',
+        'Meeko cannot automatically build the receptor for this structure.',
     ),
     (
         'Pose del cristal reproducida en {ok} de {semillas} semillas (RMSD ≤ 2 Å).',
@@ -1244,6 +1289,22 @@ PLANTILLAS_ES_EN: tuple[tuple[str, str], ...] = (
     (
         "Familia '{n1}' sin modelo validado (quality gate: Spearman {n2} < {n3}) — modelo universal usado.",
         "Family '{n1}' has no validated model (quality gate: Spearman {n2} < {n3}) — the universal model was used.",
+    ),
+    (
+        "PDB ID inválido para RCSB: «{n1}».",
+        "Invalid PDB ID for RCSB: \"{n1}\".",
+    ),
+    (
+        "UniProt ID inválido para AlphaFold DB: «{n1}».",
+        "Invalid UniProt ID for AlphaFold DB: \"{n1}\".",
+    ),
+    (
+        "No se encontró «{n1}» en AlphaFold DB.",
+        "\"{n1}\" was not found in AlphaFold DB.",
+    ),
+    (
+        "La estructura predicha AlphaFold DB ({n1}) no incluye un ligando co-cristalizado para detectar el sitio de unión automáticamente. MolDesign nunca inventa coordenadas de caja.",
+        "The predicted AlphaFold DB structure ({n1}) does not include a co-crystallized ligand to detect the binding site automatically. MolDesign never invents box coordinates.",
     ),
 )
 

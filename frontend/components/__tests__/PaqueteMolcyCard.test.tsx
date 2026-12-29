@@ -239,4 +239,27 @@ describe("paquete Blender + Molecular Nodes", () => {
     expect(screen.getByText(/Molcy no puede usar esta instalación: El motor no coincide/)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Abrir Molcy" })).not.toBeInTheDocument();
   });
+
+  it("en el estudio, al pasar de falta_blender a falta_addon con rendererExterno cambia el título y ofrece usar su Molecular Nodes", async () => {
+    const onAbrir = vi.fn();
+    const { rerender } = render(
+      <PaqueteMolcyCard contexto="estudio" rendererExterno={FALTA_BLENDER} onAbrirConfiguracion={onAbrir} />,
+    );
+    await avanzar(0);
+    expect(api.renderizadorMolcy).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Molcy necesita Blender + Molecular Nodes" })).toBeInTheDocument();
+
+    rerender(
+      <PaqueteMolcyCard
+        contexto="estudio"
+        rendererExterno={{ ...FALTA_ADDON, blender: "/opt/blender/blender" }}
+        onAbrirConfiguracion={onAbrir}
+      />,
+    );
+    await avanzar(0);
+    expect(screen.getByRole("heading", { name: "Te falta Molecular Nodes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descargar e instalar Molecular Nodes" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Usar mi Molecular Nodes / Buscar en este equipo" }));
+    expect(onAbrir).toHaveBeenCalledTimes(1);
+  });
 });

@@ -163,7 +163,7 @@ export const casos: ModuloDeTraduccion = {
     ca_renombrar_campo: "Nuevo nombre de «{nombre}»",
     ca_renombrar_nota: "Enter guarda, Esc cancela. La carpeta en disco conserva su nombre.",
     ca_renombrar_sin_guardar: "No se pudo guardar el cambio pendiente, así que no se ha renombrado. Usa «Reintentar».",
-    ca_mostrar_en_explorador: "Mostrar en el Explorador",
+    ca_mostrar_en_explorador: "Mostrar en la carpeta",
     ca_eliminar_papelera: "Eliminar (a la Papelera)",
     ca_eliminar_papelera_titulo: "¿Enviar el caso a la Papelera?",
     ca_eliminar_papelera_desc: "El caso «{nombre}» se enviará a la Papelera. Podrás recuperarlo desde ella.",
@@ -324,6 +324,12 @@ export const casos: ModuloDeTraduccion = {
       + "como «NO DEFINIDO»: no se rellena por su cuenta.",
     ca_dossier_generando: "Generando el dossier del caso…",
     ca_dossier_fallo: "No se pudo generar el dossier",
+    ca_pdf_sin_visor_titulo: "Vista previa embebida no disponible en este visor",
+    ca_pdf_sin_visor_texto:
+      "Este visor (por ejemplo, WebKitGTK en Linux o un navegador sin complemento PDF) "
+      + "no renderiza documentos PDF dentro de la ventana. El archivo está generado y "
+      + "listo para descargarse y abrirse con el visor del sistema.",
+    ca_pdf_intentar_embebido: "Intentar vista previa aquí",
     ca_dossier_descargado: "Paquete descargado como",
     ca_dossier_manifiesto:
       ". Incluye su propio manifiesto con hashes; la verificación la hace quien "
@@ -502,7 +508,7 @@ export const casos: ModuloDeTraduccion = {
     ca_renombrar_campo: "New name for “{nombre}”",
     ca_renombrar_nota: "Enter saves, Esc cancels. The folder on disk keeps its name.",
     ca_renombrar_sin_guardar: "The pending change could not be saved, so it has not been renamed. Use “Retry”.",
-    ca_mostrar_en_explorador: "Show in File Explorer",
+    ca_mostrar_en_explorador: "Show in folder",
     ca_eliminar_papelera: "Delete (to Recycle Bin)",
     ca_eliminar_papelera_titulo: "Send case to the Recycle Bin?",
     ca_eliminar_papelera_desc: "The case “{nombre}” will be sent to the Recycle Bin. You can restore it from there.",
@@ -658,6 +664,12 @@ export const casos: ModuloDeTraduccion = {
       + "appears inside as «NOT DEFINED»: it is not filled in on its own.",
     ca_dossier_generando: "Generating the case dossier…",
     ca_dossier_fallo: "The dossier could not be generated",
+    ca_pdf_sin_visor_titulo: "Embedded PDF preview is not available in this viewer",
+    ca_pdf_sin_visor_texto:
+      "This viewer (for example, WebKitGTK on Linux or a browser without a built-in PDF plugin) "
+      + "does not render PDF documents inside the window. The file has been generated and "
+      + "is ready to download and open with your system viewer.",
+    ca_pdf_intentar_embebido: "Try embedded preview",
     ca_dossier_descargado: "Package downloaded as",
     ca_dossier_manifiesto:
       ". It includes its own manifest with hashes; verification is done by "

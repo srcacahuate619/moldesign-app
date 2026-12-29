@@ -69,7 +69,7 @@ const MoldexCard = memo(function MoldexCard({ molecule, onClick, isSelected, onC
   ].filter(Boolean).join(" · ");
 
   return (
-    <article className={`group relative mb-2 border bg-[var(--bg-card)] transition-colors ${
+    <article className={`group relative mb-2 overflow-hidden border bg-[var(--bg-card)] transition-colors ${
       isSelected ? "border-[var(--accent-strong)]" : "border-[var(--border)] hover:border-[var(--border-light)]"
     }`}>
       <button
@@ -98,7 +98,9 @@ const MoldexCard = memo(function MoldexCard({ molecule, onClick, isSelected, onC
             <span className="shrink-0 border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-dim)]">{molecule.target?.pdb_id || "—"}</span>
           </div>
           <p className="truncate font-mono text-[10px] text-[var(--text-dim)]" title={molecule.smiles}>{molecule.smiles}</p>
-          <InsigniaDelCatalogo compacta pdbId={molecule.target?.pdb_id} corrida={{ receptor_sha256: molecule.provenance?.receptor_sha256, docking_protocol: molecule.provenance?.docking_protocol, vina_random_seed: molecule.provenance?.random_seed }} />
+          <div className="max-w-full overflow-hidden">
+            <InsigniaDelCatalogo compacta pdbId={molecule.target?.pdb_id} corrida={{ receptor_sha256: molecule.provenance?.receptor_sha256, docking_protocol: molecule.provenance?.docking_protocol, vina_random_seed: molecule.provenance?.random_seed }} />
+          </div>
           {etiquetaDeCorrida && (
             <p className="mt-0.5 truncate font-mono text-[10px] text-[var(--text-dim)]" data-testid="moldex-card-corrida">{etiquetaDeCorrida}</p>
           )}

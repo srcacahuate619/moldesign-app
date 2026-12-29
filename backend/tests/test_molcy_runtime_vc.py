@@ -54,9 +54,9 @@ def aislado(monkeypatch, tmp_path):
     runtime_vc._cache.clear()
 
 
-def _blender(raiz: Path) -> tuple[Path, Path]:
-    """Un Blender con la forma del ZIP oficial: `blender.exe` y `5.2/python/bin/python.exe` (sin ninguna DLL de Visual C++)."""
-    blender = raiz / "blender.exe"
+def _blender(raiz: Path, nombre: str | None = None) -> tuple[Path, Path]:
+    """Un Blender con la forma del paquete oficial: binario y `5.2/python/bin/python.exe` (sin ninguna DLL de Visual C++)."""
+    blender = raiz / (nombre or installation.EXECUTABLE_NAME)
     python = raiz / "5.2" / "python" / "bin" / "python.exe"
     python.parent.mkdir(parents=True)
     blender.write_bytes(b"blender")

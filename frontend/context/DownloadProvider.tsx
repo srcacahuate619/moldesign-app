@@ -17,7 +17,8 @@ type UnlistenFn = () => void;
 // convertia en "Tauri no disponible" sin decir por que. El repositorio de casos
 // tenia una copia del mismo mecanismo roto. Ahora hay uno solo y comprobable.
 import { invoke, isTauriAvailable, listen } from "../lib/tauri";
-import { resetApiUrl, setApiUrlFromPort, type BackendStatusPayload } from "../lib/config";
+import { apiUrlSnapshot, getApiUrl, resetApiUrl, setApiUrlFromPort, type BackendStatusPayload } from "../lib/config";
+import { getActiveLocale } from "../lib/localeActivo";
 import { dismissActivityNotification, emitActivityNotification } from "../lib/activityNotifications";
 import { avisosPorTransicion } from "../lib/avisosDeModulos";
 
@@ -209,6 +210,64 @@ async function descargasActivas(): Promise<string[]> {
   }
 }
 
+/**
+ * Reconcilia el estado de módulos descargables con el inventario vivo de motores
+ * del backend (`GET /evaluation/engines`). El backend es la única autoridad sobre
+ * si un motor (p. ej. ESMFold) puede cargarse: el launcher nunca puede afirmar
+ * «INSTALADO» si el backend reporta `no_instalado` o archivos faltantes.
+ */
+export function reconciliarModulosConMotores(
+  estados: Record<string, ModelStatus>,
+  manifest: readonly ModuleEntry[],
+  motoresPayload: unknown,
+): Record<string, ModelStatus> {
+  if (!motoresPayload || typeof motoresPayload !== "object") return estados;
+  const payload = motoresPayload as {
+    docking?: Array<Record<string, unknown>>;
+    peptido?: Array<Record<string, unknown>>;
+  };
+  const lista = [
+    ...(Array.isArray(payload.docking) ? payload.docking : []),
+    ...(Array.isArray(payload.peptido) ? payload.peptido : []),
+  ];
+  if (lista.length === 0) return estados;
+
+  const siguiente = { ...estados };
+  for (const entry of manifest) {
+    if (!entry.engine_id) continue;
+    const motor = lista.find(
+      (item) => item?.id === entry.engine_id || item?.modulo_launcher === entry.id,
+    );
+    if (!motor) continue;
+    const estadoMotor = typeof motor.estado === "string" ? motor.estado : "";
+    const faltantes = Array.isArray(motor.archivos_faltantes) ? motor.archivos_faltantes : [];
+    // Regla de integridad: la reconciliación con `/evaluation/engines` sólo puede
+    // degradar a `missing`, nunca ascender a `ready`. El backend comprueba existencia
+    // en disco, no SHA-256; ascender sobreescribiría un fallo real de `verify_model`.
+    if (estadoMotor === "no_instalado" || faltantes.length > 0) {
+      siguiente[entry.id] = "missing";
+    }
+  }
+  return siguiente;
+}
+
+async function consultarInventarioMotores(baseUrl: string | null | undefined): Promise<unknown | null> {
+  const raiz = (baseUrl || "").replace(/\/+$/, "");
+  if (!raiz) return null;
+  try {
+    const res = await fetch(`${raiz}/evaluation/engines`, {
+      headers: { "Accept-Language": getActiveLocale() },
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(3000)
+        : undefined,
+    });
+    if (!res || !res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 const NOTA_REVISION =
   "Commit inmutable. Antes decia 'main', que es un puntero movil: el dia que upstream lo mueva, el SHA-256 fijado deja de coincidir y la descarga falla sin que nadie lo haya decidido.";
 
@@ -239,7 +298,15 @@ export const FALLBACK_MANIFEST: ModuleEntry[] = [
       "Los archivos pequeños que `from_pretrained` necesita —config.json, vocab.txt, " +
       "tokenizer_config.json y special_tokens_map.json— viajan en el instalador " +
       "(bundle_helper, paso 4b). Sin ellos este .bin no carga.",
-    type: "file", filename: "pytorch_model.bin", size_bytes: 8442062570,
+    type: "file", filename: "pytorch_model.bin",
+    required_files: [
+      "pytorch_model.bin",
+      "config.json",
+      "vocab.txt",
+      "tokenizer_config.json",
+      "special_tokens_map.json",
+    ],
+    size_bytes: 8442062570,
     sha256: "2ee07356b125d1e3e57503c204111fd7323347fc4735d41d3caac57c2a78e116",
     urls: ["https://huggingface.co/srcacahuate/moldesign-models/resolve/a12fe0cc72c86cb0f8326fba17879c300508a04e/v1.0.0/esmfold/models/pytorch_model.bin"],
     required: false, destination: "esmfold/models/", features: ["peptide_docking"],
@@ -317,7 +384,7 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
     applyEngine(await ensureEngine("restart_backend", t));
   }, [applyEngine, t]);
 
-  const checkModules = useCallback(async (rd: string | null, mod: ModuleEntry[]) => {
+  const checkModules = useCallback(async (rd: string | null, mod: ModuleEntry[], apiBase?: string | null) => {
     const statuses: Record<string, ModelStatus> = {};
     for (const entry of mod) {
       if (!rd) { statuses[entry.id] = "missing"; continue; }
@@ -327,15 +394,28 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
       const dest = destPath ? joinPath(rd, destPath) : null;
       if (!dest) { statuses[entry.id] = "missing"; continue; }
       try {
-        const ok: boolean = entry.sha256
+        let ok: boolean = entry.sha256
           ? await invoke("verify_model", { dest, sha256: entry.sha256 })
           : await invoke("file_exists", { dest });
+        if (ok && Array.isArray(entry.required_files)) {
+          for (const extra of entry.required_files) {
+            if (!extra || extra === filename) continue;
+            const extraRel = destination === "." ? extra : destination + extra;
+            const extraDest = joinPath(rd, extraRel);
+            const existe = await invoke<boolean>("file_exists", { dest: extraDest });
+            if (!existe) {
+              ok = false;
+              break;
+            }
+          }
+        }
         statuses[entry.id] = ok ? "ready" : "missing";
       } catch {
         statuses[entry.id] = "missing";
       }
     }
-    return statuses;
+    const inventario = await consultarInventarioMotores(apiBase);
+    return reconciliarModulosConMotores(statuses, mod, inventario);
   }, []);
 
   const startDownload = useCallback(async (moduleId: string) => {
@@ -514,13 +594,17 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 
     async function bootstrap() {
       if (!isTauri()) {
-        // En navegador no hay motor que arrancar: la dirección la fija
-        // `NEXT_PUBLIC_API_URL` o el valor por defecto, y los módulos no se
-        // pueden verificar en disco.
-        const ready: Record<string, ModelStatus> = {};
-        manifest.forEach((m) => (ready[m.id] = "ready"));
-        setModels(ready);
+        // En navegador no hay motor Tauri que arrancar: publicamos el estado inicial
+        // de inmediato y reconciliamos en segundo plano contra `/evaluation/engines`
+        // cuando el backend responde para no declarar instalado un motor `no_instalado`.
+        const base: Record<string, ModelStatus> = {};
+        manifest.forEach((m) => (base[m.id] = "ready"));
+        setModels(base);
         setInitialized(true);
+        const apiBase = await getApiUrl().catch(() => null);
+        const inventario = await consultarInventarioMotores(apiBase);
+        if (cancelled || !inventario) return;
+        setModels((prev) => reconciliarModulosConMotores(prev, manifest, inventario));
         return;
       }
 
@@ -529,7 +613,7 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
         const rd = await getResourceDir();
         if (cancelled) return;
         setResourceDir(rd);
-        const statuses = await checkModules(rd, manifest);
+        let statuses = await checkModules(rd, manifest);
         if (cancelled) return;
 
         // Se pide el motor SIEMPRE, esté el manifiesto de modelos como esté.
@@ -552,6 +636,11 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
                 detail: `El motor dejó de responder en el puerto ${status.port}.`,
                 detailMessage: frontendMessage("c_engine_lost_port", { port: status.port }),
               });
+            }
+          } else {
+            const inventario = await consultarInventarioMotores(`http://127.0.0.1:${status.port}`);
+            if (!cancelled) {
+              statuses = reconciliarModulosConMotores(statuses, manifest, inventario);
             }
           }
         } else {
@@ -582,9 +671,14 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
   }, [checkModules, manifest, applyEngine, t]);
 
   const verifyModules = useCallback(async () => {
-    const statuses = await checkModules(resourceDir, manifest);
+    const apiBase = engine.port
+      ? `http://127.0.0.1:${engine.port}`
+      : isTauri()
+        ? apiUrlSnapshot()
+        : await getApiUrl().catch(() => null);
+    const statuses = await checkModules(resourceDir, manifest, apiBase);
     setModels((prev) => fundirComprobacion(prev, statuses));
-  }, [checkModules, manifest, resourceDir]);
+  }, [checkModules, engine.port, manifest, resourceDir]);
 
   // Optional model downloads must not put the installed application into a
   // legacy "launcher mode". Required modules are embedded in the installer;

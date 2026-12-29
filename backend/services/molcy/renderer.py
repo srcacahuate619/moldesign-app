@@ -193,7 +193,8 @@ def _clave_de_sondeo() -> tuple:
             if (origen == "incluido" or relativa.parts[:1] == ("scripts",) and path.suffix in {".py", ".ps1"}
                     or path.name == "plantilla_arte.blend"):
                 ficheros.append((relativa.as_posix(), _firma(path)))
-    return (str(blender) if blender else None, _firma(blender) if blender else None, str(engine), tuple(ficheros))
+    return (str(blender) if blender else None, _firma(blender) if blender else None,
+            installation.settings().get("extensions_dir"), str(engine), tuple(ficheros))
 
 
 def invalidar() -> None:
@@ -225,8 +226,12 @@ def detectar(*, forzar: bool = False) -> dict[str, Any]:
         else:
             ocupado = True
             result = {"disponible": False, "motivo": "Blender está ocupado. Vuelve a comprobarlo cuando termine la operación de Molcy."}
+    blender_actual = next((p.resolve() for p in _blender_candidatos() if p.is_absolute() and p.is_file()), None)
+    if result.get("blender"):
+        blender_actual = Path(result["blender"])
     result = {**result, "motor_incluido": motor.directorio_incluido() is not None,
-              "blenders_encontrados": autodeteccion.para_la_pantalla(autodeteccion.listar(), VERSION_MINIMA_BLENDER)}
+              "blenders_encontrados": autodeteccion.para_la_pantalla(autodeteccion.listar(), VERSION_MINIMA_BLENDER),
+              "molecular_nodes_encontrados": autodeteccion.buscar_molecular_nodes(blender_actual)}
     if not ocupado:
         with _lock:
             _ultima_capacidad.clear()
@@ -246,8 +251,11 @@ def _detectar() -> dict[str, Any]:
     if blender is None:
         # Con su código, como las demás razones: el menú de Descargas lo lee para ofrecer «Descargar e instalar». Sin él caía
         # en «Molcy no puede usar esta instalación» (2026-10-10; la interfaz ya lo esperaba en su tipo y nadie lo enviaba).
+        if sys.platform == "win32":
+            return {"disponible": False, "motivo_codigo": "falta_blender",
+                    "motivo": "No se encontró Blender. Descárgalo desde la configuración de abajo o elige tu blender.exe."}
         return {"disponible": False, "motivo_codigo": "falta_blender",
-                "motivo": "No se encontró Blender. Descárgalo desde la configuración de abajo o elige tu blender.exe."}
+                "motivo": "No se encontró Blender. Descárgalo desde la configuración de abajo o elige tu ejecutable blender."}
     engine, origen = motor_elegido()
     if not engine.is_absolute() or not engine.is_dir():
         return {"disponible": False, "motivo": "No se encontró el motor Molcy. Elige su carpeta en la configuración de abajo.",
@@ -371,6 +379,7 @@ def _detectar() -> dict[str, Any]:
             "foto_gpu_disponible": bool(fotos and cycles_gpu),
             "foto_gpu_tipo": cycles_gpu["tipo"] if cycles_gpu else None,
             "foto_gpu_nombres": cycles_gpu["nombres"] if cycles_gpu else [],
+            "motivo_foto_gpu_codigo": None if cycles_gpu else "SIN_GPU_CYCLES",
             "motivo_foto_gpu": None if cycles_gpu else "Cycles no encontró una GPU compatible (CUDA, OptiX, HIP u oneAPI): las fotos se harán con la CPU."}
 
 
@@ -560,6 +569,8 @@ def entorno(root: Path, output: Path, cfg: dict[str, Any], *, idioma: str,
         if variable in env:
             env[variable] = ruta_para_programa(env[variable])
     resources = cpu.recursos()
+    # Los endpoints de fotos ya ajustan por carga dinámica (`cpu.ajustar_hilos`) antes de
+    # encolar; aquí validamos de forma estricta las cotas de la sesión de render.
     threads = cpu.validar_hilos(hilos, resources)
     env["MOLCY_CPU_THREADS"] = str(threads)
     for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
@@ -567,7 +578,8 @@ def entorno(root: Path, output: Path, cfg: dict[str, Any], *, idioma: str,
     cpu_rate = max(1, min(7500, threads * 10000 // resources.get("cpu_logicos", resources["cpu_hilos_disponibles"])))
     temp_dir = root / "temporales"
     temp_dir.mkdir(exist_ok=True)
-    env.update({"TEMP": ruta_para_programa(temp_dir), "TMP": ruta_para_programa(temp_dir)})
+    temp_prog = ruta_para_programa(temp_dir)
+    env.update({"TEMP": temp_prog, "TMP": temp_prog, "TMPDIR": temp_prog})
     return env, threads, cpu_rate
 
 
@@ -641,23 +653,34 @@ def _ejecutar(root: Path, estado: dict[str, Any], pdb_id: str) -> None:
         # El halo del título y el sellado corren con un Python que PowerShell sí puede arrancar: el del paquete, en WindowsApps,
         # da «Acceso denegado» como proceso hijo (ver python_auxiliar.py).
         python_del_motor = python_auxiliar()
-        # Las comprobaciones de propiedad conservan sus Path canónicos. Sólo
-        # los argumentos y directorios del proceso externo pierden \\?\:
-        # Join-Path/Out-File de PowerShell 5.1 fallan antes de lanzar Blender.
-        cmd = [str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-               "-File", str(engine / "scripts" / "correr_caso.ps1"),
-               "-Pdb", pdb_id, "-Sufijo", suffix, "-Carpeta", str(output),
-               "-Formato", estado["formato"], "-Renderizador", estado["dispositivo"],
-               "-Guion", guion,
-               "-Sujeto", estado["sujeto"], "-Root", str(engine),
-               "-Blender", cfg["blender"], "-Python", str(python_del_motor)]
-        cmd[0] = ruta_para_programa(cmd[0])
-        for argumento in ("-File", "-Carpeta", "-Root", "-Blender", "-Python"):
-            posicion = cmd.index(argumento) + 1
-            cmd[posicion] = ruta_para_programa(cmd[posicion])
-        receta = receta_visual.ruta_verificada(root, estado)
-        if receta is not None:
-            cmd.extend(["-Ajustes", ruta_para_programa(receta)])
+        if sys.platform == "win32":
+            # Las comprobaciones de propiedad conservan sus Path canónicos. Sólo
+            # los argumentos y directorios del proceso externo pierden \\?\:
+            # Join-Path/Out-File de PowerShell 5.1 fallan antes de lanzar Blender.
+            cmd = [str(powershell), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                   "-File", str(engine / "scripts" / "correr_caso.ps1"),
+                   "-Pdb", pdb_id, "-Sufijo", suffix, "-Carpeta", str(output),
+                   "-Formato", estado["formato"], "-Renderizador", estado["dispositivo"],
+                   "-Guion", guion,
+                   "-Sujeto", estado["sujeto"], "-Root", str(engine),
+                   "-Blender", cfg["blender"], "-Python", str(python_del_motor)]
+            cmd[0] = ruta_para_programa(cmd[0])
+            for argumento in ("-File", "-Carpeta", "-Root", "-Blender", "-Python"):
+                posicion = cmd.index(argumento) + 1
+                cmd[posicion] = ruta_para_programa(cmd[posicion])
+            receta = receta_visual.ruta_verificada(root, estado)
+            if receta is not None:
+                cmd.extend(["-Ajustes", ruta_para_programa(receta)])
+        else:
+            corredor = Path(__file__).with_name("correr_caso_unix.py")
+            cmd = [str(python_del_motor), str(corredor),
+                   "--pdb", pdb_id, "--sufijo", suffix, "--carpeta", str(output),
+                   "--formato", estado["formato"], "--renderizador", estado["dispositivo"],
+                   "--guion", guion, "--sujeto", estado["sujeto"],
+                   "--root", str(engine), "--blender", cfg["blender"], "--python", str(python_del_motor)]
+            receta = receta_visual.ruta_verificada(root, estado)
+            if receta is not None:
+                cmd.extend(["--ajustes", str(receta)])
         with (root / "render.log").open("w", encoding="utf-8") as log:
             def on_start(process):
                 with _lock:

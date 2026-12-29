@@ -76,8 +76,30 @@ def validar_hilos(value: int | None, info: dict | None = None) -> int:
     maximum = maximo_hilos(info)
     selected = min(info["cpu_hilos"], maximum) if value is None else value
     if type(selected) is not int or not 1 <= selected <= maximum:
+        if maximum == 1:
+            raise ValueError("Con la carga actual sólo puedes usar 1 hilo. Dejamos margen para otras aplicaciones; actualiza los recursos y vuelve a intentarlo.")
         raise ValueError(f"Con la carga actual puedes usar entre 1 y {maximum} hilos. Dejamos margen para otras aplicaciones; actualiza los recursos y vuelve a intentarlo.")
     return selected
+
+
+def ajustar_hilos(value: int | None, info: dict | None = None) -> tuple[int, int | None]:
+    """Recorta al máximo actual si el valor pedido es válido para el equipo pero la carga subió entre el sondeo y el clic.
+
+    Rechaza con ValueError todo valor fuera de `[1, cpu_hilos_disponibles]` o de tipo inválido.
+    Devuelve `(hilos_efectivos, pedidos_si_recortado)`.
+    """
+    info = info or recursos()
+    available = max(1, int(info["cpu_hilos_disponibles"]))
+    maximum = maximo_hilos(info)
+    if value is None:
+        return min(info["cpu_hilos"], maximum), None
+    if type(value) is not int or not 1 <= value <= available:
+        if available == 1:
+            raise ValueError("Con este equipo sólo puedes usar 1 hilo.")
+        raise ValueError(f"El número de hilos debe estar entre 1 y {available}.")
+    if value > maximum:
+        return maximum, value
+    return value, None
 
 
 def huella_motor(engine: Path) -> str:

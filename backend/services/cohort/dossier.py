@@ -211,7 +211,16 @@ def _estado_en_catalogo(evidencia: dict[str, Any]) -> str:
         return translate_text("Receptor propio")
     if seccion == "demostracion":
         return translate_text("Demostración")
+    from services.targets.seccion_catalogo import nombre_plataforma
+
+    otra_plataforma = bool(catalogo.get("medido_en_otra_plataforma"))
+    plat_med = nombre_plataforma(catalogo.get("plataforma_medida"))
+    plat_cor = nombre_plataforma(catalogo.get("plataforma_corrida"))
     if catalogo.get("aplica_a_esta_corrida"):
+        if otra_plataforma:
+            return translate_text(
+                f"Verificado (medido en {plat_med}; no reproducido en {plat_cor})"
+            )
         return translate_text("Verificado")
     base = translate_text("Verificado · no describe esta corrida")
     partes: list[str] = []
@@ -221,6 +230,8 @@ def _estado_en_catalogo(evidencia: dict[str, Any]) -> str:
         partes.append(f"{translate_text('difiere en')}: {', '.join(difiere)}")
     if sin_declarar:
         partes.append(f"{translate_text('sin declarar')}: {', '.join(sin_declarar)}")
+    if otra_plataforma:
+        partes.append(translate_text(f"medido en {plat_med}, no reproducido en {plat_cor}"))
     if partes:
         return f"{base} ({'; '.join(partes)})"
     return base

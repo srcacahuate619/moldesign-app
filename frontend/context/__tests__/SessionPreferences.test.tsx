@@ -72,4 +72,23 @@ describe("preferencias visuales por sesión", () => {
     expect(localStorage.getItem("moldesign_theme")).toBeNull();
     expect([...Array(localStorage.length)].map((_, index) => localStorage.key(index))).toEqual([]);
   });
+
+  it("H1-04: elegir español como invitado se conserva tras registrar cuenta nueva aunque navigator.language sea en-US", async () => {
+    const langSpy = vi.spyOn(window.navigator, "language", "get").mockReturnValue("en-US");
+    try {
+      const { result, rerender } = renderHook(() => useLanguage(), { wrapper: languageWrapper });
+      await waitFor(() => expect(result.current.locale).toBe("en"));
+
+      act(() => result.current.setLocale("es"));
+      await waitFor(() => expect(result.current.locale).toBe("es"));
+
+      // Al registrarse una cuenta nueva, adopta la preferencia del dispositivo en lugar de caer a en-US.
+      authState.user = { user_id: "cuenta-nueva" };
+      rerender();
+      await waitFor(() => expect(result.current.locale).toBe("es"));
+      expect(localStorage.getItem("moldesign_locale:user:cuenta-nueva")).toBe("es");
+    } finally {
+      langSpy.mockRestore();
+    }
+  });
 });
