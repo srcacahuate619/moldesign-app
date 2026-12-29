@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 import {
+  conservarTexturasDe3Dmol,
   crearVisor3D,
   liberarVisor3D,
   pdbDelBolsillo,
@@ -434,6 +435,141 @@ describe("pdbDelBolsillo", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────
+// 3Dmol reservaba cuatro texturas de pantalla completa en CADA fotograma. WebKitGTK las pone a cero desde el
+// procesador: girar la proteína en Moldex iba a 0,8 fotogramas por segundo (medido el 2026-12-29).
+// ─────────────────────────────────────────────────────────────────────────
+describe("conservarTexturasDe3Dmol", () => {
+  function glDePrueba() {
+    let recorte = true;
+    const borradosConRecorte: boolean[] = [];
+    let n = 0;
+    const gl = {
+      SCISSOR_TEST: 1, FRAMEBUFFER: 2, TEXTURE_2D: 3, COLOR_ATTACHMENT0: 4, DEPTH_ATTACHMENT: 5,
+      COLOR_BUFFER_BIT: 16, DEPTH_BUFFER_BIT: 32, DEPTH_COMPONENT32F: 36012,
+      enable: vi.fn((c: number) => { if (c === 1) recorte = true; }),
+      disable: vi.fn((c: number) => { if (c === 1) recorte = false; }),
+      clear: vi.fn(() => void borradosConRecorte.push(recorte)),
+      createTexture: () => ({ textura: ++n }), createFramebuffer: () => ({ fb: ++n }),
+      texImage2D: vi.fn(), texParameteri: vi.fn(), bindTexture: vi.fn(), bindFramebuffer: vi.fn(),
+      framebufferTexture2D: vi.fn(), viewport: vi.fn(), scissor: vi.fn(), clearDepth: vi.fn(),
+      deleteTexture: vi.fn(), deleteFramebuffer: vi.fn(),
+    };
+    return { gl, borradosConRecorte, recorteActivo: () => recorte };
+  }
+
+  /** Cada caso con su propia clase: el arreglo se aplica al prototipo y no debe pasar de una prueba a otra. */
+  function motorDePrueba(webgl1 = false) {
+    const original = vi.fn();
+    class Renderizador {
+      [pieza: string]: unknown;
+      constructor(public _gl: ReturnType<typeof glDePrueba>["gl"]) { this.setSize(800, 600); }
+      isWebGL1() { return webgl1; }
+      setSize(ancho: number, alto: number) {
+        this._viewportWidth = ancho; this._viewportHeight = alto;
+        for (const t of ["_targetTexture", "_depthTexture", "_shadingTexture", "_scratchTexture"]) this[t] = this._gl.createTexture();
+        this._fb = this._gl.createFramebuffer();
+      }
+      setFrameBuffer() { original(); }
+    }
+    return { Renderizador, original };
+  }
+
+  it("reserva una vez por tamaño, no una vez por fotograma", () => {
+    const { gl } = glDePrueba();
+    const { Renderizador, original } = motorDePrueba();
+    const r = new Renderizador(gl);
+    conservarTexturasDe3Dmol({ renderer: r as never });
+    for (let i = 0; i < 30; i++) r.setFrameBuffer();
+    expect(gl.texImage2D).toHaveBeenCalledTimes(4);
+    expect(original).not.toHaveBeenCalled();
+  });
+
+  it("borra siempre sin recorte (con él, WebKitGTK rellena la textura desde el procesador) y deja el recorte puesto", () => {
+    const { gl, borradosConRecorte, recorteActivo } = glDePrueba();
+    const { Renderizador } = motorDePrueba();
+    const r = new Renderizador(gl);
+    conservarTexturasDe3Dmol({ renderer: r as never });
+    r.setFrameBuffer();
+    r.setFrameBuffer();
+    expect(borradosConRecorte.length).toBeGreaterThan(0);
+    expect(borradosConRecorte).not.toContain(true);
+    expect(recorteActivo()).toBe(true);
+    expect(gl.scissor).toHaveBeenLastCalledWith(0, 0, 800, 600);
+  });
+
+  it("deja enlazadas la textura de color y la profundidad de la escena, como 3Dmol", () => {
+    const { gl } = glDePrueba();
+    const { Renderizador } = motorDePrueba();
+    const r = new Renderizador(gl);
+    conservarTexturasDe3Dmol({ renderer: r as never });
+    r.setFrameBuffer();
+    const ultima = (punto: number) => gl.framebufferTexture2D.mock.calls.filter((c) => c[1] === punto).at(-1)?.[3];
+    expect(ultima(gl.COLOR_ATTACHMENT0)).toBe(r._targetTexture);
+    expect(ultima(gl.DEPTH_ATTACHMENT)).toBe(r._depthTexture);
+  });
+
+  it("al cambiar de tamaño reserva otra vez y borra el juego anterior, que 3Dmol dejaba suelto", () => {
+    const { gl } = glDePrueba();
+    const { Renderizador } = motorDePrueba();
+    const r = new Renderizador(gl);
+    conservarTexturasDe3Dmol({ renderer: r as never });
+    r.setFrameBuffer();
+    const anteriores = [r._targetTexture, r._depthTexture, r._shadingTexture, r._scratchTexture];
+    r.setSize(1024, 700);
+    r.setFrameBuffer();
+    r.setFrameBuffer();
+    expect(gl.texImage2D).toHaveBeenCalledTimes(8);
+    expect(gl.deleteTexture.mock.calls.map((c: unknown[]) => c[0])).toEqual(anteriores);
+    expect(gl.deleteFramebuffer).toHaveBeenCalledTimes(1);
+  });
+
+  it("dos visores que comparten contexto (Windows/Chromium) conservan cada uno sus texturas", () => {
+    const { gl } = glDePrueba();
+    const { Renderizador } = motorDePrueba();
+    const a = new Renderizador(gl);
+    const b = new Renderizador(gl);
+    b.setSize(320, 200);
+    conservarTexturasDe3Dmol({ renderer: a as never });
+    conservarTexturasDe3Dmol({ renderer: b as never });
+    for (let i = 0; i < 5; i++) { a.setFrameBuffer(); b.setFrameBuffer(); }
+    expect(gl.texImage2D).toHaveBeenCalledTimes(8);
+    expect(gl.deleteTexture).not.toHaveBeenCalled();
+  });
+
+  it("un renderizador nuevo del mismo 3Dmol (contexto recuperado) también lo lleva", () => {
+    const { Renderizador, original } = motorDePrueba();
+    conservarTexturasDe3Dmol({ renderer: new Renderizador(glDePrueba().gl) as never });
+    const { gl } = glDePrueba();
+    const otro = new Renderizador(gl);
+    otro.setFrameBuffer();
+    otro.setFrameBuffer();
+    expect(gl.texImage2D).toHaveBeenCalledTimes(4);
+    expect(original).not.toHaveBeenCalled();
+  });
+
+  it("si falta una pieza interna o es WebGL1, dibuja el 3Dmol de siempre", () => {
+    const { gl } = glDePrueba();
+    const sinPieza = motorDePrueba();
+    const r = new sinPieza.Renderizador(gl);
+    conservarTexturasDe3Dmol({ renderer: r as never });
+    r._scratchTexture = null;
+    r.setFrameBuffer();
+    expect(sinPieza.original).toHaveBeenCalledTimes(1);
+
+    const webgl1 = motorDePrueba(true);
+    const viejo = new webgl1.Renderizador(gl);
+    conservarTexturasDe3Dmol({ renderer: viejo as never });
+    viejo.setFrameBuffer();
+    expect(webgl1.original).toHaveBeenCalledTimes(1);
+    expect(gl.texImage2D).not.toHaveBeenCalled();
+  });
+
+  it("no explota sin visor, sin renderizador o con uno que no es de 3Dmol", () => {
+    for (const visor of [null, undefined, {}, { renderer: {} }]) expect(() => conservarTexturasDe3Dmol(visor)).not.toThrow();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
 // Lo que el visor da por hecho de 3Dmol, comprobado sobre el archivo que SE EMPAQUETA (`public/3Dmol-min.js`).
 //
 // Nada de esto está en la API documentada de 3Dmol: son piezas internas que se midieron en un navegador el 2026-11-07.
@@ -453,6 +589,10 @@ describe("la build de 3Dmol que se empaqueta tiene lo que el visor da por hecho"
     ["el contexto vive en un OffscreenCanvas", /OffscreenCanvas/],
     // 3Dmol se reconstruye solo al redimensionar con el contexto perdido: de eso depende `pintarVisor3D`.
     ["resize() reconstruye el renderizador si el contexto se perdió", /resize\(\)\{.{0,200}this\.renderer\.isLost\(\)&&this\.WIDTH>0&&this\.HEIGHT>0/s],
+    // `conservarTexturasDe3Dmol` sustituye `setFrameBuffer()`: estas son las cuatro texturas y el orden que reproduce. Si
+    // 3Dmol deja de reservarlas en cada fotograma, el arreglo sobra y se quita.
+    ["setFrameBuffer() reserva el color y tres profundidades de 32 bits", /setFrameBuffer\(\)\{if\(this\.isWebGL1\(\)\|\|!this\._fb\)return;let e=this\._viewportWidth,t=this\._viewportHeight;.{0,250}this\._targetTexture\),this\._gl\.texImage2D.{0,700}this\._depthTexture\),this\._gl\.texImage2D\(this\._gl\.TEXTURE_2D,0,this\._gl\.DEPTH_COMPONENT32F.{0,900}this\._shadingTexture\),this\._gl\.texImage2D.{0,900}this\._scratchTexture\),this\._gl\.texImage2D/s],
+    ["setFrameBuffer() acaba con el sombreado borrado a 1 y la profundidad enlazada", /this\._shadingTexture,0\),this\._gl\.clearDepth\(1\),this\._gl\.clear\(this\._gl\.DEPTH_BUFFER_BIT\),this\._gl\.framebufferTexture2D\(this\._gl\.FRAMEBUFFER,this\._gl\.DEPTH_ATTACHMENT,this\._gl\.TEXTURE_2D,this\._depthTexture,0\)\}initFrameBuffer\(\)/],
     // Los observadores que `liberarVisor3D` desconecta.
     ["deja un ResizeObserver en divwatcher", /this\.divwatcher=new window\.ResizeObserver/],
     ["deja un IntersectionObserver en intwatcher", /this\.intwatcher=new window\.IntersectionObserver/],

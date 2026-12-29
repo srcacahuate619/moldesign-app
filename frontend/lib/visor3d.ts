@@ -307,15 +307,128 @@ function ejecutarSinOffscreenInvalido<T>(fn: () => T): T {
   }
 }
 
+/** Las piezas internas del renderizador de 3Dmol 2.5.4 con las que dibuja fuera de pantalla antes de copiar al lienzo. */
+type RenderizadorConTexturas = {
+  _gl: WebGL2RenderingContext;
+  _fb: WebGLFramebuffer;
+  _targetTexture: WebGLTexture;
+  _depthTexture: WebGLTexture;
+  _shadingTexture: WebGLTexture;
+  _scratchTexture: WebGLTexture;
+  _viewportWidth: number;
+  _viewportHeight: number;
+};
+
+type TexturasReservadas = {
+  gl: WebGL2RenderingContext;
+  fb: WebGLFramebuffer;
+  texturas: readonly WebGLTexture[];
+  ancho: number;
+  alto: number;
+};
+
+const texturasPorRenderizador = new WeakMap<object, TexturasReservadas>();
+const prototiposConTexturasConservadas = new WeakSet<object>();
+
+/** ¿Tiene este renderizador todas las piezas de 2.5.4? Si falta una, dibuja el `setFrameBuffer` de 3Dmol. */
+function tieneTexturasConocidas(r: Partial<RenderizadorConTexturas>): r is RenderizadorConTexturas {
+  return !!(r._gl && r._fb && r._targetTexture && r._depthTexture && r._shadingTexture && r._scratchTexture
+    && r._viewportWidth && r._viewportHeight);
+}
+
+function prepararTexturas(r: RenderizadorConTexturas): void {
+  const { _gl: gl, _fb: fb, _viewportWidth: ancho, _viewportHeight: alto } = r;
+  const enlazar = (punto: number, textura: WebGLTexture) =>
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, punto, gl.TEXTURE_2D, textura, 0);
+  const previas = texturasPorRenderizador.get(r);
+  const texturas = [r._targetTexture, r._depthTexture, r._shadingTexture, r._scratchTexture] as const;
+  const sirven = !!previas && previas.gl === gl && previas.fb === fb && previas.ancho === ancho && previas.alto === alto
+    && texturas.every((textura, i) => textura === previas.texturas[i]);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.viewport(0, 0, ancho, alto);
+  if (!sirven) {
+    // `setSize` crea otro juego y olvida el anterior sin borrarlo (~100 MB con el lienzo a 3840×1640).
+    if (previas && previas.gl === gl) {
+      for (const textura of previas.texturas) if (!texturas.includes(textura)) gl.deleteTexture(textura);
+      if (previas.fb !== fb) gl.deleteFramebuffer(previas.fb);
+    }
+    texturas.forEach((textura, i) => {
+      gl.bindTexture(gl.TEXTURE_2D, textura);
+      if (i === 0) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ancho, alto, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT32F, ancho, alto, 0, gl.DEPTH_COMPONENT, gl.FLOAT, null);
+      const filtro = i === 0 ? gl.LINEAR : gl.NEAREST;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filtro);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filtro);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    });
+    // El primer borrado, SIN recorte: así cubre la textura entera y WebGL no tiene que ponerla a cero antes.
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearDepth(1);
+    enlazar(gl.COLOR_ATTACHMENT0, r._targetTexture);
+    for (const profundidad of [r._scratchTexture, r._depthTexture]) {
+      enlazar(gl.DEPTH_ATTACHMENT, profundidad);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
+    texturasPorRenderizador.set(r, { gl, fb, texturas, ancho, alto });
+  }
+
+  // Lo que 3Dmol deja hecho antes de cada fotograma: el sombreado sin nada y la profundidad de la escena enlazada.
+  gl.disable(gl.SCISSOR_TEST);
+  enlazar(gl.COLOR_ATTACHMENT0, r._targetTexture);
+  enlazar(gl.DEPTH_ATTACHMENT, r._shadingTexture);
+  gl.clearDepth(1);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  enlazar(gl.DEPTH_ATTACHMENT, r._depthTexture);
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(0, 0, ancho, alto);
+}
+
 /**
- * Crea un visor 3Dmol evitando el `OffscreenCanvas` sin WebGL2 de WebKitGTK.
+ * Que 3Dmol reserve sus texturas de pantalla completa cuando cambia el tamaño, y no en cada fotograma.
+ *
+ * EL FALLO (medido el 2026-12-29 en WebKitGTK 2.52.6 con una Radeon Vega 3, Moldex a 1920×1010). `setFrameBuffer()` de
+ * 3Dmol 2.5.4 vuelve a reservar en CADA dibujo una textura de color y tres de profundidad del tamaño del lienzo. WebGL
+ * obliga a que una textura nueva se lea como ceros, y WebKitGTK la rellena desde el procesador. De los 1 290 ms de un
+ * fotograma, 1 219 se iban en el `clear()` que lo dispara: girar la proteína iba a 0,8 fotogramas por segundo con la GPU
+ * parada. El relleno se evita si el primer borrado cubre la textura entera, y 3Dmol borra con el recorte
+ * (`SCISSOR_TEST`) activo.
+ *
+ * EN CHROMIUM (el motor de WebView2, en Windows) no pasaba: 13,9 ms por fotograma antes y 11,5 ahora, a 3840×1640 en el
+ * mismo equipo. Lleva el mismo código porque dibuja lo mismo, píxel a píxel, en los dos motores; y ahí todos los
+ * visores comparten contexto, así que las texturas se recuerdan por renderizador. No se ha medido en Windows.
+ *
+ * Se cambia en el prototipo del renderizador, no en el visor: 3Dmol crea otro renderizador cuando recupera un contexto
+ * perdido, y ése también tiene que llevarlo. El archivo empaquetado no se toca.
+ */
+export function conservarTexturasDe3Dmol(visor: Visor3Dmol | null | undefined): void {
+  const renderizador = visor?.renderer as object | undefined;
+  const prototipo = renderizador && (Object.getPrototypeOf(renderizador) as { setFrameBuffer?: () => void } | null);
+  if (!prototipo || typeof prototipo.setFrameBuffer !== "function") return;
+  if (prototiposConTexturasConservadas.has(prototipo)) return;
+  const original = prototipo.setFrameBuffer;
+  prototipo.setFrameBuffer = function (this: Partial<RenderizadorConTexturas> & { isWebGL1?: () => boolean }) {
+    if (this.isWebGL1?.() || !tieneTexturasConocidas(this)) {
+      original.call(this);
+      return;
+    }
+    prepararTexturas(this);
+  };
+  prototiposConTexturasConservadas.add(prototipo);
+}
+
+/**
+ * Crea un visor 3Dmol evitando el `OffscreenCanvas` sin WebGL2 de WebKitGTK y la reserva de texturas por fotograma.
  */
 export function crearVisor3D(
   $3dmol: { createViewer: (el: HTMLElement, cfg: Record<string, unknown>) => any },
   contenedor: HTMLElement,
   opciones: Record<string, unknown>,
 ): any {
-  return ejecutarSinOffscreenInvalido(() => $3dmol.createViewer(contenedor, opciones));
+  const visor = ejecutarSinOffscreenInvalido(() => $3dmol.createViewer(contenedor, opciones));
+  conservarTexturasDe3Dmol(visor);
+  return visor;
 }
 
 export function pintarVisor3D(visor: Visor3Dmol | null | undefined): boolean {
