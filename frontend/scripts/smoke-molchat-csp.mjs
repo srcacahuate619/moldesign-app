@@ -45,14 +45,18 @@ try {
     });</script></body></html>`;
   // El servidor real en loopback evita simular con route.fulfill un origen
   // que Chromium clasificaría como red pública en su control de red local.
+  // Escucha en un puerto libre y el navegador le lleva `tauri.localhost:80`: el
+  // origen sigue siendo el de Tauri, y Linux no deja abrir el 80 sin ser root
+  // (allí esta prueba no pudo correr nunca hasta el 2026-12-30).
   hostServer = createServer((_req, res) => res.writeHead(200, {
     "content-type": "text/html", "content-security-policy": csp,
   }).end(html));
   await new Promise((ok, fail) => {
     hostServer.once("error", fail);
-    hostServer.listen(80, "127.0.0.1", ok);
+    hostServer.listen(0, "127.0.0.1", ok);
   });
   browser = await chromium.launch({ headless: true,
+    args: [`--host-resolver-rules=MAP tauri.localhost:80 127.0.0.1:${hostServer.address().port}`],
     ...(process.env.MOLCHAT_TEST_BROWSER ? { executablePath: process.env.MOLCHAT_TEST_BROWSER } : {}) });
   const page = await browser.newPage();
   const diagnostics = [];
@@ -78,7 +82,9 @@ try {
     const layout = await child.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
     assert.ok(layout.scroll <= layout.width, `el contenido desborda a ${width}px: ${JSON.stringify(layout)}`);
   }
-  await child.getByRole("button", { name: "Show history" }).click();
+  await child.getByRole("button", { name: "History", exact: true }).click();
+  await child.getByRole("heading", { name: "History", exact: true }).waitFor();
+  await child.getByRole("button", { name: "Chat", exact: true }).click();
   await child.getByRole("button", { name: "New conversation" }).click();
   await child.getByRole("button", { name: "Settings", exact: true }).click();
   await child.getByRole("heading", { name: "Settings", exact: true }).waitFor();
