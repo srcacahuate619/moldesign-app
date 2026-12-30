@@ -1167,6 +1167,37 @@ describe("inspección de una evaluación anterior en Evaluación (Opción B)", (
   });
 });
 
+it("recupera el SMILES dañado desde la corrida: lo guarda, repite la comprobación previa y no evalúa", async () => {
+  const molfile = "\n  -INDIGO-\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\nM  END\n";
+  const huella = `sha256:${"d".repeat(64)}`;
+  getJobStatus.mockResolvedValue(statusOf("SUCCESS"));
+  const espia = vi.spyOn(preflightLib, "requestPreflight").mockResolvedValue({
+    schema_version: 1, generated_at: "2026-12-30T08:00:00Z", input_fingerprint: huella, input_document: "{}",
+    execution_route: "docking_vina", technical_blockers: [], warnings: [], not_evaluated: [],
+    receptor: { pdb_id: "7E2Y", chain: "R", origin: "curado" }, ligand: { input_smiles: "CCO", canonical_smiles: "CCO" },
+    effective_config: { grid_center: [1, 2, 3], grid_size: [22, 22, 22], hotspots: [], docking_engine: "vina",
+      exhaustiveness: 8, num_poses: 9, seed: 42, conformers: 1 },
+  } as never);
+  const corrida: CaseRun = { taskId: "t-1", executionState: "completed", startedAt: "2026-12-25T11:20:45Z",
+    ligandSmiles: "CCO", inputFingerprint: huella };
+  const onInputsChange = vi.fn(), onPreflightChange = vi.fn();
+  try {
+    render(<CaseEvaluationRunner caseId="caso-roto" activeRun={corrida} caseRuns={[corrida]} onInputsChange={onInputsChange}
+      onPreflightChange={onPreflightChange}
+      inputs={{ receptor: { pdbId: "7E2Y", origin: "curado" }, ligand: { inputSmiles: molfile, name: "etanol" } }} />);
+    expect(onInputsChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Recuperar SMILES" }));
+    expect(onInputsChange).toHaveBeenNthCalledWith(1, { ligand: { inputSmiles: "CCO", name: "etanol" } });
+    expect(screen.getByTestId("pro")).toHaveAttribute("data-smiles", "CCO");
+    await waitFor(() => expect(onPreflightChange).toHaveBeenCalledWith(
+      expect.objectContaining({ fingerprint: huella }), expect.anything()));
+    expect(espia).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ smiles: "CCO", targetPdbId: "7E2Y" }), expect.anything());
+    expect(submitEvaluation).not.toHaveBeenCalled();
+  } finally {
+    espia.mockRestore();
+  }
+});
+
 describe("errores sin texto y tope de estancamiento del sondeo", () => {
   const PREFLIGHT: PreflightSummary = {
     fingerprint: `sha256:${"a".repeat(64)}`, inputDocument: "{}", generatedAt: "2026-09-01T12:00:00.000Z",

@@ -121,6 +121,32 @@ export const evaluacion: ModuloDeTraduccion = {
     // ── Selector de receptor ──────────────────────────────────────
     ev_elige_receptor: "Elige receptor",
     ev_elige_receptor_ejecutar: "Elige un receptor antes de ejecutar.",
+
+    // ── Recuperar el SMILES de un caso dañado ─────────────────────
+    ev_rescate_titulo: "El SMILES de este caso se dañó",
+    ev_rescate_que_paso:
+      "Un fallo del editor, ya corregido, guardó el dibujo en lugar del SMILES. Así, el caso no se puede evaluar.",
+    ev_rescate_corridas_intactas: "Sus corridas y resultados siguen intactos, aunque el caso ya no los reconoce como suyos.",
+    ev_rescate_que_hace:
+      "Recuperar devuelve al caso la molécula de su corrida del {fecha} y repite la comprobación previa. No lanza ninguna "
+      + "evaluación ni cambia los resultados.",
+    ev_rescate_comparando: "Comparando con el dibujo guardado…",
+    ev_rescate_igual: "Comprobado: el dibujo guardado es esa misma molécula.",
+    ev_rescate_distinto:
+      "Atención: el dibujo guardado no coincide con esa molécula. Puede que la cambiaras después de evaluar; al recuperar, "
+      + "ese dibujo se sustituye.",
+    ev_rescate_sin_comprobar: "No se pudo comprobar si el dibujo guardado es esa misma molécula.",
+    ev_rescate_sin_corrida:
+      "Ninguna corrida guardó esta molécula, así que no se puede recuperar sola. El editor conserva el dibujo: escribe o "
+      + "pega su SMILES para continuar.",
+    ev_rescate_boton: "Recuperar SMILES",
+    ev_rescate_boton_distinto: "Recuperar de todos modos",
+    ev_rescate_hecho: "SMILES recuperado.",
+    ev_rescate_comprobando: "Repitiendo la comprobación previa…",
+    ev_rescate_corresponde: "La corrida vuelve a corresponder a este caso.",
+    ev_rescate_otra_configuracion:
+      "La configuración del caso cambió desde esa corrida, que sigue en el historial. Puedes volver a evaluar.",
+    ev_rescate_pendiente: "La comprobación previa se hará al evaluar.",
     ev_elige_ligando_ejecutar: "Introduce o dibuja un ligando antes de ejecutar.",
     ev_bloqueante_tecnico: "La comprobación previa encontró {count} bloqueante técnico: {items}. La corrida fallaría igual, más tarde.",
     ev_blocker_smiles: "el SMILES del ligando no es válido",
@@ -336,6 +362,31 @@ export const evaluacion: ModuloDeTraduccion = {
 
     ev_elige_receptor: "Choose a receptor",
     ev_elige_receptor_ejecutar: "Choose a receptor before running.",
+
+    ev_rescate_titulo: "This case's SMILES was damaged",
+    ev_rescate_que_paso:
+      "An editor bug, now fixed, saved the drawing in place of the SMILES. The case cannot be evaluated like this.",
+    ev_rescate_corridas_intactas: "Its runs and results are intact, although the case no longer recognizes them as its own.",
+    ev_rescate_que_hace:
+      "Recovering gives the case back the molecule from its run of {fecha} and repeats the preflight check. It does not start "
+      + "an evaluation or change the results.",
+    ev_rescate_comparando: "Comparing with the saved drawing…",
+    ev_rescate_igual: "Checked: the saved drawing is that same molecule.",
+    ev_rescate_distinto:
+      "Warning: the saved drawing does not match that molecule. You may have changed it after evaluating; recovering "
+      + "replaces that drawing.",
+    ev_rescate_sin_comprobar: "Could not check whether the saved drawing is that same molecule.",
+    ev_rescate_sin_corrida:
+      "No run saved this molecule, so it cannot be recovered automatically. The editor still has the drawing: type or paste "
+      + "its SMILES to continue.",
+    ev_rescate_boton: "Recover SMILES",
+    ev_rescate_boton_distinto: "Recover anyway",
+    ev_rescate_hecho: "SMILES recovered.",
+    ev_rescate_comprobando: "Repeating the preflight check…",
+    ev_rescate_corresponde: "The run matches this case again.",
+    ev_rescate_otra_configuracion:
+      "The case configuration has changed since that run, which is still in the history. You can evaluate again.",
+    ev_rescate_pendiente: "The preflight check will run when you evaluate.",
     ev_elige_ligando_ejecutar: "Enter or draw a ligand before running.",
     ev_bloqueante_tecnico: "Preflight found {count} technical blocker: {items}. The run would fail later anyway.",
     ev_blocker_smiles: "ligand SMILES is not valid",

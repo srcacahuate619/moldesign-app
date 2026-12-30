@@ -96,7 +96,31 @@ No probado: Windows. En la ventana instalada se probó después, junto con el ar
 La fila no tiene plazo: soltar la siguiente petición porque una va lenta volvería a tener dos en curso. Si Indigo no
 llegara a cargar, el editor no respondería, igual que antes.
 
-No se recuperan los casos ya dañados. Su SMILES original sigue en `runs[].ligandSmiles`.
+El arreglo no toca los casos ya dañados: su SMILES original sigue en `runs[].ligandSmiles`, y de ahí se recupera, si
+alguien lo pide.
+
+### Recuperar un caso dañado (2026-12-30)
+
+Al abrir un caso con un molfile donde va el SMILES, Evaluación lo explica y ofrece «Recuperar SMILES»
+([`RecuperarLigando.tsx`](../../frontend/components/evaluation/RecuperarLigando.tsx)). El botón devuelve el SMILES de la
+corrida más reciente que lo guardó y repite la comprobación previa, para que el caso vuelva a reconocerla. No evalúa ni
+toca las corridas, y sin pulsarlo el caso no cambia.
+
+- **Antes de pulsar, compara** el dibujo guardado con la molécula de la corrida (RDKit, con la estereoquímica, por
+  `POST /chem/elevacion`). Si no coinciden, pudo cambiarse después de evaluar: lo advierte y el botón lo dice.
+- **Sin ninguna corrida con SMILES no hay botón.** El dibujo sigue en el lienzo, y se pide escribir el SMILES.
+- **El otro daño, la molécula de otro caso, no se detecta:** no se distingue de una que la persona cambió a propósito.
+- La disposición del caso, si la tenía, se retiró al dañarse y no vuelve sola; sigue en su historial.
+
+En la ventana de Tauri compilada (WebKitGTK, motor empaquetado), con tres copias dañadas:
+
+| Copia | Resultado |
+|---|---|
+| El caso del diagnóstico | «es esa misma molécula»; al pulsar, SMILES y huella `ea44e03b…` como la corrida. En `case.json` sólo cambian `inputs`, `preflight` y las fechas. El visor 2.5D vuelve a abrir |
+| Con una corrida de otra molécula | Lo advierte y el botón dice «Recuperar de todos modos» |
+| Sin corridas | Sin botón; el lienzo conserva la aspirina |
+
+Mirar las dos últimas sin pulsar no cambió su molfile. No se probó en Windows.
 
 ### Pruebas
 
@@ -106,6 +130,7 @@ No se recuperan los casos ya dañados. Su SMILES original sigue en `runs[].ligan
 | `lib/__tests__/lecturasDeKetcher.test.ts` | Qué se acepta como SMILES. Falla si algún archivo lee a Ketcher o crea su servicio sin pasar por estas barreras |
 | `KetcherEditorInner.test.tsx`, `CaseContext.test.tsx`, `peticionDesdePreparacion.test.tsx` | Un molfile no llega al caso, no borra su comprobación previa y no se enseña como SMILES |
 | `e2e/editor-lecturas-cruzadas.spec.ts` | Ketcher e Indigo reales en el navegador, en el instante exacto de cada cruce |
+| `RecuperarLigando.test.tsx`, `CaseEvaluationRunner.test.tsx`, `e2e/editor-recuperar-smiles.spec.ts` | A quién se le ofrece recuperar, qué se le dice, y que recupera sin evaluar ni tocar las corridas |
 
 Las pruebas nuevas de la tabla se pasaron también al código anterior: las dos del navegador fallan, cada una con su
 cruce, y las cuatro de componentes, también. Con el arreglo, las del navegador pasan 6 de 6 (3 repeticiones de cada una).

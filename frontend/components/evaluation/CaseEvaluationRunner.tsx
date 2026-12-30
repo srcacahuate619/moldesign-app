@@ -72,6 +72,7 @@ import {
   type PreflightReport,
 } from "../../lib/preflight";
 import { PreparationPanel } from "./PreparationPanel";
+import { RecuperarLigando } from "./RecuperarLigando";
 import { ocupaVariasLineas } from "../../lib/lecturasDeKetcher";
 import type { PeticionRecibida } from "../../lib/peticionDeEvaluacion";
 import type { CaseOperationScope } from "../../context/CaseContext";
@@ -924,6 +925,36 @@ export default function CaseEvaluationRunner({
       if (intentIsCurrent(intent)) setPreflightLoading(false);
     }
   }, [t, intentIsCurrent]);
+
+  /**
+   * Devuelve al caso el SMILES de su corrida (`RecuperarLigando`) y repite la comprobación previa: sin su huella, el caso
+   * seguiría sin reconocer la corrida. Si la comprobación falla, el SMILES ya está a salvo y se comprobará al evaluar.
+   */
+  const recuperarLigando = async (recuperado: string): Promise<string | null> => {
+    const actuales = inputsRef.current;
+    const nombre = actuales?.ligand?.name;
+    const ligand = { inputSmiles: recuperado, ...(nombre ? { name: nombre } : {}) };
+    setSmiles(recuperado);
+    setValidation(null);
+    notifyInputs.current?.({ ligand });
+    if (!actuales?.receptor?.pdbId || pendingIntent.current) return null;
+    const intent: EvaluationIntent = {
+      id: `recuperar:${++nextIntentId.current}`, scope: { ...operationScope.current },
+      controller: new AbortController(), phase: "preflight", cancelRequested: false, invalidated: false,
+    };
+    pendingIntent.current = intent;
+    setBusy(true);
+    try {
+      return (await comprobar({ ...actuales, ligand }, intent))?.fingerprint ?? null;
+    } catch {
+      return null; // El motivo ya lo enseña Preparación.
+    } finally {
+      if (pendingIntent.current === intent) {
+        pendingIntent.current = null;
+        setBusy(false);
+      }
+    }
+  };
 
   const preparationSlot = (
     <PreparationPanel
@@ -1907,6 +1938,10 @@ export default function CaseEvaluationRunner({
             {t("c_reintentar_seguimiento")}
           </button>
         </div>
+      )}
+      {!isHistoricalView && (
+        <RecuperarLigando inputs={inputs} huellaVigente={preflight?.fingerprint} caseRuns={caseRuns}
+          ocupado={runActive || busy} onRecuperar={recuperarLigando} />
       )}
       {avisoDePeticion && (
         <div

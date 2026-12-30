@@ -63,6 +63,7 @@ import {
 import { caseViewLabel, displayCasePath, localizeCaseStorageLabel } from "../../lib/cases/uiLabels";
 import { escucharPeticionesDeEvaluacion, type PeticionRecibida } from "../../lib/peticionDeEvaluacion";
 import { currentEditorReader, waitEditorReader } from "../../lib/editorSnapshot";
+import { dibujoEnVezDeSmiles } from "../../lib/cases/recuperarLigando";
 import { CaseEmptyState } from "./CaseEmptyState";
 import { CaseSidebar } from "./CaseSidebar";
 import { CaseSidebarShell } from "./CaseSidebarShell";
@@ -1131,8 +1132,10 @@ export function CaseWorkspace() {
               data-case-scroll="true"
               className={`evaluation-scrollbar min-h-0 flex-1 overscroll-contain ${reportable && view === "report" ? "flex flex-col overflow-hidden" : "overflow-y-auto"}`}
             >
-            {/* La atribución de una corrida anterior se conserva visible en Evaluación. */}
-            {reportable && view === "evaluation" && !isViewingHistoricalRun && runRelation !== "corresponde" && (
+            {/* La atribución de una corrida anterior se conserva visible en Evaluación. Si el SMILES se dañó, lo explica
+                `RecuperarLigando`, con su remedio: dos avisos del mismo hecho confundían. */}
+            {reportable && view === "evaluation" && !isViewingHistoricalRun && runRelation !== "corresponde"
+              && !dibujoEnVezDeSmiles(activeCase.inputs) && (
               <div className="flex flex-wrap items-center gap-2 border-b border-surface-800 bg-surface-900 px-4 py-2 text-base leading-6 text-zinc-300 sm:px-6 font-sans">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-brand-400" aria-hidden="true" />
                 <span className="min-w-0 flex-1">
