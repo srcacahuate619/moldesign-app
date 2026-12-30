@@ -77,7 +77,7 @@ En 2 pruebas en las que el molfile salió antes de la primera lectura del SMILES
 los 24 s siguientes. Podría dejar el editor sin avisar de los cambios. En 10 intentos posteriores no se repitió ese
 orden, y en todos ellos dibujar después actualizó el campo.
 
-No probado: Windows, ni la ventana instalada de Tauri con un clic automático (ahí la evidencia es la sesión real).
+No probado: Windows. En la ventana instalada se probó después, junto con el arreglo.
 
 ## El arreglo
 
@@ -113,5 +113,17 @@ cruce, y las cuatro de componentes, también. Con el arreglo, las del navegador 
 | Nodos y oyentes tras 4, 14 y 24 cambios | 2519 y 1792, sin crecer | 2516 y 1796, sin crecer |
 | De pulsar el caso a la primera lectura del SMILES, mediana | 1338 ms | 1217 ms |
 
-`resistencia.mjs` no se pasó: su cápsula sólo corre en Windows. Tampoco se probó en Windows ni en la ventana de Tauri; el
-arreglo no usa nada propio de una plataforma.
+**En la ventana instalada (Tauri, WebKitGTK), con una copia de los datos.** Se manejó por accesibilidad (AT-SPI): abrir dos
+casos por turnos y pulsar 2.5D entre 0 y 300 ms después de encontrar el botón.
+
+| Binario | Resultado |
+|---|---|
+| Anterior (`8bc23a6f`) | se dañaron los dos casos, al 5.º y al 9.º intento de cada uno |
+| Con el arreglo (`1d13b7cd`) | 72 aperturas (36 por caso), ningún daño |
+
+Un caso dañado no se recupera, así que del binario anterior sólo cuentan esos dos daños. Con el arreglo, además, escribir un
+SMILES se guarda, y evaluar de nuevo la aspirina (Vina real) da −5,85 kcal/mol y la huella `ea44e03b…`, como la corrida
+del 2026-12-25. El cambio de caso con una molécula lenta sólo se probó en Chromium.
+
+`resistencia.mjs` no se pasó: su cápsula sólo corre en Windows. No se probó en Windows; el arreglo no usa nada propio de
+una plataforma.
