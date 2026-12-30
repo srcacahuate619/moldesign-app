@@ -308,6 +308,27 @@ html:has([data-keep-alive="/evaluation"][aria-hidden="false"]) body {
   }
 }
 
+/* ── Desplegables en Linux ──────────────────────────────────────────
+   WebKitGTK pinta su propio `<select>`, claro, y no hace caso del `background-color` que le pide cada pantalla; el color de
+   la letra sí lo respeta. En el tema oscuro quedaba letra casi blanca sobre blanco (2026-12-29, WebKitGTK 2.52.6). Sin el
+   aspecto nativo manda el estilo de cada pantalla, y la flecha, que era del control nativo, se dibuja aquí.
+   Sólo para WebKit: `-webkit-nbsp-mode` no existe en Chromium ni en WebView2, que ya respetaban el fondo y no cambian.
+   `!important`: varios módulos usan el atajo `background:`, que borraría la flecha. */
+@supports (-webkit-nbsp-mode: space) {
+  select:not([multiple], [size]) {
+    appearance: none;
+    padding-right: 2rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 0.625rem center !important;
+    background-size: 1rem !important;
+  }
+
+  select:disabled {
+    opacity: 0.6;
+  }
+}
+
 /* ── Ketcher iframe container ───────────────────────────────────── */
 .ketcher-container iframe {
   border: 1px solid var(--color-zinc-800);

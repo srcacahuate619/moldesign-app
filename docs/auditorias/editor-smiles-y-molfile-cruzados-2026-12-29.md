@@ -68,8 +68,12 @@ carga la molécula del primero, **el editor del segundo recibe la molécula del 
 (piridina) y el lienzo muestra la aspirina del otro caso. Quien edite ese dibujo guardaría la molécula equivocada.
 
 Reproducido en Chromium con el código anterior al arreglo, reteniendo 6 s la primera carga para imitar una molécula
-lenta. Sin retenerla no ocurrió: la aspirina se carga antes de que se monte el segundo editor. No se midió con qué
-moléculas reales se llega a ese tiempo.
+lenta. Sin retenerla no ocurrió: la aspirina se carga antes de que se monte el segundo editor.
+
+También ocurre sin retener nada, con una molécula que tarda por sí misma: un dendrímero de 476 átomos (634 caracteres de
+SMILES). En Chromium, al pasar de él al caso «piridina» a los 0,5, 1,5 y 3 s, el lienzo de la piridina acabó con los 476
+átomos las 3 veces. Son raras: Indigo coloca en menos de medio segundo la vancomicina, la ciclosporina y un péptido de
+100 residuos (medido en Node), y en 6,7 s este dendrímero.
 
 ## Sin confirmar
 
@@ -123,7 +127,12 @@ casos por turnos y pulsar 2.5D entre 0 y 300 ms después de encontrar el botón.
 
 Un caso dañado no se recupera, así que del binario anterior sólo cuentan esos dos daños. Con el arreglo, además, escribir un
 SMILES se guarda, y evaluar de nuevo la aspirina (Vina real) da −5,85 kcal/mol y la huella `ea44e03b…`, como la corrida
-del 2026-12-25. El cambio de caso con una molécula lenta sólo se probó en Chromium.
+del 2026-12-25.
+
+**Cambio de caso con el dendrímero, con el arreglo.** En Chromium, 3 de 3 con la piridina en su sitio. En la aplicación
+instalada del propietario, donde el dendrímero tarda unos 15 s en aparecer, 7 cambios a los 2, 3, 4, 7, 9, 11 y 13 s:
+los 7 con la molécula correcta en el lienzo, en el campo y en el disco. Mientras Indigo termina la molécula anterior, el
+lienzo del caso nuevo espera vacío (hasta 12,5 s): el worker es uno y no se le puede interrumpir.
 
 `resistencia.mjs` no se pasó: su cápsula sólo corre en Windows. No se probó en Windows; el arreglo no usa nada propio de
 una plataforma.
