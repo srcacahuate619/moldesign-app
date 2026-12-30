@@ -15,11 +15,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { Editor } from "ketcher-react";
 import { StandaloneStructServiceProvider } from "ketcher-standalone";
-import { provideEditorInstance, type Ketcher } from "ketcher-core";
+import { provideEditorInstance, type Ketcher, type StructServiceProvider } from "ketcher-core";
 import { claimEditorExport, editorInstanceId, registerEditorReader, type EditorSnapshot } from "../lib/editorSnapshot";
 import { vigilarKetcher, type VigiaDeKetcher } from "../lib/ketcherOyentes";
 import { retenerFocoAlArrancar } from "../lib/ketcherFocoAlArrancar";
+import { conIndigoEnFila } from "../lib/indigoEnFila";
 import { protegerWorkerDeIndigo } from "../lib/indigoSinFuga";
+import { leerMolfile, leerSmiles } from "../lib/lecturasDeKetcher";
 import { protegerReactRefresh } from "../lib/reactRefreshSinFuga";
 import { dibujoEnPantalla } from "../lib/ketcherEnPantalla";
 import type { DibujoDeKetcher } from "../lib/elevacionEscena";
@@ -65,12 +67,13 @@ export interface LectorDelDibujo {
   enPantalla: (caja: HTMLElement) => DibujoDeKetcher | null;
 }
 
-// Singleton service provider — reused across remounts
-let structServiceProvider: StandaloneStructServiceProvider | null = null;
+// Singleton service provider — reused across remounts. Con las peticiones a Indigo en fila: sin ella, dos a la vez podían
+// recibir la misma respuesta, y un caso guardó un molfile como SMILES (`lib/indigoEnFila.ts`).
+let structServiceProvider: StructServiceProvider | null = null;
 
 function getStructServiceProvider() {
   if (!structServiceProvider) {
-    structServiceProvider = new StandaloneStructServiceProvider();
+    structServiceProvider = conIndigoEnFila(new StandaloneStructServiceProvider());
   }
   return structServiceProvider;
 }
@@ -171,7 +174,7 @@ export default function KetcherEditorInner({
     try {
       await ketcher.setMolecule(smiles);
       try {
-        ecoDeKetcher.current = await ketcher.getSmiles();
+        ecoDeKetcher.current = await leerSmiles(ketcher);
       } catch {
         ecoDeKetcher.current = null;
       }
@@ -195,7 +198,7 @@ export default function KetcherEditorInner({
     onLectorDelDibujo?.({
       molfile: async () => {
         try {
-          return await ketcher.getMolfile();
+          return await leerMolfile(ketcher);
         } catch {
           return null;
         }
@@ -259,7 +262,7 @@ export default function KetcherEditorInner({
       if (!vivo || cargando.current || pendienteSincronizar.current || isProcessing.current) return;
       if (!onSmilesChangeRef.current) return;
       try {
-        const smiles = await ketcher.getSmiles();
+        const smiles = await leerSmiles(ketcher);
         if (
           vivo &&
           !cargando.current &&
@@ -324,7 +327,7 @@ export default function KetcherEditorInner({
         if (!claimEditorExport()) return Promise.resolve({ status: "read_limit" });
         const pending = (async (): Promise<EditorSnapshot> => {
           try {
-            const molfile = await ketcher.getMolfile();
+            const molfile = await leerMolfile(ketcher);
             if (!stable() || currentRevision() !== rev) return { status: "changed" };
             if (typeof molfile !== "string" || !molfile.trim()) return { status: "failed" };
             if (new TextEncoder().encode(molfile).length > 262144) return { status: "too_large" };
@@ -359,7 +362,7 @@ export default function KetcherEditorInner({
     let current = "";
     try {
       try {
-        current = await ketcherRef.current.getSmiles();
+        current = await leerSmiles(ketcherRef.current);
       } catch (e) {
         // If it throws, the canvas is empty
         current = "";

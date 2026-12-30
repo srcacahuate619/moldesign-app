@@ -835,6 +835,11 @@ Cada una viene de un fallo real que costó al menos un instalador.
    más que el export no tiene: dos del modo estricto de React y una de React Refresh
    (`frontend/lib/reactRefreshSinFuga.ts`; la misma auditoría, §7). Una fuga que sólo
    se ve en desarrollo puede ser de la herramienta: mídela también en el export.
+   **Y Ketcher, sólo por sus dos puertas.** Confunde las respuestas de dos peticiones
+   simultáneas a Indigo: un caso guardó un molfile como SMILES, y otro mostró la molécula
+   del caso anterior (2026-12-29). Su servicio se crea con `conIndigoEnFila`
+   (`frontend/lib/indigoEnFila.ts`) y su dibujo se lee con `leerSmiles` y `leerMolfile`
+   (`frontend/lib/lecturasDeKetcher.ts`); un guardián falla si algo se las salta.
 
 8. **La rama de desarrollo no se empuja al repositorio público.** Su historial
    contiene manuscritos sin enviar, el deck y registros internos

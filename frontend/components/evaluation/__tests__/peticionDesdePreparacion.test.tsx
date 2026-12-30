@@ -104,6 +104,14 @@ describe("el runner aplica la petición de Preparación", () => {
     );
   });
 
+  it("un molfile no se enseña como SMILES: el caso decide y la pantalla sigue con su ligando", async () => {
+    const onInputsChange = vi.fn();
+    const molfile = "\n  -INDIGO-12292606292D\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\nM  END\n";
+    render(<CaseEvaluationRunner caseId="caso" inputs={INPUTS} onInputsChange={onInputsChange} peticion={peticion(1, molfile)} />);
+    await waitFor(() => expect(onInputsChange).toHaveBeenCalledWith({ ligand: { inputSmiles: molfile } }));
+    expect(screen.getByTestId("smiles").textContent).toBe("Oc1ccccn1");
+  });
+
   it("cerrar el aviso no vuelve a aplicar la petición; una nueva sí se aplica", async () => {
     const onInputsChange = vi.fn();
     const { rerender } = render(

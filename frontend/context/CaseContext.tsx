@@ -74,6 +74,7 @@ import {
   type HumanDecision,
   type PreflightSummary,
 } from "../lib/cases/types";
+import { ocupaVariasLineas } from "../lib/lecturasDeKetcher";
 import { inputsAffectRun } from "../lib/preflight";
 import { getJobStatus } from "../lib/api";
 
@@ -555,9 +556,15 @@ export function CaseProvider({
   );
 
   const setInputs = useCallback(
-    (patch: Partial<CaseInputs>, scope?: CaseOperationScope) => {
+    (pedido: Partial<CaseInputs>, scope?: CaseOperationScope) => {
+      // Un molfile no entra como SMILES, venga de donde venga: cambiaría el ligando del caso y le retiraría su
+      // comprobación previa. Pasó el 2026-12-29 (`lib/indigoEnFila.ts`); ésta es la última barrera, y lo dice.
+      const noEsSmiles = ocupaVariasLineas(pedido.ligand?.inputSmiles);
+      const { ligand: _otroFormato, ...sinLigando } = pedido;
+      const patch: Partial<CaseInputs> = noEsSmiles ? sinLigando : pedido;
       setActiveCase((current) => {
         if (!current || (scope && !matchesScope(current, scope))) return current;
+        if (noEsSmiles) setError(t("ca_runtime_29"));
         const requestedInputs = inputsReadyForPersistence({ ...current.inputs, ...patch });
         // Una vez que una corrida TERMINÓ en este sistema, receptor, caja y
         // residuos dejan de ser controles editables. La UI los bloquea, pero

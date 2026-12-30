@@ -198,6 +198,54 @@ describe("renombrar", () => {
   });
 });
 
+describe("un molfile no entra como SMILES", () => {
+  // 2026-12-29: una lectura cruzada de Ketcher guardó un molfile como ligando; el caso perdió su comprobación previa y
+  // dejó de reconocer su corrida. Las barreras de antes viven en `lib/indigoEnFila.ts` y `lib/lecturasDeKetcher.ts`.
+  const MOLFILE = "\n  -INDIGO-12292606292D\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\nM  END\n";
+  const preflight = {
+    fingerprint: "sha256:caso-sano", inputDocument: "{}", generatedAt: "2026-12-25T11:20:45.285Z", schemaVersion: 4,
+    executionRoute: "docking_vina", blockers: [], warnings: [], notEvaluated: [], receptorLabel: "2X90 · cadena A",
+    ligandLabel: "CCO", gridLabel: "(0.00, 0.00, 0.00)",
+  };
+
+  it("el caso conserva su ligando, admite el resto del cambio y lo dice", async () => {
+    window.localStorage.clear();
+    const { repository } = controllableRepository();
+    const { result } = renderHook(() => useCases(), { wrapper: wrapper(repository) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.createCase("Caso sano", "explore-hypothesis"); });
+    act(() => {
+      result.current.setInputs({ receptor: { pdbId: "2X90", chain: "A", origin: "curado" }, ligand: { inputSmiles: "CCO", canonicalSmiles: "CCO" } });
+      result.current.setPreflight(preflight);
+    });
+    act(() => result.current.setInputs({ ligand: { inputSmiles: MOLFILE }, exhaustiveness: 8 }));
+    expect(result.current.error).toMatch(/no es un SMILES/i);
+    await waitFor(() => expect(result.current.saveState).toBe("saved"));
+    const guardado = await repository.readCase(result.current.activeCase!.id);
+    expect(guardado.inputs?.ligand).toEqual({ inputSmiles: "CCO", canonicalSmiles: "CCO" });
+    expect(guardado.inputs?.exhaustiveness).toBe(8);
+  });
+
+  it("solo, sin otro cambio, no toca nada", async () => {
+    window.localStorage.clear();
+    const { repository } = controllableRepository();
+    const { result } = renderHook(() => useCases(), { wrapper: wrapper(repository) });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => { await result.current.createCase("Caso sano", "explore-hypothesis"); });
+    act(() => {
+      result.current.setInputs({ ligand: { inputSmiles: "CCO" } });
+      result.current.setPreflight(preflight);
+    });
+    act(() => result.current.setInputs({ ligand: { inputSmiles: MOLFILE } }));
+    expect(result.current.activeCase?.inputs?.ligand?.inputSmiles).toBe("CCO");
+    expect(result.current.activeCase?.preflight?.fingerprint).toBe("sha256:caso-sano");
+    // Un SMILES de verdad sigue entrando, y retira la comprobación previa como siempre.
+    act(() => result.current.setInputs({ ligand: { inputSmiles: "CCN" } }));
+    expect(result.current.activeCase?.inputs?.ligand?.inputSmiles).toBe("CCN");
+    expect(result.current.activeCase?.preflight).toBeUndefined();
+  });
+});
+
 describe("corrida persistida", () => {
   it("el sistema queda PROVISIONAL mientras ninguna corrida ha terminado", async () => {
     window.localStorage.clear();

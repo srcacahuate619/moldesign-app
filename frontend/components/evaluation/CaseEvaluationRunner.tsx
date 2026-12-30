@@ -72,6 +72,7 @@ import {
   type PreflightReport,
 } from "../../lib/preflight";
 import { PreparationPanel } from "./PreparationPanel";
+import { ocupaVariasLineas } from "../../lib/lecturasDeKetcher";
 import type { PeticionRecibida } from "../../lib/peticionDeEvaluacion";
 import type { CaseOperationScope } from "../../context/CaseContext";
 
@@ -784,6 +785,11 @@ export default function CaseEvaluationRunner({
   // Se persiste lo que la persona escribe, tal cual. El canónico llega
   // después, con el preflight; escribirlo aquí sería inventarlo.
   const escribirSmiles = useCallback((next: string) => {
+    // Un molfile no se enseña como SMILES: el caso lo rechaza y lo dice, y la pantalla sigue mostrando el ligando del caso.
+    if (ocupaVariasLineas(next)) {
+      notifyInputs.current?.({ ligand: { inputSmiles: next } });
+      return;
+    }
     setSmiles(next);
     // EV-02: si la pantalla está inspeccionando una corrida histórica y llega
     // un eco idéntico al SMILES de esa corrida, no se muta el caso ni se vuelca

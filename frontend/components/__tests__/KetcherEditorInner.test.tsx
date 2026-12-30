@@ -24,6 +24,9 @@ vi.mock("ketcher-core", () => ({
 import KetcherEditorInner from "../KetcherEditorInner";
 import { createEditorReadBudget, currentEditorReader } from "../../lib/editorSnapshot";
 
+/** Un molfile como los de Ketcher: las lecturas comprueban el formato (`lib/lecturasDeKetcher.ts`). */
+const molfile = (titulo: string) => `${titulo}\n  -INDIGO-12292606292D\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\nM  END\n`;
+
 /**
  * El `editor` de Ketcher 3.18: `subscribe("change")` es lo que la sincronización escucha desde el 2026-10-12 (antes era un
  * sondeo de 500 ms que llevaba a Indigo 1,57 MB por llamada, para siempre). `cambiar()` hace lo que Ketcher al terminar
@@ -61,7 +64,7 @@ describe("KetcherEditorInner", () => {
   it("exporta bajo demanda, comparte lecturas y descarta la caché al editar o desmontar", async () => {
     let resolver!: (value: string) => void;
     const getMolfile = vi.fn().mockImplementationOnce(() => new Promise<string>((resolve) => { resolver = resolve; }))
-      .mockResolvedValue("nuevo molfile");
+      .mockResolvedValue(molfile("nuevo"));
     const harness = conEditor({ setSettings: vi.fn(), setMolecule: vi.fn(async () => {}),
       getSmiles: vi.fn(async () => "CCO"), getMolfile });
     const rendered = render(<KetcherEditorInner caseId="caso-1" initialSmiles="CCO" onSmilesChange={vi.fn()} />);
@@ -70,7 +73,7 @@ describe("KetcherEditorInner", () => {
     expect(reader).toBeDefined();
     const first = reader.snapshot(), second = reader.snapshot();
     expect(getMolfile).toHaveBeenCalledTimes(1);
-    resolver("primer molfile");
+    resolver(molfile("primero"));
     const [a, b] = await Promise.all([first, second]);
     expect(a.status).toBe("ok");
     expect(b).toEqual(a);
@@ -88,7 +91,7 @@ describe("KetcherEditorInner", () => {
   });
 
   it("rechaza dibujos demasiado grandes sin conservarlos en caché", async () => {
-    const getMolfile = vi.fn().mockResolvedValue("x".repeat(262145));
+    const getMolfile = vi.fn().mockResolvedValue(molfile("x".repeat(262145)));
     const harness = conEditor({ setSettings: vi.fn(), setMolecule: vi.fn(async () => {}),
       getSmiles: vi.fn(async () => "CCO"), getMolfile });
     render(<KetcherEditorInner caseId="caso-grande" initialSmiles="CCO" onSmilesChange={vi.fn()} />);
@@ -107,13 +110,13 @@ describe("KetcherEditorInner", () => {
     await act(async () => { await editorHarness.onInit!(harness.ketcher); });
     const reading = currentEditorReader("caso-2")!.snapshot();
     harness.cambiar();
-    resolver("molfile anterior");
+    resolver(molfile("anterior"));
     expect(await reading).toEqual({ status: "changed" });
   });
 
   it("invalida la revisión cuando el campo ya cambió aunque el lienzo aún no se sincronice", async () => {
     const harness = conEditor({ setSettings: vi.fn(), setMolecule: vi.fn(async () => {}),
-      getSmiles: vi.fn(async () => "CCO"), getMolfile: vi.fn(async () => "molfile") });
+      getSmiles: vi.fn(async () => "CCO"), getMolfile: vi.fn(async () => molfile("caso")) });
     const { rerender } = render(<KetcherEditorInner caseId="caso-cambio" initialSmiles="CCO" requestedSmiles="CCO" onSmilesChange={vi.fn()} />);
     await act(async () => { await editorHarness.onInit!(harness.ketcher); });
     const reader = currentEditorReader("caso-cambio")!;
@@ -162,6 +165,26 @@ describe("KetcherEditorInner", () => {
     cambiar();
     await vi.advanceTimersByTimeAsync(500);
     expect(onSmilesChange).toHaveBeenCalledWith("");
+  });
+
+  it("un molfile que llega como SMILES no entra en el caso: se vuelve a leer", async () => {
+    // 2026-12-29: abrir el visor 2.5D mientras el editor leía el SMILES le entregaba a esa lectura el molfile, y el caso
+    // lo guardaba como ligando y perdía su comprobación previa. La fila de `lib/indigoEnFila.ts` evita el cruce; esto
+    // prueba la segunda barrera, con un Ketcher que se equivoca igualmente.
+    const getSmiles = vi.fn().mockResolvedValueOnce("CCO").mockResolvedValueOnce(molfile("cruzado")).mockResolvedValue("CCO");
+    const { ketcher, cambiar } = conEditor({ setSettings: vi.fn(), setMolecule: vi.fn(async () => {}), getSmiles });
+    const onSmilesChange = vi.fn();
+    render(<KetcherEditorInner initialSmiles="CCO" onSmilesChange={onSmilesChange} />);
+    await act(async () => { await editorHarness.onInit!(ketcher); });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(getSmiles).toHaveBeenCalledTimes(3); // El eco de la carga, la lectura cruzada y su repetición.
+    expect(onSmilesChange).not.toHaveBeenCalled();
+
+    // Y una edición de verdad cuya primera lectura se cruza llega al caso igual.
+    getSmiles.mockResolvedValueOnce(molfile("cruzado")).mockResolvedValue("CCN");
+    cambiar();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onSmilesChange.mock.calls).toEqual([["CCN"]]);
   });
 
   it("un SMILES inválido tecleado no se sustituye en silencio por la molécula anterior", async () => {
