@@ -314,6 +314,28 @@ pub(crate) fn accion_por_terminacion_webkit(
     }
 }
 
+/// Qué hacer cuando WebKitGTK dice que una carga falló.
+///
+/// Se mira el CÓDIGO del error y no su texto: WebKit traduce el mensaje al
+/// idioma del sistema. Una descarga llega aquí como «Frame load interrupted», y
+/// comparar esas palabras en un escritorio en español no reconocía la descarga
+/// y devolvía la app a la pantalla de inicio, con el trabajo a medias.
+#[cfg(target_os = "linux")]
+pub(crate) fn accion_por_carga_fallida_webkit(error: &webkit2gtk::Error) -> Accion {
+    use webkit2gtk::{gio::IOErrorEnum, NetworkError, PluginError, PolicyError};
+    // Descarga (o navegación que la app desvió), carga cancelada, y un medio
+    // que pasa a manos del reproductor: la página que había sigue en pantalla.
+    if error.matches(PolicyError::FrameLoadInterruptedByPolicyChange)
+        || error.matches(NetworkError::Cancelled)
+        || error.matches(PluginError::WillHandleLoad)
+        || error.matches(IOErrorEnum::Cancelled)
+    {
+        Accion::Registrar
+    } else {
+        Accion::VolverAlInicio
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub fn vigilar(ventana: &tauri::WebviewWindow) {
     use std::sync::{Arc, Mutex};
@@ -365,15 +387,7 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
         let n_inicio = inicio.clone();
         webview.connect_load_failed(move |_, evento, uri, error| {
             let msg = error.message().to_string();
-            // Cancelaciones o descargas interrumpidas por política no deben borrar la pantalla.
-            let es_cancelacion = msg.to_lowercase().contains("cancel")
-                || msg.to_lowercase().contains("policy")
-                || msg.to_lowercase().contains("frame load interrupted");
-            let mut accion = if es_cancelacion {
-                Accion::Registrar
-            } else {
-                Accion::VolverAlInicio
-            };
+            let mut accion = accion_por_carga_fallida_webkit(error);
             if accion == Accion::VolverAlInicio
                 && !n_limitador
                     .lock()
@@ -462,6 +476,49 @@ mod tests {
             accion_por_navegacion(true, NOMBRE_NO_RESUELTO),
             Accion::Nada
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn una_descarga_no_vuelve_al_inicio_sea_cual_sea_el_idioma_del_sistema() {
+        use webkit2gtk::{gio::IOErrorEnum, Error, NetworkError, PluginError, PolicyError};
+        // El mensaje es el que WebKit traduce; lo que no cambia es el código.
+        for error in [
+            Error::new(
+                PolicyError::FrameLoadInterruptedByPolicyChange,
+                "Frame load interrupted",
+            ),
+            Error::new(
+                PolicyError::FrameLoadInterruptedByPolicyChange,
+                "Se interrumpió la carga del marco",
+            ),
+            Error::new(NetworkError::Cancelled, "Solicitud de carga anulada"),
+            Error::new(
+                PluginError::WillHandleLoad,
+                "El complemento gestionará la carga",
+            ),
+            Error::new(IOErrorEnum::Cancelled, "Se anuló la operación"),
+        ] {
+            assert_eq!(
+                accion_por_carga_fallida_webkit(&error),
+                Accion::Registrar,
+                "{error}"
+            );
+        }
+        // Una página que de verdad no carga sí se recupera, aunque su texto hable de cancelar.
+        for error in [
+            Error::new(NetworkError::Failed, "Connection cancelled by peer"),
+            Error::new(
+                IOErrorEnum::ConnectionRefused,
+                "No se pudo conectar: conexión rechazada",
+            ),
+        ] {
+            assert_eq!(
+                accion_por_carga_fallida_webkit(&error),
+                Accion::VolverAlInicio,
+                "{error}"
+            );
+        }
     }
 
     #[test]

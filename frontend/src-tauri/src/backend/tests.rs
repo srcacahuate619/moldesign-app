@@ -401,3 +401,75 @@ fn the_status_starts_idle_and_is_readable_without_blocking_a_bootstrap() {
             | BackendPhase::HealthFailed
     ));
 }
+
+// ── Cerrar el motor (Linux) ──────────────────────────────────────────
+
+/// Un motor de mentira: líder de su grupo, como lo lanza `spawn_backend`.
+#[cfg(target_os = "linux")]
+fn motor_de_prueba(guion: &str) -> OwnedBackend {
+    let child = StdCommand::new("sh")
+        .args(["-c", guion])
+        .process_group(0)
+        .spawn()
+        .expect("sh");
+    OwnedBackend {
+        child,
+        launch_token: String::new(),
+        pid_file: std::env::temp_dir().join("moldesign-prueba-sin-pid-file"),
+    }
+}
+
+/// Cierra como la app: barre el grupo y reapea. Devuelve cuánto tardó.
+#[cfg(target_os = "linux")]
+fn cerrar(mut motor: OwnedBackend) -> std::time::Duration {
+    // Que `sh` instale sus `trap` antes de la señal.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let t = std::time::Instant::now();
+    motor.kill().unwrap();
+    motor.wait().unwrap();
+    t.elapsed()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cerrar_no_espera_a_un_motor_que_ya_termino() {
+    // El hijo muerto sin reapear es un zombi y `kill(pid, 0)` lo daba por vivo: tres segundos en cada cierre.
+    let tardo = cerrar(motor_de_prueba("sleep 60"));
+    assert!(tardo.as_millis() < 1000, "tardó {tardo:?}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cerrar_da_plazo_a_lo_que_lanzo_el_motor_y_no_lo_deja_vivo() {
+    let marca = std::env::temp_dir().join(format!("moldesign-cierre-{}", std::process::id()));
+    let _ = std::fs::remove_file(&marca);
+    // El líder se va al instante; un descendiente tarda medio segundo en guardar lo suyo.
+    let guion = format!(
+        "sh -c 'trap \"sleep 0.5; touch {}; exit\" TERM; while :; do sleep 0.05; done' & exec sleep 60",
+        marca.display()
+    );
+    let tardo = cerrar(motor_de_prueba(&guion));
+    assert!(marca.exists(), "se le cortó antes de terminar ({tardo:?})");
+    assert!(tardo.as_millis() < 2500, "tardó {tardo:?}");
+    let _ = std::fs::remove_file(&marca);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn cerrar_mata_a_quien_ignora_la_senal_al_agotar_el_plazo() {
+    let motor = motor_de_prueba("trap '' TERM; while :; do sleep 0.05; done");
+    let pgid = motor.id() as libc::pid_t;
+    let tardo = cerrar(motor);
+    assert!((2900..4500).contains(&tardo.as_millis()), "tardó {tardo:?}");
+    assert!(!grupo_en_marcha(pgid));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn el_estado_de_un_proceso_se_lee_aunque_su_nombre_lleve_parentesis() {
+    assert!(vivo_en_el_grupo("42 (python3.11) S 1 42 42 0", 42));
+    assert!(vivo_en_el_grupo("43 (raro) Z (x) R 1 42 42 0", 42));
+    assert!(!vivo_en_el_grupo("42 (python3.11) Z 1 42 42 0", 42));
+    assert!(!vivo_en_el_grupo("44 (otro) S 42 7 7 0", 42));
+    assert!(!vivo_en_el_grupo("", 42));
+}

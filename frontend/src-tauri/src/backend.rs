@@ -199,19 +199,12 @@ impl OwnedBackend {
         // que creó `process_group(0)` para este hijo; no toca memoria.
         unsafe { libc::kill(-pgid, libc::SIGTERM) };
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-        while std::time::Instant::now() < deadline {
-            // M-8: sondear sin reapear (kill(pgid, 0)) o mandar SIGKILL al grupo
-            // antes de que el líder sea recolectado por waitpid.
-            let alive = unsafe { libc::kill(pgid, 0) == 0 };
-            if !alive {
-                unsafe { libc::kill(-pgid, libc::SIGKILL) };
-                let _ = self.child.try_wait();
-                return Ok(());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+        while grupo_en_marcha(pgid) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(25));
         }
+        // M-8: el líder sigue sin reapear, así que su PID —y el del grupo— no
+        // se ha podido reciclar: el barrido sólo alcanza a los nuestros.
         unsafe { libc::kill(-pgid, libc::SIGKILL) };
-        let _ = self.child.kill();
         let _ = self.child.try_wait();
         Ok(())
     }
@@ -219,6 +212,50 @@ impl OwnedBackend {
     fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
         self.child.wait()
     }
+}
+
+/// ¿Queda en el grupo algún proceso que siga ejecutándose?
+///
+/// `kill(pgid, 0)` no sirve para saberlo: un hijo que ya terminó y nadie ha
+/// reapeado (zombi) contesta como si viviera, y aquí no se reapea a propósito
+/// (M-8). Cerrar la ventana esperaba siempre los tres segundos enteros, con el
+/// motor muerto desde el primero. `/proc` sí distingue un zombi (`Z`), y mirar
+/// el grupo entero da a Vina o a MolChat el mismo plazo que al motor.
+#[cfg(target_os = "linux")]
+fn grupo_en_marcha(pgid: libc::pid_t) -> bool {
+    let Ok(procesos) = std::fs::read_dir("/proc") else {
+        // Sin /proc no se sabe: se agota el plazo, que es lo prudente.
+        return true;
+    };
+    procesos
+        .flatten()
+        .filter(|p| {
+            p.file_name()
+                .to_string_lossy()
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+        })
+        .filter_map(|p| std::fs::read_to_string(p.path().join("stat")).ok())
+        .any(|stat| vivo_en_el_grupo(&stat, pgid))
+}
+
+/// Lee una línea de `/proc/<pid>/stat`: `pid (nombre) estado ppid pgrp …`. El
+/// nombre puede llevar espacios y paréntesis, así que se parte por el último.
+#[cfg(target_os = "linux")]
+fn vivo_en_el_grupo(stat: &str, pgid: libc::pid_t) -> bool {
+    let Some((_, resto)) = stat.rsplit_once(')') else {
+        return false;
+    };
+    let mut campos = resto.split_whitespace();
+    let estado = campos.next();
+    let grupo = campos.nth(1).and_then(|g| g.parse::<libc::pid_t>().ok());
+    grupo == Some(pgid) && !matches!(estado, Some("Z" | "X"))
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn grupo_en_marcha(pgid: libc::pid_t) -> bool {
+    // SAFETY: la señal 0 no se entrega; sólo pregunta si el proceso existe.
+    unsafe { libc::kill(pgid, 0) == 0 }
 }
 
 #[cfg(target_os = "windows")]
