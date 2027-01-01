@@ -3,8 +3,13 @@
 Revisión de sólo lectura · 31 de diciembre de 2026 · rama `linux`, commit `2f0f4837`.
 
 Inventario de lo que MolDesign embebe hoy con su licencia, los huecos frente a lo que es
-estándar en el campo, y 60 proyectos abiertos evaluados como candidatos, con el veredicto
+estándar en el campo, y 148 proyectos abiertos evaluados como candidatos, con el veredicto
 de licencia de cada uno contra la frontera de copyleft de este repositorio.
+
+Va en dos tandas. La **primera** (§0 a §8, 31 dic 2026) cubre química: preparación, docking,
+visualización, quimioinformática, datos y el stack FEP. La **segunda** (§9 a §16, 1 ene 2027)
+cubre lo que aquélla dejó fuera: cadena de suministro, bolsillos y aguas, pruebas y
+reproducibilidad, y el asistente local. Los cinco primeros de cada tanda están en §6 y §15.
 
 **Cada licencia se leyó del repositorio del propio proyecto, no de memoria.** Donde no se
 pudo confirmar, el documento lo dice y §7 las lista todas. Las fechas son las que publican
@@ -409,3 +414,342 @@ kcal/mol. Si no sube el 19 % de `FEP-01`, se cierra ahí.
 Si se retoma, entra por donde toca: como capa aparte con su propio prerregistro y su gate,
 según la regla de `50_ROADMAP.md` §9, y declarando antes el MDE. Estas líneas son una
 propuesta de experimento, no un resultado.
+
+---
+
+# Segunda tanda — 88 proyectos más
+
+Añadida el 1 de enero de 2027, sobre la misma rama y el mismo commit de referencia.
+
+La primera tanda se quedó en la química: preparación, docking, visualización, quimioinformática,
+datos y el stack FEP. Esta segunda entra en cuatro áreas que aquélla dejó fuera, y que importan
+porque son justo donde vive la tesis del producto —ser auditable— y donde la auditoría del 23 de
+diciembre dejó hallazgos abiertos.
+
+Ninguno de estos 88 proyectos aparece en la primera tanda. Reparto, contando lo que se nombra en
+las tablas de abajo: 24 de cadena de suministro, 23 de bolsillos, aguas y plegado, 19 de pruebas y
+reproducibilidad, y 22 del asistente local y el empaquetado.
+
+Se verificaron además, sin darles fila propia por no aportar nada nuevo sobre lo ya tabulado:
+`openff-packmol` (MIT, pero pinea `packmol<100`, que excluye el packmol actual de PyPI),
+`openmm-setup` (MIT), `libmolgrid` (Apache-2.0), WATsite3 (sólo imagen Docker, sin repositorio del
+que leer licencia), `3D-RISM-CUDA` (MIT, exige CUDA), `sqlite-vss` (MIT, su propio README lo declara
+sustituido por sqlite-vec y no tiene wheel de Windows), `rank_bm25` (Apache-2.0, sin release desde
+febrero de 2022), `openapi-core` (BSD-3-Clause), `prance` (MIT en el fichero, `MITNFA` en PyPI),
+`pytest-benchmark` (BSD-2-Clause) y `papermill` (BSD-3-Clause).
+
+## 9. Una distinción que cambia el criterio: lo que no viaja no contagia
+
+La frontera de copyleft de §0 se aplica a **lo que se distribuye**. Una herramienta que sólo corre
+en CI o en la máquina del desarrollador, y que nunca entra al instalador, **no activa obligación
+alguna**. No hay que aislarla en un proceso aparte ni publicar nada: basta con no empaquetarla.
+
+Eso abre de golpe tres de las cuatro áreas de esta tanda. De las 24 herramientas de cadena de
+suministro, sólo dos no son permisivas —`trufflehog` es AGPL-3.0 y el código de `reuse` es
+GPL-3.0-or-later— y **ninguna de las dos se distribuye**, así que ninguna es un problema.
+
+Por eso cada fila de abajo dice si la herramienta **viaja** o es **sólo de CI**.
+
+## 10. El hallazgo que más duele: fpocket es MIT desde 2020
+
+`backend/utils/pocket_detector.py` reimplementa fpocket desde cero, con teselación de Delaunay y
+esferas alfa, y su cabecera explica que se hizo «sin copiar código» porque fpocket es GPL.
+
+**Ya no lo es.** El `LICENSE` de `Discngine/fpocket` dice, literal:
+
+> MIT License
+>
+> Copyright (c) 2020 Peter Schmidtke & Vincent Le Guilloux
+
+Lo comprobé dos veces, de forma independiente, leyendo el fichero del repositorio. Su README lo
+repite, y el proyecto está vivo: versión **4.2.4 del 4 de diciembre de 2026**, commits en diciembre.
+
+La razón por la que se escribió esa reimplementación dejó de existir hace seis años. Y el roadmap
+mide esa reimplementación en **~8 Å de error mediano** al poner primero el bolsillo correcto
+(`docs/50_ROADMAP.md`, MolPocket: «el bolsillo correcto se genera; el ranking no lo pone primero»).
+
+Tres consecuencias, en orden de utilidad inmediata:
+
+1. **fpocket sirve ya como verdad de referencia** para medir de verdad esos 8 Å, sin integrarlo en
+   el producto. Es el mismo algoritmo, escrito por sus autores.
+2. **Se puede embeber en proceso**, porque MIT no plantea ninguna pega. El único coste es portarlo a
+   Windows: el feedstock de conda-forge lleva `skip: true # [win]` y no hay instrucciones de
+   Windows. Es C, y la dependencia de netcdf viene del lector de trayectorias de *mdpocket*, no del
+   `fpocket` base.
+3. Y sobre todo, abre la opción siguiente.
+
+### P2Rank en modo `rescore`: el mayor salto de ranking, reutilizando tus propios bolsillos
+
+El problema medido no es *encontrar* cavidades —Delaunay más esferas alfa las encuentra— sino
+**ordenarlas**. Ocho ángstroms es un error de ranking, y eso se arregla cambiando la función de
+puntuación, no el detector.
+
+`rdk/p2rank` es un random forest entrenado precisamente para eso, y **no sólo predice: re-puntúa
+bolsillos producidos por otros métodos**. Su `prank rescore` acepta salidas de fpocket, ConCavity,
+SiteHound, MetaPocket2, LISE, DeepSite y PUResNetV2.0, y su documentación dice que la columna de
+probabilidad «is calibrated for rescoring fpocket predictions». Hay además un perfil
+`-c rescore_2024` pensado para modelos de AlphaFold, NMR y crio-EM, porque no usa el factor B como
+característica.
+
+Lo que lo hace aplicable sin tocar `pocket_detector.py`: su cargador de fpocket lee el PDB de
+resultado con grupos HETATM `STP` —que son los centros de esferas alfa— más el subdirectorio
+`pockets/` con ficheros `pocket{N}_atm.pdb`. **Ese formato ya lo puedes emitir**, porque tu detector
+calcula exactamente esos centros. Un adaptador pequeño y re-puntúas tus propios bolsillos
+conservando tu detector y tu «cero dependencias nuevas» del lado Python.
+
+Dos avisos, y el segundo no se ve desde su `LICENSE`:
+
+- **Necesita JVM (Java 17 a 24)**, sin alternativa. Se usa como CLI `prank`, en subproceso.
+- **Su bundle lleva JARs GPL-3.0.** Su código propio es MIT («Copyright (c) 2017-2025 Radoslav
+  Krivák, David Hoksza, Lukáš Jendele, Petr Škoda and other contributors»), pero su `build.gradle`
+  declara `nz.ac.waikato.cms.weka:weka-dev:3.9.6`, cuyo POM en Maven Central lista «GNU General
+  Public License 3». También arrastra BioJava y CDK, de familia LGPL. **Como proceso separado no hay
+  problema; en proceso, vía JPype o GraalVM, sí lo habría.** Es justo el patrón que ya usas con
+  Open Babel.
+
+El propio P2Rank recomienda la combinación `prank fpocket-rescore`, que es fpocket más P2Rank. **Hoy
+las dos piezas son viables para tu licencia; cuando escribiste la reimplementación, no lo eran.**
+
+### El resto del área de bolsillos
+
+| Proyecto | Por qué valdría la pena | Licencia (leída de) | Veredicto |
+|---|---|---|---|
+| **pyKVFinder** | El **único** candidato con wheels cp311 listos para Windows **y** Linux. Técnicamente encaja perfecto | 🚫 **GPL-3.0-or-later**, `pyproject.toml` y `LICENSE` | Sólo subproceso. Duele, porque el empaquetado era el ideal |
+| **PUResNetV2.0** | MIT **incluidos los pesos**, que van dentro del wheel de 41 MB: sin descarga externa ni licencia de pesos aparte | **MIT**, `LICENSE.txt` | 🚫 Exige MinkowskiEngine, CUDA 11.7, PyTorch 1.13 y Python 3.10. Inviable en tu embed |
+| **DeepPocket** | El patrón correcto: fpocket encuentra, una CNN re-rankea | **MIT**, `LICENSE` | 🚫 Pesos en un OneDrive personal **sin licencia declarada**, y sin commits desde mayo de 2025 |
+| **ghecom** | LGPL te serviría con el documento de relinking | **LGPL-3.0**, su propia página | 🚫 De facto Linux, estancado desde 2022, y no localicé su repositorio |
+| **POVME** | Mide volumen de cavidad sobre ensembles | **MIT**, `LICENSE` | 🚫 **Python 2**: el wheel es `py2-none-any` y el código tiene `print` de Python 2. Y mide volumen, no rankea |
+| **CASTp / CASTpFold** | — | Sin confirmar | 🚫 Sólo servicio web, sin código ni licencia |
+
+### Aguas estructurales frente a desplazables: el hueco que el roadmap pide y nadie cubría
+
+`FEP-02` pide documentar «aguas estructurales frente a desplazables», y `REC-09` midió que `1fkh`
+pasa de +2,550 a −10,369 quitando dos moléculas de agua. No había candidato para eso en la primera
+tanda. Ahora sí:
+
+| Proyecto | Por qué valdría la pena | Licencia (leída de) | Viabilidad |
+|---|---|---|---|
+| ⭐ **SSTMap** | GIST y HSA: el análogo abierto más cercano a SZMAP o WaterMap, y **lee trayectorias por MDTraj/ParmEd, o sea lo que tu OpenMM ya produce**. Responde exactamente la pregunta de `FEP-02` | **MIT**, `LICENSE` | CLI `run_hsa` y `run_gist` usables en subproceso, más API Python. ⚠️ `setup.py` pinea `parmed==3.2.0` y `matplotlib==2.2.3`, de 2018: hay que parchear los pines para 3.11 |
+| **HydrationSitePrediction** | De los autores de WATsite: un modelo de localización y otro de termodinámica | **MIT**, `LICENSE` | PyPI 0.1.3, `>=3.11`. ⚠️ El wheel pesa 0,06 MB, así que **los pesos no van dentro** y no se localizó dónde se alojan: tamaño y licencia sin confirmar |
+| **RISMiCal** | 3D-RISM con licencia permisiva. Importa porque **el `rism3d.snglpnt` de AmberTools es GPL** y éste no | **MIT**, `LICENSE` | Fortran, binario standalone, proceso separado por diseño. Sin instrucciones de Windows |
+| **Packmol** | Empaquetado y solvatación | **MIT**, `LICENSE` | ⭐ **Hay wheel de PyPI con `win_amd64` y manylinux** (paquete `packmol` 100.4.0, 3 dic 2026): binario instalable por pip en tus dos plataformas. ⚠️ La API de GitHub devolvió `archived: true` para `m3g/packmol` y la página no muestra aviso de archivado: señales contradictorias, conviene comprobarlo |
+| **PLUMED** | Muestreo avanzado | **LGPL-3.0**, `COPYING.LESSER` | v2.10.3 del 18 dic 2026. ⚠️ Windows es un build CMake/MSVC que su propio README llama «experimental, not the official build system», sin OpenMP ni plugins, y **PyPI no publica un solo wheel en todo su historial** |
+| **openmm-plumed** | Acopla PLUMED a tu OpenMM | ⚠️ **Sin fichero de licencia** y campo `license` nulo; las cabeceras de código sí llevan el MIT de OpenMM | 🚫 Pídeles que añadan el `LICENSE` antes de redistribuir. Y conda-forge sólo da Linux y macOS |
+| **cpptraj / pytraj** | Análisis de trayectorias | 🚫 **GPL-3.0-or-later** (`LICENSE` de cpptraj) | pytraj además está muerto: último release en PyPI de mayo de 2020, sin cp311 ni Windows. **Tu MDAnalysis 2.10.0 ya cubre esto** |
+
+### Plegado: dos creencias extendidas que ya son falsas
+
+Dos correcciones que importan porque mucha gente sigue descartando estos pesos por no comerciales:
+
+- **Los parámetros de AlphaFold2 son CC BY 4.0, no CC BY-NC.** El README de `google-deepmind/alphafold`
+  dice que «the AlphaFold parameters and CASP15 prediction data are made available under the terms of
+  the CC BY 4.0 license», y OpenFold documenta que eso «replaces the original, more restrictive
+  CC BY-NC 4.0 license as of January 2022». Son ~5,3 GB y **sí admiten uso comercial con atribución**.
+- **ESM-3 ya es MIT.** El `LICENSE.md` de `evolutionaryscale/esm` dice hoy «License (MIT) / Copyright
+  2026 Chan Zuckerberg Biohub, Inc.», y el README lo confirma. Pasó de la antigua licencia no
+  comercial de EvolutionaryScale a MIT bajo CZ Biohub.
+
+| Proyecto | Licencia del código / de los pesos | Viabilidad en tu hardware |
+|---|---|---|
+| **LocalColabFold** | **MIT** / pesos de AlphaFold2 **CC BY 4.0** | ⚠️ En Windows **sólo bajo WSL2**, según su propio README y su FAQ. Offline posible, pero las bases son enormes |
+| **OpenFold** | **Apache-2.0** / pesos **CC BY 4.0** | Sin commits desde diciembre de 2025. Tamaños de pesos sin confirmar |
+| **ESM-2 / ESMFold** | **MIT** / pesos **MIT** | Es lo que ya ofreces como descarga de 8,4 GB. ⚠️ El repo está **archivado**, congelado desde febrero de 2024 |
+| **ESM-3 / ESMC** | **MIT** (CZ Biohub) / ESMFold2 **MIT** | ESMFold2 son 7B parámetros (~28 GB en fp32): imposible en 6 GB. **ESMC-300M y ESMC-600M sí cabrían**, si alguna vez quieres embeddings de secuencia |
+| 🚫 **Chai-1** | **Apache-2.0 el código Y los pesos**, dicho explícitamente en su README: «can be used for both academic and commercial purposes, including for drug discovery» | 🚫 **La mejor licencia del lote y aun así imposible**: «requires Linux» y exige **bfloat16**, que tu GTX 1660 (Turing, SM 75) no tiene. Y 6 GB está muy por debajo del mínimo |
+| ⭐ **LigandMPNN** | **MIT**, y su README dice en la primera línea «The code and model parameters are available under the MIT license» | **Puntúa mutaciones con el ligando en el contexto**, que es el escenario exacto de tu §6 del roadmap (EGFR, ALK, BCR-ABL). No es ΔΔG físico, pero es un filtro barato, sin GPU, antes de gastar FEP. PyTorch puro, corre en CPU |
+| **ProteinMPNN** | **MIT**, con los pesos dentro del repo (~6,7 MB cada uno) | Offline total, CPU, sin descargas |
+
+## 11. Cadena de suministro: tres hallazgos abiertos de la auditoría tienen herramienta estándar
+
+La auditoría del 23 de diciembre dejó esto: `A4` (174 pines sin un solo hash), `A9` (la guarda de
+secretos vive sólo en un hook local, con cinco patrones) y `A12` (cero análisis de vulnerabilidades
+en Python y Rust). Y `A3`: el SBOM propio describe Windows. Las cuatro cosas tienen herramienta
+madura, permisiva y offline.
+
+El condicionante que manda es `A1`: **la CI no corre en la rama desde la que entregas**. Por eso las
+tres que elijo son un binario o un comando que se invoca desde el script de release, sin depender de
+arreglar GitHub Actions primero.
+
+| Proyecto | Por qué valdría la pena, en concreto | Licencia (leída de) | Viaja |
+|---|---|---|---|
+| ⭐ **OSV-Scanner** | **Cierra dos huecos de una vez.** Lee `requirements.txt` y `Cargo.lock` directamente, así que cubre a la vez tus 174 pines de Python y tus 339 crates, que hoy tienen **cobertura cero**. Y **sustituye `scripts/generate_sbom.py`** con `--format cyclonedx-1` o `--format spdx-2-3`, o sea deja de ser un JSON propio que ningún auditor ni comprador sabe leer. Un solo binario estático de Go: no añade ni Python ni toolchain de Rust al build | **Apache-2.0**, `LICENSE` | Sólo CI. v2.8.1 del 22 dic 2026 |
+| ⭐ **`--require-hashes`** | No añade herramienta: **son dos flags** sobre un paso que ya existe. Hoy cualquier wheel servido bajo el mismo nombre y versión se instala sin rechistar; con hashes, la sustitución falla en el acto. Nada de lo que tienes hoy detecta eso | `uv`: **MIT OR Apache-2.0**. `pip`: **MIT** | Build. ⚠️ Es **todo o nada**, y **las dependencias de build en el entorno aislado no se verifican** ni en pip ni (salvo el experimental `--require-build-hashes`) en uv |
+| ⭐ **gitleaks** | Pasa de **5 patrones** a **222 reglas** en el config que distribuye. Y lo decisivo: tu hook mira sólo lo que se empuja, así que **lo ya commiteado es invisible hoy**; `gitleaks detect` recorre el histórico entero. Una clave filtrada hace seis meses no la ve nada de lo que tienes | **MIT**, `LICENSE` | Sólo CI, cero red, cero base de datos. ⚠️ Último release 21 feb 2026 |
+| **cargo-deny** | La pondría cuarta, y por una razón que va más allá de la lista: `cargo deny check licenses` es **lo único que protege tu modelo de licenciamiento**. Una crate GPL o AGPL enlazada dentro del binario Rust es un problema serio con PolyForm más licencia comercial, y **hoy nada lo comprueba**. Un comando cubre `licenses`, `bans`, `advisories` y `sources` sobre las 339 crates | **MIT OR Apache-2.0**, `Cargo.toml` y los dos ficheros | Sólo CI. Offline con `--offline`; la advisory-db de RustSec son **3,3 MiB** |
+| **cosign** | Es la respuesta a «no firmas nada», y encaja porque el bundle de Sigstore **ya transporta timestamps RFC 3161**, que es justo lo que construiste | **Apache-2.0**, `LICENSE` | ⚠️ No es barato: o gestionas claves propias (`generate-key-pair` más `sign-blob --key`, sin servicio alojado) o aceptas que el modo sin clave **publique tu identidad de forma permanente y pública** en Rekor. Es una decisión de producto |
+| **Syft** | SBOM en CycloneDX y SPDX, sin base de datos ni red | **Apache-2.0**, `LICENSE` | Sólo CI. Se solapa con OSV-Scanner |
+| **cyclonedx-bom** y **cargo-cyclonedx** | SBOM nativo por ecosistema. `cyclonedx-bom` tiene subcomando `requirements`, que es el formato que ya tienes | **Apache-2.0**. ⚠️ `cargo-cyclonedx` declara `Apache-2.0 AND MIT` en el crate y sólo Apache en el `LICENSE` de la raíz: discrepancia sin resolver | Sólo CI |
+| **Las especificaciones** | Ninguna obliga a licenciar tu código de ninguna manera. **Emitir CycloneDX o SPDX es compatible con PolyForm más licencia comercial** | CycloneDX: **Apache-2.0**, y es un estándar de Ecma (ECMA-424) con política de patentes libre de regalías. SPDX: **Community Specification License 1.0** más CC-BY-3.0 | — |
+| **pip-audit** | Alternativa a OSV-Scanner para Python | **Apache-2.0**, `LICENSE` | ⚠️ **No tiene modo offline**: no existe `--offline`; `--cache-dir` es sólo caché HTTP de PyPI. Por eso OSV-Scanner le gana en tu caso |
+| **cargo-audit** | Vulnerabilidades de Rust | **Apache-2.0 OR MIT** | Offline con `--db` y `--no-fetch`; añade `--no-yanked` para offline puro |
+| **Grype**, **Trivy** | Escáneres generalistas | **Apache-2.0** ambos | Offline soportado. ⚠️ Tamaños de sus BD **sin confirmar**. Y **Trivy envía telemetría** a `check.trivy.dev`: desactívala con `--disable-telemetry` |
+| **in-toto** | Procedencia de build **sin ningún servicio alojado**: layout firmado por el dueño, metadatos por cada paso | **Apache-2.0**, `LICENSE` | Sólo CI. ⚠️ El más inactivo del bloque: sin commits desde agosto de 2026 |
+| **SLSA** | Es una especificación, no una herramienta | **Community Specification License 1.0** | La especificación no exige servicio alojado; sus implementaciones de referencia corren en GitHub Actions |
+| **reuse**, **scancode-toolkit**, **pip-licenses** | Cumplimiento de licencias | `reuse`: **GPL-3.0-or-later** el código. `scancode`: **Apache-2.0 AND CC-BY-4.0**. `pip-licenses`: **MIT** | Todas sólo CI, **así que la GPL de `reuse` no activa nada**. `pip-licenses` va más al día que `licensecheck` |
+| 🚫 **trufflehog** | Verifica si un secreto está vivo | **AGPL-3.0**, `LICENSE` | Sólo CI, así que la AGPL no alcanza al producto. Pero **envía secretos candidatos a APIs de terceros**, que es un comportamiento discutible en un producto que se vende como offline. No lo pondría por delante de gitleaks |
+| 🚫 **detect-secrets** | — | **Apache-2.0** | El más estancado: último release mayo de 2024 |
+
+## 12. Pruebas y reproducibilidad: el hallazgo A2, y por qué la respuesta no es una dependencia
+
+`A2` de la auditoría: los artefactos se entrenaron bajo xgboost 2.1.4, scikit-learn 1.6.1,
+numpy<2.1 y torch 2.6.0, y se cargan bajo xgboost 3.2.0, scikit-learn 1.8.0, numpy 2.4.4 y torch
+2.13.0, **sin una sola comprobación de versión en el código**.
+
+Busqué herramienta para eso y la conclusión honesta es que **lo más barato son unas 20 a 40 líneas
+tuyas y ninguna dependencia nueva**. Vale la pena explicar por qué, porque las dos respuestas
+obvias del campo no sirven:
+
+**El `InconsistentVersionWarning` de scikit-learn no te cubre.** Su código graba el sello sólo si
+`type(self).__module__` empieza por `"sklearn."`. `XGBClassifier` hereda `__getstate__` de
+`BaseEstimator`, pero su módulo es `xgboost.sklearn`, que **no** empieza por `sklearn.`. Resultado:
+**para tus artefactos de xgboost no se graba sello ni se comprueba nada, en absoluto.** Tu salto de
+2.1.4 a 3.2.0 es exactamente el caso ciego. Y aunque lo cubriera, sólo mira sklearn: nada de numpy,
+scipy, torch ni BLAS, y es un warning, no un error.
+
+**skops tampoco.** Revisé su código: el único `__version__` que escribe es `_skops_version`, el suyo
+propio, más un entero de protocolo de su formato. **No graba ni comprueba sklearn, numpy, scipy,
+xgboost ni torch.** Reconstruye vía `__setstate__`, así que emite el mismo warning de sklearn con el
+mismo punto ciego. Su valor real es otro y es legítimo: **cargar deja de ser ejecución de código
+arbitrario**, y `get_untrusted_types` permite auditar qué tipos trae el fichero. Para un producto
+cuya tesis es la auditabilidad eso es un buen argumento, pero **es otro expediente, no éste**.
+
+| Opción | Qué detecta | Qué no detecta | Trabajo |
+|---|---|---|---|
+| ⭐ **Grabar las versiones en el manifiesto y comprobarlas al cargar** | Exactamente lo que `A2` señala, para **todas** las librerías que decidas listar, xgboost y torch incluidos | Si las predicciones cambiaron de verdad. Mismo numpy con otro BLAS y los resultados se mueven sin que ningún string cambie | **~20 a 40 líneas.** Ya tienes dónde ponerlo: un campo más en el model-manifest que ya hasheas, sellas con RFC 3161 y verificas en CI. Coste marginal casi nulo. Y scikit-learn **ya depende de `threadpoolctl`**, así que puedes grabar el backend BLAS realmente cargado sin añadir nada al árbol |
+| **skops** | Nada sobre versiones que no detecte ya el pickle | xgboost por completo | Medio día a dos días, y **añade una dependencia que viaja**. Adóptalo por seguridad de deserialización si quieres, no por esto |
+| **ONNX** | Es el único que hace que la versión de entrenamiento **deje de importar estructuralmente**, en vez de avisarte. `ir_version` y los opsets van registrados y `onnxruntime` rechaza lo que no soporta | No graba qué sklearn o xgboost lo produjo, salvo que lo metas en `metadata_props`: **sigues necesitando la opción 1** para la procedencia. Y `onnxruntime` tiene su propia versión, que también mueve decimales | El mayor con diferencia: convertir, validar paridad artefacto a artefacto, reescribir la inferencia y **enviar onnxruntime**. Días si todo es sklearn y xgboost estándar; semanas si hay pasos propios |
+
+**Y una cosa más, que es la que de verdad detecta el drift:** un golden de predicciones. N filas de
+entrada fijas más las salidas esperadas con tolerancia, aseverado en CI. Eso coge el drift venga de
+la versión, del BLAS o del compilador. Es la única dependencia nueva que recomiendo de esta área:
+**`pytest-regressions`** (MIT), cuyo `ndarrays_regression` compara arrays con tolerancias y encaja
+con el `backend/tests/goldens` que ya tienes. Detectar no es arreglar: con esto el drift se vuelve
+visible, pero el salto de versiones sigue ahí hasta que congeles el entorno o reentrenes y vuelvas a
+sellar.
+
+| Proyecto | Por qué valdría la pena | Licencia (leída de) | Viaja |
+|---|---|---|---|
+| ⭐ **pytest-regressions** | `ndarrays_regression` con tolerancias numéricas, que es lo que un golden de salidas de modelo necesita | **MIT**, `LICENSE` | Sólo CI. 3.1.1, 23 dic 2026, `>=3.11` |
+| ⭐ **Schemathesis** | Prueba tu contrato OpenAPI **por propiedades**, generando casos, en lugar de comprobar que el fichero valida. Y `schemathesis.openapi.from_asgi` prueba tu FastAPI **en proceso, sin levantar servidor** | **MIT**, `LICENSE` | Sólo CI. 4.36.5, 22 dic 2026, `>=3.11`, pide `pytest<10,>=8.4`: tu 9.1.1 encaja |
+| **Hypothesis** | Pruebas por propiedades donde hoy hay casos fijos. Para un proyecto cuyo activo es decir cuándo no fiarse de un número, generar entradas adversarias es lo suyo | **MPL-2.0**, `LICENSE.txt` | Sólo CI, **así que el copyleft débil de MPL no activa nada**. Dependencia core única: `sortedcontainers` |
+| **syrupy** | Snapshots de estructuras y JSON | **MIT** | Sólo CI. Complementa a pytest-regressions, que es mejor para arrays |
+| **openapi-spec-validator** | Lo mínimo para una puerta de contrato OpenAPI, 6 dependencias | **Apache-2.0** | Sólo CI |
+| **ONNX, skl2onnx, onnxmltools** | La ruta larga de la tabla de arriba. `onnxmltools` es el que convierte xgboost | **Apache-2.0** los tres | Conversión en CI; `onnxruntime` (**MIT**) viaja, y ya lo llevas |
+| **treelite** | ⚠️ **Ya no es un compilador**: su README lo define hoy como «a universal model exchange and serialization format for decision tree forests». La generación de C se separó a `tl2cgen`, cuyo último release es de marzo de 2024. Lo que sí te sirve es justamente eso: **un formato de serialización de ensembles independiente de la librería que los entrenó** | **Apache-2.0** | Viajaría |
+| ⭐ **RO-Crate** | Empaquetar cada experimento sellado con sus metadatos, en un formato que otros grupos saben leer. **Encaja con `FEP-05` y `FEP-06`**, que son export reproducible y el dry-run de transferencia, y `FEP-06` es «el más valioso del programa entero ahora mismo» según tu roadmap | **Apache-2.0**, `LICENSE` | Ligero, podría viajar. 0.17.0, 2 dic 2026 |
+| **Snakemake** | Reproducibilidad del pipeline de entrenamiento. **Sospecha resuelta: es MIT**, leído el `LICENSE.md` entero, sin cláusula de citación añadida | **MIT**, `LICENSE.md` | Sólo CI |
+| 🚫 **m2cgen** | — | MIT | Muerto: último commit octubre de 2022. No conoce el formato de xgboost 3.x |
+| 🚫 **pytest-randomly** | Reordena tests y resiembra las semillas | MIT | 🚫 **Rompería la determinación de tus experimentos sellados** si los goldens dependen de la semilla. Para un proyecto cuyo valor es la auditabilidad, no es un detalle menor |
+| 🚫 **MLflow**, **DVC** | Registro de experimentos | Apache-2.0 | Se solapan con el registro que ya tienes y pesan: MLflow arrastra Flask y gunicorn (usa `mlflow-skinny` si acaso), DVC trae 42 dependencias core. Ninguno necesita servidor: MLflow cae a SQLite local, DVC a `.dvc/cache` |
+| 🚫 **reprozip** | Empaquetar un experimento entero | **BSD-3-Clause** | 🚫 **Sólo Linux**: su único wheel cp311 es manylinux y su propio clasificador dice `POSIX :: Linux`. Desempaqueta en Windows, empaqueta sólo en Linux |
+
+## 13. El asistente local: 156 documentos que MolChat no puede leer
+
+Tienes 156 markdown en `docs/` y un registro de 151 experimentos sellados, todo local, y tu asistente
+**no puede buscar en nada de eso**. Es el hueco más visible para un usuario y el más barato de todos
+los de este documento.
+
+**Lo más pequeño que lo resuelve: `bm25s`, que añade 0,07 MB al instalador.** MIT, Python puro con
+numpy como única dependencia obligatoria, igual en Windows y en Linux, sin modelo, sin red, sin
+pesos que auditar.
+
+La razón no es el tamaño, es que **encaja con tu corpus**. BM25 falla cuando el usuario pregunta con
+palabras distintas a las del documento; tu documentación es vocabulario técnico exacto: Vina,
+Ketcher, PDBQT, nombres de función, identificadores de experimento. **Un embedding pequeño de 384
+dimensiones acerca ruido y no sabe distinguir `MF-33-A2` de `MF-33-A3`.** Para un registro de 151
+experimentos sellados, la coincidencia léxica exacta no es una aproximación: es la respuesta
+correcta. Y el cuello de botella no es la recuperación sino la generación, que en tu hardware tarda
+segundos.
+
+| Opción | Qué añade | MB al instalador |
+|---|---|---|
+| ⭐ **BM25 puro** | `bm25s` (**MIT**), más `PyStemmer` opcional | **0,07 MB**, o 0,3–0,6 MB con stemmer |
+| ⭐ **GGUF sobre tu propio llama.cpp** | `bge-small-en-v1.5-Q8_0.gguf` de **ggml-org**, que es la organización de llama.cpp, licencia **mit** y con uso comercial explícitamente permitido por BAAI. Más `sqlite-vec` (**MIT OR Apache-2.0**) si quieres persistirlos junto a tu sqlalchemy. **Cero runtime nuevo**: `llama_cpp_python` ya hace embeddings con `Llama(model_path=..., embedding=True)` | **~37 MB**, o ~25 MB con el Q4_K_M de CompendiumLabs, también MIT |
+| **model2vec + potion-base-8M** | Embeddings estáticos, todos los `potion-base-*` son **mit** (verificado uno a uno en su model card) | ~33 MB. ⚠️ Ahora depende de `model2vec-rs`, un binario nativo de ~3,1–3,7 MB por plataforma |
+| **fastembed + ONNX** | `bge-small` ONNX | ~70–75 MB |
+| 🚫 **Chroma** | | ~22 MB **y red en runtime**: su embedding por defecto descarga MiniLM de S3. En una app offline, ése es el modo de fallo que más dolería |
+| 🚫 **sentence-transformers** | | 🚫 Exige `transformers>=5.0.0` y tú llevas **4.52.0**: conflicto directo. Y arrastra torch, scikit-learn y scipy para sacar un vector de 384 dimensiones |
+| 🚫 **LanceDB** | | 🚫 ~181 MB entre las dos plataformas para indexar 156 markdown. El peor ratio de la lista |
+
+**Y no necesitas base vectorial.** Unos 2.500 fragmentos por 384 dimensiones por 4 bytes son **~3,8 MB
+de vectores**: un producto escalar con numpy tarda microsegundos en 4 núcleos. FAISS (16–19 MB),
+`usearch` (0,3–2,2 MB) y LanceDB son innecesarios a esta escala; `usearch` (**Apache-2.0**) sería el
+único defendible si algún día pasas a cientos de miles de fragmentos.
+
+Lo eficaz de verdad es el **híbrido**: `bm25s` más los vectores de bge-small, fusionando los dos
+rankings. Techo total **~37 MB sobre 2,9 GB, un 1,3 %**, todo MIT y todo offline.
+
+Dos avisos verificados: **`sqlite-vec` carga una extensión de SQLite**, así que tu CPython embebido
+tiene que estar compilado con `enable_load_extension` y hay que activarlo a mano; compruébalo antes
+de comprometerte. Y **`sqlite-lembed`**, que sobre el papel sería perfecto porque genera embeddings
+desde GGUF dentro de SQLite, **no tiene fichero de licencia** —404 en `LICENSE`, `LICENSE-MIT`,
+`LICENSE-APACHE` y `Cargo.toml`— y su README se define como «a work-in-progress». No lo embebas.
+
+Modelos de embedding **prohibidos** con tu licencia comercial: **`jinaai/jina-embeddings-v3` es
+`cc-by-nc-4.0`** y está en el registro por defecto de fastembed, y **`google/embeddinggemma-300m`
+lleva la licencia Gemma**, que no es OSI y trae política de uso prohibido.
+
+## 14. Empaquetado: un riesgo que hoy no te toca, y un aviso pequeño
+
+**WiX Toolset cobra por uso comercial.** No es sólo la MS-RL: su `OSMFEULA.txt` dice que la cuota
+«applies only to Users that use the Software as part of revenue-generating activities» con «annual
+gross revenue greater than or equal to US$10,000», y que quien factura menos está exento. Aplica
+**sólo al Binary Release**, es decir al paquete NuGet precompilado: «User may independently compile
+binaries from the Software's source code without this Agreement». Lo verifiqué leyendo el fichero.
+
+**No te toca hoy:** `frontend/src-tauri/tauri.conf.json` declara `bundle.targets: ["nsis"]`, así que
+tu instalador de Windows lo construye NSIS, no WiX. Pero si alguna vez pasas a MSI —y el MSIX de la
+Store es otra cosa— esto entra en juego, y compilar WiX desde fuente exige Visual Studio 2026 con
+media docena de targeting packs. Conviene saberlo antes, no después. Por cierto, sus versiones vivas
+son la **7.0.1 del 26 de octubre de 2026** y la serie 6; v4 y v5 ya no son lo actual.
+
+**Aviso pequeño, de leer tu árbol:** no encontré NSIS en
+`frontend/public/legal/THIRD_PARTY_NOTICES.md`. El bundler NSIS de Tauri empaqueta su stub dentro del
+instalador `.exe`, así que probablemente merezca una fila en esa tabla, igual que la tipografía
+DarkGarden de ReportLab. Es exactamente el tipo de cosa que tu propia guarda
+`check_copyleft_en_runtime.py` existe para cazar.
+
+| Proyecto | Por qué valdría la pena | Licencia (leída de) | Veredicto |
+|---|---|---|---|
+| **nfpm** | Genera `.deb` y `.rpm` **sin dpkg ni rpmbuild instalados**, y su `.goreleaser.yml` compila para Windows con `CGO_ENABLED=0`: puedes construir paquetes Linux **desde Windows** | **MIT**, `LICENSE.md` | Sólo build. v2.49.0, 12 nov 2026 |
+| 🚫 **tauri-plugin-updater** | — | **Apache-2.0 OR MIT** | 🚫 Exige un endpoint HTTPS y **firma obligatoria que «cannot be disabled»**. Para una app offline de la Store es peso muerto y una clave privada que custodiar: la Store actualiza, y en Linux lo hacen los repos del sistema |
+| 🚫 **appimage-builder** | — | **MIT** | 🚫 Sin release desde julio de 2022, Linux only. Tauri 2 ya genera AppImage |
+| 🚫 **linuxdeploy** | — | **MIT** | 🚫 Todas sus releases son `1-alpha-*`: nunca salió de alfa |
+
+## 15. Los cinco de esta tanda
+
+1. **fpocket, que ya es MIT** (§10). La razón por la que lo reimplementaste desapareció en 2020.
+   Úsalo primero como verdad de referencia para medir de verdad esos 8 Å; eso no cuesta integrarlo.
+2. **P2Rank en modo `rescore`** (§10). El mayor salto de ranking de todo el documento, y reutiliza
+   los bolsillos que tu detector ya produce. Pide JVM y va en subproceso por los JARs GPL de Weka.
+3. **OSV-Scanner** (§11). Cierra `A12` y `A3` de una vez: vulnerabilidades de Python y Rust, y un SBOM
+   en CycloneDX o SPDX que alguien más sepa leer. Un binario, sin tocar la CI rota.
+4. **Las 20 a 40 líneas que graban y comprueban las versiones de entrenamiento** (§12), más un golden
+   de predicciones con `pytest-regressions`. Cierra `A2` sin añadir nada que viaje.
+5. **`bm25s`** (§13). 0,07 MB y tu asistente empieza a poder responder sobre tus propios 156
+   documentos. El mejor retorno por megabyte del documento entero.
+
+Justo detrás: **`--require-hashes`** (dos flags, cierra `A4`), **gitleaks** (222 reglas contra cinco,
+y recorre el histórico), **cargo-deny** por `check licenses`, que es lo único que protegería tu modelo
+de licenciamiento en el lado Rust, y **SSTMap** para las aguas de `FEP-02`.
+
+## 16. Lo que no pude confirmar en esta tanda
+
+- Si `m3g/packmol` está **archivado**: la API dijo `archived: true` y la página no muestra aviso.
+- Tamaños de las bases de datos de **Grype** y **Trivy**.
+- Tamaños exactos de los pesos de **Chai-1**, **OpenFold** y **LigandMPNN**, y las etiquetas de
+  licencia por modelo de **ESMC-300M** y **ESMC-600M**.
+- La licencia de **`sqlite-lembed`**: 404 en los cuatro ficheros donde debería estar.
+- La licencia y la ubicación del checkpoint de **HydrationSitePrediction**.
+- El repositorio de **ghecom**: su web dice que hay uno en GitHub y no lo localicé.
+- La declaración formal de fin de vida de **WiX v4 y v5**.
+- La discrepancia de licencia de **cargo-cyclonedx** (`Apache-2.0 AND MIT` en el crate, sólo Apache
+  en la raíz) y la de **prance** (`MITNFA` en PyPI, MIT puro en el fichero).
+- El traspaso de **DVC** de `iterative/dvc` a `treeverse/dvc`: el `LICENSE` es idéntico, el motivo no
+  se confirmó.
+- **Fechas de último commit** de buena parte de los proyectos de §13 y §14: la API de GitHub estuvo
+  cerrada en esas consultas y se usaron las fechas de publicación en PyPI, crates.io y npm, que sí
+  son en vivo.
+
+Nada de esta tanda se midió ni se instaló. Las recomendaciones son propuestas de experimento, no
+resultados sellados, y entran por donde manda `50_ROADMAP.md` §9.
