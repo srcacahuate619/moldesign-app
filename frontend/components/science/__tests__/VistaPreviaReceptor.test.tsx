@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogo } from "@/context/traducciones/catalogo";
 import { previaDeReceptor, previaDelCatalogo, type PreviaDeReceptor } from "@/lib/previasDeReceptores";
+import { BUCLES_EN_MEMORIA, bucleEnBlob, elReproductorAbreLaRuta, olvidarBucles } from "@/lib/videoDePrevia";
 import { VistaPreviaReceptor } from "../VistaPreviaReceptor";
 
 const estado = vi.hoisted(() => ({ locale: "es" as "es" | "en", menosMovimiento: false }));
@@ -193,5 +194,82 @@ describe("vista previa de un receptor del catálogo", () => {
     act(() => { document.dispatchEvent(new Event("visibilitychange")); });
     expect(video()).toBeNull();
     visibilidad.mockRestore();
+  });
+});
+
+describe("donde el reproductor no abre la ruta (Linux, `tauri://`)", () => {
+  let revocados: string[];
+  let leer: ReturnType<typeof vi.fn>;
+  const original = window.location;
+  beforeEach(() => {
+    olvidarBucles();
+    revocados = [];
+    let n = 0;
+    vi.stubGlobal("URL", Object.assign(Object.create(URL), {
+      createObjectURL: (blob: Blob) => `blob:${blob.type}:${++n}`,
+      revokeObjectURL: (url: string) => { revocados.push(url); },
+    }));
+    leer = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+    vi.stubGlobal("fetch", leer);
+    Object.defineProperty(window, "location", { configurable: true, value: { ...original, protocol: "tauri:" } });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  });
+
+  it("sólo Linux necesita el rodeo: Windows sirve la app por http", () => {
+    expect(elReproductorAbreLaRuta("tauri:")).toBe(false);
+    expect(elReproductorAbreLaRuta("http:")).toBe(true);
+    expect(elReproductorAbreLaRuta("https:")).toBe(true);
+  });
+
+  it("lee el vídeo al pasar el cursor, lo reproduce desde un blob y no lo vuelve a leer al volver", async () => {
+    render(<Tarjeta previa={conLigando()} />);
+    const tarjeta = screen.getByTestId("tarjeta-Receptor");
+    expect(leer).not.toHaveBeenCalled();
+    fireEvent.pointerEnter(tarjeta);
+    // Mientras llega sigue el póster: no hay un `<video>` con una dirección que no va a abrir.
+    expect(video()).toBeNull();
+    await vi.waitFor(() => expect(video()).toHaveAttribute("src", "blob:video/webm:1"));
+    expect(leer).toHaveBeenCalledWith("/receptores/previas/1AJ6.webm");
+    expect(play).toHaveBeenCalledTimes(1);
+    fireEvent.pointerLeave(tarjeta);
+    expect(video()).toBeNull();
+    fireEvent.pointerEnter(tarjeta);
+    await vi.waitFor(() => expect(video()).not.toBeNull());
+    expect(leer).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el cursor ya se fue cuando llega el vídeo, no arranca", async () => {
+    let llega!: (r: Response) => void;
+    leer.mockReturnValueOnce(new Promise<Response>((r) => { llega = r; }));
+    render(<Tarjeta previa={conLigando()} />);
+    const tarjeta = screen.getByTestId("tarjeta-Receptor");
+    fireEvent.pointerEnter(tarjeta);
+    fireEvent.pointerLeave(tarjeta);
+    await act(async () => { llega(new Response(new Uint8Array([1]))); });
+    expect(video()).toBeNull();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("si no se puede leer, se queda en el póster, y otra tarjeta puede reintentarlo", async () => {
+    leer.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    render(<Tarjeta previa={conLigando()} />);
+    fireEvent.pointerEnter(screen.getByTestId("tarjeta-Receptor"));
+    await act(async () => {});
+    expect(video()).toBeNull();
+    expect(document.querySelector("img")).not.toBeNull();
+    await expect(bucleEnBlob("/receptores/previas/1AJ6.webm")).resolves.toMatch(/^blob:/);
+  });
+
+  it("no acumula: suelta el que hace más que no se usa", async () => {
+    const urls = [];
+    for (let i = 0; i < BUCLES_EN_MEMORIA; i++) urls.push(await bucleEnBlob(`/v/${i}.webm`));
+    await bucleEnBlob("/v/0.webm"); // se vuelve a usar: el más viejo pasa a ser el 1
+    await bucleEnBlob("/v/nuevo.webm");
+    await act(async () => {});
+    expect(revocados).toEqual([urls[1]]);
+    await expect(bucleEnBlob("/v/0.webm")).resolves.toBe(urls[0]);
   });
 });

@@ -147,20 +147,22 @@ for (const [fuente, porque] of CONNECT_SRC_REQUERIDO) {
   }
 }
 
-// Molcy necesita medios del backend local. Se conserva el resto de la CSP.
+// Molcy necesita medios del backend local, y las vistas previas de los receptores, `blob:`: en Linux el reproductor no
+// abre `tauri://` y se le pasan los bytes (`lib/videoDePrevia.ts`). Se conserva el resto de la CSP.
 function mediosMolcyPermitidos(policy) {
   const directive = policy.split(";").map(item => item.trim()).find(item => item.startsWith("media-src "));
   const sources = directive ? directive.split(/\s+/).slice(1) : [];
-  return ["'self'", "http://127.0.0.1:*", "http://localhost:*"].every(source => sources.includes(source));
+  return ["'self'", "blob:", "http://127.0.0.1:*", "http://localhost:*"].every(source => sources.includes(source));
 }
 // El guardián demuestra que detecta permisos ausentes y coincidencias parciales.
-if (!mediosMolcyPermitidos("media-src 'self' http://127.0.0.1:* http://localhost:*;") ||
+if (!mediosMolcyPermitidos("media-src 'self' blob: http://127.0.0.1:* http://localhost:*;") ||
     mediosMolcyPermitidos("default-src 'self';") ||
-    mediosMolcyPermitidos("media-src 'self' http://127.0.0.1:*;") ||
-    mediosMolcyPermitidos("media-src 'self' http://127.0.0.1:8000 http://localhost:*;")) {
+    mediosMolcyPermitidos("media-src 'self' http://127.0.0.1:* http://localhost:*;") ||
+    mediosMolcyPermitidos("media-src 'self' blob: http://127.0.0.1:*;") ||
+    mediosMolcyPermitidos("media-src 'self' blob: http://127.0.0.1:8000 http://localhost:*;")) {
   fail("El guardián de medios Molcy no pasó su autotest.");
 }
-if (!mediosMolcyPermitidos(csp)) fail("media-src no permite los videos del backend local de Molcy.");
+if (!mediosMolcyPermitidos(csp)) fail("media-src no permite los videos del backend local de Molcy o las vistas previas (blob:) de los receptores.");
 
 for (const [token, directiva, motivo] of DESVIACIONES) {
   if (csp.includes(token)) {

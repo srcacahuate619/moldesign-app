@@ -26,6 +26,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useLanguage } from "@/context/LanguageContext";
 import { prefiereMenosMovimiento } from "@/lib/elevacion";
 import type { PreviaDeReceptor } from "@/lib/previasDeReceptores";
+import { bucleEnBlob, elReproductorAbreLaRuta } from "@/lib/videoDePrevia";
 
 /** El fondo exacto de los renders de Molcy (medido en los bucles): sin él, el encuadre `contain` dejaría bandas. */
 export const FONDO_DE_PREVIA = "#0b1119";
@@ -73,8 +74,28 @@ export function VistaPreviaReceptor({
   // luego no pase.
   const [puedeAnimar, setPuedeAnimar] = useState(false);
 
+  const [blob, setBlob] = useState<{ ruta: string; url: string } | null>(null);
+
   const parar = useCallback(() => setMotivos(QUIETA), []);
   const activa = !apagada && !videoRoto && (motivos.cursor || motivos.foco);
+  // Sólo se mira estando activa, así que siempre en el navegador. En Linux el vídeo llega un instante después.
+  const ruta = activa ? previa?.video ?? null : null;
+  const porRuta = ruta !== null && elReproductorAbreLaRuta(window.location.protocol);
+  const fuente = porRuta ? ruta : ruta !== null && blob?.ruta === ruta ? blob.url : null;
+
+  useEffect(() => {
+    if (ruta === null || porRuta) return;
+    let vigente = true;
+    bucleEnBlob(ruta).then(
+      (url) => { if (vigente) setBlob({ ruta, url }); },
+      () => { if (vigente) setVideoRoto(true); },
+    );
+    return () => {
+      vigente = false;
+      // Al volver se pide otra vez: entre tanto la caché pudo soltar este `blob:`.
+      setBlob(null);
+    };
+  }, [ruta, porRuta]);
 
   useEffect(() => {
     setPuedeAnimar(!prefiereMenosMovimiento());
@@ -161,7 +182,7 @@ export function VistaPreviaReceptor({
         /* ya desmontado */
       }
     };
-  }, [activa, parar]);
+  }, [activa, fuente, parar]);
 
   if (!previa || posterRoto) return null;
 
@@ -189,10 +210,10 @@ export function VistaPreviaReceptor({
         style={{ background: "radial-gradient(60% 60% at 50% 55%, rgba(139, 92, 246, 0.22), transparent 70%)" }}
       />
       <img src={previa.poster} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setPosterRoto(true)} className={medio} />
-      {activa && (
+      {fuente !== null && (
         <video
           ref={video}
-          src={previa.video}
+          src={fuente}
           muted
           loop
           playsInline

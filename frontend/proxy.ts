@@ -73,7 +73,7 @@ export function proxy(request: NextRequest) {
       `connect-src 'self' ipc: http://ipc.localhost https://api.devnet.solana.com wss://api.devnet.solana.com http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* tauri://localhost http://tauri.localhost https://tauri.localhost data:`,
       `img-src 'self' data: blob:`,
       `font-src 'self' data:`,
-      `media-src 'self' http://127.0.0.1:* http://localhost:*`,
+      `media-src 'self' blob: http://127.0.0.1:* http://localhost:*`,
       `frame-src 'self' blob: http://127.0.0.1:*`,
       `worker-src 'self' blob:`,
     ].join("; ");
