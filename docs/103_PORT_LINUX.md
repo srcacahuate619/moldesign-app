@@ -111,8 +111,10 @@ la rama `linux` deja de divergir y las fusiones no pueden chocar.
   frontera G1–G9: subproceso, hash por archivo, versión reportada.
   `stage_openbabel_tool.py` delega en `stage_openbabel_tool_linux.py`.
 - **Ciclo de vida del backend (Rust).** En Unix el backend arranca en su propio
-  grupo de procesos; al cerrar se envía SIGTERM al grupo, 3 s de gracia y
-  SIGKILL. SIGINT/SIGTERM/SIGHUP a la app se reenvían al grupo. Se descartó
+  grupo de procesos; al cerrar se envía SIGTERM al grupo, hasta 3 s de gracia y
+  SIGKILL. La espera termina en cuanto no queda nadie en marcha: se lee
+  `/proc/<pid>/stat`, porque un zombi sigue contestando a `kill(pid, 0)` y con eso
+  se esperaban siempre los 3 s (2027-01-01). SIGINT/SIGTERM/SIGHUP a la app se reenvían al grupo. Se descartó
   `PR_SET_PDEATHSIG`: el spawn ocurre en un hilo de `spawn_blocking` y esa señal
   se dispara cuando muere el HILO, no el proceso.
 - **Papelera.** `case_delete` usa `gio trash` (especificación freedesktop, la
@@ -173,6 +175,11 @@ de Vitest en verde.
 - Aplicación instalada (`.deb`), lanzada como desde el menú: `/health` sano a los
   8,9 s, con Vina, Open Babel, RDKit, SQLite y el manifiesto de modelos. Al cerrarla
   con SIGTERM, el motor muere en 1 s y no deja procesos ni puertos.
+- Arranque del motor (2027-01-01), tres veces cada uno y alternando, con el disco ya en
+  caché: 8,3–13,1 s el paquete instalado antes y 4,1–4,7 s el `.deb` nuevo desempaquetado.
+  Al copiar, Tauri cambia las fechas, y Python descartaba 1 038 de los 1 185 `.pyc` del
+  arranque y los recompilaba cada vez. Ahora se validan por contenido (`checked-hash`) y
+  `verify_desktop_bundle.py` rechaza un paquete que los lleve por fecha.
 - En desarrollo, el primer arranque frío del backend tardaba ~40 s.
 - Build completo (`npm run tauri:build`): 9 min 47 s con la máquina libre. Con otros
   dos trabajos pesados en paralelo pasaba de 45 min.
