@@ -17,7 +17,9 @@ RUTA_AVISOS = DATOS / "avisos_catalogo.json"
 RUTA_INTENTOS = DATOS / "intentos_de_verificacion.json"
 
 
-@lru_cache(maxsize=2)
+# Son TRES archivos y se piden en ronda por cada receptor: con `maxsize=2` cada lectura expulsaba la siguiente y no
+# acertaba nunca (1.143 lecturas de disco por `GET /targets/`). Holgado a propósito, para que un cuarto no lo repita.
+@lru_cache(maxsize=8)
 def _leer(ruta: Path) -> dict[str, Any]:
     try:
         datos = json.loads(ruta.read_text(encoding="utf-8"))

@@ -298,23 +298,47 @@ def test_con_cpu_automatico_la_observacion_se_registra(monkeypatch):
     assert vina_service.cpu_efectivo_de_vina() == 6
 
 
+def test_el_endpoint_solo_busca_la_gpu_si_la_corrida_la_usa(monkeypatch):
+    """Buscarla importa torch y openmm: el panel de duración tardaba una mediana de 3,4 s y dejaba ~230 MB residentes
+    para un dato que sólo mira MM-GBSA."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from api import main
+
+    busquedas = []
+    hw = SimpleNamespace(cpu_cores_logical=8, gpu_cuda=True, gpu_opencl=False)
+    monkeypatch.setattr(main, "detect_hardware", lambda: busquedas.append(1) or hw)
+    monkeypatch.setattr(main, "nucleos_logicos", lambda: 8)
+
+    def pedir(**extra):
+        return asyncio.run(main.estimar_esta_corrida(
+            exhaustiveness=8, conformers=1, target_pdb_id="8T69",
+            grid_size_x=20.0, grid_size_y=20.0, grid_size_z=20.0,
+            rotables=None, anti_targets=0, ligandos=1, **extra,
+        ))
+
+    sin_gpu = pedir(mmgbsa=False)
+    assert busquedas == []
+    con_gpu = pedir(mmgbsa=True)
+    assert busquedas == [1]
+    # Mismo equipo, misma corrida: el camino barato no cambia la cifra.
+    assert sin_gpu["segundos_min"] == con_gpu["segundos_min"]
+
+
 def test_el_endpoint_estima_con_vina_en_serie(monkeypatch):
     """B-4: `/evaluation/estimate` dividía los acoplamientos por
     `recommended_parallel_docks` (hasta 3), pero desde la fase 7 un candado deja
     un solo Vina a la vez. Con anti-dianas, la estimación salía hasta tres veces
     corta."""
     import asyncio
-    from types import SimpleNamespace
 
     from api import main
     from core.config import get_settings
     from services.docking.search_policy import VINA_PROCESS_LIMIT
 
     assert VINA_PROCESS_LIMIT == 1
-    hw = SimpleNamespace(
-        cpu_cores_logical=8, recommended_parallel_docks=3, gpu_cuda=False, gpu_opencl=False,
-    )
-    monkeypatch.setattr(main, "detect_hardware", lambda: hw)
+    monkeypatch.setattr(main, "nucleos_logicos", lambda: 8)
 
     salida = asyncio.run(main.estimar_esta_corrida(
         exhaustiveness=8, conformers=1, target_pdb_id=None,

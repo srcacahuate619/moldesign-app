@@ -371,3 +371,14 @@ def test_ic_que_no_contiene_la_rho_puntual_no_se_rechaza_por_eso(monkeypatch, tm
     datos["calibracion"].update(rho=0.12, ic95=[0.15, 0.6])
     inyectar(monkeypatch, tmp_path, datos)
     assert sc.supera_el_protocolo(datos) is True
+
+
+def test_recorrer_el_catalogo_lee_cada_archivo_una_vez():
+    """`GET /targets/` consulta los tres archivos en ronda por receptor. Con una caché de dos no acertaba nunca y releía
+    del disco 1.143 veces por petición."""
+    sc._leer.cache_clear()
+    for pdb_id in ("8T69", "3F75", "1AJ6", "7E2Y"):
+        sc.verificacion_del_receptor(pdb_id)
+        sc.avisos_del_receptor(pdb_id)
+        sc.intentos_del_receptor(pdb_id)
+    assert sc._leer.cache_info().misses == 3

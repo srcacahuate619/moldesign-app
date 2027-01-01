@@ -66,7 +66,7 @@ from core.database import (
     close_engine,
     create_all_tables,
 )
-from core.hardware import detect_hardware, estimate_evaluation_time
+from core.hardware import detect_hardware, estimate_evaluation_time, nucleos_logicos
 from core.exceptions import MolDesignError
 from utils.logger import get_logger, setup_logging
 
@@ -569,20 +569,23 @@ async def estimar_esta_corrida(
     from services.docking.search_policy import VINA_PROCESS_LIMIT
     from services.estimacion import estimar_corrida
 
-    # En un hilo: importa torch/openmm y mide 0,3 s; en el bucle de eventos congelaba el backend (2026-10-10).
-    hw = await asyncio.to_thread(detect_hardware)
+    # La GPU sólo la mira la etapa MM-GBSA. Sin ella basta contar núcleos: `detect_hardware` importa torch y openmm para
+    # encontrarla, y el panel de duración tardaba una mediana de 3,4 s en aparecer (hasta 13,6 s; 14 peticiones reales,
+    # diciembre de 2026) y dejaba ~230 MB residentes. Cuando hace falta, en un hilo: en el bucle congelaba el backend.
+    hw = await asyncio.to_thread(detect_hardware) if mmgbsa else None
+    nucleos = hw.cpu_cores_logical if hw else nucleos_logicos()
 
     receptor_preparado = True
     if target_pdb_id:
         try:
-            receptor_preparado = receptor_preparado_en_disco(target_pdb_id)
+            receptor_preparado = await asyncio.to_thread(receptor_preparado_en_disco, target_pdb_id)
         except Exception:  # noqa: BLE001
             # No saberlo se trata como «ya está»: es preferible quedarse corto
             # en la estimación a inventar un coste que quizá no exista.
             receptor_preparado = True
 
     return estimar_corrida(
-        cpu=int(getattr(_ajustes(), "vina_cpu", 0) or hw.cpu_cores_logical or 1),
+        cpu=int(getattr(_ajustes(), "vina_cpu", 0) or nucleos or 1),
         exhaustiveness=exhaustiveness,
         conformers=conformers,
         volumen_caja=float(grid_size_x) * float(grid_size_y) * float(grid_size_z),
@@ -594,8 +597,8 @@ async def estimar_esta_corrida(
         # subestimaba la duración con anti-dianas o ensembles.
         docks_en_paralelo=VINA_PROCESS_LIMIT,
         usa_mmgbsa=mmgbsa,
-        gpu_cuda=hw.gpu_cuda,
-        gpu_opencl=hw.gpu_opencl,
+        gpu_cuda=bool(hw and hw.gpu_cuda),
+        gpu_opencl=bool(hw and hw.gpu_opencl),
         ligandos=ligandos,
     )
 
