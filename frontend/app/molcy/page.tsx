@@ -231,7 +231,9 @@ function MolcyWorkspace() {
     if (!volvio || !userId) return;
     let alive = true;
     fuentesMolcy().then((next) => { if (alive) setSources(next); }).catch(() => { /* se queda la lista que había */ });
-    renderizadorMolcy(true).then((next) => { if (alive) usarRenderizador(next); }).catch(() => {});
+    // Sin forzar: un sondeo lanza Blender dos veces (1,3 s de mediana, hasta 30 s), y cambiar de pestaña no lo instala ni
+    // lo quita. El motor sólo recuerda un resultado bueno, así que un «falta Blender» se vuelve a mirar igualmente.
+    renderizadorMolcy().then((next) => { if (alive) usarRenderizador(next); }).catch(() => {});
     salidaMolcy().then((next) => { if (alive) setSalida(next); }).catch(() => {});
     return () => { alive = false; };
   }, [activa, userId, usarRenderizador]);

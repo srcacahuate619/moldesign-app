@@ -931,6 +931,9 @@ describe("Molcy en segundo plano", () => {
       view.rerender(montar(true));
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       expect(api.fuentesMolcy.mock.calls.length).toBe(fuentes1 + 1);
+      // Volver mira el estado del renderizador, pero no manda lanzar Blender otra vez (hasta 30 s).
+      expect(api.renderizadorMolcy).toHaveBeenCalledTimes(2);
+      expect(api.renderizadorMolcy.mock.calls.at(-1)).toEqual([]);
       expect(screen.getByRole("option", { name: /Ibuprofeno/ })).toBeInTheDocument();
       expect(screen.getByLabelText("cy_elegir")).toHaveValue("run-2026");
       expect(api.recursosMolcy.mock.calls.length).toBeGreaterThan(recursos1);
