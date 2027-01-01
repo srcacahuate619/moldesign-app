@@ -4,11 +4,11 @@ import { newlyLoadedStructureRef, structureByRef } from "../../../lib/molstarStr
 
 
 import { useLanguage } from "@/context/LanguageContext";
-import { memo, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Box, Crosshair, Layers, X, Zap } from "lucide-react";
 import { buildInteractionDashSdfs, extractPocketPdb } from "../../../lib/molstarBolsillo";
-import { pedirMolstar, type Prestamo } from "../../../lib/molstarResidente";
+import { pararDibujo, pedirMolstar, reanudarDibujo, type Prestamo } from "../../../lib/molstarResidente";
 import { crearMolstarDesechable } from "../../../lib/molstarDesechable";
 import { capturarEstadoMolstar, restaurarEstadoMolstar, type EstadoVisorMolstar } from "../../../lib/molstarEstado";
 import type { InteractionDatum } from "../../../lib/types";
@@ -1107,6 +1107,15 @@ function AdvancedMolstarViewer({ poseData, poseRank = null, showAllPoses = false
       clearInterval(interval);
     };
   }, [viewerReady, onCameraChange, isActive, t]);
+
+  // Con la pestaña oculta no se dibuja. Antes del pintado (`useLayoutEffect`): al volver, el fotograma que pide el bucle
+  // sale en el mismo refresco en que la pestaña aparece, sin enseñar el anterior.
+  useLayoutEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || !viewerReady) return;
+    if (isActive) reanudarDibujo(viewer);
+    else pararDibujo(viewer);
+  }, [isActive, viewerReady]);
 
   // NIVEL 2: Recovery del render loop cuando el wrapper vuelve a ser visible.
   // Cuando el KeepAlive deja el wrapper en display:none, el canvas WebGL pasa

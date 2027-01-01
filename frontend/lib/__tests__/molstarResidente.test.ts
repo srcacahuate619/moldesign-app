@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cuentaDeVisores, olvidarResidente, pedirMolstar } from "../molstarResidente";
+import { cuentaDeVisores, olvidarResidente, pararDibujo, pedirMolstar, reanudarDibujo } from "../molstarResidente";
 
 type Falso = ReturnType<typeof visorFalso>;
 
@@ -39,6 +39,32 @@ const asentar = async () => { for (let i = 0; i < 20; i++) await Promise.resolve
 
 beforeEach(() => { olvidarResidente(); creados = []; document.body.innerHTML = ""; });
 afterEach(() => { vi.useRealTimers(); });
+
+describe("parar el dibujo de una pestaña oculta", () => {
+  // Como el `PluginAnimationLoop` de Mol*: `start()` pone la hora a cero.
+  const bucleFalso = () => ({
+    isAnimating: true, properTimeT: 52_000, horaDelLienzo: 0,
+    start: vi.fn(function (this: { isAnimating: boolean; properTimeT: number; horaDelLienzo: number }) { this.isAnimating = true; this.properTimeT = 0; this.horaDelLienzo = 0; }),
+    stop: vi.fn(function (this: { isAnimating: boolean }) { this.isAnimating = false; }),
+    resetTime(this: { horaDelLienzo: number }, t: number) { this.horaDelLienzo = t; },
+  });
+
+  it("se reanuda a la misma hora: una transición pedida mientras tanto no empieza en el futuro", () => {
+    const animationLoop = bucleFalso();
+    const visor = { plugin: { animationLoop } };
+    pararDibujo(visor);
+    expect(animationLoop.isAnimating).toBe(false);
+    reanudarDibujo(visor);
+    expect(animationLoop).toMatchObject({ isAnimating: true, properTimeT: 52_000, horaDelLienzo: 52_000 });
+  });
+
+  it("reanudar lo que ya corre no arranca un segundo bucle, y un visor a medias no falla", () => {
+    const animationLoop = bucleFalso();
+    reanudarDibujo({ plugin: { animationLoop } });
+    expect(animationLoop.start).not.toHaveBeenCalled();
+    for (const roto of [null, {}, { plugin: {} }]) expect(() => { pararDibujo(roto); reanudarDibujo(roto); }).not.toThrow();
+  });
+});
 
 describe("un visor para toda la sesión", () => {
   it("el segundo caso recibe el mismo visor: no se crea otro ni se destruye el primero", async () => {

@@ -97,12 +97,30 @@ async function vaciar(visor: VisorMolstar) {
   vacio = true;
 }
 
-/** Arranca el bucle de dibujo si está parado. `start()` dos veces seguidas dejaría dos bucles dibujando a la vez. */
-function reanudar(visor: VisorMolstar) {
+/**
+ * Arranca el bucle de dibujo si está parado, donde lo dejó. `start()` dos veces seguidas dejaría dos bucles dibujando a
+ * la vez, y por sí solo pone a cero la hora de Mol*: una transición de cámara pedida con el bucle parado (un resultado
+ * que llega con la pestaña oculta) empezaría «en el futuro» y lanzaría la cámara fuera de la escena.
+ */
+export function reanudarDibujo(visor: VisorMolstar) {
   try {
     const bucle = visor?.plugin?.animationLoop;
-    if (bucle && bucle.isAnimating === false) bucle.start();
+    if (!bucle || bucle.isAnimating !== false) return;
+    const hora: unknown = bucle.properTimeT;
+    bucle.start();
+    if (typeof hora === "number" && hora > 0) {
+      bucle.resetTime?.(hora);
+      bucle.properTimeT = hora;
+    }
   } catch { /* sin bucle que arrancar */ }
+}
+
+/**
+ * Deja de dibujar. Una pestaña oculta con `display: none` sigue recibiendo fotogramas: Mol* corría a 60 por segundo sin
+ * que lo viera nadie (medido en WebKitGTK 2.52.6).
+ */
+export function pararDibujo(visor: VisorMolstar) {
+  try { visor?.plugin?.animationLoop?.stop?.(); } catch { /* sin bucle que parar */ }
 }
 
 function ajustarTamano(visor: VisorMolstar) {
@@ -121,7 +139,7 @@ function prestar(propio: Residente, destino: HTMLElement): Prestamo {
   // Lo que quedara dibujado es del caso anterior: no se enseña hasta que haya un fotograma vacío.
   if (!vacio) caja.style.visibility = "hidden";
   destino.appendChild(caja);
-  reanudar(visor);
+  reanudarDibujo(visor);
   ajustarTamano(visor);
   if (!vacio) {
     void encolar(async () => {
@@ -166,9 +184,9 @@ function prestar(propio: Residente, destino: HTMLElement): Prestamo {
         if (residente !== propio) return;
         if (!vacio) await vaciar(visor);
         // Aparcado no dibuja: nadie lo ve. Si alguien lo pidió mientras se vaciaba, sigue en marcha.
-        if (titular === 0) { try { visor.plugin?.animationLoop?.stop?.(); } catch { /* sin bucle que parar */ } }
+        if (titular === 0) pararDibujo(visor);
         // Y si lo pidieron justo antes de parar, el bucle tiene que seguir.
-        else reanudar(visor);
+        else reanudarDibujo(visor);
       });
     },
     descartar() {

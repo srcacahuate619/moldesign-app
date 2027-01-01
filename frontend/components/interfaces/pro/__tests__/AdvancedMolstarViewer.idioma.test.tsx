@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
 
+import { olvidarResidente } from "../../../../lib/molstarResidente";
 import { reiniciarComprobacionWebGL } from "../../../../lib/webgl";
 
 const idioma = vi.hoisted(() => ({ actual: "es" as "es" | "en" }));
@@ -68,6 +69,21 @@ describe("ER-03 el visor Mol* de Evaluación", () => {
     rerender(<AdvancedMolstarViewer proteinData={PROTEINA} />);
     await new Promise((fin) => setTimeout(fin, 300));
     expect(visor.loadStructureFromData).toHaveBeenCalledTimes(cargas);
+  });
+
+  it("con la pestaña oculta deja de dibujar y al volver sigue", async () => {
+    olvidarResidente(); // el visor es uno por sesión: el de la prueba anterior sigue vivo
+    const visor = visorFalso();
+    const bucle = { isAnimating: true, start: vi.fn(() => { bucle.isAnimating = true; }), stop: vi.fn(() => { bucle.isAnimating = false; }) };
+    Object.assign(visor.plugin, { animationLoop: bucle });
+    const { rerender } = render(<AdvancedMolstarViewer proteinData={PROTEINA} isActive />);
+    await waitFor(() => expect(visor.loadStructureFromData).toHaveBeenCalled(), { timeout: 8000 });
+    expect(bucle.isAnimating).toBe(true);
+    rerender(<AdvancedMolstarViewer proteinData={PROTEINA} isActive={false} />);
+    expect(bucle.isAnimating).toBe(false);
+    rerender(<AdvancedMolstarViewer proteinData={PROTEINA} isActive />);
+    expect(bucle.isAnimating).toBe(true);
+    expect(bucle.start).toHaveBeenCalledTimes(1);
   });
 
   it("ocupa el alto que le da el panel tal cual, sin añadirle unidades", () => {
