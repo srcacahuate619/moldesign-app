@@ -11,6 +11,9 @@
         "section": "science",
         "depends": [
           "libglib2.0-bin"
+        ],
+        "recommends": [
+          "gstreamer1.0-libav"
         ]
       }
     }
