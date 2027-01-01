@@ -49,9 +49,7 @@ describe("coste de abrir el selector de receptores", () => {
     expect(source).not.toContain("transition-all");
   });
 
-  it("deja que el navegador se salte lo que está fuera de pantalla", () => {
-    expect(source).toContain('contentVisibility: "auto"');
-  });
+  // Montar sólo lo que se acerca a la pantalla lo comprueba `TargetSelectorModal.montaje.test.tsx`.
 });
 
 describe("dianas que hoy no se pueden preparar (DOCK-003/DOCK-002)", () => {

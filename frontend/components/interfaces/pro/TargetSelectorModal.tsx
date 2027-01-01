@@ -24,6 +24,7 @@ import { SITE } from "../../../lib/inicio";
 import { BotonAyuda, DialogoDeAyuda, type TemaDeAyuda } from "./AyudaDelParametro";
 import { CustomReceptorModal } from "./CustomReceptorModal";
 import { ReceptorVariantModal } from "./ReceptorVariantModal";
+import { MontajeDiferido } from "../../ui/MontajeDiferido";
 
 // Las tres secciones del catálogo van como pestañas. La Demostración abre primero:
 // es donde está el catálogo entero (381 receptores) y lo que casi todo el mundo viene a
@@ -32,6 +33,11 @@ const ORDEN_DE_PESTANAS: readonly SeccionCatalogo[] = ["demostracion", "propios"
 const SECCION_INICIAL: SeccionCatalogo = "demostracion";
 // La web pública tiene una sola página de ciencia (los expedientes son anclas dentro de ella).
 const URL_VERIFICACION_CIENCIA = `${SITE}ciencia/`;
+
+/** Las que caben al abrir (tres filas de tres): se montan ya; las demás, al acercarse. */
+const TARJETAS_AL_ABRIR = 9;
+/** Alto medio de una tarjeta (medido en las 380): lo que ocupa su hueco hasta que se monta. */
+const ALTO_DE_TARJETA = 566;
 
 /** Lo que dentro de una tarjeta hace otra cosa que elegir el receptor. */
 const CONTROLES_DE_LA_TARJETA = "a, button, details, dialog, input, select, summary, textarea";
@@ -161,9 +167,10 @@ export default function TargetSelectorModal({
   // la animacion no llegaba a correr —un re-render rapido, StrictMode, el modal
   // reabierto—, el catalogo se quedaba en blanco con los datos ya cargados.
   //
-  // Ahora la lista aparece cuando esta lista. `content-visibility: auto` deja que
-  // el navegador se salte el trazado de las familias fuera de pantalla, que es lo
-  // que de verdad cuesta con este numero de tarjetas.
+  // Ahora la lista aparece cuando esta lista, y cada tarjeta se monta al acercarse a
+  // la pantalla (`MontajeDiferido`, 2027-01-01). Antes se confiaba en
+  // `content-visibility: auto`, que ahorra el trazado de las familias que no se ven
+  // pero no crearlas ni calcularles el estilo: 19.504 nodos y hasta 2,6 s al abrir.
 
   const handleShareTarget = async (id: string) => {
     setSharingTargetId(id);
@@ -221,7 +228,8 @@ export default function TargetSelectorModal({
     }
     // `total` rotula la pestaña: con una búsqueda activa cuenta las coincidencias, y así se ve
     // en qué sección están aunque no sea la que se está mirando.
-    return { seccion, grupos, total: puntuados.length, vacia: seccion === "propios" ? !tabTargets.some((target) => target.is_private && !target.is_community) : tabTargets.length === 0 };
+    const alAbrir = new Set(grupos.flatMap(([, miembros]) => miembros).slice(0, TARJETAS_AL_ABRIR));
+    return { seccion, grupos, alAbrir, total: puntuados.length, vacia: seccion === "propios" ? !tabTargets.some((target) => target.is_private && !target.is_community) : tabTargets.length === 0 };
   }), [targets, searchTerm, ejeDeClasificacion]);
 
   const buscando = searchTerm.trim().length > 0;
@@ -393,7 +401,7 @@ export default function TargetSelectorModal({
               <p>{t("cat_no_se_pudo_cargar")}</p>
               <button type="button" onClick={onRetry} className="underline focus-visible:outline-2">{t("c_reintentar")}</button>
             </div>
-          ) : seccionesConGrupos.filter(({ seccion }) => seccion === seccionActiva).map(({ seccion, grupos, vacia }) => (
+          ) : seccionesConGrupos.filter(({ seccion }) => seccion === seccionActiva).map(({ seccion, grupos, alAbrir, vacia }) => (
             <SeccionDelCatalogo
               key={seccion}
               seccion={seccion}
@@ -425,7 +433,6 @@ export default function TargetSelectorModal({
               <div
                 key={family}
                 className="family-section space-y-4"
-                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 420px" }}
               >
                 
                 {/* Categoría Header */}
@@ -454,8 +461,13 @@ export default function TargetSelectorModal({
                     const previa = previaDelCatalogo(targetObj);
 
                     return (
-                      <div
+                      <MontajeDiferido
                         key={targetObj.pdb_id || targetObj.id}
+                        panel={cardsContainerRef}
+                        inmediato={alAbrir.has(targetObj)}
+                        alto={ALTO_DE_TARJETA}
+                      >{() => (
+                      <div
                         data-previa-tarjeta
                         aria-disabled={noDisponible || undefined}
                         onClick={(event) => {
@@ -673,6 +685,7 @@ export default function TargetSelectorModal({
                         ) : null}
 
                       </div>
+                      )}</MontajeDiferido>
                     );
                   })}
                 </div>

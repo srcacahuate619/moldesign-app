@@ -73,7 +73,9 @@ export function useCatalogoDeReceptoresConEstado(enabled = true): EstadoDelCatal
 
   const cargar = useCallback((forzar = false) => {
     if (!enabled) return;
-    setLoading((previo) => previo || forzar || catalogoEnMemoria() === null);
+    // Con un catálogo vigente a la vista, volver a preguntar no lo quita de la pantalla: abrir el selector lo montaba
+    // entero, lo cambiaba por «Cargando…» y lo montaba otra vez al llegar la misma respuesta.
+    setLoading((previo) => previo || catalogoEnMemoria() === null);
     obtenerCatalogo({ forzar })
       .then((receptores) => {
         if (!activoRef.current) return;
@@ -82,7 +84,8 @@ export function useCatalogoDeReceptoresConEstado(enabled = true): EstadoDelCatal
         setError(null);
       })
       .catch((causa) => {
-        if (!activoRef.current) return;
+        // Falló el repaso, no el catálogo: el que se enseña sigue dentro de su plazo.
+        if (!activoRef.current || catalogoEnMemoria() !== null) return;
         setFailed(true);
         setError(causa);
       })

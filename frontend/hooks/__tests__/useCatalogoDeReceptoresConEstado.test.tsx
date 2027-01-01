@@ -49,4 +49,32 @@ describe("useCatalogoDeReceptoresConEstado (Eje 5A)", () => {
     expect(b.current.targets).toHaveLength(2);
     expect(getTargets).toHaveBeenCalledTimes(3);
   });
+
+  it("repasar un catálogo que ya se enseña no lo cambia por «Cargando…»", async () => {
+    vi.mocked(getTargets).mockResolvedValueOnce([MOCK_TARGET]);
+    const { result } = renderHook(() => useCatalogoDeReceptoresConEstado());
+    await waitFor(() => expect(result.current.targets).toHaveLength(1));
+
+    let llega!: (receptores: Target[]) => void;
+    vi.mocked(getTargets).mockReturnValueOnce(new Promise<Target[]>((resolve) => { llega = resolve; }));
+    act(() => result.current.retry());
+    expect(getTargets).toHaveBeenCalledTimes(2);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.targets).toHaveLength(1);
+    await act(async () => llega([MOCK_TARGET, { ...MOCK_TARGET, id: "t-2", pdb_id: "8T69" } as unknown as Target]));
+    expect(result.current.targets).toHaveLength(2);
+  });
+
+  it("si el repaso falla se queda el que había; si no había ninguno, se dice", async () => {
+    vi.mocked(getTargets).mockResolvedValueOnce([MOCK_TARGET]).mockRejectedValue(new Error("sin red"));
+    const { result } = renderHook(() => useCatalogoDeReceptoresConEstado());
+    await waitFor(() => expect(result.current.targets).toHaveLength(1));
+    await act(async () => result.current.retry());
+    expect(result.current.failed).toBe(false);
+    expect(result.current.targets).toHaveLength(1);
+
+    act(() => invalidarCatalogo());
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current.loading).toBe(false);
+  });
 });
