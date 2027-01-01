@@ -208,6 +208,22 @@ def archivos_bloqueados(raiz: Path, *, limite: int = 4000) -> list[str]:
     return bloqueados
 
 
+#: Como se precompila el bytecode que viaja. `checked-hash`: el .pyc vale mientras el CONTENIDO del .py sea el mismo.
+#:
+#: Por omision, compileall apunta la FECHA del .py, y Tauri copia los recursos con `fs::copy`, que en Linux les pone la
+#: del dia: el .deb del 2026-12-30 llevaba 1.043 modulos del arranque con el bytecode caducado. Como la instalacion es de
+#: solo lectura y el backend corre con PYTHONDONTWRITEBYTECODE, Python los recompilaba en CADA arranque, sin decirlo
+#: (importar `api.main`: 5,3 s; con el bytecode valido, 2,4 s). Releer el .py para comparar su hash cuesta ~0,1 s y, al
+#: contrario que `unchecked-hash`, nunca ejecuta codigo viejo.
+#:
+#: `-f` hace falta: sin el, compileall deja como estan los .pyc con fecha que aun parecen al dia.
+ARGUMENTOS_DE_BYTECODE = (
+    "-m", "compileall", "-q", "-f", "-j", "0", "--invalidation-mode", "checked-hash",
+)
+#: compileall busca esta expresion en la ruta ENTERA, asi que solo se pasa con la biblioteca estandar.
+FUERA_DE_LA_ESTANDAR = ("-x", r"[/\\]site-packages[/\\]")
+
+
 def copy_tree(source: Path, destination: Path, *, ignore: IgnoreFunction) -> None:
     if not source.is_dir():
         raise FileNotFoundError(f"Directorio requerido ausente: {source}")
@@ -797,6 +813,7 @@ def build_bundle(root: Path) -> Path:
         "greenlet", "bcrypt", "deprecated", "defusedxml", "python_multipart",
         "multipart", "ujson", "orjson", "brotli", "zstandard", "pyphen",
         "uvicorn", "websockets", "watchfiles", "yaml", "aiosqlite", "passlib",
+        "asn1crypto", "annotated_doc", "_distutils_hack",
     )
     site_packages = resources / SITE_PACKAGES_REL
     objetivos = [resources / "backend"]
@@ -807,13 +824,19 @@ def build_bundle(root: Path) -> Path:
         elif (site_packages / f"{nombre}.py").is_file():
             objetivos.append(site_packages / f"{nombre}.py")
 
+    # La biblioteca estandar de Linux llega con 71 .pyc para 734 modulos, y el arranque carga 185. En Windows no se toca:
+    # alli el limite de makensis manda y este coste no se ha medido.
+    if ES_LINUX:
+        objetivos.append(site_packages.parent)
+
     if python_empaquetado.is_file():
         total_pyc = 0
         for destino in objetivos:
             if not destino.exists():
                 continue
             resultado = subprocess.run(
-                [str(python_empaquetado), "-m", "compileall", "-q", "-j", "0", str(destino)],
+                [str(python_empaquetado), *ARGUMENTOS_DE_BYTECODE,
+                 *(FUERA_DE_LA_ESTANDAR if destino == site_packages.parent else ()), str(destino)],
                 capture_output=True, text=True,
             )
             # compileall devuelve != 0 si ALGUN archivo no compila. En un arbol

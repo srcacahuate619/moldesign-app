@@ -364,6 +364,59 @@ def validate_runtime(resources: Path) -> None:
     run_checked([str(vina), "--version"], cwd=vina.parent, timeout=30)
 
 
+#: Cuántos módulos del arranque pueden viajar sin bytecode. La lista de `bundle_helper.py` puede quedarse corta (un paquete
+#: nuevo se compila en memoria y no rompe nada), pero no del todo: cada uno cuesta unos milisegundos en cada arranque.
+MODULOS_SIN_BYTECODE_TOLERADOS = 25
+
+_SONDA_DE_BYTECODE = """
+import importlib.util, os, sys
+sys.path.insert(0, os.environ['MOLDESIGN_BUNDLE_BACKEND'])
+import api.main
+caducados, ausentes, vistos = [], [], 0
+for nombre, modulo in sorted(sys.modules.items()):
+    spec = getattr(modulo, '__spec__', None)
+    origen, cache = getattr(spec, 'origin', None), getattr(spec, 'cached', None)
+    if not origen or not cache or not origen.endswith('.py'):
+        continue
+    vistos += 1
+    try:
+        with open(cache, 'rb') as f:
+            cabecera = f.read(16)
+    except OSError:
+        ausentes.append(nombre)
+        continue
+    with open(origen, 'rb') as f:
+        propio = importlib.util.source_hash(f.read())
+    # PEP 552: el bit 0 de los flags dice que el .pyc se valida por el contenido del .py y no por su fecha.
+    if cabecera[:4] != importlib.util.MAGIC_NUMBER or not cabecera[4] & 1 or cabecera[8:16] != propio:
+        caducados.append(nombre)
+if not vistos:
+    sys.exit('la sonda no vio ningun modulo: no demuestra nada')
+if caducados:
+    sys.exit(f'{len(caducados)} de {vistos} modulos del arranque llevan un .pyc que Python descartaria al instalarse '
+             f'(validado por fecha, o de otro contenido): {caducados[:8]}')
+if len(ausentes) > int(os.environ['MOLDESIGN_BYTECODE_TOLERANCIA']):
+    sys.exit(f'{len(ausentes)} de {vistos} modulos del arranque viajan sin .pyc; amplia PAQUETES_DEL_ARRANQUE en '
+             f'bundle_helper.py: {ausentes[:40]}')
+print(f'bytecode del arranque: {vistos - len(ausentes)} de {vistos} modulos validos')
+"""
+
+
+def validate_startup_bytecode(resources: Path) -> None:
+    """El bytecode que viaja sirve DESPUÉS de copiarlo.
+
+    Un .pyc validado por fecha está bien en `resources/` y caduca al copiar: Tauri usa `fs::copy`, que en Linux pone la
+    fecha del día. Python no avisa; recompila en cada arranque (1.043 módulos en el .deb del 2026-12-30, ~3 s). Por eso
+    no basta con contar archivos .pyc: se mira cómo se valida cada módulo que `api.main` carga de verdad.
+    """
+    python = resources / "python" / PYTHON_BIN
+    backend = resources / "backend"
+    with tempfile.TemporaryDirectory(prefix="moldesign-bytecode-verify-") as temp_dir:
+        env = runtime_environment(backend, resources / "tools" / "vina" / VINA_BIN, Path(temp_dir))
+        env["MOLDESIGN_BYTECODE_TOLERANCIA"] = str(MODULOS_SIN_BYTECODE_TOLERADOS)
+        run_checked([str(python), "-B", "-c", _SONDA_DE_BYTECODE], cwd=backend, env=env, timeout=600)
+
+
 def validate_lightweight_models(resources: Path) -> None:
     """Carga los modelos ligeros exactos con el Python que se instalará.
 
@@ -1020,6 +1073,7 @@ def main(root: Path) -> None:
     else:
         validate_native_dependencies_linux(resources)
     validate_runtime(resources)
+    validate_startup_bytecode(resources)
     validate_lightweight_models(resources)
     validate_open_babel(resources)
     validate_molcy_motor(resources)
