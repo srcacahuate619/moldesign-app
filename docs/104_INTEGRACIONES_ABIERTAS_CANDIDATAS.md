@@ -1,23 +1,26 @@
 # 104 — Proyectos abiertos candidatos a integrarse
 
 Revisión de sólo lectura · 31 de diciembre de 2026 · rama `linux`, commit `2f0f4837`.
+Revisión factual contra el código y propuesta alternativa para evaluación externa · 1 de enero de 2027 · rama `linux`, commit `6055ca15` (ver §17).
 
 Inventario de lo que MolDesign embebe hoy con su licencia, los huecos frente a lo que es
 estándar en el campo, y 148 proyectos abiertos evaluados como candidatos, con el veredicto
 de licencia de cada uno contra la frontera de copyleft de este repositorio.
 
 Va en dos tandas. La **primera** (§0 a §8, 31 dic 2026) cubre química: preparación, docking,
-visualización, quimioinformática, datos y el stack FEP. La **segunda** (§9 a §16, 1 ene 2027)
-cubre lo que aquélla dejó fuera: cadena de suministro, bolsillos y aguas, pruebas y
-reproducibilidad, y el asistente local. Los cinco primeros de cada tanda están en §6 y §15.
+visualización, quimioinformática, datos y el stack FEP (con correcciones factuales contra el árbol
+en §17). La **segunda** (§9 a §16, 1 ene 2027) cubre lo que aquélla dejó fuera: cadena de
+suministro, bolsillos y aguas, pruebas y reproducibilidad, y el asistente local. Los cinco
+primeros de cada tanda están en §6 y §15; la priorización revisada para evaluación externa, en §17.
 
 **Cada licencia se leyó del repositorio del propio proyecto, no de memoria.** Donde no se
-pudo confirmar, el documento lo dice y §7 las lista todas. Las fechas son las que publican
+pudo confirmar, el documento lo dice y §7 / §16 las listan todas. Las fechas son las que publican
 el repositorio o PyPI. No se midió nada ni se instaló nada: es lectura, y sus
 recomendaciones son propuestas, no resultados sellados.
 
 Documentos relacionados: [`50_ROADMAP.md`](50_ROADMAP.md) §3 (cartera H) y §11.1 (MLIP),
-[`103_PORT_LINUX.md`](103_PORT_LINUX.md), y
+[`79_ADR_FRONTERA_OPEN_BABEL.md`](79_ADR_FRONTERA_OPEN_BABEL.md),
+[`103_PORT_LINUX.md`](103_PORT_LINUX.md), [`../AGENTS.md`](../AGENTS.md), y
 [`../frontend/public/legal/THIRD_PARTY_NOTICES.md`](../frontend/public/legal/THIRD_PARTY_NOTICES.md).
 
 ---
@@ -50,9 +53,15 @@ Esa última fila es nueva y es la que más candidatos descarta: varios de los mo
 machine learning más conocidos del campo tienen el código permisivo y **los pesos bajo
 licencia académica**. Lo verás marcado abajo.
 
-Y una observación que el propio `docs/50_ROADMAP.md:265` ya hace: cambiar la licencia del
-código es «incorrecto hoy mientras Open Babel se importe». Varias de las recomendaciones de
-abajo reducen tu dependencia de Open Babel, así que empujan en esa dirección.
+> **Corrección contra el árbol (2027-01-01):** el borrador inicial citaba
+> `docs/50_ROADMAP.md:265` (en realidad línea 270: cambiar la licencia del código es
+> «incorrecto hoy mientras Open Babel se importe») como si siguiera bloqueando un cambio de
+> licencia. Esa nota es del 2026-08-19: **antes** de
+> [`79_ADR_FRONTERA_OPEN_BABEL.md`](79_ADR_FRONTERA_OPEN_BABEL.md) (2026-09-05, que sacó
+> Open Babel a subproceso fuera de `site-packages` con nueve guardas en CI) y **antes** de
+> adoptar PolyForm Noncommercial (2026-09-10). Además, el único uso de Open Babel en
+> producción es el respaldo `PDBQT → SDF` (`backend/services/external_tools/open_babel.py`),
+> no formatos como Mol2 o logs cuánticos. Ver la nota corregida en §3.E y §17.
 
 ---
 
@@ -120,33 +129,49 @@ escribe es «un modelo energético validado que descarte candidatos fuera de 2-3
 Ya tienes la mitad: usas `rdMolStandardize.TautomerEnumerator` en `chem/ionizacion.py:452` y
 en `chem/declaracion_tautomeros.py:64`. Falta el árbitro.
 
-### Hueco 2 — El receptor no se protona dentro de la app
+### Hueco 2 — El receptor no se protona ni se audita por pKa dentro de la app
 
-Lees PQR, no lo generas. Eso deja `FEP-02` (41 % de receptores cribados) dependiendo de que
-el usuario traiga el fichero. Protonar a un pH dado, con pKa por residuo, es paso estándar en
-cualquier pipeline estructural serio y hoy está fuera de MolDesign.
+Lees PQR (`lector_pqr.py`), no lo generas ni diagnosticas estados de protonación del sitio.
+*(Corrección 2027-01-01: el 41 % de `FEP-02` medía saltos de numeración/huecos y sitios entre
+cadenas, no protonación; donde este hueco sí está medido directamente es en **`FEP-09`**,
+donde Preparación detectó **0 de 5** defectos plantados de protonación del sitio.)* Protonar
+o auditar pKa por residuo a un pH dado es paso estándar en cualquier pipeline estructural
+serio y hoy obliga a salir de MolDesign.
 
 ### Hueco 3 — No hay un estandarizador de estructuras de entrada
 
 Usas piezas de `rdMolStandardize` (uncharger, enumerador de tautómeros) pero no hay un paso
 único y versionado de estandarización de la molécula que entra. En el campo eso es tan
-estándar como un lockfile.
+estándar como un lockfile — aunque en MolDesign no puede aplicarse como mutación silenciosa
+sin romper las corridas doradas (`check:goldens`), el sello de `8T69` o decisiones explícitas
+del usuario (ver §17).
 
-### Hueco 4 — No hay diagrama 2D de interacciones… salvo que sí lo tienes
+### Hueco 4 — Diagrama 2D de interacciones *(corregido 2027-01-01: ya existe mapa 2D propio)*
 
-ProLIF 2.1.0 **ya trae `LigNetwork`** (`prolif/plotting/network/`), que dibuja exactamente el
-diagrama ligando–residuos. Está en el árbol, pagado y sin usar. Ver §3 y §6.
+El borrador original afirmaba que no había diagrama 2D y proponía activar `LigNetwork` de
+ProLIF (`prolif/plotting/network/`). **Comprobado en el código, ese hueco no existe como tal**:
+MolDesign ya genera y muestra un mapa 2D de contactos sobre `rdMolDraw2D.MolDraw2DSVG`
+alimentado por ProLIF en `backend/services/interactions/contact_map.py` y
+`frontend/components/interfaces/pro/ContactMapPanel.tsx`, con verificación SHA-256 del SDF
+analizado, control estricto de invariancia de índices de átomos (`ATOM_MAPPING_CHANGED`) y
+abstención explícita. Lo que hoy no dibuja es un esquema tipo LigPlot con etiquetas/arcos de
+residuos alrededor del ligando; ver §3.C y §17.
 
 ### Hueco 5 — El cribado masivo no tiene dónde guardarse
 
-Tienes `backend/services/cohort/` y una auditoría de batch de diciembre, pero ninguna base de
-resultados de docking con filtrado. En el campo eso lo resuelve una herramienta concreta.
+Tienes `backend/services/cohort/` (orientado a cohortes/series auditables con dossier) y una
+auditoría de batch de diciembre, pero ninguna base ligera de cribado masivo (decenas de miles
+de compuestos) con vistas de filtrado. Es relevante **sólo** si el producto decide entrar en
+cribado masivo; hoy no está en el camino crítico de la cartera H.
 
-### Hueco 6 — El generador de análogos es propio y el de novo lo diste por fallido
+### Hueco 6 — Generación de análogos *(corregido 2027-01-01: fuera del flujo activo)*
 
-`docs/50_ROADMAP.md` sella MolFlex como «el generador no visita la región correcta, cartera
-agotada». `backend/services/chemistry/analog_generator.py` es tuyo. Hay un estándar del campo
-para esto que no estás usando.
+El borrador original mezcló `MolFlex` con generación de novo de moléculas y asumió que
+`backend/services/chemistry/analog_generator.py` estaba en uso activo. En el código real:
+(a) `MolFlex` en `docs/50_ROADMAP.md` §0 era búsqueda conformacional/de poses, no diseño de
+novo; y (b) `AnalogGenerator` tiene **cero callers activos** en `backend/api/` y `frontend/`
+(`ProSarTab.tsx` compara corridas reales del usuario y MolChat sólo valida SMILES propuestos
+con RDKit en `tools/molchat/src/molchat_agent/conversation/analog_tools.py`). Ver §17.
 
 ### Lo que el roadmap prohíbe y por tanto no te propongo
 
@@ -207,9 +232,9 @@ así.
 
 | Proyecto | Qué te suma | Licencia (leída de) | Vivo | Veredicto |
 |---|---|---|---|---|
-| ⭐ **LigNetwork, de ProLIF — ya lo tienes** | Diagrama 2D ligando–residuos. Está en `prolif/plotting/network/` de tu 2.1.0 | **Apache-2.0**, `LICENSE` de ProLIF | ProLIF 2.2.3 es de oct 2026; tú estás en 2.1.0 | ⚠️ Su `network.html` carga `vis-network` desde **unpkg por CDN**: hay que vendorizar una copia local (npm `vis-network`, `Apache-2.0 OR MIT`). Media tarde |
+| **LigNetwork, de ProLIF — ya está en el wheel** | Diagrama 2D interactivo ligando–residuos en `prolif/plotting/network/` (2.1.0). *(Rev. 2027-01-01: degradado de ⭐)* | **Apache-2.0**, `LICENSE` de ProLIF | ProLIF 2.2.3 es de oct 2026; tú estás en 2.1.0 | ⚠️ Su `network.html` carga `vis-network` desde **unpkg por CDN** y duplicaría `ContactMapPanel.tsx`, añadiendo fricción con `check:csp`, i18n, tema oscuro y trazabilidad por átomo (ver §17) |
 | **PandaMap** | Diagrama 2D de interacciones estilo LigPlot, con wheels para Windows y Linux | **MIT**, `LICENSE` | v4.18.0, 29 dic 2026 | Deps ligeras (numpy, matplotlib, biopython, pillow), sin RDKit ni torch. ⚠️ Va de v4.16 a v4.18 en una semana: fija la versión |
-| **Ruta propia con RDKit** | ~200 líneas sobre `MolDraw2DSVG` con átomos dummy, alimentado por los contactos que ProLIF ya calcula | BSD-3 (RDKit, ya embebido) | — | Cero dependencias, cero riesgo. Es lo que yo haría si LigNetwork no te convence |
+| **Ruta propia con RDKit *(ya implementada)*** | `backend/services/interactions/contact_map.py` + `ContactMapPanel.tsx` ya dibujan el mapa 2D con `MolDraw2DSVG` + ProLIF y contrato SHA-256 | BSD-3 (RDKit, ya embebido) | En producción | Cero dependencias, cero riesgo. Si se quiere vista estilo LigPlot con etiquetas de residuos, conviene extender este SVG en vez de incrustar `vis-network` |
 | **@rdkit/rdkit**, **pdbe-molstar**, **smiles-drawer** (npm) | MinimalLib WASM en el navegador; envoltorio de Mol\* con vista del entorno del ligando | BSD-3 / Apache-2.0 / MIT | nov–dic 2026 | Los tres empaquetan limpio en Next.js |
 | 🚫 **PLIP** | Perfil de interacciones de referencia del campo, con salida XML | **GPL-2.0-only**, `LICENSE.txt` y `pyproject.toml` | v3.0.2, 16 dic 2026 | Sólo como CLI en proceso separado. Y ya tienes ProLIF, que hace lo mismo bajo Apache-2.0 |
 | 🚫 **TMAP + Faerun** | Mapas de espacio químico | TMAP se declara MIT, **pero vendoriza y enlaza estáticamente OGDF, que es GPL-2.0/3.0** con una excepción de enlace que no te cubre | Sin tags; último commit jun 2026 | Además no hay wheel cp311 (el último es cp310, de 2022) y su README dice que en Windows funciona «vía WSL». Para espacio químico usa UMAP o t-SNE con el scikit-learn que ya tienes y píntalo con Three.js |
@@ -219,16 +244,16 @@ así.
 | Proyecto | Qué te suma | Licencia (leída de) | Vivo | Cómo entra |
 |---|---|---|---|---|
 | ⭐ **chembl_structure_pipeline** | El estandarizador que te falta: `standardize_mol`, `get_parent_mol`, `checker`. Es el de ChEMBL, escrito por Greg Landrum (el de RDKit) y el EBI | **MIT**, `LICENSE` del repo | 1.2.4, 24 nov 2025 | **Wheel de 0,02 MB**, Python puro, sólo pide RDKit. Horas de trabajo |
-| ⭐ **CReM** | Generación de análogos por fragmentos con contexto: `mutate_mol`, `grow_mol`, `link_mols`. Reemplaza tu `analog_generator.py` | **BSD-3-Clause**, `LICENSE.txt` | v0.3.2, 17 sep 2026; commits el 13 dic 2026 | Wheel PyPI de 0,12 MB, sin GPU, offline total. ⚠️ **Sus bases de fragmentos publicadas (de 159 MB a 11,7 GB) no declaran licencia** — construye la tuya con `cremdb_create` desde tus propios SMILES y el problema desaparece |
+| **CReM** | Generación de análogos por fragmentos con contexto: `mutate_mol`, `grow_mol`, `link_mols`. *(Rev. 2027-01-01: degradado de ⭐; `analog_generator.py` no tiene callers activos y está fuera de foco H2/H3)* | **BSD-3-Clause**, `LICENSE.txt` | v0.3.2, 17 sep 2026; commits el 13 dic 2026 | Wheel PyPI de 0,12 MB, sin GPU, offline total. ⚠️ **Sus bases de fragmentos publicadas (de 159 MB a 11,7 GB) no declaran licencia** — si se usa algún día, construir base propia con `cremdb_create` |
 | **useful_rdkit_utils** | Filtros REOS, detección de sistemas de anillos raros, utilidades de higiene | **MIT**, `LICENSE` | 2.0.3, 6 dic 2026; commits el 23 dic 2026 | Wheel de 0,05 MB, `>=3.11`. Lleva `chembl_ring_systems.csv` (3,8 MB) derivado de ChEMBL, sin licencia de datos separada |
 | **PoseCheck** | Clashes estéricos, energía de tensión y perfil de interacciones. Complementa a PoseBusters, no lo sustituye | **MIT**, `LICENSE` | ⚠️ Un solo release (v1.3.1, ago 2024); último commit nov 2024 | Wheel de 0,03 MB; usa la API de ProLIF 2.x, compatible con tu 2.1.0. ⚠️ El **repo** trae `bin/smina.static` (GPL-2.0), pero **el wheel de PyPI no lo incluye** y el camino de clashes/strain no lo toca |
 | **safe-mol** | Notación SAFE para diseño con restricciones (decoración de scaffold, diseño de linkers), **sin necesitar el modelo** | **Apache-2.0** el código; `DATA_LICENSE` dice CC BY 4.0 para los datos | 0.2.1, 3 sep 2026 | Wheel de 0,07 MB; `torch` sólo en el extra `[model]`. Los pesos de SAFE-GPT son 349 MB bajo apache-2.0 y puedes saltártelos |
 | **mmpdb** | Matched molecular pairs sobre tus propias series | **BSD-3-Clause**, `LICENSE.txt` (Roche + GSK) | Commits oct 2026 | Wheel PyPI, `>=3.10`. Encaja con `FEP-03` (reconstruir la cohorte congenérica) |
-| **SA_Score de RDKit** | Accesibilidad sintética de Ertl–Schuffenhauer | BSD-3, ya embebido | — | Está en `Contrib/SA_Score`. **Comprueba en local que tu wheel lo trae** |
+| **SA_Score de RDKit** | Accesibilidad sintética de Ertl–Schuffenhauer | BSD-3, ya embebido | — | ✅ **Confirmado (2027-01-01)**: presente en `RDConfig.RDContribDir` del Python embebido y ya importado en `backend/services/chemistry/analog_generator.py:90` |
 | **SCScore** | Complejidad sintética | **MIT**, `LICENSE` | ⚠️ Último commit feb 2018 | Vendorizas 2 ficheros y sólo pide numpy. Sus pesos (6-9 MB) se entrenaron sobre **Reaxys**, que es propietario: sin licencia de datos separada |
 | 🚫 **Datamol / molfeat** | Comodidades sobre RDKit y featurizers | Apache-2.0 (molfeat: «Apache-2.0 AND MIT») | 0.13.0 y 1.0.0, sep 2026 | Licencia limpia pero **molfeat trae `torch>=2.5` como dependencia base** y Datamol arrastra `gcsfs`, `s3fs`, `nglview`: cientos de MB de cosas que no usarías |
 | 🚫 **MolVS** | Estandarización | MIT | Último commit 2019 | **Redundante**: tu RDKit ya trae `rdMolStandardize`, que es el port C++ de MolVS, y ya lo usas en `chem/ionizacion.py` |
-| 🚫 **REINVENT 4** | Generación de novo con RL | **Apache-2.0**, y los priors en Zenodo también | v4.9, 6 nov 2026 | **No está en PyPI**; pin exacto `torch==2.13.0` y `pandas>=3,<4` (choca con tu stack); 534,6 MB de priors; clasificadores de SO sólo macOS y Linux. Tu roadmap ya selló MolFlex como fracaso: esto no es el arreglo barato |
+| 🚫 **REINVENT 4** | Generación de novo con RL | **Apache-2.0**, y los priors en Zenodo también | v4.9, 6 nov 2026 | **No está en PyPI**; 534,6 MB de priors; clasificadores de SO sólo macOS y Linux; fuera de la identidad del producto. *(Nota 2027-01-01: los pines `torch==2.13.0` y `pandas>=3,<4` sí coinciden con `requirements-embed.lock.txt`, que fija `torch==2.13.0` y `pandas==3.0.2`, pero el descarte se mantiene por el resto de motivos)* |
 | 🚫 **RAscore** | Accesibilidad sintética con red | MIT | Último commit ago 2021 | **Roto en 3.11**: sus modelos están pickleados contra scikit-learn 0.22.1, xgboost 1.0.2 y tensorflow-gpu 2.5.0 |
 | 🚫 **SYBA** | Accesibilidad sintética bayesiana | **GPL-3.0**, `LICENSE` | Último commit ene 2021 | GPL, no está en PyPI, y sus datos van por Git-LFS (141 MB) |
 
@@ -242,12 +267,22 @@ así.
 | **Indigo** (de EPAM, los mismos de Ketcher) | Conversión de formatos químicos bajo Apache, para reducir tu dependencia de Open Babel | **Apache-2.0**, `LICENSE` | `epam.indigo` 1.49.0, 16 nov 2026, con wheels **win_amd64** y manylinux | La lista exacta de formatos **no se confirmó**. Es el sustituto de obabel más cercano con licencia compatible |
 | **ASE** | E/S de formatos cuánticos (extxyz, CIF, Gaussian, ORCA), encaja con xTB | **LGPL-2.1-or-later** — leída de los metadatos de PyPI, **no del `LICENSE` del repo en GitLab** | 3.30.0, 27 nov 2026, Python puro, `>=3.11` | Documento de relinking |
 
-**Dónde sí puede morir Open Babel**: RDKit y gemmi juntos ya cubren casi todo lo que usas de
-`obabel`. Lo que de verdad falta es un **escritor de Mol2**, mmCIF de molécula pequeña y E/S
-de logs cuánticos. Indigo (Apache-2.0) cubre los dos primeros; ASE (LGPL-2.1+) el tercero. Si
-cerraras ese hueco, desaparecería la obligación GPL-2.0 del árbol **y con ella el bloqueo que
-`docs/50_ROADMAP.md:265` pone a cambiar la licencia del código**. Es el único candidato de
-toda la lista con esa consecuencia.
+**Sobre Open Babel *(corrección 2027-01-01)***: el borrador inicial afirmaba que `Indigo`
+(Mol2, mmCIF pequeño) y `ASE` (logs cuánticos) permitirían retirar `obabel` y desbloquear el
+cambio de licencia de `docs/50_ROADMAP.md:270`. **Eso no coincide con el código real**:
+
+- El único uso vivo de Open Babel en producción (`backend/services/external_tools/open_babel.py`)
+  es `convertir_pdbqt_a_sdf()`, respaldo cuando Meeko falla al exportar una pose de Vina.
+  MolDesign no llama a `obabel` para escribir Mol2, mmCIF ni logs cuánticos, e `Indigo` no
+  resuelve `PDBQT → SDF`.
+- La frontera de proceso separado ya está resuelta desde
+  [`79_ADR_FRONTERA_OPEN_BABEL.md`](79_ADR_FRONTERA_OPEN_BABEL.md) (2026-09-05), y el
+  instalador además ya distribuye `tools/molcy/` y `tools/molchat/` como programas
+  independientes GPL-3.0-or-later.
+- Si en el futuro se quisiera retirar `tools/openbabel/` para eliminar la oferta de fuente de
+  terceros (hallazgo A8), el camino real no es `Indigo`: es endurecer la exportación de Meeko
+  o reconstruir el SDF desde las coordenadas del PDBQT y la topología conocida del ligando de
+  entrada.
 
 ### F. Calidad y reproducibilidad (la cartera H)
 
@@ -285,6 +320,16 @@ Aquí está la respuesta al hueco 1, y es mejor de lo que esperaba.
 | 🚫 **tblite** | **LGPL-3.0-or-later** | Parámetros dentro del wheel | ❌ cp311 sólo macOS y Linux: **ningún `win_amd64`** | Sería ideal por precisión y coste. Lo mata Windows |
 | 🚫 **orb-models** | Apache-2.0 | Apache-2.0 | ❌ `>=3.12`, y está orientado a materiales | — |
 
+**Matiz físico crítico *(añadido 2027-01-01)***: tanto **AIMNet2** como **Egret-1** evalúan
+energías en **fase gas (vacío)**. Para equilibrios tautoméricos en **disolución acuosa** (el
+régimen de `FEP-01`: −RT ln p en agua), la solvatación diferencial suele desplazar
+equilibrios entre 5 y 10 kcal/mol en heterociclos polares, piridonas o zwitteriones. Descartar
+tautómeros con una ventana de 2–3 kcal/mol sólo con energía de vacío arriesga descartar el
+tautómero acuoso real (falso «resuelto»). Además, el instalador **ya embebe `xTB 6.7.1`**
+(`tools/xtb/`, `LGPL-3.0-or-later`, con soporte `--alpb water` ya usado en `VISION-MOLECULAR-01`),
+que aporta solvatación implícita con 0 MB extra. Cualquier prueba de este bloque debe incluir
+referencia experimental en agua y el brazo `GFN2-xTB + ALPB(water)` (ver §8 y §17).
+
 ---
 
 ## 4. Veredicto de licencia, resumido
@@ -310,7 +355,7 @@ Open Babel (hallazgo A8). Ninguno nace de este documento.
   dependencia GPL sin wheel de Windows. Lo que sí puedes tomar hoy es la periferia:
   alchemlyb, cinnabar, lomap2, kartograf.
 - **Lo que ya tienes en otra forma.** MolVS (lo cubre `rdMolStandardize`), PLIP (lo cubre
-  ProLIF), un diagrama 2D de pago (lo cubre LigNetwork).
+  ProLIF), un diagrama 2D de pago (ya lo cubre `contact_map.py` sobre RDKit + ProLIF).
 - **Lo que está muerto o roto en 3.11.** smina (2018), RAscore, SYBA, ODDT (su 0.7 es de 2019
   y su master pide 3.12), molplotly (levanta un servidor Dash dentro de una app offline).
 - **Las bases de fragmentos y datasets sin licencia declarada.** Las de CReM, los pesos de
@@ -321,7 +366,11 @@ Open Babel (hallazgo A8). Ninguno nace de este documento.
 
 ---
 
-## 6. Los cinco que haría primero
+## 6. Los cinco que haría primero *(propuesta original del 2026-12-31 — revisada en §17)*
+
+> **Nota de revisión (2027-01-01):** se conserva el ranking inicial de la primera pasada para
+> trazabilidad, anotando dónde choca con el árbol real. La propuesta priorizada corregida
+> para evaluación externa está en **§17**.
 
 ### 1. Auto3D + AIMNet2 — el árbitro de tautómeros que te falta
 
@@ -335,46 +384,51 @@ salir a la red. Entra como la «capa aparte, con su evidencia y su versión» qu
 
 Dos cosas que mirar antes: `warp-lang` suma unos 150 MB al runtime, y la licencia de los pesos
 no está declarada aparte del MIT del repositorio, porque se descargan de un bucket de Google
-Cloud. La prueba barata: corre los 142 ligandos multiestado de `FEP-01` y mira cuántos quedan
-resueltos dentro de la ventana. Si no sube el 19 %, se cierra sin haber integrado nada.
+Cloud. *(Revisión 2027-01-01: falta además un tercer punto científico — AIMNet2 opera en fase
+gas y necesita evaluación con solvatación en agua frente al `xTB-ALPB` que ya viaja en el
+instalador; ver §17, Propuesta 2.)*
 
-### 2. LigNetwork de ProLIF — ya está pagado y sin usar
+### 2. LigNetwork de ProLIF — ~~ya está pagado y sin usar~~ *(retirado en §17)*
 
 Media tarde de trabajo: vendorizar `vis-network` (`Apache-2.0 OR MIT`) y parchear el `<script>`
-de unpkg que trae `prolif/plotting/network/network.html`. A cambio, el diagrama 2D de
-interacciones que hoy no tienes, sin una sola dependencia nueva y sin tocar la licencia. Es el
-mejor retorno por hora de toda la lista.
+de unpkg que trae `prolif/plotting/network/network.html`. *(Revisión 2027-01-01: **ya existe**
+un mapa 2D de contactos propio en `contact_map.py` + `ContactMapPanel.tsx` con verificación
+SHA-256 e invariancia de índices; duplicarlo con `vis-network` no compensa el coste en CSP,
+i18n y trazabilidad.)*
 
 ### 3. chembl_structure_pipeline — el estandarizador
 
 Un wheel de 20 KB, MIT, escrito por el autor de RDKit y el EBI, que sólo pide el RDKit que ya
 embebes. Te da un paso de estandarización único y versionado para todo lo que entra, que hoy
-está repartido en piezas sueltas de `rdMolStandardize`. Horas de trabajo y cierra el hueco 3.
+está repartido en piezas sueltas de `rdMolStandardize`. *(Revisión 2027-01-01: no puede entrar
+como reescritura silenciosa por `check:goldens`, `8T69` y decisiones explícitas del usuario;
+sólo como paso declarativo/auditable, ver §17, Propuesta 3.)*
 
 ### 4. PDB2PQR + PROPKA — protonar el receptor dentro de la app
 
 BSD-3 y LGPL-2.1, Python puro, y PROPKA ya depende de gemmi, que tú embebes. Hoy
 `lector_pqr.py` lee PQR pero nadie puede generarlo sin salir de MolDesign; con esto el pH y el
-pKa por residuo entran en el informe de preparación. Sirve directo a `FEP-02`, el 41 % de
-receptores cribados. Dos o tres días con la integración y el informe; PROPKA va al documento de
-relinking.
+pKa por residuo entran en el informe de preparación. *(Revisión 2027-01-01: no ataca el 41 %
+de `FEP-02` —que era de huecos y cadenas— sino el **0/5 de `FEP-09`** en protonación del sitio;
+pasa a ser la **Propuesta 1** en §17.)*
 
-### 5. CReM — análogos de verdad
+### 5. CReM — análogos de verdad *(aplazado en §17)*
 
 BSD-3, wheel de 0,12 MB, sin GPU, offline total, y mantenido (commits el 13 de diciembre).
-`mutate_mol`, `grow_mol` y `link_mols` con radio de contexto es lo que tu
-`analog_generator.py` debería estar haciendo. Construye tu propia base con
-`cremdb_create -i tus.smi -o fragments.db` y evitas por completo el problema de licencia de sus
-bases publicadas, que no la declaran.
+`mutate_mol`, `grow_mol` y `link_mols` con radio de contexto es mejor que un BRICS artesanal,
+construyendo base propia con `cremdb_create` para evitar el problema de licencia de sus bases
+publicadas. *(Revisión 2027-01-01: `analog_generator.py` no tiene callers activos y abrir una
+línea de generación de análogos desvía del foco H2/H3; ver §17, Propuesta 4.)*
 
 ### Justo detrás
 
-**Ringtail** por su CLI, si vas a hacer cribado masivo (cierra el hueco 5, y como proceso
-separado te ahorras el debate LGPL). **useful_rdkit_utils** por los filtros REOS, que son
-cuatro líneas. **Vinardo** como segunda función de puntuación, que cuesta cero porque ya está
-dentro de tu Vina. Y **Indigo**, que es pequeño en esfuerzo y grande en consecuencia: es el
-camino para que Open Babel salga del árbol y con él el bloqueo que tu roadmap le pone a
-cambiar la licencia del código.
+**Ringtail** por su CLI, si algún día se entra en cribado masivo (como proceso separado evita
+el debate LGPL). **useful_rdkit_utils** por los filtros REOS (vigilando la licencia de su CSV
+derivado de ChEMBL; hoy RDKit ya cubre PAINS A/B/C + Brenk en `structural_alerts.py`).
+**Vinardo** como segunda función de puntuación dentro de Vina, sólo tras medirlo (no exponerlo
+en la UI sin calibración). *(Revisión 2027-01-01: **Indigo** se retira de esta nota como
+vía para eliminar Open Babel, porque no cubre `PDBQT → SDF`; en su lugar suben `lomap2`,
+`kartograf` y `mmpdb` en §17, Propuesta 3.)*
 
 ---
 
@@ -393,27 +447,35 @@ Lo digo porque un documento como éste se lee meses después y conviene saber d�
 - El tamaño de los modelos de **SCORCH** y la licencia del **Binana 1.3** que vendoriza.
 - Los términos de `libpdb/LICENSE.txt` (UC Regents) dentro de **Reduce**.
 - La contradicción LGPL-3 contra «GPL 3» de **pmx**, que necesita confirmación del autor.
-- Si tu wheel de RDKit trae `Contrib/SA_Score`: compruébalo en local con
-  `python -c "from rdkit.Chem import RDConfig; import os; print(os.listdir(RDConfig.RDContribDir))"`.
+- ~~Si tu wheel de RDKit trae `Contrib/SA_Score`~~ → **Confirmado el 2027-01-01**: el Python
+  embebido sí trae `Contrib/SA_Score` (y `NP_Score`, `mmpa`, `FreeWilson`), y
+  `backend/services/chemistry/analog_generator.py:90` ya lo importa.
 - La lista exacta de formatos de **Indigo**, **chemfiles** y **ASE**.
 
-Ninguna de las cinco recomendaciones principales depende de un punto sin confirmar, salvo el
-de los pesos de AIMNet2, que es el primero de la lista y conviene resolver con el autor antes
-de enviar.
+Ninguna de las recomendaciones de §17 depende de un punto sin confirmar, salvo el brazo de
+**AIMNet2** en el experimento de tautómeros (licencia de los pesos aparte del MIT), que es
+precisamente un experimento fuera del runtime y no una integración.
 
 ---
 
-## 8. La prueba barata de la recomendación 1
+## 8. La prueba barata de tautómeros *(propuesta original y corrección de diseño)*
 
-Nada de esto se midió. La primera recomendación tiene una prueba que la cierra o la abre sin
-integrar nada: en un entorno aparte, sin tocar `requirements-embed.lock.txt`,
-`pip install Auto3D aimnet` (ambos MIT, `py3-none-any`) más los ~35 MB de pesos, y correr los
-142 ligandos multiestado de `FEP-01` para contar cuántos quedan dentro de la ventana de 2-3
-kcal/mol. Si no sube el 19 % de `FEP-01`, se cierra ahí.
+Nada de esto se midió. La propuesta original sugería: en un entorno aparte, sin tocar
+`requirements-embed.lock.txt`, instalar `Auto3D` + `aimnet` más los ~35 MB de pesos y correr
+los 142 ligandos multiestado de `FEP-01` para contar cuántos quedan dentro de la ventana de
+2–3 kcal/mol.
 
-Si se retoma, entra por donde toca: como capa aparte con su propio prerregistro y su gate,
-según la regla de `50_ROADMAP.md` §9, y declarando antes el MDE. Estas líneas son una
-propuesta de experimento, no un resultado.
+**Corrección de diseño (2027-01-01):** contar sólo cuántos de los 142 quedan dentro de 2–3
+kcal/mol en fase gas mide *tasa de descarte*, **no** *veracidad en disolución acuosa*. Sin
+una referencia experimental en agua, un motor en vacío puede «resolver» tautómeros descartando
+el tautómero acuoso real (error de solvatación de 5–10 kcal/mol en heterociclos polares). El
+diseño corregido de tres brazos —incluyendo **GFN2-xTB + ALPB(water)** que ya viaja en
+`tools/xtb/` y validación en agua (p. ej. Tautobase)— se especifica en **§17 (Propuesta 2)**.
+
+Si se retoma tras esa prueba, entra por donde toca: como capa aparte con su propio
+prerregistro y su gate, según la regla de `50_ROADMAP.md` §9, y declarando antes el MDE.
+Estas líneas son una propuesta de experimento, no un resultado.
+
 
 ---
 
@@ -753,3 +815,138 @@ de licenciamiento en el lado Rust, y **SSTMap** para las aguas de `FEP-02`.
 
 Nada de esta tanda se midió ni se instaló. Las recomendaciones son propuestas de experimento, no
 resultados sellados, y entran por donde manda `50_ROADMAP.md` §9.
+
+---
+
+## 17. Revisión técnica contra el árbol y propuesta priorizada para evaluación externa
+
+Segunda lectura de sólo lectura · 1 de enero de 2027 · rama `linux`, commit `6055ca15`.
+Escrita explícitamente para que un **revisor externo** pueda evaluar tanto la validez del
+inventario original como la priorización recomendada antes de tocar código o dependencias.
+
+### 17.1. Resumen de correcciones factuales frente al borrador del 2026-12-31
+
+| Punto del borrador original | Estado verificado en el código (`6055ca15`) | Evidencia en el repositorio |
+|---|---|---|
+| «No hay diagrama 2D de interacciones» → activar `LigNetwork` | **Ya existe un mapa 2D propio** sobre RDKit `MolDraw2DSVG` + ProLIF, con verificación SHA-256 e invariancia de índices atómicos | `backend/services/interactions/contact_map.py`, `frontend/components/interfaces/pro/ContactMapPanel.tsx` |
+| `Indigo` + `ASE` permiten quitar Open Babel (Mol2, mmCIF, logs cuánticos) y desbloquear `50_ROADMAP.md:265` | El **único** uso en producción de `obabel` es el respaldo `PDBQT → SDF` cuando falla Meeko. La frontera de subproceso ya existe (ADR 79, 2026-09-05) y el cambio a PolyForm ya ocurrió (2026-09-10); además `tools/molcy/` y `tools/molchat/` son GPL-3.0-or-later independientes | `backend/services/external_tools/open_babel.py`, [`79_ADR_FRONTERA_OPEN_BABEL.md`](79_ADR_FRONTERA_OPEN_BABEL.md), [`50_ROADMAP.md`](50_ROADMAP.md) (línea 270) |
+| `PDB2PQR + PROPKA` resuelve el 41 % de `FEP-02` | El 41 % de `FEP-02` medía huecos/saltos de numeración y sitios entre cadenas; donde la protonación del sitio es un hueco medido es en **`FEP-09`** (0 de 5 defectos detectados) y en la asimetría con `lector_pqr.py` | [`../AGENTS.md`](../AGENTS.md), `backend/services/targets/lector_pqr.py` |
+| `CReM` reemplaza `analog_generator.py` y recoge el testigo de `MolFlex` | `MolFlex` era búsqueda de poses/confórmeros, no diseño de novo; `AnalogGenerator` tiene **cero callers activos** en `backend/api/` y `frontend/` | [`50_ROADMAP.md`](50_ROADMAP.md) §0, `backend/services/chemistry/analog_generator.py` |
+| `SA_Score` sin confirmar; `REINVENT 4` choca con `torch==2.13.0` y `pandas>=3,<4` | `Contrib/SA_Score` **está presente** en el Python embebido y ya se importa; `requirements-embed.lock.txt` fija precisamente `torch==2.13.0` y `pandas==3.0.2` (el descarte de REINVENT 4 se mantiene por el resto de motivos) | `backend/services/chemistry/analog_generator.py:90`, `backend/requirements-embed.lock.txt` |
+
+### 17.2. Encuadre estratégico: por qué NO hacer un sprint de 5 integraciones ahora
+
+Según [`../AGENTS.md`](../AGENTS.md) («Estado y honestidad») y [`50_ROADMAP.md`](50_ROADMAP.md)
+§4 (H3), el principal riesgo del proyecto hoy **no es la falta de librerías abiertas
+embebidas**, sino:
+
+1. **Validación externa**: cerrar `FEP-06-HUM` y conseguir un primer usuario externo con
+   nombre que verifique que el paquete reduce iteraciones o rechazos tardíos.
+2. **Deuda legal y de entrega ya abierta**: `rpc-websockets` LGPL-3.0-only en el bundle JS
+   (hallazgo A7), adjuntar los `.tar.gz` de la oferta de fuente de Open Babel al release
+   (hallazgo A8) y estabilizar la entrega 1.0.4 (Windows + Linux).
+
+En consecuencia, este documento debe usarse como **mapa de consulta y filtro de licencias**,
+no como lista de compras inmediata. Las cuatro propuestas siguientes acotan qué sí merece
+esfuerzo, en qué orden y con qué criterio de parada.
+
+### 17.3. Las cuatro propuestas para evaluación externa
+
+#### Propuesta 1 — Corto plazo (alto impacto, bajo riesgo): `PROPKA 3` como auditor de protonación del sitio + `PDB2PQR` opcional para receptores propios
+
+- **Qué se propone**: integrar primero **PROPKA 3** (Python puro, `LGPL-2.1`, apoyado en el
+  `gemmi` ya embebido) en **modo sólo diagnóstico** dentro de la pestaña Preparación para
+  detectar residuos titulables del sitio activo (`HIS`, `ASP`, `GLU`, `CYS`, `LYS`) con
+  pKa desplazado cerca del pH de trabajo. En una segunda fase, exponer **PDB2PQR**
+  (`BSD-3-Clause`, Python puro) como opción explícita en la subida de receptores propios para
+  generar PQR/PDB protonado dentro de la app, cerrando el circuito con `lector_pqr.py`.
+- **Qué hueco medido cierra**: ataca directamente el fallo medido en **`FEP-09`** (0 de 5
+  defectos de protonación del sitio detectados por Preparación) y la regla #3 de
+  [`../AGENTS.md`](../AGENTS.md) («protonación resuelta o declarada como incertidumbre»).
+- **Garantía de invariancia y límites honestos**: en modo diagnóstico no altera la receta 7,
+  ni los hashes del catálogo, ni las 8 corridas doradas (`check:goldens`), ni el sello de
+  `8T69`. Debe declarar explícitamente los límites de PROPKA frente a metales catalíticos,
+  cofactores no estándar y ligandos covalentes (pide revisión, nunca «certifica» protonación).
+- **Obligación legal y criterio de aceptación**: registrar PROPKA 3 en
+  `SOURCE_CODE_AND_RELINKING.md`, SBOM y `check_copyleft_en_runtime.py` (mismo carril
+  `LGPL-2.1` que ya usa Meeko). **Criterio de aceptación**: repetir la parte de protonación de
+  `FEP-09` (≥ 4/5 detectados sin disparar falsas alarmas sobre controles sanos) y mantener
+  100 % de invariancia en `scripts/invariancia_catalogo_receptores.py`.
+
+#### Propuesta 2 — Experimento barato aislado (sin tocar el runtime): árbitro de tautómeros en agua a tres brazos
+
+- **Qué se propone**: antes de añadir `warp-lang` (~150 MB) o pesos cuya licencia aparte del
+  MIT sigue sin confirmar, ejecutar un experimento prerregistrado **fuera del lockfile**
+  comparando tres brazos:
+  1. **Brazo A (línea base ya embebida, 0 MB extra, 0 dudas nuevas de licencia):**
+     **GFN2-xTB + ALPB(water)** usando el binario `tools/xtb/` (xTB 6.7.1) que ya viaja en el
+     instalador.
+  2. **Brazo B (control de fase gas):** `Auto3D + AIMNet2` tal cual (energía en vacío), para
+     medir explícitamente el sesgo por ausencia de solvatación.
+  3. **Brazo C (híbrido MLIP + solvatación):** `AIMNet2` o **`Egret-1`** (MIT explícito en
+     pesos, sin `warp-lang`) en fase gas más corrección de solvatación implícita con `xTB-ALPB`.
+- **Conjuntos de medida (dos etapas obligatorias)**:
+  - *Etapa 1 (veracidad en agua):* evaluar en un conjunto con equilibrios tautoméricos
+    experimentales en agua (p. ej. **Tautobase** / pares con ΔG_agua medido)
+    para calibrar el ancho real de ventana y la **tasa de falsos descartes** (cuántas veces el
+    tautómero acuoso experimental queda fuera de la ventana).
+  - *Etapa 2 (resolución en el problema objetivo):* aplicar la ventana calibrada a los **142
+    ligandos multiestado de `FEP-01`** para medir cuánto sube realmente la fracción resuelta
+    desde el 19 % actual y cuál es el tiempo mediano en CPU (4 núcleos, sin GPU).
+- **Criterio de parada**: si ningún brazo logra bajar los falsos descartes en agua a un umbral
+  aceptable (p. ej. ≤ 5 %) aumentando a la vez de forma material la fracción resuelta en
+  `FEP-01` con coste asumible en CPU, se sella `NO_GO` y se mantiene la declaración honesta
+  `MULTIESTADO_REQUERIDO` sin inflar el instalador.
+
+#### Propuesta 3 — Medio plazo (condicionada a demanda real de usuarios FEP / series congenéricas): red de perturbación (`lomap2` + `kartograf` + `mmpdb`) y `chembl_structure_pipeline` declarativo
+
+- **Qué se propone**: en cuanto `FEP-06-HUM` o un usuario externo valide demanda real sobre
+  series congenéricas (paso 3 de H2 en [`50_ROADMAP.md`](50_ROADMAP.md)), priorizar dos
+  piezas muy pequeñas, permisivas y compatibles con Python 3.11 en Windows y Linux:
+  1. **Auditoría de serie congenérica y correspondencias atómicas (`lomap2` MIT, `kartograf`
+     MIT fijando `gufe==1.13.1.post1`, `mmpdb` BSD-3)**: responde directamente a la regla #2
+     de [`../AGENTS.md`](../AGENTS.md) («la unidad de valor es el sistema transferible:
+     receptor, serie de ligandos, estados químicos, poses, **correspondencias atómicas**…») y
+     permite exportar diagnósticos de conectividad/mapeo que un equipo de FEP+ u OpenFE puede
+     consumir antes de gastar GPU.
+  2. **`chembl_structure_pipeline` (MIT, 20 KB) en modo estrictamente declarativo/auditable**:
+     no como mutación silenciosa obligatoria de SMILES —que rompería `check:goldens`, `8T69` o
+     contraiones/cargas elegidos a propósito—, sino como comprobador versionado en el
+     preflight/validador que reporta discrepancias y registra explícitamente cada normalización
+     si el usuario opta por aplicarla.
+- **Condición de activación**: evidencia de uso o solicitud explícita en `FEP-06-HUM` / H3;
+  no construir antes de tener ese tirón externo.
+
+#### Propuesta 4 — Qué dejar explícitamente fuera por ahora (y qué condición reabriría cada uno)
+
+| Candidato | Motivo para dejarlo fuera hoy | Condición de reapertura |
+|---|---|---|
+| **`LigNetwork` (ProLIF)** | Ya existe mapa 2D con contrato SHA-256 e invariancia atómica (`contact_map.py` + `ContactMapPanel.tsx`); incrustar `vis-network` choca con `check:csp`, i18n y trazabilidad | Sólo si se demuestra una necesidad interactiva que no se resuelva extendiendo el SVG propio de `contact_map.py` |
+| **`CReM`** | `analog_generator.py` no tiene callers activos y generar análogos desvía del posicionamiento confianza/readiness/transferencia (H2/H3); además exige construir base de fragmentos propia por licencia | Decisión explícita de producto de abrir flujo de diseño de análogos tras validar H3 |
+| **`Ringtail`** | `backend/services/cohort/` ya cubre cohortes/series auditables; no existe todavía un caso de cribado masivo (10k–100k ligandos) que requiera SQLite de vistas de docking | Demanda verificada de cribado masivo en escritorio que desborde `services/cohort/` |
+| **`Indigo` (como reemplazo de Open Babel)** | No sustituye el único uso real de `obabel` en producción (`PDBQT → SDF`) | Reevaluar sólo si surge necesidad real de escribir Mol2/mmCIF de molécula pequeña o como proyecto separado de endurecer Meeko para retirar `tools/openbabel/` |
+| **`Vinardo` en la UI** | Exponer un segundo score sin calibración introduce ambigüedad («cuándo confiar en Vina vs Vinardo») en contra del contrato del producto | Sólo tras un experimento prerregistrado (p. ej. sobre 8T69/8HFI) que demuestre ganancia o utilidad clara como señal de concordancia |
+
+### 17.4. Preguntas concretas para el evaluador externo
+
+Si estás revisando este documento desde fuera del proyecto, las cuatro preguntas donde más
+valor aporta tu criterio son:
+
+1. **Priorización H2/H3:** dado que MolDesign se posiciona como capa de *readiness* y
+   transferencia pre-FEP (sin ejecutar FEP) y aún busca su primer usuario externo validado,
+   ¿coincides en poner **PROPKA 3 / PDB2PQR** por delante de un motor energético de tautómeros,
+   o para un equipo real de FEP+/OpenFE el cuello de botella más doloroso hoy sigue siendo
+   tautómeros (`FEP-01`) o correspondencias atómicas (`lomap2`/`kartograf`)?
+2. **Física de tautómeros en CPU sin GPU:** en la Propuesta 2, ¿consideras viable calibrar un
+   filtro de abstención/descarte de tautómeros en agua con **GFN2-xTB + ALPB** o con
+   **MLIP (gas) + ΔG_solv (xTB-ALPB)**, o la incertidumbre de solvatación
+   implícita hace preferible mantener `MULTIESTADO_REQUERIDO` y delegar la resolución a DFT-SMD
+   / Epik fuera de MolDesign?
+3. **Límites de PROPKA 3 en sitios activos reales:** como *auditor* (no modificador automático)
+   en Preparación, ¿qué reglas mínimas de abstención exigirías a PROPKA 3 alrededor de metales,
+   cofactores o ligandos presentes en el sitio para no generar falsas alarmas ni falsa
+   confianza?
+4. **Frontera legal y de empaquetado:** en un instalador offline Windows + Linux bajo
+   PolyForm Noncommercial + licencia comercial separada, ¿ves algún riesgo adicional en añadir
+   **PROPKA 3 (`LGPL-2.1`)** al carril de relinking actual, o alguna alternativa permisiva
+   (`MIT`/`BSD`/`Apache-2.0`) madura que hayamos pasado por alto?
