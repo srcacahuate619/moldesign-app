@@ -14,18 +14,32 @@ del build de escritorio.
 - Rust estable con rustfmt y clippy.
 - Espacio suficiente para el runtime, los recursos curados y el staging.
 
-Un clon limpio no contiene el runtime ni los pesos grandes. Comprobarlo sin
-escribir nada:
+Un clon limpio no contiene el runtime embebido, los binarios nativos ni los
+pesos de dictado offline (`tools/tinyasr/`, ~33 MB). Comprobarlo sin escribir
+nada (funciona igual en Windows y Linux):
 
     python scripts/bootstrap_dev_tree.py --check
 
-El runtime base de desarrollo está publicado y fijado por revisión y SHA-256. Tras revisar sus licencias, se aprovisiona con:
+Aprovisionamiento según plataforma:
 
-    python scripts/bootstrap_dev_tree.py --fetch
+- **Windows:** el runtime base está publicado y fijado por revisión y SHA-256.
+  Tras revisar sus licencias, se aprovisiona (con `--con-tinyasr` materializa
+  también `tools/tinyasr/tinyasr.dll` y sus dos pesos verificados por SHA-256):
 
-La aplicación instalada no ejecuta ese script: el runtime de producción viaja
-dentro del instalador. Los pesos de Qwen y ESMFold son módulos opcionales y se
-descargan desde la interfaz bajo demanda, siempre con SHA-256.
+      python scripts/bootstrap_dev_tree.py --fetch --con-tinyasr
+      # O sólo TinyASR por separado (Windows o Linux):
+      python scripts/stage_tinyasr.py --write
+      python scripts/stage_tinyasr.py --check
+
+- **Linux:** `bash scripts/install_linux.sh --prepare-only` (o
+  `bash scripts/install_linux.sh` para compilar e instalar el `.deb`) aprovisiona
+  Python 3.11, Vina, xTB, `llama.cpp`, Open Babel y TinyASR en una sola pasada.
+
+La aplicación instalada no ejecuta esos scripts: el runtime de producción y
+`tools/tinyasr/` (cuando está materializado en el árbol de build) viajan dentro
+del instalador (NSIS, MSIX y `.deb`). Los pesos grandes de Qwen, ESMFold y
+Blender son módulos opcionales y se descargan desde la interfaz bajo demanda,
+siempre con SHA-256.
 
 ## Verificación antes de build
 
@@ -57,8 +71,10 @@ goldens, staging del runtime, frontera Open Babel, runtime embebido, dossier,
 export estático y ausencia de URLs remotas. No edites temporalmente esa cadena
 para obtener un instalador.
 
-En Linux tauri.linux.conf.json cambia el destino a un paquete .deb con la
-misma cadena de puertas.
+En Linux `tauri.linux.conf.json` cambia el destino a un paquete `.deb` con la
+misma cadena de puertas. En Windows, el paquete MSIX de Microsoft Store se arma
+en una ruta separada sobre el mismo staging con `python scripts/build_msix.py --todo`
+(`msix/msix-config.json`), sin tocar la ruta NSIS.
 
 La salida se sella con SHA-256 y release-manifest.json. El instalador actual
 no tiene firma Authenticode; el hash y el manifiesto son la única prueba de

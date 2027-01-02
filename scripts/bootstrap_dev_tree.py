@@ -59,6 +59,7 @@ que había terminado».
     python scripts/bootstrap_dev_tree.py --check
     python scripts/bootstrap_dev_tree.py --check --hashes    # lento y exhaustivo
     python scripts/bootstrap_dev_tree.py --fetch
+    python scripts/bootstrap_dev_tree.py --fetch --con-tinyasr
     python scripts/bootstrap_dev_tree.py --fetch --desde ARCHIVO.zip --sha256 HEX
 
 Nada de esto necesita el intérprete embebido: corre con el Python del sistema,
@@ -83,6 +84,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stage_tinyasr  # noqa: E402
 from build_base_archive import (  # noqa: E402
     COMPONENTES,
     PESOS_PROPIOS,
@@ -315,6 +317,8 @@ def _version_del_interprete(raiz: Path) -> str | None:
     Open Babel aplica a `obabel` (doc 79), por la misma razón.
     """
     exe = raiz / "python-embed" / "python.exe"
+    if not exe.is_file():
+        exe = raiz / "python-embed" / "python"
     if not exe.is_file():
         exe = raiz / "python-embed" / "bin" / "python3"
     if not exe.is_file():
@@ -647,10 +651,43 @@ def verificar_open_babel(raiz: Path) -> tuple[bool, str]:
     return True, f"{relativa} coincide con su manifiesto ({real[:16]}…)"
 
 
+def verificar_tinyasr(raiz: Path, *, plataforma: str | None = None) -> tuple[bool, str]:
+    """Comprueba `tools/tinyasr/` (dictado offline de MolChat) contra sus hashes fijados.
+
+    No forma parte del zip `runtime-base-v1.1.2.zip` (ni bloquea el build si falta:
+    MolChat degrada honestamente a `stt='none'`), pero sí viaja dentro de los
+    instaladores (MSIX/NSIS en Windows, `.deb` en Linux) cuando está materializado.
+    """
+    carpeta = raiz / "tools" / "tinyasr"
+    lib = stage_tinyasr.nombre_biblioteca(plataforma)
+    problemas = stage_tinyasr.verificar(carpeta, plataforma=plataforma)
+    if not problemas:
+        return (
+            True,
+            f"{lib} y {len(stage_tinyasr.PESOS_FIJADOS)} pesos fijados verificados por SHA-256",
+        )
+    resumen = "; ".join(problemas[:3])
+    if len(problemas) > 3:
+        resumen += f" (+{len(problemas) - 3} más)"
+    return (
+        False,
+        f"ausente o incompleto ({resumen}). Opcional en desarrollo: sin él MolChat "
+        "funciona sin dictado offline. Para materializarlo: "
+        "python scripts/stage_tinyasr.py --write",
+    )
+
+
+def _comando_aprovisionamiento(plataforma: str | None = None) -> str:
+    destino = plataforma or sys.platform
+    if destino.startswith("linux"):
+        return "bash scripts/install_linux.sh --prepare-only   (o `bash scripts/install_linux.sh` para construir e instalar el .deb con TinyASR incluido)"
+    return "python scripts/bootstrap_dev_tree.py --fetch   (añade `--con-tinyasr` o ejecuta `python scripts/stage_tinyasr.py --write` para habilitar el dictado offline)"
+
+
 # ── Informe ──────────────────────────────────────────────────────────────
 
 
-def imprimir(estado: Estado, raiz: Path) -> int:
+def imprimir(estado: Estado, raiz: Path, *, plataforma: str | None = None) -> int:
     print(f"Árbol: {raiz}")
     print(f"Estado del runtime: {estado.codigo}")
     print(f"  {estado.detalle}\n")
@@ -670,6 +707,9 @@ def imprimir(estado: Estado, raiz: Path) -> int:
 
     ok_ob, detalle_ob = verificar_open_babel(raiz)
     print(f"Open Babel: {'OK' if ok_ob else 'NO'} — {detalle_ob}")
+
+    ok_asr, detalle_asr = verificar_tinyasr(raiz, plataforma=plataforma)
+    print(f"TinyASR (dictado offline): {'OK' if ok_asr else 'AUSENTE'} — {detalle_asr}")
 
     # Hasta el 2026-09-23 este aviso decía que los pesos propios «no vienen» y
     # que su origen estaba «SIN PUBLICAR». Los que usa el producto (clasificador
@@ -700,8 +740,8 @@ def imprimir(estado: Estado, raiz: Path) -> int:
               f"{NOMBRE_RECIBO_FUENTE}`).")
         return 0
     if estado.codigo != COMPLETO:
-        if RUNTIME_BASE.publicado:
-            print("\nPara aprovisionar:  python scripts/bootstrap_dev_tree.py --fetch")
+        if (plataforma or sys.platform).startswith("linux") or RUNTIME_BASE.publicado:
+            print(f"\nPara aprovisionar:  {_comando_aprovisionamiento(plataforma)}")
         else:
             print(
                 f"\n`{RUNTIME_BASE.filename}` NO está publicado todavía: no hay "
@@ -718,8 +758,17 @@ def imprimir(estado: Estado, raiz: Path) -> int:
 # ── Órdenes ──────────────────────────────────────────────────────────────
 
 
+def _asegurar_tinyasr(raiz: Path) -> None:
+    destino = raiz / "tools" / "tinyasr"
+    if not stage_tinyasr.verificar(destino):
+        print(f"\nTinyASR ya está verificado en {destino}. No se recompila.")
+        return
+    print("\nMaterializando TinyASR (dictado offline) desde el commit fijado…")
+    stage_tinyasr.escribir(destino=destino)
+
+
 def aprovisionar(raiz: Path, desde: Path | None, sha_declarado: str | None,
-                 forzar: bool) -> int:
+                 forzar: bool, *, con_tinyasr: bool = False) -> int:
     estado = medir(raiz)
     if estado.codigo == COMPLETO and not forzar:
         recibo = estado.recibo or {}
@@ -729,6 +778,8 @@ def aprovisionar(raiz: Path, desde: Path | None, sha_declarado: str | None,
             "Repetir esto es idempotente por diseño: si quieres rehacerlo, "
             "--force."
         )
+        if con_tinyasr:
+            _asegurar_tinyasr(raiz)
         return imprimir(medir(raiz), raiz)
     if estado.codigo in (AJENO, INCOMPLETO, CORRUPTO, DESDE_FUENTE) and not forzar:
         print(f"Estado {estado.codigo}: {estado.detalle}", file=sys.stderr)
@@ -765,6 +816,16 @@ def aprovisionar(raiz: Path, desde: Path | None, sha_declarado: str | None,
         manifiesto = extraer(raiz, archivo, forzar)
         escribir_recibo(raiz, manifiesto, real)
     else:
+        if sys.platform.startswith("linux"):
+            print(
+                f"`{RUNTIME_BASE.filename}` empaqueta binarios de Windows "
+                "(`python.exe`, `vina.exe`, `obabel.exe`) y no se usa en Linux.\n"
+                "En Linux aprovisiona el árbol desde orígenes oficiales con:\n"
+                "  bash scripts/install_linux.sh --prepare-only\n"
+                "(o `bash scripts/install_linux.sh` para construir e instalar el .deb con TinyASR incluido).",
+                file=sys.stderr,
+            )
+            return 1
         if not RUNTIME_BASE.publicado:
             print(
                 f"`{RUNTIME_BASE.filename}` no está publicado: "
@@ -785,6 +846,9 @@ def aprovisionar(raiz: Path, desde: Path | None, sha_declarado: str | None,
             manifiesto = extraer(raiz, archivo, forzar)
             escribir_recibo(raiz, manifiesto, RUNTIME_BASE.sha256)
 
+    if con_tinyasr:
+        _asegurar_tinyasr(raiz)
+
     print("\nSe vuelve a medir el árbol, en vez de dar el archivo por bueno:\n")
     return imprimir(medir(raiz), raiz)
 
@@ -800,6 +864,8 @@ def main() -> int:
                         help="SHA-256 esperado del archivo local")
     parser.add_argument("--hashes", action="store_true",
                         help="con --check: verifica cada archivo por SHA-256 (lento)")
+    parser.add_argument("--con-tinyasr", action="store_true",
+                        help="con --fetch: materializa también tools/tinyasr/ (dictado offline)")
     parser.add_argument("--force", action="store_true",
                         help="reemplaza lo que ya haya, apartándolo antes")
     parser.add_argument("--raiz", type=Path, default=RAIZ)
@@ -810,8 +876,13 @@ def main() -> int:
         if args.desde is not None:
             print("`--desde` sólo tiene sentido con --fetch.", file=sys.stderr)
             return 2
+        if args.con_tinyasr:
+            print("`--con-tinyasr` sólo tiene sentido con --fetch.", file=sys.stderr)
+            return 2
         return imprimir(medir(raiz, con_hashes=args.hashes), raiz)
-    return aprovisionar(raiz, args.desde, args.sha256, args.force)
+    return aprovisionar(
+        raiz, args.desde, args.sha256, args.force, con_tinyasr=args.con_tinyasr
+    )
 
 
 if __name__ == "__main__":

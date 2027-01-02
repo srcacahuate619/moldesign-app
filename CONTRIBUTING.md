@@ -6,22 +6,20 @@ instalador— y que pueda **contribuir** sin romper lo que el proyecto promete.
 Lo que MolDesign es y lo que no es está en [`AGENTS.md`](AGENTS.md); las reglas
 que vienen de fallos reales, en su sección «Restricciones que no debes romper».
 
-> *English summary.* Windows 10/11 x64. Python 3.11 and Node 24.20 (`.nvmrc`).
+> *English summary.* Windows 10/11 x64 and Linux x86_64 (Ubuntu 24.04). Python 3.11 and Node 24.20 (`.nvmrc`).
 > Install `backend/requirements-embed.lock.txt` + `backend/requirements-test.txt`,
-> run §2 (the same commands as CI, including the frontend audit, browser, build
+> run §2 (the same commands as CI on both `ubuntu-latest` and `windows-latest`, including the frontend audit, browser, build,
 > and language-export checks). `python scripts/validar_sellos.py --check` verifies
-> every sealed experiment from a clean clone. Full installer build: §3.
+> every sealed experiment from a clean clone. Full runtime staging (including optional offline voice TinyASR) and installer builds: §3.
 > Contributions need the CLA (§6).
 
 ## 1. Plataforma
 
 | Qué | Dónde se ha comprobado |
 |---|---|
-| Pruebas de backend, rescoring y scripts; puertas de CI; sellos | Windows 11 x64, Python 3.11 (CI: `windows-latest`) |
-| Frontend (`npm ci`, `typecheck`, `test:run`) | Windows 11 x64, Node 24.20.0, npm 11.19.0 |
-| Instalador (`npm run tauri:build`) | Windows 11 x64 con Rust estable y MSVC Build Tools |
-| Linux | Ubuntu 24.04 en contenedores Debian 12, con Python 3.11 y Node 24 (2026-10-31): pruebas de backend, rescoring y scripts, puertas de CI, sellos, humo de escritorio y frontend con Chromium. Sin Vina ni los demás binarios, que no viajan en el clon. La CI sólo corre en Windows, así que esto se mide a mano. |
-| Instalador de Linux (`.deb`) | Rama `linux`, Ubuntu 24.04 x86_64 (2026-12-22): las dieciséis puertas, instalación con `apt` y arranque desde el menú, con `bash scripts/install_linux.sh`. El motor de Molcy se lanza con PowerShell y su render no se ha probado en Linux. Ver [docs/103_PORT_LINUX.md](docs/103_PORT_LINUX.md). |
+| Pruebas de backend, rescoring, Rust y frontend; puertas de CI; sellos | **Windows 11 x64** (`windows-latest`) y **Linux x86_64** (`ubuntu-latest`) en `.github/workflows/ci.yml` — Python 3.11, Node 24.20.0, Rust estable |
+| Instalador Windows (NSIS y MSIX para Microsoft Store) | Windows 11 x64 con Rust estable y MSVC Build Tools (`npm run tauri:build` / `scripts/build_msix.py`) |
+| Instalador Linux (`.deb`) | Ubuntu 24.04 x86_64: las dieciséis puertas, instalación con `apt` y arranque desde el menú, con `bash scripts/install_linux.sh` (incluye TinyASR). Ver [docs/103_PORT_LINUX.md](docs/103_PORT_LINUX.md). |
 | macOS | **No comprobado.** |
 
 Git para Windows con su configuración por defecto (`core.autocrlf=true`) es
@@ -81,29 +79,60 @@ Frontend y Rust (jobs `frontend` y `tauri`):
 
 Las pruebas que necesitan binarios del runtime (Vina, Open Babel, xTB) o
 checkpoints no distribuidos **se omiten diciéndolo**, con el motivo en la salida
-de `pytest -ra`; no pasan en falso. Para ejecutarlas, aprovisiona el runtime (§3).
+de `pytest -ra`; no pasan en falso. En el contrato E2E de MolChat
+(`backend/tests/test_protocolo_molchat_e2e.py`), un clon limpio sin `tools/tinyasr/`
+verifica la puerta opt-in (`403`), el normalizador offline y la degradación honesta
+(`stt='none'`, `501`); con `tools/tinyasr/` materializado verifica además el
+streaming local real. Para ejecutar las pruebas con binarios, aprovisiona el runtime (§3).
 
 ## 3. Aprovisionar el runtime y construir el instalador
 
 Desde la raíz del repositorio (el bloque anterior vuelve a ella).
 
-`git clone` no trae el intérprete embebido, los motores nativos ni la base
-sembrada: son unos 2,2 GB que se descargan de un archivo fijado por revisión y
-SHA-256. Primero, qué falta (no escribe nada y no necesita red):
+### Qué viaja en Git y qué se aprovisiona aparte
+
+| Capa | Qué contiene | Dónde vive |
+|---|---|---|
+| **En el clon (`git clone`)** | Todo el código (backend, frontend, Tauri, MolChat y su UI, motor de Molcy), 381 receptores curados, pesos propios ligeros (`rescoring/artifacts/`, [`LICENSE-MODELS`](LICENSE-MODELS)) y experimentos sellados públicos | Versionado en Git |
+| **Aprovisionamiento local / build** | `python-embed/`, Vina, Open Babel (binario GPL), xTB, `llama.cpp`, **TinyASR** (`tools/tinyasr/`, ~33 MB, biblioteca nativa + pesos fijados) y `data/molgraph_seed.db` | Fuera de Git (`.gitignore`); se materializa con verificación SHA-256 y **viaja dentro del instalador** (MSIX, NSIS, `.deb`) |
+| **Descarga bajo demanda en la app** | Pesos de ESMFold (8,4 GB), modelos GGUF locales de MolChat y Blender + Molecular Nodes para Molcy | Descargados por el usuario desde la UI, verificados por SHA-256 |
+
+Primero, en Windows o Linux, comprueba qué falta (no escribe nada y no necesita red):
 
     python scripts/bootstrap_dev_tree.py --check
 
-Después, aprovisionar (verifica el archivo antes de extraer y nunca escribe
-sobre ficheros versionados):
+### En Windows
 
-    python scripts/bootstrap_dev_tree.py --fetch
+Aprovisiona el runtime base (fijado por revisión inmutable y SHA-256; nunca escribe sobre ficheros versionados) y, si
+quieres incluir también el dictado offline de MolChat (`tools/tinyasr/`), pasa `--con-tinyasr` o ejecuta el script de
+TinyASR aparte:
 
-El archivo se puede reconstruir desde el repositorio y comparar con el publicado:
-`python scripts/build_base_archive.py --check`. Con el árbol aprovisionado:
+    python scripts/bootstrap_dev_tree.py --fetch --con-tinyasr
+    # Equivalente en dos pasos:
+    # python scripts/bootstrap_dev_tree.py --fetch
+    # python scripts/stage_tinyasr.py --write
+
+`scripts/stage_tinyasr.py --write` compila `tinyasr.dll` con Rust desde el commit fijado de `dkaraush/tinyasr`
+(Apache-2.0) y extrae exactamente los dos pesos fijados por SHA-256 (`en-es-it-pt.tzf.gz` y `silero_vad.onnx.gz`).
+El archivo base se puede reconstruir desde el repositorio y comparar con el publicado:
+`python scripts/build_base_archive.py --check`.
+
+Con el árbol aprovisionado:
 
     cd frontend
     npm ci
     npm run tauri:build
+
+Para empaquetar el MSIX de Microsoft Store a partir de ese mismo staging (incluyendo `tools/tinyasr/`), usa
+`python scripts/build_msix.py --todo` (ver `msix/msix-config.json`).
+
+### En Linux (Ubuntu 24.04 x86_64)
+
+Un solo comando aprovisiona Python 3.11, Vina, xTB, `llama.cpp`, Open Babel y **TinyASR** (`libtinyasr.so` + pesos
+fijados por SHA-256), construye el `.deb` pasando las dieciséis puertas y lo instala:
+
+    bash scripts/install_linux.sh                  # aprovisiona, construye e instala .deb
+    bash scripts/install_linux.sh --prepare-only   # sólo aprovisiona el árbol para desarrollo
 
 `tauri:build` encadena las puertas de `beforeBuildCommand`
 (`frontend/src-tauri/tauri.conf.json`); están descritas en `AGENTS.md`, sección

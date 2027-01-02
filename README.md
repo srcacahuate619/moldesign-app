@@ -70,14 +70,14 @@ Todo corre en local y se organiza por **casos**, cada uno en su carpeta y con su
   del catálogo, sin calibrar.
 - **Molcy** (beta). Fotos y vídeo de una corrida con Blender y Molecular Nodes, que se descargan a petición. El
   vídeo requiere GPU.
-- **MolChat.** Asistente local opcional (llama.cpp). Es un programa GPL aparte y su modelo se descarga desde
-  Opciones ▸ Modelos.
+- **MolChat.** Asistente científico opcional (modelo local `llama.cpp` descargable desde Opciones ▸ Modelos, o vía API con clave propia) con **dictado de voz offline** opcional (TinyASR, cerrado por omisión hasta que el usuario autoriza el micrófono). Es un programa GPL aparte.
 - **Péptidos.** ESMFold pliega el péptido y Vina lo acopla. Los pesos (8,4 GB) se descargan a petición.
 - **Interfaz** en castellano e inglés.
 
 El instalador lleva Python científico, FastAPI, Vina, xTB, Open Babel (como programa GPL independiente),
-rescoring, el selector de pose, las estructuras curadas, el motor de Molcy y el servidor de MolChat. Los pesos
-grandes y Blender sólo se descargan cuando se piden. Una vez descargados, la aplicación funciona sin red.
+rescoring, el selector de pose, las estructuras curadas, el motor de Molcy, el servidor de MolChat y el
+transcriptor offline TinyASR (~33 MB). Los pesos grandes (ESMFold, modelos GGUF locales) y Blender sólo se
+descargan cuando se piden. Una vez descargados, la aplicación funciona sin red.
 
 ## Estado publicable de cada pipeline
 
@@ -122,32 +122,43 @@ no es lo mismo que funcionar. Ver
 y `backend/services/pipeline/protocols/m5/ejecucion.py`, que lo dice en su
 propia cabecera.
 
+## Dos vías para obtener MolDesign
+
+Según tu perfil, no necesitas pasar por el mismo proceso:
+
+| Perfil | Qué necesitas | Cómo entrar |
+|---|---|---|
+| **Usuario final** (investigar y usar la app) | Instalador autocontenido con Python, Vina, xTB, Open Babel, Molcy, MolChat y TinyASR (~33 MB) ya empaquetados | **Windows:** [Microsoft Store](https://apps.microsoft.com/detail/9N96SW3GBK8V) (MSIX firmado).<br>**Linux x86_64:** `bash scripts/install_linux.sh` (genera e instala el `.deb`). |
+| **Evaluador, auditor o desarrollador** (fork / clon limpio) | Ejecutar pruebas/CI, auditar experimentos sellados o compilar tu propio instalador Windows/Linux | Sigue [Desarrollo](#desarrollo) y [CONTRIBUTING.md](CONTRIBUTING.md) §2-§4. |
+
 ## Instalar en Windows
 
-El canal público de instalación es [Microsoft Store](https://apps.microsoft.com/detail/9N96SW3GBK8V), para Windows 10/11 x64. La Store gestiona la instalación y las actualizaciones de su paquete firmado. La versión del código en desarrollo puede adelantarse a la publicada en la Store.
+El canal público de instalación es [Microsoft Store](https://apps.microsoft.com/detail/9N96SW3GBK8V), para Windows 10/11 x64. La Store gestiona la instalación y las actualizaciones de su paquete MSIX firmado (que incluye el runtime completo y el dictado offline TinyASR). La versión del código en desarrollo puede adelantarse a la publicada en la Store.
 
-Para construir un instalador propio, sigue [BUILD_GUIDE.md](BUILD_GUIDE.md) y [CONTRIBUTING.md](CONTRIBUTING.md). WebView2 es necesario; su instalación puede requerir conexión. Los builds NSIS propios no tienen firma Authenticode: conserva el SHA-256 y el manifiesto de tu build para verificar esos mismos bytes. No hay instaladores públicos en GitHub Releases en este corte del repositorio.
+Para construir un instalador propio (NSIS o MSIX), sigue [BUILD_GUIDE.md](BUILD_GUIDE.md) y [CONTRIBUTING.md](CONTRIBUTING.md). WebView2 es necesario; su instalación puede requerir conexión. Los builds NSIS propios no tienen firma Authenticode: conserva el SHA-256 y el manifiesto de tu build para verificar esos mismos bytes. No hay instaladores públicos en GitHub Releases en este corte del repositorio.
 
 [El documento 55](docs/55_MVP_DESKTOP_RELEASE.md) conserva evidencia histórica de 1.0.0; su tamaño y checksum no describen la instalación actual.
 
 ## Instalar en Linux (desde el código)
 
-La rama `linux` es `main` más el port a Linux. Se construye con las mismas dieciséis puertas que el instalador de
-Windows y queda instalada como cualquier otra aplicación, con su entrada en el menú. Se ha probado en Ubuntu 24.04
-x86_64 (KDE/X11). El script usa `apt`, así que sólo sirve en distribuciones basadas en Debian, y fuera de Ubuntu
-24.04 no se ha comprobado.
+El port a Linux se construye con las mismas dieciséis puertas que el instalador de Windows y queda instalado como
+cualquier otra aplicación, con su entrada en el menú. Se ha probado en Ubuntu 24.04 x86_64 (KDE/X11). El script usa
+`apt`, así que sólo sirve en distribuciones basadas en Debian, y fuera de Ubuntu 24.04 no se ha comprobado.
 
-    git clone -b linux https://github.com/srcacahuate619/moldesign-app.git
+    git clone https://github.com/srcacahuate619/moldesign-app.git
     cd moldesign-app
     bash scripts/install_linux.sh
 
+*(Mientras exista la rama separada `linux`, añade `-b linux` al `git clone`.)*
+
 El script instala lo que falte y pide la contraseña sólo para los paquetes del sistema: Rust, Node 24 y `uv`,
-el runtime de Python (~3 GB), Vina, llama.cpp y xTB, estos tres verificados por SHA-256. Después construye el
-paquete `.deb`, lo sella e instala.
+el runtime de Python (~3 GB), Vina, llama.cpp, xTB (verificados por SHA-256), Open Babel y **TinyASR**
+(`scripts/stage_tinyasr.py --write`, compilado desde el commit fijado con pesos Apache-2.0/MIT verificados por SHA-256).
+Después construye el paquete `.deb`, lo sella e instala.
 Con la máquina libre, el build tarda unos 10 minutos; la primera vez, la descarga del runtime añade más. Hacen falta
 unos 25 GB libres para construir; instalada, la aplicación ocupa 3 GB.
 
-Para actualizar a los cambios nuevos de `main`:
+Para actualizar a cambios nuevos:
 
     bash scripts/install_linux.sh --upgrade
 
@@ -158,34 +169,44 @@ propio, la ausencia de la traza de búsqueda de Vina y lo que está sin probar) 
 ## Desarrollo
 
 > **Auditar o reproducir desde un fork:** [CONTRIBUTING.md](CONTRIBUTING.md) §2-§4 reúne los
-> comandos exactos de la CI, el aprovisionamiento del runtime, el build y la
+> comandos exactos de la CI (Windows y Linux), el aprovisionamiento del runtime, el build y la
 > verificación de los experimentos sellados (193 en el repositorio público al 2026-12-22, con
 > FEP-06-PRE y FEP-06-PRE-2 retenidos hasta cerrar la ronda FEP-06-HUM; `python scripts/validar_sellos.py --check`
 > da la cifra vigente).
 
-### Un clon no basta: hay que aprovisionar el árbol
+### Un clon no basta: qué viaja en Git y cómo se aprovisiona cada plataforma
 
-`git clone` trae el código, los manifiestos, los hashes y las estructuras
-curadas y los pesos propios versionados en `rescoring/artifacts/`. **No trae** el intérprete embebido ni los motores nativos: son 2,2 GB que se distribuyen aparte. Sin ellos no arranca ni
-`tauri dev`, porque el contenedor Rust exige `python-embed/python.exe` también
-en desarrollo (en Linux, `python-embed/python`; allí lo aprovisiona entero
-`scripts/install_linux.sh --prepare-only`, en la rama `linux`).
+`git clone` trae todo el código, los manifiestos, los hashes, las 381 estructuras curadas y los pesos propios
+versionados en `rescoring/artifacts/`. **No trae** binarios compilados por plataforma ni pesos grandes (el intérprete
+embebido, Vina, Open Babel, xTB, llama.cpp ni TinyASR): se mantienen fuera del historial de Git por tamaño,
+portabilidad entre Windows/Linux y trazabilidad por SHA-256. Sin el intérprete embebido (`python-embed/python.exe` en
+Windows, `python-embed/python` en Linux) no arranca `tauri dev`.
 
-Lo primero, siempre, es preguntar qué falta:
+Lo primero, siempre (en Windows o Linux), es preguntar qué falta sin escribir nada ni tocar la red:
 
     python scripts/bootstrap_dev_tree.py --check
 
-Dice pieza por pieza qué falta, si bloquea o sólo degrada, y de dónde sale cada
-una. No escribe nada y no necesita red. Para aprovisionarlo automáticamente:
+Dice pieza por pieza qué falta (incluido Open Babel y el dictado offline TinyASR), si bloquea o sólo degrada, y el
+comando exacto para tu sistema operativo:
 
-    python scripts/bootstrap_dev_tree.py --fetch
+- **En Windows:** aprovisiona el runtime base fijado por revisión y SHA-256 (añade `--con-tinyasr` o ejecuta
+  `python scripts/stage_tinyasr.py --write` aparte para incluir también el dictado offline de ~33 MB):
 
-El runtime base se aprovisiona por separado en desarrollo —fijado por revisión
-inmutable y SHA-256 en el recibo del runtime, y verificado antes de extraer—.
-La aplicación instalada no descarga ese runtime: ya viaja dentro del bundle.
-Open Babel se materializa como programa externo sólo durante el staging de la
-máquina de build; los usuarios finales reciben el binario verificado. Los
-módulos pesados de Qwen y ESMFold sí son descargas opcionales del launcher.
+      python scripts/bootstrap_dev_tree.py --fetch --con-tinyasr
+
+- **En Linux:** aprovisiona el runtime, los motores nativos, Open Babel y TinyASR desde sus orígenes oficiales:
+
+      bash scripts/install_linux.sh --prepare-only
+
+Sin `tools/tinyasr/` el resto de MolDesign y MolChat compila y funciona con normalidad: el servidor de voz declara
+honestamente `stt='none'` (`reason='motor'`) y nunca descarga pesos en secreto ni envía audio a internet. Con
+`tools/tinyasr/` materializado, el dictado offline viaja empaquetado dentro del instalador (MSIX, NSIS y `.deb`).
+
+El runtime base de Windows se aprovisiona por separado en desarrollo —fijado por revisión inmutable y SHA-256 en el
+recibo del runtime, y verificado antes de extraer—. La aplicación instalada no descarga ese runtime: ya viaja dentro
+del bundle. Open Babel se materializa como programa externo sólo durante el staging de la máquina de build; los
+usuarios finales reciben el binario verificado. Los módulos pesados de Qwen, ESMFold y Blender sí son descargas
+opcionales del launcher.
 
 Ese archivo se reconstruye desde este repositorio:
 

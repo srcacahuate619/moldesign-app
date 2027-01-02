@@ -782,3 +782,111 @@ def test_los_pesos_de_esmfold_no_viajan_aunque_esten_descargados(arbol, tmp_path
     with zipfile.ZipFile(salida) as zf:
         nombres = {n for n in zf.namelist() if n.startswith("esmfold/")}
     assert nombres == {"esmfold/models/config.json"}
+
+
+# ── TinyASR (dictado offline) y paridad Windows / Linux en bootstrap ─────
+
+
+@pytest.mark.parametrize("plataforma,lib", [("win32", "tinyasr.dll"), ("linux", "libtinyasr.so")])
+def test_verificar_tinyasr_distingue_ausente_corrupto_y_listo(tmp_path, monkeypatch, plataforma, lib):
+    """El diagnóstico de TinyASR sirve igual en Windows y Linux sin duplicar hashes."""
+    import stage_tinyasr
+
+    pesos = {
+        "en-es-it-pt.tzf.gz": hashlib.sha256(b"modelo-sintetico").hexdigest(),
+        "silero_vad.onnx.gz": hashlib.sha256(b"vad-sintetico").hexdigest(),
+    }
+    monkeypatch.setattr(stage_tinyasr, "PESOS_FIJADOS", pesos)
+
+    # 1. Ausente en un clon limpio: informa claramente cómo materializarlo.
+    ok, detalle = boot.verificar_tinyasr(tmp_path, plataforma=plataforma)
+    assert not ok
+    assert f"falta {lib}" in detalle
+    assert "scripts/stage_tinyasr.py --write" in detalle
+
+    # 2. Materializado y verificado por SHA-256.
+    carpeta = tmp_path / "tools" / "tinyasr"
+    carpeta.mkdir(parents=True)
+    bytes_lib = b"binario-tinyasr"
+    (carpeta / lib).write_bytes(bytes_lib)
+    (carpeta / f"{lib}.sha256").write_text(
+        f"{hashlib.sha256(bytes_lib).hexdigest()}  {lib}\n", encoding="utf-8"
+    )
+    (carpeta / "tinyasr.LICENSE").write_text("Apache-2.0\n", encoding="utf-8")
+    (carpeta / "en-es-it-pt.tzf.gz").write_bytes(b"modelo-sintetico")
+    (carpeta / "silero_vad.onnx.gz").write_bytes(b"vad-sintetico")
+
+    ok, detalle = boot.verificar_tinyasr(tmp_path, plataforma=plataforma)
+    assert ok, detalle
+    assert lib in detalle
+
+    # 3. Corrupción de bytes: falla aunque el archivo exista.
+    (carpeta / lib).write_bytes(b"binario-alterado")
+    ok, detalle = boot.verificar_tinyasr(tmp_path, plataforma=plataforma)
+    assert not ok
+    assert "SHA-256" in detalle
+
+
+def test_imprimir_reporta_tinyasr_sin_bloquear_y_adapta_guia_por_plataforma(
+    arbol, clon, tmp_path, capsys
+):
+    """Sin TinyASR el árbol completo sigue dando rc=0; ausente, la guía respeta el SO."""
+    # Clon limpio: guía distinta en Linux vs Windows.
+    estado_ausente = boot.medir(clon)
+    assert boot.imprimir(estado_ausente, clon, plataforma="linux") == 1
+    out_linux = capsys.readouterr().out
+    assert "TinyASR (dictado offline): AUSENTE" in out_linux
+    assert "bash scripts/install_linux.sh --prepare-only" in out_linux
+
+    assert boot.imprimir(estado_ausente, clon, plataforma="win32") == 1
+    out_win = capsys.readouterr().out
+    assert "TinyASR (dictado offline): AUSENTE" in out_win
+    assert "python scripts/bootstrap_dev_tree.py --fetch" in out_win
+    assert "--con-tinyasr" in out_win
+
+    # Árbol aprovisionado sin TinyASR: sigue siendo utilizable (rc=0) y avisa.
+    salida = tmp_path / "art" / arch.RUNTIME_BASE.filename
+    arch.empaquetar(arbol, salida)
+    assert boot.aprovisionar(clon, salida, arch.sha256(salida), forzar=False) == 0
+    out_ok = capsys.readouterr().out
+    assert "TinyASR (dictado offline): AUSENTE" in out_ok
+    assert "scripts/stage_tinyasr.py --write" in out_ok
+
+
+def test_aprovisionar_con_tinyasr_invoca_staging_y_es_idempotente(arbol, clon, tmp_path, monkeypatch):
+    """`--fetch --con-tinyasr` materializa TinyASR sólo si falta y no recompila si ya verifica."""
+    import stage_tinyasr
+
+    salida = tmp_path / "art" / arch.RUNTIME_BASE.filename
+    arch.empaquetar(arbol, salida)
+    llamadas: list[Path] = []
+    listo = {"ok": False}
+
+    monkeypatch.setattr(
+        stage_tinyasr,
+        "verificar",
+        lambda carpeta=None, **kw: [] if listo["ok"] else ["falta lib"],
+    )
+
+    def escribir_falso(fuente=None, destino=None):
+        llamadas.append(Path(destino))
+        listo["ok"] = True
+
+    monkeypatch.setattr(stage_tinyasr, "escribir", escribir_falso)
+
+    assert boot.aprovisionar(clon, salida, arch.sha256(salida), forzar=False, con_tinyasr=True) == 0
+    assert llamadas == [clon / "tools" / "tinyasr"]
+
+    # Repetir ya con el árbol completo y TinyASR listo no recompila.
+    assert boot.aprovisionar(clon, salida, arch.sha256(salida), forzar=False, con_tinyasr=True) == 0
+    assert len(llamadas) == 1
+
+
+def test_fetch_de_zip_windows_se_rechaza_con_guia_en_linux(clon, monkeypatch, capsys):
+    """Evita descargar `runtime-base-v1.1.2.zip` (binarios Windows) en Linux."""
+    monkeypatch.setattr(boot.sys, "platform", "linux")
+    rc = boot.aprovisionar(clon, desde=None, sha_declarado=None, forzar=False)
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "binarios de Windows" in err
+    assert "scripts/install_linux.sh --prepare-only" in err
