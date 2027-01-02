@@ -8,6 +8,7 @@ number it emits is verified against tool output.
 
 from __future__ import annotations
 
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -98,7 +99,16 @@ class ConversationEngine:
         try:
             answer, evidence, used_llm = await self._route(conv_id, text, intent)
         except ToolError as exc:
-            answer, evidence, used_llm = self._abstain(str(exc))
+            # Opt-in dev/test mode only: without a MolDesign session, let the
+            # active LLM answer instead of abstaining. Never enabled by default.
+            if (os.environ.get("MOLCHAT_LLM_SIN_SESION") == "1"
+                    and "sesión de MolDesign" in str(exc)):
+                try:
+                    answer, evidence, used_llm = await self._conceptual(conv_id, text, intent)
+                except ToolError as exc2:
+                    answer, evidence, used_llm = self._abstain(str(exc2))
+            else:
+                answer, evidence, used_llm = self._abstain(str(exc))
         verified: set[float] = set()
         for item in evidence:
             for value in item.values.values():

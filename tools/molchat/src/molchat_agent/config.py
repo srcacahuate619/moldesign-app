@@ -50,12 +50,17 @@ class MolChatConfig:
     #: por petición desde MolDesign, donde están guardadas por cuenta.
     openai_api_key: str | None = None
     opencode_api_key: str | None = None
+    vercel_ai_gateway_api_key: str | None = None
+    vercel_ai_gateway_model: str = ""
     deepseek_api_key: str | None = None
     nvidia_api_key: str | None = None
     cloud_stt_enabled: bool = False
     cloud_stt_base_url: str = ""
     cloud_stt_api_key: str | None = None
     cloud_stt_model: str = ""
+    tinyasr_dir: Path = field(default_factory=lambda: Path.home() / ".molchat" / "tinyasr")
+    tinyasr_beam: int = 4
+    settings_file: Path = field(default_factory=lambda: Path.home() / ".molchat" / "settings.json")
     consents_file: Path = field(default_factory=_default_consents_file)
     offline: bool = False
     host_secret: str | None = None  # shared HMAC secret with the MolDesign host
@@ -95,12 +100,17 @@ class MolChatConfig:
             "gemini_model": self.gemini_model,
             "openai_api_key": secret(self.openai_api_key),
             "opencode_api_key": secret(self.opencode_api_key),
+            "vercel_ai_gateway_api_key": secret(self.vercel_ai_gateway_api_key),
+            "vercel_ai_gateway_model": self.vercel_ai_gateway_model or "(catalog default)",
             "deepseek_api_key": secret(self.deepseek_api_key),
             "nvidia_api_key": secret(self.nvidia_api_key),
             "cloud_stt_enabled": str(self.cloud_stt_enabled),
             "cloud_stt_base_url": self.cloud_stt_base_url or "(unset)",
             "cloud_stt_api_key": secret(self.cloud_stt_api_key),
             "cloud_stt_model": self.cloud_stt_model or "(unset)",
+            "tinyasr_dir": str(self.tinyasr_dir),
+            "tinyasr_beam": str(self.tinyasr_beam),
+            "settings_file": str(self.settings_file),
             "consents_file": str(self.consents_file),
             "offline": str(self.offline),
             "host_secret": secret(self.host_secret),
@@ -135,6 +145,13 @@ def load_config(env: Mapping[str, str] | None = None) -> MolChatConfig:
     consents = text("MOLCHAT_CONSENTS_FILE")
     memory_file = text("MOLCHAT_MEMORY_FILE")
     exec_store = text("MOLCHAT_EXEC_STORE")
+    tinyasr_dir = text("MOLCHAT_TINYASR_DIR")
+    try:
+        tinyasr_beam = int(text("MOLCHAT_TINYASR_BEAM", "4"))
+    except ValueError as exc:
+        raise ValueError("MOLCHAT_TINYASR_BEAM debe ser un entero") from exc
+    if not 1 <= tinyasr_beam <= 8:
+        raise ValueError("MOLCHAT_TINYASR_BEAM debe estar entre 1 y 8")
     origins = tuple(o for o in
                     (part.strip() for part in text("MOLCHAT_ALLOWED_ORIGINS").split(","))
                     if o)
@@ -168,12 +185,17 @@ def load_config(env: Mapping[str, str] | None = None) -> MolChatConfig:
         gemini_model=text("GEMINI_MODEL", "gemini-2.5-flash"),
         openai_api_key=secret("OPENAI_API_KEY"),
         opencode_api_key=secret("OPENCODE_API_KEY"),
+        vercel_ai_gateway_api_key=secret("VERCEL_AI_GATEWAY_API_KEY"),
+        vercel_ai_gateway_model=text("VERCEL_AI_GATEWAY_MODEL"),
         deepseek_api_key=secret("DEEPSEEK_API_KEY"),
         nvidia_api_key=secret("NVIDIA_API_KEY"),
         cloud_stt_enabled=flag("MOLCHAT_CLOUD_STT"),
         cloud_stt_base_url=text("MOLCHAT_CLOUD_STT_URL"),
         cloud_stt_api_key=secret("MOLCHAT_CLOUD_STT_KEY"),
         cloud_stt_model=text("MOLCHAT_CLOUD_STT_MODEL"),
+        tinyasr_dir=Path(tinyasr_dir) if tinyasr_dir else Path.home() / ".molchat" / "tinyasr",
+        tinyasr_beam=tinyasr_beam,
+        settings_file=Path(text("MOLCHAT_SETTINGS_FILE") or (Path.home() / ".molchat" / "settings.json")),
         consents_file=Path(consents) if consents else _default_consents_file(),
         offline=flag("MOLCHAT_OFFLINE"),
         host_secret=secret("MOLCHAT_HOST_SECRET"),

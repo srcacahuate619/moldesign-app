@@ -84,6 +84,7 @@ export const CARD_TRANSLATION_KEYS: Record<
   },
   ESMFold: { version: "pn_about_card_esmfold_version", description: "pn_about_card_esmfold_description" },
   "llama.cpp": { description: "pn_about_card_llama_description" },
+  TinyASR: { description: "pn_about_card_tinyasr_description" },
   "Qwen2.5-1.5B-Instruct": { description: "pn_about_card_qwen_description" },
   "Anthropic SDK": { description: "pn_about_card_anthropic_description" },
   Tauri: { description: "pn_about_card_tauri_description" },

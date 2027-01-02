@@ -65,6 +65,7 @@ BINARIOS: dict[str, tuple[str, str | None]] = (
         "openbabel": ("tools/openbabel/bin/obabel.exe", None),  # manifiesto propio
         "molcy": ("tools/molcy/scripts/maestro.py", None),  # programa propio del producto; manifiesto propio
         "molchat": ("tools/molchat/src/molchat_agent/__main__.py", None),  # programa propio; manifiesto propio
+        "tinyasr": ("tools/tinyasr/tinyasr.dll", "TinyASR"),
     }
     if ES_WINDOWS
     else {
@@ -74,6 +75,7 @@ BINARIOS: dict[str, tuple[str, str | None]] = (
         "openbabel": ("tools/openbabel/bin/obabel", None),  # manifiesto propio
         "molcy": ("tools/molcy/scripts/maestro.py", None),  # programa propio del producto; manifiesto propio
         "molchat": ("tools/molchat/src/molchat_agent/__main__.py", None),  # programa propio; manifiesto propio
+        "tinyasr": ("tools/tinyasr/libtinyasr.so", "TinyASR"),
     }
 )
 

@@ -142,6 +142,40 @@ def test_el_lanzador_pasa_el_modo_sin_red_al_sidecar(tmp_path, monkeypatch, sin_
     assert entorno.get("MOLCHAT_OFFLINE") == esperado
 
 
+def test_el_lanzador_pasa_tinyasr_empaquetado_si_esta_listo(tmp_path, monkeypatch):
+    tools = tmp_path / "tools"
+    molchat = tools / "molchat"
+    tinyasr = tools / "tinyasr"
+    molchat.mkdir(parents=True)
+    tinyasr.mkdir(parents=True)
+    lib = launcher._nombre_biblioteca_tinyasr()
+    (tinyasr / lib).write_bytes(b"lib")
+    (tinyasr / f"{lib}.sha256").write_text("a" * 64 + f"  {lib}\n", encoding="utf-8")
+    (tinyasr / "en-es-it-pt.tzf.gz").write_bytes(b"\x1f\x8b")
+    (tinyasr / "silero_vad.onnx.gz").write_bytes(b"\x1f\x8b")
+
+    monkeypatch.delenv("MOLCHAT_TINYASR_DIR", raising=False)
+    monkeypatch.setattr(launcher, "localizar", lambda: (molchat, "ok"))
+    monkeypatch.setattr(launcher.sesion, "fijar_secreto_host", lambda secreto: None)
+    entorno = {}
+
+    def popen(argv, **kwargs):
+        entorno.update(kwargs["env"])
+        raise OSError("sólo se mira el entorno")
+
+    monkeypatch.setattr(launcher.subprocess, "Popen", popen)
+    with pytest.raises(launcher.LanzadorError):
+        launcher.Lanzador(python="PY", port=1234).arrancar()
+    assert entorno.get("MOLCHAT_TINYASR_DIR") == str(tinyasr.resolve())
+
+    # Un override explícito del entorno se respeta.
+    entorno.clear()
+    monkeypatch.setenv("MOLCHAT_TINYASR_DIR", str(tmp_path / "propio"))
+    with pytest.raises(launcher.LanzadorError):
+        launcher.Lanzador(python="PY", port=1234).arrancar()
+    assert entorno.get("MOLCHAT_TINYASR_DIR") == str(tmp_path / "propio")
+
+
 def test_singleton_por_proceso():
     primero = launcher.obtener_lanzador()
     assert launcher.obtener_lanzador() is primero
@@ -182,3 +216,29 @@ def test_el_arranque_no_depende_del_entorno_del_interprete():
     codigo = inspect.getsource(lanzador.arrancar)
     assert '"-c", ARRANQUE_CMD' in codigo or "'-c', ARRANQUE_CMD" in codigo
     assert '"-m"' not in codigo
+
+
+def test_drenaje_registra_salida_del_sidecar_y_redacta_tokens_mh1(monkeypatch):
+    import io
+    import types
+
+    registrados = []
+    monkeypatch.setattr(launcher.log, "info", lambda ev, **kw: registrados.append(("info", ev, kw)))
+    monkeypatch.setattr(launcher.log, "warning", lambda ev, **kw: registrados.append(("warning", ev, kw)))
+
+    lanzador = launcher.Lanzador()
+    lanzador._proceso = types.SimpleNamespace(
+        stdout=io.BytesIO(
+            b"MolChat sidecar en http://127.0.0.1:8771\n"
+            b"molchat: turno fallido: token mh1.abc123_=.sig456-=\n"
+        )
+    )
+    lanzador._arrancar_drenaje()
+    assert lanzador._drenaje is not None
+    lanzador._drenaje.join(timeout=3)
+
+    assert len(registrados) == 2
+    assert registrados[0][0] == "info"
+    assert registrados[1][0] == "warning"
+    assert "mh1.[REDACTED]" in registrados[1][2]["linea"]
+    assert "sig456-=" not in registrados[1][2]["linea"]

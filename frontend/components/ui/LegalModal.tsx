@@ -154,6 +154,7 @@ export const TEXTOS_DE_LA_FILA: Record<string, { rol: string; version?: string }
   "Microsoft Visual C++ Runtime": { rol: "lg_rol_vcruntime" },
   ESMFold: { rol: "lg_rol_esmfold" },
   "llama.cpp": { rol: "lg_rol_llama" },
+  TinyASR: { rol: "lg_rol_tinyasr" },
   "AutoDock Vina": { rol: "lg_rol_vina" },
   RTMScore: { rol: "lg_rol_rtmscore", version: "lg_version_rtmscore" },
   "RCSB Protein Data Bank / wwPDB": { rol: "lg_rol_rcsb", version: "lg_version_rcsb" },

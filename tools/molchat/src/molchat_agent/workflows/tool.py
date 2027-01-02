@@ -13,23 +13,56 @@ from ..conversation.tool_loop import Tool
 from .iteration import ENSEMBLE_VARIANTS, FORMATS, MAX_MOLECULES, RECEPTOR_VIEWS, SCENES, IterationSpec, SpecError
 
 
+_EVAL_TAB_RE = re.compile(
+    r"\b(?:en\s+la\s+pesta[nñ]a\s+(?:de\s+)?evaluaci[oó]n|en\s+evaluaci[oó]n|"
+    r"pesta[nñ]a\s+(?:de\s+)?evaluaci[oó]n|modo\s+evaluaci[oó]n|"
+    r"in\s+the\s+evaluation\s+tab|evaluation\s+tab)\b",
+    re.I,
+)
+_BATCH_TAB_RE = re.compile(r"\b(?:pesta[nñ]a\s+(?:de\s+)?batch|m[oó]dulo\s+batch|batch\s+tab)\b", re.I)
+_MULTI_MOLECULE_RE = re.compile(
+    r"\b(?:cribado|screening|iteration|iteraci[oó]n|candidates|candidatos|lista|list|molecules|mol[eé]culas|compuestos)\b|"
+    r"one by one|una por una",
+    re.I,
+)
+
+
+def requests_evaluation_tab(text: str) -> bool:
+    """True when the user explicitly asked to run in the Evaluation tab (and did not ask for Batch tab)."""
+    return bool(_EVAL_TAB_RE.search(text)) and not bool(_BATCH_TAB_RE.search(text))
+
+
 def requires_workflow_approval(text: str) -> bool:
-    """Keep explicit plan/approval requests and threshold campaigns free of direct host writes.
+    """Keep explicit plan/approval requests, threshold campaigns, and multi-molecule Evaluation-tab requests
+    free of direct host writes.
 
     This conservative English/Spanish routing guard removes the direct mutation
     tools; it does not infer scientific inputs or replace the approved workflow.
     """
     if re.search(r"\b(?:plan|plans|planifica\w*|approval|approve\w*|aprob\w*|aprueb\w*|tarjeta)\b", text, re.I):
         return True
-    campaign = re.search(r"\b(?:iteration|iteraci[oó]n|candidates|candidatos|lista|list|molecules|mol[eé]culas)\b|one by one|una por una", text, re.I)
-    return bool(campaign and re.search(r"\b(?:threshold|umbral|kcal)\b", text, re.I))
+    campaign = _MULTI_MOLECULE_RE.search(text)
+    if campaign and re.search(r"\b(?:threshold|umbral|kcal)\b", text, re.I):
+        return True
+    return bool(requests_evaluation_tab(text) and campaign)
 
 ITERATION_GUIDANCE = (
-    "Cuando el usuario pida, en una sola petición, evaluar UNA LISTA de moléculas una por una, en un mismo caso, contra un "
-    "umbral de energía de Vina y, según cumpla, encadenar pasos (guardar en Moldex, vídeo de Molcy, auditar en Preparación, "
-    "juntarlo todo en un único archivo), usa propose_iteration una sola vez: no encadenes tú las herramientas sueltas. "
-    "Necesitas del usuario: nombre del caso, receptor (PDB), las moléculas con su SMILES y el umbral en kcal/mol; si falta "
-    "alguno, pregúntalo y no inventes SMILES ni receptor. Pasa save=true si pidió guardar, video si pidió vídeo (scene: "
+    "Cuando el usuario pida, en una sola petición, evaluar UNA LISTA de moléculas (hasta 12) una por una en la pestaña "
+    "Evaluación —con o sin umbral de energía de Vina— y, opcionalmente, encadenar pasos (guardar en Moldex, vídeo de Molcy, "
+    "auditar en Preparación, juntarlo todo en un único archivo), usa propose_iteration una sola vez: no encadenes tú las "
+    "herramientas sueltas. "
+    "NO llames antes a create_case ni a assign_case_receptor si vas a llamar a propose_iteration en este turno: la propia "
+    "iteración crea el caso (si es nuevo) y asigna el receptor como pasos 1 y 2 visibles del plan; pre-crearlos duplica "
+    "trabajo y crea casos vacíos antes de aprobar el plan. "
+    "REGLA ESTRICTA DE PESTAÑA (EVALUACIÓN vs. BATCH): distingue «cribado virtual» a secas de «en la pestaña Evaluación». "
+    "Si el usuario pide un cribado virtual a secas sin especificar la pestaña Evaluación, usa propose_batch_screening (módulo Batch). "
+    "Si el usuario especifica que lo quiere EN LA PESTAÑA EVALUACIÓN (aunque lo llame «pequeño cribado virtual»), NO hay discusión: "
+    "se hace en la pestaña Evaluación usando propose_iteration (NUNCA lo desvíes a Batch). Si no indicó umbral, omite threshold_kcal "
+    "y usa stop='all' para evaluarlas todas en Evaluación, e incluye el aviso: «Para un mayor cribado utiliza la pestaña Batch o dime "
+    "que te haga el cribado ahí». "
+    "Necesitas del usuario: nombre del caso (si ya hay un caso abierto en la conversación puedes usarlo), receptor (PDB) y las moléculas "
+    "con su SMILES resuelto; threshold_kcal es opcional (pásalo solo si el usuario dio un umbral en kcal/mol). Si falta algún dato "
+    "esencial, pregúntalo y no inventes SMILES ni receptor. Pasa save=true solo si pidió guardar, video si pidió vídeo (scene: "
     "'vídeo de búsqueda' es busqueda). Formato: «de prueba», «vista previa», «rápido» o «corto» es previsualizacion; «vertical», "
     "«para redes», «shorts», «reels» o «TikTok» es vertical; si no dijo nada, horizontal. Personalización del vídeo, sólo "
     "lo que la persona pidió: title (título en pantalla), receptor (visible u oculto), receptor_color, residue_color (los "
@@ -39,14 +72,13 @@ ITERATION_GUIDANCE = (
     "rosa #EC4899, cian #06B6D4, blanco #FFFFFF, gris #9CA3AF, negro #111827) o usa el código que dé. "
     "preparation=true si pidió la auditoría en "
     "Preparación y package=true si pidió juntar o entregar todo en un único archivo/ZIP; no actives lo que no pidió. "
-    "stop=first (por defecto) detiene la iteración en la primera molécula que cumple; usa all solo si pidió evaluarlas todas. "
+    "stop=first (por defecto cuando hay umbral) detiene la iteración en la primera molécula que cumple; usa all si pidió "
+    "evaluarlas todas o si no dio umbral. "
     "Si indicó límites de tiempo, conserva per_molecule_timeout_s (30 a 1800 segundos) y budget_s (60 a 7200 segundos); "
     "no los sustituyas por los valores predeterminados. "
-    "La herramienta no ejecuta nada: deja una tarjeta de aprobación en MolChat; durante la ejecución, las acciones que "
-    "escriben en un caso o lanzan docking pueden pedir confirmación adicional en la ventana principal de MolDesign. "
-    "Nunca digas que se evaluó, guardó o generó algo ni prometas que no requerirá más clics: di qué quedó pendiente de su aprobación. "
-    "No llames «cribado» a esto: en MolDesign el cribado es el módulo de lotes y esto es otra cosa; di «iteración» o "
-    "«evaluar la lista». ")
+    "Respeta el estado devuelto por propose_iteration: si devuelve awaiting_approval, Nunca digas que se evaluó, guardó o generó "
+    "algo ni prometas que no requerirá más clics (di qué quedó pendiente de su aprobación); si devuelve auto_approving "
+    "(Modo Turbo), el plan arrancará automáticamente al mostrarse la tarjeta. ")
 
 _COLOR = {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "maxLength": 7}
 _MOLECULE = {"type": "object", "properties": {"name": {"type": "string", "maxLength": 80},
@@ -57,6 +89,8 @@ _MOLECULE = {"type": "object", "properties": {"name": {"type": "string", "maxLen
 def propose_iteration_tool(user_text: str, propose: Callable[[IterationSpec], dict[str, Any] | None]) -> Tool:
     async def run(args: dict[str, Any]) -> dict[str, Any]:
         data = dict(args)
+        if data.get("threshold_kcal") is None:
+            data.pop("threshold_kcal", None)
         video = data.get("video")
         if isinstance(video, dict):
             data["video"] = {"format": "horizontal", **video}  # the card shows the format before anyone approves
@@ -68,6 +102,10 @@ def propose_iteration_tool(user_text: str, propose: Callable[[IterationSpec], di
         card = propose(spec)
         if card is None:
             return {"status": "busy", "message": "Ya hay una propuesta de iteración en este turno o demasiadas pendientes."}
+        if card.get("auto_approve"):
+            return {"status": "auto_approving", "workflow_id": card["id"], "digest": spec.digest, "card": card["lines"],
+                    "message": "En modo Turbo, este plan de iteración se aprobará e iniciará automáticamente en la tarjeta. "
+                               "No digas que el usuario debe pulsar Aprobar ni que todavía no se iniciará."}
         return {"status": "awaiting_approval", "workflow_id": card["id"], "digest": spec.digest, "card": card["lines"],
                 "message": "Quedó una tarjeta. NO se evaluó nada: la persona debe aprobarla con el botón."}
 
@@ -89,9 +127,10 @@ def propose_iteration_tool(user_text: str, propose: Callable[[IterationSpec], di
         "preparation": {"type": "boolean"}, "package": {"type": "boolean"},
         "per_molecule_timeout_s": {"type": "integer", "minimum": 30, "maximum": 1800},
         "budget_s": {"type": "integer", "minimum": 60, "maximum": 7200}},
-        "required": ["case_name", "pdb_id", "molecules", "threshold_kcal"], "additionalProperties": False}
+        "required": ["case_name", "pdb_id", "molecules"], "additionalProperties": False}
     return Tool("propose_iteration",
-                "Prepara una iteración automática: evalúa una lista de moléculas una por una en un caso, se detiene según un umbral "
-                "de energía de Vina (kcal/mol, negativo) y, si una cumple, puede guardarla en Moldex, pedir un vídeo a Molcy, "
-                "auditarla en Preparación y juntar todo en un único ZIP. No ejecuta nada: deja una tarjeta que la persona aprueba "
-                "una sola vez. Úsala cuando la petición encadene varios pasos sobre una lista de moléculas.", schema, run)
+                "Prepara una iteración automática en la pestaña Evaluación: crea el caso (si no existe), asigna el receptor y evalúa "
+                "una lista de hasta 12 moléculas una por una, opcionalmente con umbral de energía de Vina (threshold_kcal, negativo) "
+                "o sin umbral (stop='all' para evaluarlas todas), y puede guardar en Moldex, pedir un vídeo a Molcy, auditar en "
+                "Preparación y juntar todo en un ZIP. Úsala directamente (sin llamar antes a create_case ni assign_case_receptor) "
+                "cuando el usuario pida crear un caso nuevo y evaluar una lista de moléculas en Evaluación.", schema, run)

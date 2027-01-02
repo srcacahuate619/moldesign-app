@@ -969,6 +969,14 @@
     {
       "file": "lib/softwareCatalog.ts",
       "line": 202,
+      "text": "Reconocimiento de voz local sin conexión para el dictado en MolChat, cargado por su biblioteca nativa con pesos cuantizados ES/EN y Silero VAD.",
+      "scope": "",
+      "classification": "traducido_al_presentar",
+      "reason": "AboutModal presenta las claves de SOFTWARE_TRANSLATION_KEYS; LegalModal presenta las claves de sus tablas. El catálogo conserva metadatos base."
+    },
+    {
+      "file": "lib/softwareCatalog.ts",
+      "line": 202,
       "text": "Modelo local compatible con MolChat. Sus pesos tienen licencia propia y conservan su licencia de terceros.",
       "scope": "",
       "classification": "traducido_al_presentar",

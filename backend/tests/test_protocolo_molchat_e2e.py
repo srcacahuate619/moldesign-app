@@ -38,7 +38,8 @@ def test_session_y_propiedades_cruzan_los_dos_procesos(tmp_path, monkeypatch):
     app.dependency_overrides[get_current_user] = identidad
     for nombre, archivo in [('MOLCHAT_MEMORY_FILE', 'memory.db'),
                             ('MOLCHAT_EXEC_STORE', 'exec.db'),
-                            ('MOLCHAT_CONSENTS_FILE', 'consents.json')]:
+                            ('MOLCHAT_CONSENTS_FILE', 'consents.json'),
+                            ('MOLCHAT_SETTINGS_FILE', 'settings.json')]:
         monkeypatch.setenv(nombre, str(tmp_path / archivo))
     monkeypatch.setenv('MOLCHAT_PROVIDER', 'fake')
     # Una credencial heredada del entorno nunca debe desplazar la cuenta del turno.
@@ -78,6 +79,61 @@ def test_session_y_propiedades_cruzan_los_dos_procesos(tmp_path, monkeypatch):
             assert '/molchat-host/contract' in llamadas
             assert '/molchat-host/properties' in llamadas
             assert client.post(data['url'] + '/v1/chat', json={'text': 'hola'}).status_code == 401
+            # Dictado local con TinyASR nativo + normalizador químico v2.1 + permiso explícito.
+            # Arranca apagado por omisión (opt-in) y el servidor rechaza audio hasta activarlo.
+            voz = client.get(data['url'] + '/v1/settings/voice', headers=headers)
+            assert voz.status_code == 200, voz.text
+            assert voz.json() == {
+                'enabled': False,
+                'supported': True,
+                'stt': 'local',
+                'available': False,
+                'reason': None,
+            }
+            bloqueado = client.post(data['url'] + '/v1/transcribe/stream', headers=headers, json={'lang': 'es'})
+            assert bloqueado.status_code == 403
+            activado = client.put(data['url'] + '/v1/settings/voice', headers=headers, json={'enabled': True})
+            assert activado.status_code == 200, activado.text
+            assert activado.json() == {
+                'enabled': True,
+                'supported': True,
+                'stt': 'local',
+                'available': True,
+                'reason': None,
+            }
+            norm = client.post(
+                data['url'] + '/v1/voice/normalize',
+                headers=headers,
+                json={'text': 'Abre molchat con salvo tamul en mod design', 'lang': 'es'},
+            )
+            assert norm.status_code == 200, norm.text
+            assert norm.json()['text'] == 'Abre MolChat con salbutamol en MolDesign'
+            worklet = client.get(data['url'] + '/pcm-worklet.js')
+            assert worklet.status_code == 200
+            assert 'javascript' in worklet.headers.get('content-type', '')
+            iniciado = client.post(data['url'] + '/v1/transcribe/stream', headers=headers, json={'lang': 'es'})
+            assert iniciado.status_code == 200, iniciado.text
+            sid = iniciado.json()['session_id']
+            chunk = client.post(
+                f"{data['url']}/v1/transcribe/stream/{sid}/chunk",
+                headers={**headers, 'Content-Type': 'application/octet-stream'},
+                content=bytes(16000),
+            )
+            assert chunk.status_code == 200, chunk.text
+            fin = client.post(
+                f"{data['url']}/v1/transcribe/stream/{sid}/finish",
+                headers={**headers, 'Content-Type': 'application/octet-stream'},
+                content=b'',
+            )
+            assert fin.status_code == 200, fin.text
+            assert fin.json()['done'] is True
+            apagado = client.put(data['url'] + '/v1/settings/voice', headers=headers, json={'enabled': False})
+            assert apagado.status_code == 200
+            assert apagado.json()['enabled'] is False
+            assert apagado.json()['supported'] is True
+            assert apagado.json()['available'] is False
+            rechazado = client.post(data['url'] + '/v1/transcribe/stream', headers=headers, json={'lang': 'es'})
+            assert rechazado.status_code == 403
     finally:
         if instancia:
             instancia[0].detener()

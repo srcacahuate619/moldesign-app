@@ -9,7 +9,7 @@ Este mapa y el snapshot JSON se derivan de `backend/api/main.py`; no se editan m
 - Paths: **158**
 - Operaciones HTTP: **166**
 - Versión declarada: `1.0.4`
-- SHA-256: `89734ce20b46df5af7569db5ae477c249e19c18124f95a9a522290ec06e8e4b3`
+- SHA-256: `dcf10c1b4b2481349f9811d0187577de205295fb2f0a78bdef53b2bbcfaf8519`
 - Schema completo: [api/openapi-current.json](api/openapi-current.json)
 - Regenerar: `python scripts/generate_openapi_contract.py --write`
 - Verificar en CI: `python scripts/generate_openapi_contract.py --check`

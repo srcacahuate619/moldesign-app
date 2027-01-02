@@ -112,7 +112,7 @@ INDISPENSABLES = (
     "src/molchat_agent/server/app.py",
     "ui/dist/index.html",
 )
-SUFIJOS_DE_CODIGO = {".py", ".ps1", ".sh", ".js", ".html", ".css", ".json", ".toml", ".md"}
+SUFIJOS_DE_CODIGO = {".py", ".ps1", ".sh", ".js", ".mjs", ".html", ".css", ".json", ".toml", ".md"}
 
 #: Ruta absoluta de una máquina concreta. Espejo del detector de
 #: `scripts/check_secrets.py` del repositorio MolChat, incluidas sus dos

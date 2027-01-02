@@ -217,6 +217,7 @@ AVISOS_FALSOS = (
     "| AutoDock Vina | 1.2.7 | Docking | Apache-2.0 | https://x |\n"
     "| xTB | 6.7.1 | Semiempírico | LGPL-3.0-or-later | https://x |\n"
     "| llama.cpp | b10199 | Inferencia | MIT | https://x |\n"
+    "| TinyASR | 82df8aa | Dictado local | Apache-2.0 | https://x |\n"
 )
 
 
@@ -275,7 +276,7 @@ def test_un_binario_opcional_ausente_se_declara_en_vez_de_callarse(tmp_path):
     presentes, ausentes = sbom_mod._binarios(raiz)
     esperados = [Path(sbom_mod.BINARIOS[h][0]).name for h in ("vina", "openbabel", "molcy")]
     assert [b["nombre"] for b in presentes] == esperados
-    assert sorted(a["herramienta"] for a in ausentes) == ["llama", "molchat", "xtb"]
+    assert sorted(a["herramienta"] for a in ausentes) == ["llama", "molchat", "tinyasr", "xtb"]
     assert all("no viaja" in a["consecuencia"] for a in ausentes)
 
 
@@ -294,7 +295,7 @@ def test_el_motor_molcy_es_critico_y_su_licencia_sale_de_su_manifiesto(tmp_path)
     with pytest.raises(SystemExit) as salida:
         sbom_mod._binarios(raiz)
     assert "molcy" in str(salida.value).lower()
-    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "molchat"))
+    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "molchat", "tinyasr"))
     presentes, ausentes = sbom_mod._binarios(raiz)
     motor = {b["nombre"]: b for b in presentes}["maestro.py"]
     assert not ausentes
@@ -308,10 +309,10 @@ def test_el_motor_molcy_es_critico_y_su_licencia_sale_de_su_manifiesto(tmp_path)
 def test_el_sidecar_molchat_es_opcional_y_su_licencia_sale_de_su_manifiesto(tmp_path):
     """MolDesign funciona sin sidecar: su ausencia se declara, no aborta. Si
     está, programa, versión y licencia salen del manifiesto vendorizado."""
-    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy"))
+    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "tinyasr"))
     presentes, ausentes = sbom_mod._binarios(raiz)
     assert [a["herramienta"] for a in ausentes] == ["molchat"]
-    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "molchat"))
+    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "molchat", "tinyasr"))
     presentes, ausentes = sbom_mod._binarios(raiz)
     assert not ausentes
     lado = {b["nombre"]: b for b in presentes}["__main__.py"]
@@ -323,7 +324,7 @@ def test_el_sidecar_molchat_es_opcional_y_su_licencia_sale_de_su_manifiesto(tmp_
 
 
 def test_los_binarios_toman_su_licencia_del_aviso_del_producto(tmp_path):
-    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "molchat"))
+    raiz = _arbol(tmp_path, con=("vina", "xtb", "llama", "openbabel", "molcy", "molchat", "tinyasr"))
     presentes, ausentes = sbom_mod._binarios(raiz)
     assert not ausentes
     por_nombre = {b["nombre"]: b for b in presentes}
@@ -331,13 +332,15 @@ def test_los_binarios_toman_su_licencia_del_aviso_del_producto(tmp_path):
     xtb = Path(sbom_mod.BINARIOS["xtb"][0]).name
     llama = Path(sbom_mod.BINARIOS["llama"][0]).name
     obabel = Path(sbom_mod.BINARIOS["openbabel"][0]).name
+    tinyasr = Path(sbom_mod.BINARIOS["tinyasr"][0]).name
     assert por_nombre[vina]["licencia"] == "Apache-2.0"
     assert por_nombre[xtb]["licencia"] == "LGPL-3.0-or-later"
     assert por_nombre[llama]["licencia"] == "MIT"
     assert por_nombre[obabel]["licencia"] == "GPL-2.0-only"
+    assert por_nombre[tinyasr]["licencia"] == "Apache-2.0"
     # Una declaración del producto no es un archivo de licencia leído del binario:
     # el SBOM lo dice, en vez de dejar que parezca más de lo que es.
-    for nombre in (vina, xtb, llama):
+    for nombre in (vina, xtb, llama, tinyasr):
         assert "THIRD_PARTY_NOTICES" in por_nombre[nombre]["licencia_origen"]
     assert all(len(b["sha256"]) == 64 for b in presentes)
 

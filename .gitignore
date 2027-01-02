@@ -120,6 +120,13 @@ tools/vina/**/*
 tools/xtb/
 tools/xtb-*/
 tools/llama/
+# TinyASR (dictado offline de MolChat): los binarios por plataforma y los pesos (~33 MB)
+# se materializan con `scripts/stage_tinyasr.py --write` y viajan en el instalador.
+tools/tinyasr/*.gz
+tools/tinyasr/*.tzf
+tools/tinyasr/*.onnx
+tools/tinyasr/*.sha256
+tools/tinyasr/tinyasr.build.json
 tools/**/*.exe
 tools/**/*.dll
 

@@ -2,8 +2,8 @@
   "schema": "moldesign.molchat-fijacion/1",
   "repositorio": "https://github.com/srcacahuate619/moldesign-molchat",
   "oficial": true,
-  "commit": "c2691b55b8e28dec9005222811c571963d8993c0",
-  "rama": "publicar/molchat-1.0.4",
+  "commit": "e3d5513225d6e8bdba4a6316f39940c7c46b7697",
+  "rama": "master",
   "version": "0.1.0",
-  "sha256_manifiesto": "c9eff2ce395715ec83d189a8acbff890af0892a1082cca169bff5c9fda3be613"
+  "sha256_manifiesto": "b8bee22b512f60ce66f7f39ababd345eed7ae5035ad7ff1ab05fff4230e41cde"
 }

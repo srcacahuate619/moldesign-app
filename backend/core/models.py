@@ -1645,6 +1645,7 @@ class Target(BaseModel):
     grid_size_z: float | None = None
     cofactors_whitelist: list[str] | None = []
     is_private: bool = False
+    created_at: datetime | None = None
     #: SC-9. Qué respaldo científico tiene REALMENTE este receptor: calibrado,
     #: con pipeline de familia, sólo curado estructuralmente, o sin curar. Lo
     #: calcula `services/targets/calibracion.py` y viaja con el receptor para

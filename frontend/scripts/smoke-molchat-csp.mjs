@@ -12,15 +12,28 @@ const dist = join(root, "tools/molchat/ui/dist");
 const config = JSON.parse(await readFile(join(root, "frontend/src-tauri/tauri.conf.prod.json"), "utf8"));
 const csp = config.app.security.csp;
 const token = "test-session";
+let voiceEnabled = false;
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, "http://127.0.0.1").pathname;
-  if (path === "/v1/catalog" || path === "/v1/version") {
-    if (path === "/v1/catalog" && req.headers.authorization !== `Bearer ${token}`) {
+  if (path === "/v1/catalog" || path === "/v1/version" || path === "/v1/settings/voice") {
+    if ((path === "/v1/catalog" || path === "/v1/settings/voice") && req.headers.authorization !== `Bearer ${token}`) {
       res.writeHead(401).end();
       return;
     }
+    if (path.endsWith("voice") && req.method === "PUT") {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+      voiceEnabled = Boolean(body.enabled);
+    }
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(path.endsWith("catalog") ? [] : { stt: "none" }));
+    if (path.endsWith("catalog")) {
+      res.end("[]");
+    } else if (path.endsWith("voice")) {
+      res.end(JSON.stringify({ enabled: voiceEnabled, supported: true, available: voiceEnabled, reason: null, stt: "local" }));
+    } else {
+      res.end(JSON.stringify({ stt: "local" }));
+    }
     return;
   }
   const file = resolve(dist, path === "/" ? "index.html" : "." + path);
@@ -38,11 +51,23 @@ let hostServer;
 try {
   const sidecar = `http://127.0.0.1:${server.address().port}`;
   const html = `<!doctype html><html><body><iframe id="molchat" src="${sidecar}" style="width:420px;height:720px;border:0"></iframe>
-    <script>window.addEventListener('message', e => {
-      const f = document.getElementById('molchat');
-      if (e.source === f.contentWindow && e.origin === '${sidecar}' && e.data?.type === 'molchat-ui-ready')
-        f.contentWindow.postMessage({type:'molchat-host-session', token:'${token}', locale:'en', theme:'dark'}, '${sidecar}');
-    });</script></body></html>`;
+    <script>
+      window.__voicePermEvents = [];
+      window.addEventListener('message', e => {
+        const f = document.getElementById('molchat');
+        if (e.source !== f.contentWindow || e.origin !== '${sidecar}') return;
+        if (e.data?.type === 'molchat-ui-ready') {
+          f.contentWindow.postMessage({type:'molchat-host-session', token:'${token}', locale:'en', theme:'dark'}, '${sidecar}');
+        } else if (e.data?.type === 'molchat-host-message' && e.data?.kind === 'set_voice_permission') {
+          window.__voicePermEvents.push(e.data.state);
+          f.contentWindow.postMessage({
+            type: 'molchat-voice-permission-result',
+            request_id: e.data.request_id,
+            enabled: e.data.state === 'allowed',
+          }, '${sidecar}');
+        }
+      });
+    </script></body></html>`;
   // El servidor real en loopback evita simular con route.fulfill un origen
   // que Chromium clasificaría como red pública en su control de red local.
   // Escucha en un puerto libre y el navegador le lleva `tauri.localhost:80`: el
@@ -86,9 +111,31 @@ try {
   await child.getByRole("heading", { name: "History", exact: true }).waitFor();
   await child.getByRole("button", { name: "Chat", exact: true }).click();
   await child.getByRole("button", { name: "New conversation" }).click();
+  // Con permiso apagado por omisión, pulsar el micrófono abre el menú de permiso (no graba aún).
+  await child.getByRole("button", { name: "Allow microphone access for dictation" }).click();
+  await child.getByTestId("voice-permission-dialog").waitFor();
+  await child.getByRole("button", { name: "Allow microphone & dictate" }).click();
+  await child.getByTestId("voice-permission-dialog").waitFor({ state: "detached" });
+  assert.equal(voiceEnabled, true, "aprobar el diálogo debe persistir voice.enabled=true");
+  // Ajustes refleja de inmediato el permiso concedido y al apagarlo sincroniza de vuelta con Chat.
   await child.getByRole("button", { name: "Settings", exact: true }).click();
   await child.getByRole("heading", { name: "Settings", exact: true }).waitFor();
-  console.log("CSP MolChat: UI vendorizada cargada; sesión, idioma y tema recibidos; panel sin desbordamiento");
+  const micSwitch = child.getByRole("switch", { name: "Microphone for dictation" });
+  await micSwitch.waitFor();
+  assert.equal(await micSwitch.getAttribute("aria-checked"), "true");
+  await micSwitch.click();
+  await child.locator('[role="switch"][aria-label="Microphone for dictation"][aria-checked="false"]').waitFor();
+  assert.equal(voiceEnabled, false, "apagar el interruptor en Ajustes debe persistir voice.enabled=false");
+  const permEvents = await page.evaluate(() => window.__voicePermEvents);
+  assert.ok(permEvents.includes("allowed") && permEvents.at(-1) === "denied", `eventos de host inválidos: ${JSON.stringify(permEvents)}`);
+  await child.getByRole("button", { name: "Chat", exact: true }).click();
+  await child.getByRole("button", { name: "Allow microphone access for dictation" }).waitFor();
+  const workletStatus = await child.evaluate(async () => {
+    const resp = await fetch("/pcm-worklet.js");
+    return { ok: resp.ok, type: resp.headers.get("content-type") || "" };
+  });
+  assert.ok(workletStatus.ok && workletStatus.type.includes("javascript"), `pcm-worklet.js inválido: ${JSON.stringify(workletStatus)}`);
+  console.log("CSP MolChat: UI vendorizada cargada; menú de permiso, sincronización Chat↔Ajustes↔host y pcm-worklet.js verificados");
 } finally {
   if (browser) await browser.close();
   if (hostServer?.listening) await new Promise((ok) => hostServer.close(ok));

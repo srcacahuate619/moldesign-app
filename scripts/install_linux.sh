@@ -274,6 +274,13 @@ else
   python-embed/python scripts/stage_openbabel_tool_linux.py
 fi
 
+if python-embed/python scripts/stage_tinyasr.py --check >/dev/null 2>&1; then
+  nota "$(m "TinyASR (dictado MolChat): al día" "TinyASR (MolChat dictation): up to date")"
+else
+  nota "$(m "TinyASR: compilando libtinyasr.so y fijando pesos locales (Apache-2.0 / MIT)" "TinyASR: building libtinyasr.so and staging pinned local weights (Apache-2.0 / MIT)")"
+  python-embed/python scripts/stage_tinyasr.py --write
+fi
+
 # ── 6. Dependencias del frontend ─────────────────────────────────────────────
 paso "$(m "Dependencias del frontend" "Frontend dependencies")"
 if [ ! -f frontend/node_modules/.package-lock.json ] || [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]; then

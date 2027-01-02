@@ -19,11 +19,11 @@ from services.molchat_host import launcher, modelos_locales, proveedores, sesion
 
 router = APIRouter(prefix="/molchat-host", tags=["MolChatHost"])
 
-#: La UI de escritorio es el cliente completo del panel. Sin «transcribe»: el dictado está
-#: deshabilitado en 1.0.4 (`services.speech_to_text.DICTADO_DESHABILITADO`). Sin ese permiso el
-#: sidecar rechaza `/v1/transcribe` antes de tocar su respaldo local de faster-whisper, que
-#: también descargaría el modelo en el primer uso.
-PERMISOS_DE_UI = frozenset({"read", "chat", "plan", "approve", "cancel"})
+#: La UI de escritorio es el cliente completo del panel. Incluye «transcribe» para el dictado
+#: local offline con TinyASR empaquetado (`tools/tinyasr/`): en modo alojado el sidecar nunca
+#: activa `faster-whisper`, y `POST /ai/speech-to-text` sigue deshabilitado, así que nada
+#: descarga modelos de Hugging Face sin pedirlo.
+PERMISOS_DE_UI = frozenset({"read", "chat", "plan", "approve", "cancel", "transcribe"})
 CONTRATO = "moldesign.molchat/1"
 
 

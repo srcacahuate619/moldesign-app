@@ -30,6 +30,9 @@ _STATUS = {"evaluated": ("evaluada", "docked"), "failed": ("falló", "failed"),
 _OUTCOME = {"qualifies": ("cumple la regla", "meets the rule"),
             "near": ("energía suficiente, controles físicos no superados", "energy enough, physical checks not passed"),
             "below_threshold": ("no llega al umbral", "does not reach the threshold")}
+_OUTCOME_NO_THRESHOLD = {"qualifies": ("evaluada (válida)", "evaluated (valid)"),
+                         "near": ("controles físicos no superados", "physical checks not passed"),
+                         "below_threshold": ("sin energía de Vina", "no Vina energy")}
 # MolDesign's severity codes (services/avisos.py: Severidad) are Spanish words; the label follows the notebook's language.
 _SEVERITY = {"positiva": ("positiva", "positive"), "info": ("info", "info"), "precaucion": ("precaución", "caution"),
              "critica": ("crítica", "critical"), "heredada": ("heredada", "legacy")}
@@ -39,6 +42,10 @@ _STATE = {"completed":("Terminó: hay una molécula que cumple la regla.", "Fini
                       "Stopped before docking: the case was not set up."),
           "budget_exhausted": ("Se agotó el tiempo total del plan; lo no evaluado queda declarado.",
                                "The plan's total time ran out; what was not docked is declared.")}
+_STATE_NO_THRESHOLD = {
+    "completed": ("Terminó: moléculas evaluadas en la pestaña Evaluación.", "Finished: molecules evaluated in the Evaluation tab."),
+    "none_qualified": ("Terminó: ninguna molécula superó los controles físicos.", "Finished: no molecule passed the physical checks."),
+}
 _LIMITS = ("La energía de Vina es la de la mejor pose según Vina: no es una energía libre, ni un Ki, ni una medida de "
            "actividad. Una iteración sobre pocas moléculas no ordena fármacos. Los controles físicos son los de PoseBusters "
            "tal como los declara MolDesign.",
@@ -65,12 +72,15 @@ def build_notebook(outcome: IterationOutcome, *, approved_at: str | None, finish
                    versions: dict[str, str] | None = None) -> dict[str, Any]:
     """The notebook as data. Same input, same output: the timestamps are arguments, not read from the clock."""
     spec = outcome.spec
+    has_threshold = spec.get("threshold_kcal") is not None
+    outcome_table = _OUTCOME if has_threshold else _OUTCOME_NO_THRESHOLD
+    state_table = _STATE if has_threshold else {**_STATE, **_STATE_NO_THRESHOLD}
     rows = []
     for record in outcome.records:
         rows.append({"n": record.index, "name": record.name, "smiles": record.smiles,
                      "status": _pick(_STATUS, record.status, record.status), "status_code": record.status,
                      "vina_kcal_mol": record.affinity_kcal, "physical_controls": record.physical_status,
-                     "reading": _pick(_OUTCOME, record.outcome, record.reason or ""), "reason": record.reason,
+                     "reading": _pick(outcome_table, record.outcome, record.reason or ""), "reason": record.reason,
                      "task_id": record.task_id, "seconds": record.seconds,
                      "timing": {"waiting_case_s": record.seconds_waiting_case, "case_state_before": record.case_state_before,
                                 "to_start_s": record.seconds_to_start, "to_result_s": record.seconds_to_result},
@@ -85,7 +95,7 @@ def build_notebook(outcome: IterationOutcome, *, approved_at: str | None, finish
         "case": spec["case_name"], "receptor": spec["pdb_id"],
         "request": spec.get("original_request") or "", "approved_at": approved_at, "finished_at": finished_at,
         "plan_digest": outcome.digest, "plan": _plan_lines(spec), "state": outcome.state,
-        "state_text": _pick(_STATE, outcome.state, outcome.state),
+        "state_text": _pick(state_table, outcome.state, outcome.state),
         "rule": {"threshold_kcal_mol": spec["threshold_kcal"], "require_physical": spec["require_physical"],
                  "stop": spec["stop"]},
         "molecules": rows,

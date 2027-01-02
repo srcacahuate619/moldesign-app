@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -26,7 +27,11 @@ from pathlib import Path
 
 from services import red
 from services.molchat_host import manifest, sesion
+from utils.logger import get_logger
 from utils.procesos import BANDERAS_SIN_VENTANA
+
+log = get_logger(__name__)
+_PATRON_TOKEN_MH1 = re.compile(r"mh1\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+")
 
 ARRANQUE_TIMEOUT_S = 60.0
 PARADA_TIMEOUT_S = 10.0
@@ -74,6 +79,33 @@ def localizar() -> tuple[Path | None, str]:
         if problemas:
             return None, "la llave no coincide con su fijación: " + "; ".join(problemas[:3])
     return carpeta, "ok"
+
+
+def _nombre_biblioteca_tinyasr(plataforma: str | None = None) -> str:
+    destino = plataforma or sys.platform
+    if destino == "win32":
+        return "tinyasr.dll"
+    if destino == "darwin":
+        return "libtinyasr.dylib"
+    return "libtinyasr.so"
+
+
+def _tinyasr_listo(carpeta: Path, plataforma: str | None = None) -> bool:
+    """True si `carpeta` trae la biblioteca nativa con su `.sha256` y los pesos locales."""
+    if not carpeta.is_dir():
+        return False
+    biblioteca = _nombre_biblioteca_tinyasr(plataforma)
+    if not (carpeta / biblioteca).is_file() or not (carpeta / f"{biblioteca}.sha256").is_file():
+        return False
+    tiene_modelo = any((carpeta / n).is_file() for n in ("en-es-it-pt.tzf", "en-es-it-pt.tzf.gz"))
+    tiene_vad = any((carpeta / n).is_file() for n in ("silero_vad.onnx", "silero_vad.onnx.gz"))
+    return tiene_modelo and tiene_vad
+
+
+def directorio_tinyasr(carpeta_molchat: Path) -> Path | None:
+    """Carpeta empaquetada `tools/tinyasr/` hermana de `tools/molchat/`, si está lista."""
+    candidato = carpeta_molchat.parent / "tinyasr"
+    return candidato.resolve() if _tinyasr_listo(candidato) else None
 
 
 def puerto_libre() -> int:
@@ -145,6 +177,10 @@ class Lanzador:
                 os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
             env["MOLCHAT_HOST_SECRET"] = secreto
             env["MOLDESIGN_BASE_URL"] = self._moldesign_url
+            if not env.get("MOLCHAT_TINYASR_DIR"):
+                tinyasr = directorio_tinyasr(carpeta)
+                if tinyasr is not None:
+                    env["MOLCHAT_TINYASR_DIR"] = str(tinyasr)
             if red.modo_offline():
                 env["MOLCHAT_OFFLINE"] = "1"
             argv = [self._python, "-c", ARRANQUE_CMD, str(carpeta / "src"),
@@ -218,8 +254,17 @@ class Lanzador:
             try:
                 for linea in tuberia:
                     texto = linea.decode("utf-8", "replace").strip()
-                    if texto and len(cola) < 50:
-                        cola.append(texto[-200:])
+                    if not texto:
+                        continue
+                    limpio = _PATRON_TOKEN_MH1.sub("mh1.[REDACTED]", texto)[-400:]
+                    cola.append(limpio[-200:])
+                    if len(cola) > 50:
+                        del cola[:-50]
+                    minus = limpio.lower()
+                    if any(k in minus for k in ("error", "traceback", "exception", "warning", "fallido", "aviso")):
+                        log.warning("molchat_sidecar", linea=limpio)
+                    else:
+                        log.info("molchat_sidecar", linea=limpio)
             except (OSError, ValueError):
                 pass
 

@@ -195,6 +195,14 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
         credit: "ggml-org and llama.cpp contributors",
       },
       {
+        name: "TinyASR",
+        version: "82df8aa · INT4 + Silero VAD",
+        kind: "Tercero",
+        availability: "Incluido",
+        description: "Reconocimiento de voz local sin conexión para el dictado en MolChat, cargado por su biblioteca nativa con pesos cuantizados ES/EN y Silero VAD.",
+        credit: "dkaraush / TelegramMessenger (Apache-2.0) · Silero VAD (MIT)",
+      },
+      {
         name: "Qwen2.5-1.5B-Instruct",
         version: "GGUF Q4_K_M",
         kind: "Tercero",
@@ -294,7 +302,7 @@ export const SOFTWARE_SECTIONS: SoftwareSection[] = [
       },
       {
         name: "MolChat",
-        version: "c2691b5",
+        version: "e3d5513",
         kind: "MolDesign",
         availability: "Incluido",
         description: "Asistente de laboratorio. Es obra propia de MolDesign, publicada bajo GPL-3.0-or-later, y se ejecuta como programa aparte que habla con MolDesign por HTTP local. Arranca sin proveedor de IA activo.",
@@ -454,7 +462,7 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
   },
   {
     name: "MolChat",
-    version: "c2691b5",
+    version: "e3d5513",
     license: "GPL-3.0-or-later",
     role: "Asistente de laboratorio; obra propia de MolDesign que corre en un proceso aparte y habla por HTTP local",
     sourceUrl: "https://github.com/srcacahuate619/moldesign-molchat",
@@ -577,6 +585,14 @@ export const LICENSE_HIGHLIGHTS: LicenseHighlight[] = [
     license: "MIT",
     role: "Inferencia LLM local",
     sourceUrl: "https://github.com/ggml-org/llama.cpp",
+  },
+  {
+    name: "TinyASR",
+    version: "82df8aa",
+    license: "Apache-2.0 (y Silero VAD MIT)",
+    role: "Dictado local offline para MolChat (biblioteca nativa y pesos INT4 empaquetados)",
+    sourceUrl: "https://github.com/dkaraush/tinyasr",
+    linkage: "subproceso",
   },
   {
     name: "AutoDock Vina",

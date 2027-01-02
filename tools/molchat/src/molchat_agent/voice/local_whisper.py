@@ -84,3 +84,8 @@ class ChainSTT:
                 last = exc
         assert last is not None
         raise last
+
+    async def aclose(self) -> None:
+        for backend in self._backends:
+            if hasattr(backend, "aclose"):
+                await backend.aclose()

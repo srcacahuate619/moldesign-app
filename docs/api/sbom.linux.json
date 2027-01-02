@@ -71,22 +71,30 @@
     },
     {
       "bytes": 381,
-      "ficheros": 85,
+      "ficheros": 93,
       "invocacion": "subproceso Python con bootstrap de src vendorizado en loopback; programa independiente",
       "licencia": "GPL-3.0-or-later",
       "licencia_origen": "tools/molchat/molchat-manifest.json",
       "nombre": "__main__.py",
       "procedencia": {
-        "commit": "c2691b55b8e28dec9005222811c571963d8993c0",
+        "commit": "e3d5513225d6e8bdba4a6316f39940c7c46b7697",
         "proyecto": "moldesign-molchat",
-        "rama": "publicar/molchat-1.0.4",
+        "rama": "master",
         "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
       },
       "programa": "MolChat (asistente de laboratorio de MolDesign)",
       "ruta": "tools/molchat/src/molchat_agent/__main__.py",
       "sha256": "3be72ae355fb6bc5f180778033398acc9a37148b99405e06a688022bb2fb3d47",
-      "sha256_conjunto": "c09c727ddf85ddb679ac72556629a606a17b607a974439e558d70ec3b872e76a",
+      "sha256_conjunto": "4e4814958d7820a1c65c03745d9e2869cfe896169f718d2d166345720f5664ec",
       "version": "0.1.0"
+    },
+    {
+      "bytes": 1657544,
+      "licencia": "Apache-2.0 (código y pesos TinyASR); Silero VAD bajo MIT",
+      "licencia_origen": "frontend/public/legal/THIRD_PARTY_NOTICES.md (declaración del producto; no hay archivo de licencia dentro de tools/tinyasr/)",
+      "nombre": "libtinyasr.so",
+      "ruta": "tools/tinyasr/libtinyasr.so",
+      "sha256": "291a753db07a2499e7cf7f9bee667abc26863c7c09d49a66521200477c3a93c1"
     }
   ],
   "binarios_ausentes": {
@@ -95,7 +103,7 @@
   },
   "cobertura_de_licencias": {
     "binarios": {
-      "componentes": 6,
+      "componentes": 7,
       "sin_licencia": 0
     },
     "completa": true,
@@ -309,21 +317,21 @@
       },
       {
         "bytes": 381,
-        "ficheros": 85,
+        "ficheros": 93,
         "invocacion": "subproceso Python con bootstrap de src vendorizado en loopback; programa independiente",
         "licencia": "GPL-3.0-or-later",
         "licencia_origen": "tools/molchat/molchat-manifest.json",
         "nombre": "__main__.py",
         "procedencia": {
-          "commit": "c2691b55b8e28dec9005222811c571963d8993c0",
+          "commit": "e3d5513225d6e8bdba4a6316f39940c7c46b7697",
           "proyecto": "moldesign-molchat",
-          "rama": "publicar/molchat-1.0.4",
+          "rama": "master",
           "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
         },
         "programa": "MolChat (asistente de laboratorio de MolDesign)",
         "ruta": "tools/molchat/src/molchat_agent/__main__.py",
         "sha256": "3be72ae355fb6bc5f180778033398acc9a37148b99405e06a688022bb2fb3d47",
-        "sha256_conjunto": "c09c727ddf85ddb679ac72556629a606a17b607a974439e558d70ec3b872e76a",
+        "sha256_conjunto": "4e4814958d7820a1c65c03745d9e2869cfe896169f718d2d166345720f5664ec",
         "version": "0.1.0"
       }
     ],

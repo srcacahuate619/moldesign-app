@@ -73,6 +73,7 @@ MolChat (`tools/molchat/`) viaja en el instalador como programa independiente **
 | Microsoft Visual C++ Runtime | 14.50.35719, x64 | Runtime app-local de los binarios nativos | Términos de redistribución de Microsoft Visual Studio; no cubierto por la licencia de MolDesign | https://aka.ms/vs/18/release/14.50.35719/VC_redist.x64.exe |
 | xTB | 6.7.1 | Cálculo semiempírico como proceso separado | LGPL-3.0-or-later | https://github.com/grimme-lab/xtb |
 | llama.cpp | build b10199, commit b4ca032ae | Inferencia GGUF local | MIT | https://github.com/ggml-org/llama.cpp |
+| TinyASR | commit 82df8aa | Dictado local offline para MolChat (`tools/tinyasr/`, incluye pesos `en-es-it-pt.tzf.gz` y `silero_vad.onnx.gz`) | Apache-2.0 (código y pesos TinyASR); Silero VAD bajo MIT | https://github.com/dkaraush/tinyasr |
 | rpc-websockets | 9.3.9 | Dependencia transitiva de Solana Web3.js | LGPL-3.0-only | https://github.com/elpheria/rpc-websockets |
 | TabPFN | 8.0.8 | Predicción tabular | Prior Labs License 1.2; exige atribución de producto | https://github.com/PriorLabs/TabPFN |
 | ADMET-AI | 2.0.1 | Predicción ADMET | MIT | https://github.com/swansonk14/admet_ai |

@@ -45,6 +45,14 @@ equivale a copiar ni a enlazar su código.
   transitivos al distribuir un ejecutable.
 - `starlette`, `uvicorn` (BSD-3-Clause): API HTTP del sidecar (extra `server`).
   Solo se usan en `molchat_agent.server`; el núcleo sigue dependiendo de `httpx`.
+- TinyASR (`dkaraush/tinyasr`, Apache-2.0): reconocimiento de voz local opcional
+  cargado por su API en C (`tinyasr.dll` / `libtinyasr.so` / `libtinyasr.dylib`)
+  y paquete de pesos cuantizados (`en-es-it-pt.tzf.gz`). No se incluyen binarios
+  ni pesos en este repositorio; se distribuyen por separado con su licencia
+  `Apache-2.0`.
+- Silero VAD (`snakers4/silero-vad`, MIT): detección de actividad de voz
+  (`silero_vad.onnx.gz`) usada junto con TinyASR; distribuida por separado con su
+  licencia `MIT`.
 - Meta Model API (Muse Spark): servicio remoto opcional. La licencia GPL del
   cliente no cambia las condiciones del modelo ni del servicio; no se
   redistribuyen pesos.

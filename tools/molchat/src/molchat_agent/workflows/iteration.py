@@ -156,7 +156,7 @@ class IterationSpec:
     case_name: str
     pdb_id: str
     molecules: tuple[Molecule, ...]
-    threshold_kcal: float
+    threshold_kcal: float | None = None
     stop: str = "first"
     require_physical: bool = True
     save: bool = True
@@ -175,7 +175,7 @@ class IterationSpec:
                  "preparation", "package", "original_request", "per_molecule_timeout_s", "budget_s"}
         if set(data) - known:
             raise SpecError(f"Campos desconocidos: {sorted(set(data) - known)}.")
-        for required in ("case_name", "pdb_id", "molecules", "threshold_kcal"):
+        for required in ("case_name", "pdb_id", "molecules"):
             if required not in data:
                 raise SpecError(f"Falta {required}.")
         case_name = _clean(data["case_name"], "case_name", 100)
@@ -196,19 +196,29 @@ class IterationSpec:
             molecules.append(Molecule(name, smiles))
         if len({m.smiles for m in molecules}) != len(molecules):
             raise SpecError("La lista repite un SMILES: cada molécula se evalúa una sola vez.")
-        threshold = data["threshold_kcal"]
-        if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold):
-            raise SpecError("threshold_kcal debe ser un número.")
-        if not THRESHOLD_RANGE[0] <= threshold < THRESHOLD_RANGE[1]:
-            raise SpecError("threshold_kcal debe ser negativo (la energía de Vina buena es más baja) y no menor que -30.")
-        stop = data.get("stop", "first")
-        if stop not in STOPS:
-            raise SpecError("stop debe ser first o all.")
+        threshold_raw = data.get("threshold_kcal")
+        threshold: float | None
+        if threshold_raw is None:
+            threshold = None
+        else:
+            if isinstance(threshold_raw, bool) or not isinstance(threshold_raw, (int, float)) or not math.isfinite(threshold_raw):
+                raise SpecError("threshold_kcal debe ser un número.")
+            if not THRESHOLD_RANGE[0] <= threshold_raw < THRESHOLD_RANGE[1]:
+                raise SpecError("threshold_kcal debe ser negativo (la energía de Vina buena es más baja) y no menor que -30.")
+            threshold = float(threshold_raw)
+        if "stop" in data:
+            stop = data["stop"]
+            if stop not in STOPS:
+                raise SpecError("stop debe ser first o all.")
+            if threshold is None and stop == "first":
+                raise SpecError("stop='first' requiere indicar threshold_kcal.")
+        else:
+            stop = "first" if threshold is not None else "all"
         for key in ("require_physical", "save", "preparation", "package"):
             if key in data and not isinstance(data[key], bool):
                 raise SpecError(f"{key} debe ser verdadero o falso.")
         video = VideoRequest.from_dict(data["video"]) if data.get("video") is not None else None
-        save = data.get("save", True)
+        save = data.get("save", threshold is not None)
         if video is not None and not save:
             save = True  # a video can only come from a run saved in Moldex: say it on the card, not silently
         request = data.get("original_request", "")
@@ -219,7 +229,7 @@ class IterationSpec:
         for label, value, low, high in (("per_molecule_timeout_s", timeout, 30, 1800), ("budget_s", budget, 60, 7200)):
             if type(value) is not int or not low <= value <= high:
                 raise SpecError(f"{label} debe ser un entero entre {low} y {high}.")
-        return cls(case_name, pdb_id, tuple(molecules), float(threshold), stop, data.get("require_physical", True), save,
+        return cls(case_name, pdb_id, tuple(molecules), threshold, stop, data.get("require_physical", True), save,
                    video, data.get("preparation", False), data.get("package", False), request, timeout, budget)
 
     def as_dict(self) -> dict[str, Any]:
@@ -239,16 +249,24 @@ class IterationSpec:
 
     def card_lines(self) -> list[str]:
         """What the approval card shows: everything the run will do, and the rule that stops it."""
-        rule = f"Vina ≤ {self.threshold_kcal:g} kcal/mol"
-        if self.require_physical:
-            rule += tr(" y controles físicos de la mejor pose superados", " and the best pose passes the physical checks")
         names = ", ".join(m.name for m in self.molecules)
-        stop = (tr("en la primera que cumple", "at the first one that meets it") if self.stop == "first"
-                else tr("al recorrer la lista entera", "after the whole list"))
+        if self.threshold_kcal is not None:
+            rule = f"Vina ≤ {self.threshold_kcal:g} kcal/mol"
+            if self.require_physical:
+                rule += tr(" y controles físicos de la mejor pose superados", " and the best pose passes the physical checks")
+            stop = (tr("en la primera que cumple", "at the first one that meets it") if self.stop == "first"
+                    else tr("al recorrer la lista entera", "after the whole list"))
+            stop_line = tr(f"Se detiene {stop}: {rule}", f"Stops {stop}: {rule}")
+        else:
+            rule = tr("sin umbral de corte (se evalúan todas en la pestaña Evaluación)",
+                      "no cutoff threshold (all molecules evaluated in the Evaluation tab)")
+            if self.require_physical:
+                rule += tr(" con controles físicos registrados", " with physical checks recorded")
+            stop_line = tr(f"Regla: {rule}.", f"Rule: {rule}.")
         lines = [tr(f"Caso «{self.case_name}» · receptor {self.pdb_id}", f"Case “{self.case_name}” · receptor {self.pdb_id}"),
                  tr(f"{len(self.molecules)} moléculas, una tras otra en este mismo caso: ",
                     f"{len(self.molecules)} molecules, one after another in this same case: ") + names,
-                 tr(f"Se detiene {stop}: {rule}", f"Stops {stop}: {rule}"),
+                 stop_line,
                  tr("Si una molécula falla, se anota y se sigue con la siguiente.",
                     "If a molecule fails, it is noted and the next one goes on.")]
         if self.save:
@@ -346,11 +364,14 @@ def judge(spec: IterationSpec, affinity: float | None, physical: str | None) -> 
     """``(outcome, reason)`` for one evaluated molecule, from numbers MolDesign returned."""
     if affinity is None:
         return "below_threshold", tr("MolDesign no devolvió la energía de Vina.", "MolDesign did not return the Vina energy.")
-    if affinity > spec.threshold_kcal:
+    if spec.threshold_kcal is not None and affinity > spec.threshold_kcal:
         return "below_threshold", tr(f"Vina {affinity:g} kcal/mol no llega al umbral de {spec.threshold_kcal:g}.",
                                      f"Vina {affinity:g} kcal/mol does not reach the {spec.threshold_kcal:g} threshold.")
     if spec.require_physical and physical != "passed":
         shown = physical or tr("no evaluados", "not evaluated")
+        if spec.threshold_kcal is None:
+            return "near", tr(f"Vina {affinity:g} kcal/mol, pero los controles físicos de la mejor pose quedaron «{shown}».",
+                              f"Vina {affinity:g} kcal/mol, but the best pose's physical checks came out “{shown}”.")
         return "near", tr(f"Vina {affinity:g} kcal/mol llega al umbral, pero los controles físicos de la mejor pose "
                           f"quedaron «{shown}»: no cumple la regla.",
                           f"Vina {affinity:g} kcal/mol reaches the threshold, but the best pose's physical checks "

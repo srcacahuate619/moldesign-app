@@ -6,8 +6,8 @@
   "licencia_texto": "LICENSE",
   "fuente": {
     "proyecto": "moldesign-molchat",
-    "commit": "c2691b55b8e28dec9005222811c571963d8993c0",
-    "rama": "publicar/molchat-1.0.4",
+    "commit": "e3d5513225d6e8bdba4a6316f39940c7c46b7697",
+    "rama": "master",
     "repositorio": "https://github.com/srcacahuate619/moldesign-molchat"
   },
   "invocacion": "sidecar: proceso Python en loopback con paquete src vendorizado; el host resuelve el paquete en el intérprete, usa puerto efímero y token con scopes",
@@ -38,12 +38,12 @@
       "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
     },
     "NOTICE.md": {
-      "bytes": 3020,
-      "sha256": "30429d40cc466649ae4b35dc6d392d53e6ed0d2f8ac746881933a83ba78f161d"
+      "bytes": 3529,
+      "sha256": "f20e1c8fd142b3b2404bcfd26d2a7fc941dfb412d0ba719ad159d26e278fffe3"
     },
     "pyproject.toml": {
-      "bytes": 1270,
-      "sha256": "d2e19cc5af4b826d53ee6f0011a12d24777c999c76d5221c19490941a04c2b6f"
+      "bytes": 1330,
+      "sha256": "a0d480e87cf6b25cc9d456be6e59cccdf266f911152c3dc028e62272cdbe7c5e"
     },
     "src/molchat_agent/__init__.py": {
       "bytes": 94,
@@ -66,8 +66,8 @@
       "sha256": "08741ba065284f96d1e644db382921f1e377ac56e430b8fb5da65ca2399f8159"
     },
     "src/molchat_agent/config.py": {
-      "bytes": 8922,
-      "sha256": "4f1447f0e09acc1c6caad6f81490602532cd5f72b7bb2642ea39fe3eb2225052"
+      "bytes": 10261,
+      "sha256": "b713b6fa62281661593c4f65d338b10ea95454a1a6dad60a01a760efa462aeaf"
     },
     "src/molchat_agent/conversation/__init__.py": {
       "bytes": 202,
@@ -94,8 +94,8 @@
       "sha256": "28724123d41b12eb27a4f64379c5f2bbff2a98b59412288d2eb8afdfec25a34c"
     },
     "src/molchat_agent/conversation/engine.py": {
-      "bytes": 18295,
-      "sha256": "8b68295974c04fb0c38b0b763d480aaf1edbaeaced1184bedd00cae9b8ddcbd2"
+      "bytes": 18843,
+      "sha256": "0f544344a48441e467da3add4c0e9c10f232e5945d33caef44d22367d1bbddb8"
     },
     "src/molchat_agent/conversation/evidence.py": {
       "bytes": 13537,
@@ -110,8 +110,8 @@
       "sha256": "6f2912a6b4bd882bc01fa5366ea833faa2096e93d34bf762e7d36e2f19ee223c"
     },
     "src/molchat_agent/conversation/harness_tools.py": {
-      "bytes": 23476,
-      "sha256": "12f9b785e6b21a802554f532ff3eb37654c790ebd39c5d909839631a9d356348"
+      "bytes": 24531,
+      "sha256": "1f13f01d4e73d22c62e6c603c527352d92ebc4c90b31007e8e7f7092141d53fa"
     },
     "src/molchat_agent/conversation/intents.py": {
       "bytes": 19160,
@@ -126,8 +126,8 @@
       "sha256": "88eed20e45e1fd92fa9c8f30bc9d143565fae45f2ef2f7aea325a0e8212bd254"
     },
     "src/molchat_agent/conversation/product_actions.py": {
-      "bytes": 75699,
-      "sha256": "741fdf8d21fe4006cb6e2691a4e81539aadad7acb35af12d9a31101a84a369a5"
+      "bytes": 80607,
+      "sha256": "389b16ba6c03a1a001ab81362dba34d49492af6d57bd13852d99ef93fa87b50c"
     },
     "src/molchat_agent/conversation/prompts.py": {
       "bytes": 687,
@@ -234,8 +234,8 @@
       "sha256": "73c09279ff17a0bb6abf2dc9adc4969f3f4f8afe52de9c1e03a0bd4c197572ef"
     },
     "src/molchat_agent/providers/registry.py": {
-      "bytes": 20869,
-      "sha256": "2f6a0b0dfc0cf4cef723a71f48b21c5e0de09e09c3001b4431c0807bcf2bc20e"
+      "bytes": 21000,
+      "sha256": "373790bc67cd12220ed54af45e095fc337e29ac7a8a786ed6d6017f75f34144e"
     },
     "src/molchat_agent/runtime/__init__.py": {
       "bytes": 78,
@@ -254,28 +254,32 @@
       "sha256": "d563103f2a3506b6b0d2c549d37ca9aa02a66373795108964ed47902038e4ebf"
     },
     "src/molchat_agent/server/app.py": {
-      "bytes": 157796,
-      "sha256": "78d3e195f32ff68f50b5c68490678fca2c75d5040841304bdf0e550e9df11d83"
+      "bytes": 184085,
+      "sha256": "7ac7134b3498efb6130a9f0ee9f6274ae30582f4ba8b31da88adb870cb728b99"
     },
     "src/molchat_agent/server/auth.py": {
       "bytes": 5062,
       "sha256": "352b09de28160968d7b9ae68912064da5e4104fd2c1037422811c320099ecd83"
     },
     "src/molchat_agent/server/events.py": {
-      "bytes": 538,
-      "sha256": "30be478c13078863d5a9317fd1854f38fe2d50b8e5a2f7185245563c9ee89342"
+      "bytes": 3121,
+      "sha256": "7a74ba8a95c2dac8b3492b3c8e4e9fc419f7f8d1f95652368689c494ba0f43a8"
     },
     "src/molchat_agent/server/executions.py": {
       "bytes": 5415,
       "sha256": "529552ee370871afd7f89b0872d676a42f75a8b198a917bbf5a22f0930a396cf"
     },
     "src/molchat_agent/server/serve.py": {
-      "bytes": 6422,
-      "sha256": "d8f318a7378582f1a39d688b100a7eb6bcc6401f002aba9f175a87309c608ff6"
+      "bytes": 7458,
+      "sha256": "db1c18ffa5364b1e6c3aebf864de69e25bb16cf0d2339816088f760578003c61"
+    },
+    "src/molchat_agent/server/settings_store.py": {
+      "bytes": 2813,
+      "sha256": "9dee3286c9261e3511967b8c98fa4fb05a64ee8e0c996df81f19fb15d71cbee6"
     },
     "src/molchat_agent/server/state.py": {
-      "bytes": 5636,
-      "sha256": "12e7d74d2ae44f44b6a877787d84569f104543dc7045cd118bf497c2a1cd33c1"
+      "bytes": 5959,
+      "sha256": "1a6fb25e446f49e1cb5c2d431a14193a215afa35d34e5a7d3d49b0b72f0b41f1"
     },
     "src/molchat_agent/tools/__init__.py": {
       "bytes": 536,
@@ -298,28 +302,52 @@
       "sha256": "9f4dba13bc88f7f710ffc57b5d196b6c519a32fc0020d1a91dd295576db7289e"
     },
     "src/molchat_agent/voice/__init__.py": {
-      "bytes": 390,
-      "sha256": "87c3a817cbfc34bcebab8304cfbfbdecdd18dc23daa5df2830517f60c7be2f24"
+      "bytes": 983,
+      "sha256": "a59061f9633207ed8a0ed4fa3c08db432595613acde1850d060db84340ac65df"
     },
     "src/molchat_agent/voice/cloud_stt.py": {
       "bytes": 2910,
       "sha256": "cec11db57a2f2e070842d556d863d03a5827935470ec0d3afe24f431396059c6"
+    },
+    "src/molchat_agent/voice/data/chemical_glossary.json": {
+      "bytes": 51913,
+      "sha256": "b7dc1380ca5e6c3ac59aab04b13990eaa737ca30ad47319bd82376f8c103ac94"
     },
     "src/molchat_agent/voice/evaluate.py": {
       "bytes": 1562,
       "sha256": "33699400ddf75dfe3d9c2dab7d8e1aaf33ea89f1604d62204cc5a6d5f25b3e3d"
     },
     "src/molchat_agent/voice/local_whisper.py": {
-      "bytes": 3222,
-      "sha256": "1ef8ae1de65a455430fc5ce885e6bb10f3412fe56cc2a26bebdc7823ca9a03f0"
+      "bytes": 3380,
+      "sha256": "db1116ee1679c706c0a9e92b0ef447dffeb9ddd994100c8a4db52b64f7697ccd"
     },
     "src/molchat_agent/voice/moldesign_whisper.py": {
       "bytes": 1958,
       "sha256": "d2c0d5e15b8a3cfcd6cc856083e0e1244351fa8d54893a387dfdf271f6830b69"
     },
+    "src/molchat_agent/voice/normalizer.py": {
+      "bytes": 82937,
+      "sha256": "885235818248cddb0355610815f049faa6c868839eda0645b58e5dee98d6a318"
+    },
+    "src/molchat_agent/voice/postprocess.py": {
+      "bytes": 1939,
+      "sha256": "5b2d9a28e46e40a7d8ffb04b0dd23d86db449b6f08aec6e8ce5910d58c375f1c"
+    },
     "src/molchat_agent/voice/stt.py": {
       "bytes": 469,
       "sha256": "daa184885daac91d0c6e6a6b35eb75ecb98c41232ecea6319681fccd56311ba1"
+    },
+    "src/molchat_agent/voice/tinyasr.py": {
+      "bytes": 11246,
+      "sha256": "3b9bd9d3766b12e2cd458a83c1fcd52918afc636fd0064712c8b3416be23ae60"
+    },
+    "src/molchat_agent/voice/tinyasr_native.py": {
+      "bytes": 23123,
+      "sha256": "41ea48f6824bc23e29186937d3b7fb02ed71aa81afe9dd0825cb45cc7cbc9c84"
+    },
+    "src/molchat_agent/voice/tinyasr_worker.mjs": {
+      "bytes": 14621,
+      "sha256": "2af94140f6654387ef32837aa4d20d3d530b064628ae6678a881eb953683ad63"
     },
     "src/molchat_agent/voice/vocabulary.py": {
       "bytes": 1873,
@@ -338,32 +366,32 @@
       "sha256": "ddb1a371f8970dbb673aed33b2e105760542e21e1058d30f384d50bc2aebd074"
     },
     "src/molchat_agent/workflows/iteration.py": {
-      "bytes": 36707,
-      "sha256": "e9516b28379c18d8850d52b187fb507c88a73094ba9779bc21df6e91b114bc97"
+      "bytes": 37971,
+      "sha256": "6dfaf0cef82106967540b47f0f6ec7e019936ef6078705b589720884e10cd2cc"
     },
     "src/molchat_agent/workflows/notebook.py": {
-      "bytes": 53176,
-      "sha256": "19fa4144a32078c1b624d6ce9dbd26ea7541e6dc3797cdc8eaa75dcc91e9eec2"
+      "bytes": 53973,
+      "sha256": "55ef8ef7fd2b164b2c2cba4d141b80dadded6c1c439ef94fb8ab9f2d77971f11"
     },
     "src/molchat_agent/workflows/run_record.py": {
       "bytes": 7368,
       "sha256": "bb540d4d896488cde628427061ecb660eb732fa3fd5d2849dfb774f306db55fd"
     },
     "src/molchat_agent/workflows/service.py": {
-      "bytes": 30452,
-      "sha256": "aad7f36b8fe09f9ee833baa1ed06a2a1ebd6755322be45c75246724ecf7483aa"
+      "bytes": 36672,
+      "sha256": "9a4d389e701facee739a84db473a80a83222e3161d982f2cea8dd4f3fbbb0267"
     },
     "src/molchat_agent/workflows/tool.py": {
-      "bytes": 7227,
-      "sha256": "d823be5223d0bdd1d6b01a5d481c6f6eec44b2e15caf760c355b7731340a4837"
+      "bytes": 9712,
+      "sha256": "bdbd1a7db0e8511c958f936c3b0aef5910c1d17d2bed899e9552adc34748d7ca"
     },
-    "ui/dist/assets/index-DnVPexhO.js": {
-      "bytes": 381747,
-      "sha256": "869819b4fd01b9fc9fc83194b6980b355fadc71528224a1ebd84f1babc063ee9"
+    "ui/dist/assets/index-BVs2RwHr.css": {
+      "bytes": 34350,
+      "sha256": "6bad501d7e73c0c342b3354dba4ca1723b4f4f4332d9ddf1d4dbc6dce78a211e"
     },
-    "ui/dist/assets/index-KaZ-gnxN.css": {
-      "bytes": 32504,
-      "sha256": "1bce3620c4177b6d716ad031e23af514ef770636dd81e6f2ee4cedab985a90a2"
+    "ui/dist/assets/index-DUvn26c1.js": {
+      "bytes": 403923,
+      "sha256": "3838ec2577fdedd7dfb67b3cb1a7d741a558ccd89fbe6f48175211d91555bfe0"
     },
     "ui/dist/assets/sse-OCYvckpI.js": {
       "bytes": 319,
@@ -371,8 +399,12 @@
     },
     "ui/dist/index.html": {
       "bytes": 392,
-      "sha256": "1ba12b9a22075882529c76993fc2d595c8d9670e53390566299aa477924f62f6"
+      "sha256": "551c631b8a800ba8d0025b39f5762690e7bddd9d5dfffe4f979e85b1e4f431bc"
+    },
+    "ui/dist/pcm-worklet.js": {
+      "bytes": 1914,
+      "sha256": "532483ec713fdcab7846b2aafa75c24bc3d715da81731ce10a8d04535184b151"
     }
   },
-  "sha256_conjunto": "c09c727ddf85ddb679ac72556629a606a17b607a974439e558d70ec3b872e76a"
+  "sha256_conjunto": "4e4814958d7820a1c65c03745d9e2869cfe896169f718d2d166345720f5664ec"
 }

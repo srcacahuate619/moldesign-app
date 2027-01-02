@@ -1,14 +1,17 @@
-"""El dictado está deshabilitado en 1.0.4 y nada lo descarga (decisión del propietario, 2026-11-19).
+"""El dictado con faster-whisper sigue deshabilitado y nada descarga pesos en silencio.
 
 El modelo `tiny` de faster-whisper no viaja en el instalador: `WhisperModel` lo bajaba de
 Hugging Face en el primer uso, sin petición explícita, y lo escribía dentro de la carpeta de
-instalación. Hay dos caminos que lo harían, y los dos se cierran desde el anfitrión:
+instalación. Esa vía permanece cerrada en el backend (`POST /ai/speech-to-text` y
+`WhisperTranscriber.load`).
 
-* el endpoint `POST /ai/speech-to-text` del backend (y `WhisperTranscriber.load`);
-* el respaldo local de faster-whisper del sidecar de MolChat, que sólo se alcanza con el permiso
-  `transcribe` en la sesión que acuña el anfitrión.
+El dictado local de MolChat ahora usa TinyASR nativo empaquetado (`tools/tinyasr/`, pesos
+Apache-2.0 y Silero VAD MIT), por lo que la sesión del panel sí concede `transcribe`, pero
+estas pruebas exigen además que la copia incluida de MolChat:
 
-Si alguien vuelve a habilitarlo sin una descarga explícita, estas pruebas obligan a mirarlo.
+* compruebe el permiso `transcribe` y el ajuste de dictado en `/v1/transcribe` y `/v1/transcribe/stream`;
+* nunca añada `faster-whisper` (`LocalWhisperSTT`) en modo alojado, para que habilitar el
+  permiso nunca pueda disparar una descarga silenciosa desde Hugging Face.
 """
 from __future__ import annotations
 
@@ -77,20 +80,30 @@ def test_el_estado_dice_que_esta_deshabilitado_y_por_que():
     assert cuerpo["reason"] == speech_to_text.MOTIVO_DICTADO_DESHABILITADO
 
 
-def test_la_sesion_de_molchat_no_lleva_el_permiso_de_transcribir():
-    """Sin él, el sidecar rechaza `/v1/transcribe` antes de su respaldo local de faster-whisper."""
-    assert "transcribe" not in molchat_host.PERMISOS_DE_UI
-    # El resto del panel sigue igual.
-    assert molchat_host.PERMISOS_DE_UI == {"read", "chat", "plan", "approve", "cancel"}
+def test_la_sesion_de_molchat_concede_transcribe_para_tinyasr_local():
+    """Con TinyASR empaquetado (y sin faster-whisper en modo alojado), la UI recibe `transcribe`."""
+    assert "transcribe" in molchat_host.PERMISOS_DE_UI
+    assert "credential" not in molchat_host.PERMISOS_DE_UI
+    assert molchat_host.PERMISOS_DE_UI == {"read", "chat", "plan", "approve", "cancel", "transcribe"}
 
 
-def test_el_sidecar_exige_ese_permiso_para_transcribir():
-    """El cierre depende de que la copia incluida de MolChat compruebe el permiso: si deja de
-    hacerlo, quitarlo de la sesión ya no basta."""
+def test_el_sidecar_exige_permiso_y_nunca_carga_faster_whisper_en_modo_alojado():
+    """Conceder `transcribe` sólo es seguro si el sidecar comprueba permiso/ajuste y jamás añade
+    faster-whisper en modo alojado (evitando descargas silenciosas de Hugging Face)."""
     from pathlib import Path
 
-    app = (Path(__file__).resolve().parents[2] / "tools" / "molchat" / "src" / "molchat_agent"
-           / "server" / "app.py").read_text(encoding="utf-8")
+    raiz = Path(__file__).resolve().parents[2] / "tools" / "molchat" / "src" / "molchat_agent" / "server"
+    app = (raiz / "app.py").read_text(encoding="utf-8")
     assert 'need_transcribe = require("transcribe")' in app
     inicio = app.index("async def transcribe(request: Request)")
     assert "await need_transcribe(request)" in app[inicio:inicio + 200]
+    assert "if not _voice_enabled():" in app[inicio:inicio + 260]
+    inicio_stream = app.index("async def transcribe_stream_start(request: Request)")
+    assert "await need_transcribe(request)" in app[inicio_stream:inicio_stream + 200]
+    assert "if not _voice_enabled():" in app[inicio_stream:inicio_stream + 260]
+
+    serve = (raiz / "serve.py").read_text(encoding="utf-8")
+    assert "if faster_whisper_available() and not hosted:" in serve
+
+    settings = (raiz / "settings_store.py").read_text(encoding="utf-8")
+    assert '"voice_enabled": False' in settings

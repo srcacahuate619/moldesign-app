@@ -89,6 +89,23 @@ fn job_notification_restore(app: tauri::AppHandle) -> Result<(), String> {
     window.set_focus().map_err(|e| e.to_string())
 }
 
+/// Sincroniza el permiso nativo de micrófono del WebView con la decisión
+/// explícita del usuario en MolChat (menú de permiso o interruptor en Ajustes).
+#[tauri::command]
+fn molchat_set_microphone_permission(
+    app: tauri::AppHandle,
+    estado: tauri::State<'_, vigia_webview::EstadoMicrofonoMolChat>,
+    enabled: bool,
+    origin: Option<String>,
+) -> bool {
+    estado.fijar(enabled);
+    bootstrap_log(&format!("webview:microfono_estado enabled={enabled}"));
+    if let Some(ventana) = app.get_webview_window("main") {
+        vigia_webview::sincronizar_permiso_microfono(&ventana, enabled, origin.as_deref());
+    }
+    estado.permitido()
+}
+
 /// Diagnóstico opt-in del worktree: ejercita los mismos comandos sin backend ni datos reales.
 /// No emite un toast y no acredita recepción o activación instalada de notificaciones.
 fn product_audit_attention_probe(app: tauri::AppHandle) {
@@ -504,10 +521,12 @@ pub fn run() {
         // abrir un caso; la capability concede unicamente `dialog:allow-open`.
         .plugin(tauri_plugin_dialog::init())
         .manage(DownloadState::new())
+        .manage(vigia_webview::EstadoMicrofonoMolChat::new())
         .invoke_handler(tauri::generate_handler![
             job_notification_attention,
             job_notification_send,
             job_notification_restore,
+            molchat_set_microphone_permission,
             ensure_backend,
             backend_status,
             backend_launch_token,
@@ -639,12 +658,32 @@ pub fn run() {
             if audit_probe_requested {
                 window_config.url = tauri::WebviewUrl::External("about:blank".parse()?);
             }
+            let bandera_microfono = app
+                .state::<vigia_webview::EstadoMicrofonoMolChat>()
+                .clonar_bandera();
             let mut ventana = tauri::WebviewWindowBuilder::from_config(app, &window_config)?;
             // El perfil de WebView2 (caché, almacenamiento local, IndexedDB) también va dentro del perfil de prueba.
             if let Some(dir) = perfil_de_prueba::carpeta("webview") {
                 ventana = ventana.data_directory(dir);
             }
             ventana
+                .on_permission_request(move |webview, kind| {
+                    let uri = webview.url().ok().map(|u| u.to_string());
+                    let permitido = bandera_microfono.load(std::sync::atomic::Ordering::SeqCst);
+                    let respuesta =
+                        vigia_webview::decidir_permiso_webview(uri.as_deref(), kind, permitido);
+                    if matches!(
+                        kind,
+                        tauri::webview::PermissionKind::Microphone
+                            | tauri::webview::PermissionKind::Camera
+                            | tauri::webview::PermissionKind::DisplayCapture
+                    ) {
+                        bootstrap_log(&format!(
+                            "webview:permiso kind={kind:?} permitido_molchat={permitido} respuesta={respuesta:?}"
+                        ));
+                    }
+                    respuesta
+                })
                 .on_download(|webview, event| {
                     if let tauri::webview::DownloadEvent::Finished { url, path, success } = event {
                         let file_id = if success {

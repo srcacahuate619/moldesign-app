@@ -30,6 +30,7 @@ from starlette.routing import Route
 from .. import __version__
 from ..bridge import BridgeError
 from ..conversation.memory import Conversation, ConversationNotFound, PersistenciaFallida
+from ..server.settings_store import SettingsStore
 from ..conversation.case_selection import select_case
 from ..conversation.intents import KNOWN_SMILES, classify
 from ..conversation.tool_loop import Tool, run_tool_loop
@@ -52,22 +53,27 @@ from ..conversation.product_actions import (ACTIONS_GUIDANCE, Proposal, get_batc
                                             propose_batch_screening_tool, propose_dossier_export_tool,
                                             propose_external_receptor_import_tool, propose_selectivity_panel_tool,
                                             propose_target_variant_tool, run_proposal,
-                                            save_to_moldex_tool, view as proposal_view)
+                                            save_to_moldex_tool, valid_execution_mode, view as proposal_view,
+                                            will_auto_approve_workflow, will_auto_confirm)
 from ..lang import current as current_lang, tr, using, valid as valid_lang
 from ..workflows.notebook import build_turn_notebook, now_iso, pdf_available, render_turn_markdown, render_turn_pdf
 from ..workflows.run_record import molecule_source
 from ..workflows.service import (HostRelay, PlatformHttp, WorkflowProposal, complete_video, execute as execute_workflow, new_workflow,
                                  video_pending,
                                  workflow_answer, workflow_outcome_text)
-from ..workflows.tool import ITERATION_GUIDANCE, propose_iteration_tool, requires_workflow_approval
+from ..workflows.tool import (ITERATION_GUIDANCE, propose_iteration_tool, requests_evaluation_tab,
+                              requires_workflow_approval)
 from ..conversation.tools import PlatformBackend
 from ..plan import Plan
 from ..providers.base import PlanContractError, ProviderDisabled, ProviderError
 from ..providers.registry import ConsentDenied
 from ..tools import PlanValidationError, capability, catalog
+from ..voice.postprocess import VoiceNormalizationResult, normalize_voice_text
 from ..voice.stt import AUDIO_LIMIT, LANGS, STTError
+from ..voice.tinyasr import TinyASRSTT
+from ..voice.tinyasr_native import TinyASRNativeSTT
 from .auth import AuthError, Session, parse_bearer, verify
-from .events import SSE_HEADERS, encode_event
+from .events import SSE_HEADERS, encode_event, with_sse_flush
 from .executions import TERMINAL as EXEC_TERMINAL
 from .state import AccountMismatch, ServerState
 
@@ -144,6 +150,47 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
     need_cancel = require("cancel")
     need_transcribe = require("transcribe")
 
+    if state.settings is None:
+        state.settings = SettingsStore(None)
+
+    def _voice_enabled() -> bool:
+        return bool(state.settings.get("voice_enabled"))
+
+    def _voice_settings(session: Session) -> dict[str, Any]:
+        """Dictation as this session can use it: switched on, granted by the host, and with a motor."""
+        enabled = _voice_enabled()
+        granted = session.allows("transcribe")
+        kind = _stt_kind(state.stt)
+        reason = None if granted else "permiso"
+        if reason is None and kind == "none":
+            reason = "motor"
+        supported = reason is None
+        return {"enabled": enabled, "supported": supported, "stt": kind,
+                "available": enabled and supported, "reason": reason}
+
+    async def voice_settings(request: Request) -> JSONResponse:
+        session = await need_read(request)
+        if request.method == "PUT":
+            payload = await read_json(request)
+            if (not isinstance(payload, dict) or set(payload) != {"enabled"}
+                    or type(payload["enabled"]) is not bool):
+                return _error(400, 'se requiere {"enabled": true|false}')
+            try:
+                state.settings.set("voice_enabled", payload["enabled"])
+            except PersistenciaFallida:
+                return _error(503, "No se pudo guardar el ajuste")
+            if not payload["enabled"] and state.voice_streams:
+                # Switching dictation off ends any dictation still open.
+                streamer = _find_streaming_stt(state.stt)
+                for stream_id in list(state.voice_streams):
+                    state.voice_streams.pop(stream_id, None)
+                    if streamer is not None:
+                        try:
+                            await streamer.cancel_stream(stream_id)
+                        except Exception:  # noqa: BLE001 - best effort
+                            pass
+        return JSONResponse(_voice_settings(session))
+
     def platform_token(request: Request) -> str | None:
         """The request's identity for platform calls, in hosted mode only.
 
@@ -179,9 +226,14 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
         return JSONResponse({"status": "ok", "version": __version__, "contract": CONTRACT})
 
     async def version(_request: Request) -> JSONResponse:
+        stt_label = (
+            "local"
+            if _has_local_tinyasr(state.stt)
+            else ("platform" if state.hosted and state.bridge is not None else _stt_kind(state.stt))
+        )
         return JSONResponse({"molchat": __version__, "contract": CONTRACT,
                              "plan_schemas": ["/1", "/2"],
-                             "stt": "platform" if state.hosted and state.bridge is not None else _stt_kind(state.stt)})
+                             "stt": stt_label})
 
     async def get_catalog(request: Request) -> JSONResponse:
         await need_read(request)
@@ -254,6 +306,7 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
         if conv_id is not None and not isinstance(conv_id, str):
             return _error(400, "conversation_id no válido")
         lang = valid_lang(payload.get("lang"))  # the language MolDesign shows; Spanish when the interface sent none
+        execution_mode = valid_execution_mode(payload.get("execution_mode"))
         registro = await state.registro_de_turno(platform_token(request))
         engine = state.engine_for(session.sub, platform_token(request), registro)
         if conv_id is None:
@@ -273,7 +326,8 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
                     provider = registro.get(registro.active_id)
                     if hasattr(provider, "chat_with_tools"):
                         async for event in _harness_turn(state, registro, provider, session.sub,
-                                                          conv_id, text, platform_token(request)):
+                                                          conv_id, text, platform_token(request),
+                                                          execution_mode=execution_mode):
                             yield encode_event(event)
                         return
                 if state.hosted and classify(text).name == "case_action":
@@ -332,7 +386,7 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
             except Exception:  # noqa: BLE001 - stream must end cleanly, never leak
                 yield encode_event({"type": "error", "error": "error interno del turno"})
 
-        return StreamingResponse(stream(), media_type="text/event-stream",
+        return StreamingResponse(with_sse_flush(stream()), media_type="text/event-stream",
                                  headers=dict(SSE_HEADERS))
 
     async def case_result(request: Request) -> JSONResponse:
@@ -556,6 +610,87 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
             record_outcome(proposal)
         return JSONResponse({"id": proposal.id, "state": proposal.state, "outcome": proposal.outcome})
 
+    async def action_prepare_host(request: Request) -> JSONResponse:
+        """Hand a confirmed batch_screening spec to the MolDesign host UI (Cohortes) so it runs visibly."""
+        session = await need_chat(request)
+        proposal = find_proposal(request, session)
+        if proposal is None:
+            return _error(404, "propuesta no encontrada o caducada")
+        if proposal.kind != "batch_screening":
+            return _error(400, "esta acción no se ejecuta en la interfaz del anfitrión")
+        if proposal.state == "running":
+            return _error(409, "la propuesta ya se está ejecutando")
+        if proposal.state != "pending":
+            return JSONResponse({"id": proposal.id, "state": proposal.state, "outcome": proposal.outcome})
+        if not state.hosted or state.bridge is None:
+            return _error(409, "se necesita MolDesign para ejecutar esta acción")
+        proposal.state = "running"
+        return JSONResponse({
+            "id": proposal.id,
+            "state": "running",
+            "spec": {
+                "target_pdb_id": str(proposal.spec.get("target_pdb_id") or ""),
+                "molecules": [
+                    {"name": str(m.get("name") or ""), "smiles": str(m.get("smiles") or "")}
+                    for m in (proposal.spec.get("molecules") or [])
+                    if isinstance(m, dict)
+                ],
+            },
+        })
+
+    async def action_complete_host(request: Request) -> JSONResponse:
+        """Record the outcome of a host-driven batch_screening Cohort launch (or release on unsupported)."""
+        session = await need_chat(request)
+        proposal = find_proposal(request, session)
+        if proposal is None:
+            return _error(404, "propuesta no encontrada o caducada")
+        if proposal.kind != "batch_screening":
+            return _error(400, "esta acción no se ejecuta en la interfaz del anfitrión")
+        if proposal.state != "running":
+            return JSONResponse({"id": proposal.id, "state": proposal.state, "outcome": proposal.outcome})
+        payload = await read_json(request)
+        allowed = {"started", "blocked", "busy", "failed", "cancelled", "unknown", "unsupported"}
+        if not isinstance(payload, dict) or payload.get("status") not in allowed:
+            return _error(400, "resultado no válido")
+        status = str(payload["status"])
+        if status == "unsupported":
+            proposal.state = "pending"
+            return JSONResponse({"id": proposal.id, "state": "pending", "outcome": None})
+        reason = payload.get("reason")
+        clean_reason = reason.strip()[:300] if isinstance(reason, str) and reason.strip() else None
+        total = len(proposal.spec.get("molecules") or [])
+        if status == "started":
+            run_id = payload.get("run_id")
+            cohort_id = payload.get("cohort_id")
+            if not isinstance(run_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{6,80}", run_id):
+                return _error(400, "run_id no válido")
+            clean_cohort = cohort_id if isinstance(cohort_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{6,80}", cohort_id) else None
+            outcome: dict[str, Any] = {
+                "status": "started",
+                "batch_id": run_id,
+                **({"cohort_id": clean_cohort} if clean_cohort else {}),
+                "total_molecules": total,
+                "message": (
+                    f"Cohorte iniciada en la pestaña Batch (corrida {run_id}) con {total} moléculas. "
+                    "Puedes cambiar de pestaña libremente y volver a Batch cuando quieras."
+                ),
+            }
+            proposal.outcome, proposal.state = outcome, "done"
+            record_outcome(proposal)
+            return JSONResponse({"id": proposal.id, "state": proposal.state, "outcome": outcome})
+        if status == "cancelled":
+            proposal.state = "cancelled"
+            proposal.outcome = {"status": "cancelled", "message": "Cancelado; no se hizo nada."}
+            record_outcome(proposal)
+            return JSONResponse({"id": proposal.id, "state": proposal.state, "outcome": proposal.outcome})
+        proposal.state = "done"
+        proposal.outcome = {
+            "status": status,
+            "message": clean_reason or "No se pudo lanzar la cohorte en la pestaña Batch.",
+        }
+        record_outcome(proposal)
+        return JSONResponse({"id": proposal.id, "state": proposal.state, "outcome": proposal.outcome})
+
     async def action_file(request: Request) -> Response:
         session = await need_chat(request)
         proposal = find_proposal(request, session)
@@ -591,7 +726,9 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
         numbers: list[float] = []
         if workflow.outcome is not None:
             numbers = [r.affinity_kcal for r in workflow.outcome.records if r.affinity_kcal is not None]
-            numbers += [float(workflow.spec.threshold_kcal), abs(float(workflow.spec.threshold_kcal)), float(len(workflow.spec.molecules))]
+            if workflow.spec.threshold_kcal is not None:
+                numbers += [float(workflow.spec.threshold_kcal), abs(float(workflow.spec.threshold_kcal))]
+            numbers.append(float(len(workflow.spec.molecules)))
         text = workflow_outcome_text(workflow) if workflow.summary and workflow.summary.get("counts") is not None else tr(
             "Iteración interrumpida: no se pudo confirmar todo lo que ocurrió; revisa MolDesign antes de repetirlo.",
             "Iteration interrupted: not everything that happened could be confirmed; check MolDesign before repeating it.")
@@ -668,7 +805,7 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
                 if not task.done():
                     task.cancel()  # the window that carries out the host's actions went away: stop honestly
 
-        return StreamingResponse(stream(), media_type="text/event-stream", headers=dict(SSE_HEADERS))
+        return StreamingResponse(with_sse_flush(stream()), media_type="text/event-stream", headers=dict(SSE_HEADERS))
 
     async def workflow_get(request: Request) -> JSONResponse:
         session = await need_chat(request)
@@ -931,7 +1068,7 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
                     return
                 await asyncio.sleep(EXEC_SNAPSHOT_S)
 
-        return StreamingResponse(stream(), media_type="text/event-stream",
+        return StreamingResponse(with_sse_flush(stream()), media_type="text/event-stream",
                                  headers=dict(SSE_HEADERS))
 
     async def cancel_execution(request: Request) -> JSONResponse:
@@ -1075,8 +1212,48 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
         except Exception:  # noqa: BLE001
             return JSONResponse({"hosted": False, "active": None})
 
+    def _conversation_voice_terms(owner: str, conv_id: str | None) -> list[str]:
+        if not conv_id:
+            return []
+        conv = state.memory.get_conversation(conv_id, owner)
+        if conv is None:
+            return []
+        terms: list[str] = []
+        seen: set[str] = set()
+        for msg in conv.messages[-8:]:
+            content = str(msg.get("content") or "")
+            for tok in re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9-]{4,}", content):
+                key = tok.lower()
+                if key not in seen:
+                    seen.add(key)
+                    terms.append(tok)
+                    if len(terms) >= 32:
+                        return terms
+        return terms
+
+    def _postprocess_voice(
+        owner: str,
+        raw_text: str,
+        *,
+        conv_id: str | None = None,
+        extra_terms: list[str] | None = None,
+        assume_domain: bool = True,
+    ) -> VoiceNormalizationResult:
+        merged_terms: list[str] = []
+        for term in (*(extra_terms or ()), *_conversation_voice_terms(owner, conv_id)):
+            t_clean = str(term).strip()
+            if t_clean and t_clean not in merged_terms:
+                merged_terms.append(t_clean)
+        return normalize_voice_text(
+            raw_text,
+            active_terms=merged_terms,
+            assume_domain=assume_domain,
+        )
+
     async def transcribe(request: Request) -> JSONResponse:
-        await need_transcribe(request)
+        session = await need_transcribe(request)
+        if not _voice_enabled():
+            return _error(403, "el dictado está desactivado en los ajustes de MolChat")
         hosted_platform = state.hosted and state.bridge is not None
         if state.stt is None and not hosted_platform:
             return _error(503, "transcripción no disponible en este sidecar")
@@ -1086,6 +1263,9 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
         lang = request.query_params.get("lang", "es")
         if lang not in LANGS:
             return _error(400, "esta primera integración admite es/en")
+        details = request.query_params.get("details") == "1"
+        partial_mode = request.query_params.get("partial") == "1"
+        conv_id = request.query_params.get("conversation_id") or None
         try:
             length = int(request.headers.get("content-length", "0"))
         except ValueError:
@@ -1097,28 +1277,205 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
             return _error(400, "audio vacío")
         if len(audio) > AUDIO_LIMIT:
             return _error(413, "audio superior a 15 MB")
-        if hosted_platform:
-            # Platform STT first, with the request's identity; local chain
-            # stays the fallback (same order as standalone, honest identity).
+        raw_text: str | None = None
+        if _has_local_tinyasr(state.stt):
+            # Local TinyASR takes priority even in hosted mode (avoids disabled Whisper 501 roundtrips).
+            try:
+                assert state.stt is not None
+                raw_text = await state.stt.transcribe(bytes(audio), lang=lang)
+            except ValueError as exc:
+                return _error(400, str(exc))
+            except (BridgeError, STTError) as exc:
+                if not hosted_platform:
+                    raise HTTPException(502, f"la transcripción falló: {exc}") from exc
+        if raw_text is None and hosted_platform:
+            # Platform STT first when no local TinyASR is configured; local chain stays fallback.
             assert state.bridge is not None
             try:
-                text = await state.bridge.transcribe_local(
+                raw_text = await state.bridge.transcribe_local(
                     bytes(audio), lang=lang, token=platform_token(request))
             except ValueError as exc:
                 return _error(400, str(exc))
             except BridgeError as exc:
                 if state.stt is None:
                     raise HTTPException(502, f"la transcripción falló: {exc}") from exc
-            else:
-                return JSONResponse({"text": text, "lang": lang})
+        if raw_text is None:
+            try:
+                assert state.stt is not None
+                raw_text = await state.stt.transcribe(bytes(audio), lang=lang)
+            except ValueError as exc:
+                return _error(400, str(exc))
+            except (BridgeError, STTError) as exc:
+                raise HTTPException(502, f"la transcripción falló: {exc}") from exc
+        result = _postprocess_voice(
+            session.sub,
+            raw_text,
+            conv_id=conv_id,
+            assume_domain=True,
+        )
+        if details:
+            return JSONResponse({**result.as_dict(), "lang": lang})
+        return JSONResponse({"text": result.text, "lang": lang})
+
+    async def _prune_voice_streams() -> None:
+        now = time.monotonic()
+        stale = [sid for sid, (_, _, _, ts) in state.voice_streams.items() if now - ts > 180.0]
+        if not stale:
+            return
+        streamer = _find_streaming_stt(state.stt)
+        for sid in stale:
+            state.voice_streams.pop(sid, None)
+            if streamer is not None:
+                try:
+                    await streamer.cancel_stream(sid)
+                except Exception:  # noqa: BLE001 - best effort cleanup of expired handles
+                    pass
+
+    async def transcribe_stream_start(request: Request) -> JSONResponse:
+        session = await need_transcribe(request)
+        if not _voice_enabled():
+            return _error(403, "el dictado está desactivado en los ajustes de MolChat")
+        streamer = _find_streaming_stt(state.stt)
+        if streamer is None:
+            return _error(501, "transcripción en tiempo real no disponible con este motor STT")
+        payload: dict[str, Any] = {}
+        raw_body = await request.body()
+        if raw_body:
+            try:
+                parsed = json.loads(raw_body)
+            except ValueError:
+                return _error(400, "JSON no válido")
+            if not isinstance(parsed, dict):
+                return _error(400, "el cuerpo debe ser un objeto")
+            payload = parsed
+        lang = str(payload.get("lang") or request.query_params.get("lang") or "es")
+        if lang not in LANGS:
+            return _error(400, "esta primera integración admite es/en")
+        conv_id = payload.get("conversation_id") or request.query_params.get("conversation_id") or None
+        if conv_id is not None and not isinstance(conv_id, str):
+            return _error(400, "conversation_id no válido")
+        await _prune_voice_streams()
         try:
-            assert state.stt is not None
-            text = await state.stt.transcribe(bytes(audio), lang=lang)
+            stream_id = await streamer.start_stream(lang=lang)
+        except (ValueError, STTError) as exc:
+            raise HTTPException(502, f"no se pudo iniciar el dictado en vivo: {exc}") from exc
+        state.voice_streams[stream_id] = (session.sub, lang, conv_id, time.monotonic())
+        return JSONResponse({"session_id": stream_id, "lang": lang})
+
+    async def transcribe_stream_chunk(request: Request) -> JSONResponse:
+        session = await need_transcribe(request)
+        if not _voice_enabled():
+            return _error(403, "el dictado está desactivado en los ajustes de MolChat")
+        streamer = _find_streaming_stt(state.stt)
+        if streamer is None:
+            return _error(501, "transcripción en tiempo real no disponible con este motor STT")
+        stream_id = request.path_params["session_id"]
+        entry = state.voice_streams.get(stream_id)
+        if entry is None or entry[0] != session.sub:
+            return _error(404, "sesión de dictado no encontrada o caducada")
+        owner, lang, conv_id, _ = entry
+        content_type = request.headers.get("content-type", "")
+        is_wav = content_type.startswith("audio/wav") or content_type.startswith("audio/x-wav")
+        if content_type and not (is_wav or content_type.startswith("application/octet-stream") or content_type.startswith("audio/")):
+            return _error(415, "se requiere PCM 16 kHz (application/octet-stream) o audio/wav")
+        chunk = await request.body()
+        if len(chunk) > 2_000_000:
+            return _error(413, "fragmento de audio demasiado grande")
+        state.voice_streams[stream_id] = (owner, lang, conv_id, time.monotonic())
+        try:
+            snap = await streamer.push_stream(stream_id, bytes(chunk), is_wav=is_wav)
         except ValueError as exc:
             return _error(400, str(exc))
-        except (BridgeError, STTError) as exc:
-            raise HTTPException(502, f"la transcripción falló: {exc}") from exc
-        return JSONResponse({"text": text, "lang": lang})
+        except STTError as exc:
+            state.voice_streams.pop(stream_id, None)
+            raise HTTPException(502, f"la transcripción en vivo falló: {exc}") from exc
+        raw_text = snap.get("text", "")
+        # Live text: the offline normalizer only, so a chunk never waits on anything.
+        result = _postprocess_voice(
+            session.sub,
+            raw_text,
+            conv_id=conv_id,
+            assume_domain=True,
+        )
+        return JSONResponse({
+            "text": result.text,
+            "raw_text": raw_text,
+            "committed": snap.get("committed", ""),
+            "partial": snap.get("partial", ""),
+            "lang": lang,
+            "done": False,
+        })
+
+    async def transcribe_stream_finish(request: Request) -> JSONResponse:
+        session = await need_transcribe(request)
+        if not _voice_enabled():
+            return _error(403, "el dictado está desactivado en los ajustes de MolChat")
+        streamer = _find_streaming_stt(state.stt)
+        if streamer is None:
+            return _error(501, "transcripción en tiempo real no disponible con este motor STT")
+        stream_id = request.path_params["session_id"]
+        entry = state.voice_streams.pop(stream_id, None)
+        if entry is None or entry[0] != session.sub:
+            return _error(404, "sesión de dictado no encontrada o caducada")
+        _, lang, conv_id, _ = entry
+        content_type = request.headers.get("content-type", "")
+        is_wav = content_type.startswith("audio/wav") or content_type.startswith("audio/x-wav")
+        trailing = await request.body()
+        if len(trailing) > 2_000_000:
+            return _error(413, "fragmento final demasiado grande")
+        try:
+            raw_text = await streamer.finish_stream(stream_id, bytes(trailing), is_wav=is_wav)
+        except ValueError as exc:
+            return _error(400, str(exc))
+        except STTError as exc:
+            raise HTTPException(502, f"no se pudo finalizar el dictado: {exc}") from exc
+        # Final pass: the offline normalizer over the whole utterance.
+        result = _postprocess_voice(
+            session.sub,
+            raw_text,
+            conv_id=conv_id,
+            assume_domain=True,
+        )
+        return JSONResponse({**result.as_dict(), "lang": lang, "done": True})
+
+    async def transcribe_stream_cancel(request: Request) -> JSONResponse:
+        session = await need_transcribe(request)
+        stream_id = request.path_params["session_id"]
+        entry = state.voice_streams.get(stream_id)
+        if entry is not None and entry[0] == session.sub:
+            state.voice_streams.pop(stream_id, None)
+            streamer = _find_streaming_stt(state.stt)
+            if streamer is not None:
+                await streamer.cancel_stream(stream_id)
+        return JSONResponse({"cancelled": True})
+
+    async def normalize_voice(request: Request) -> JSONResponse:
+        session = await need_transcribe(request)
+        payload = await read_json(request)
+        if not isinstance(payload, dict):
+            return _error(400, "el cuerpo debe ser un objeto")
+        text = payload.get("text", "")
+        if not isinstance(text, str):
+            return _error(400, "texto no válido")
+        if len(text) > MAX_CHAT_TEXT:
+            return _error(413, "texto superior a 8000 caracteres")
+        lang = str(payload.get("lang") or "es")
+        if lang not in LANGS:
+            return _error(400, "esta primera integración admite es/en")
+        conv_id = payload.get("conversation_id")
+        if conv_id is not None and not isinstance(conv_id, str):
+            return _error(400, "conversation_id no válido")
+        raw_terms = payload.get("active_terms") or []
+        extra_terms = [str(t) for t in raw_terms if isinstance(t, str)] if isinstance(raw_terms, list) else []
+        assume_domain = bool(payload.get("assume_domain", True))
+        result = _postprocess_voice(
+            session.sub,
+            text,
+            conv_id=conv_id,
+            extra_terms=extra_terms,
+            assume_domain=assume_domain,
+        )
+        return JSONResponse({**result.as_dict(), "lang": lang})
 
     def static_file(name: str) -> Response:
         if ui_dist is None:
@@ -1172,6 +1529,8 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
             Route("/v1/case-status-requests/{request_id}/result", case_status_result, methods=["POST"]),
             Route("/v1/molcy-requests/{request_id}/result", molcy_result, methods=["POST"]),
             Route("/v1/actions/{action_id}/confirm", action_confirm, methods=["POST"]),
+            Route("/v1/actions/{action_id}/prepare-host", action_prepare_host, methods=["POST"]),
+            Route("/v1/actions/{action_id}/complete-host", action_complete_host, methods=["POST"]),
             Route("/v1/actions/{action_id}/cancel", action_cancel, methods=["POST"]),
             Route("/v1/actions/{action_id}/file", action_file, methods=["GET"]),
             Route("/v1/workflows/{workflow_id}", workflow_get, methods=["GET"]),
@@ -1193,7 +1552,13 @@ def create_app(state: ServerState, *, allowed_hosts: tuple[str, ...] | None = No
             Route("/v1/executions/{exec_id}", get_execution, methods=["GET"]),
             Route("/v1/executions/{exec_id}/events", execution_events, methods=["GET"]),
             Route("/v1/executions/{exec_id}/cancel", cancel_execution, methods=["POST"]),
+            Route("/v1/settings/voice", voice_settings, methods=["GET", "PUT"]),
             Route("/v1/transcribe", transcribe, methods=["POST"]),
+            Route("/v1/transcribe/stream", transcribe_stream_start, methods=["POST"]),
+            Route("/v1/transcribe/stream/{session_id}/chunk", transcribe_stream_chunk, methods=["POST"]),
+            Route("/v1/transcribe/stream/{session_id}/finish", transcribe_stream_finish, methods=["POST"]),
+            Route("/v1/transcribe/stream/{session_id}", transcribe_stream_cancel, methods=["DELETE"]),
+            Route("/v1/voice/normalize", normalize_voice, methods=["POST"]),
             Route("/", ui_root, methods=["GET"]),
             Route("/{path:path}", ui_asset, methods=["GET"]),
         ],
@@ -1288,15 +1653,20 @@ def _stored_numbers(messages: list[dict[str, Any]]) -> set[float]:
 
 
 async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner: str,
-                        conv_id: str, text: str, token: str | None) -> AsyncIterator[dict[str, Any]]:
+                        conv_id: str, text: str, token: str | None,
+                        *, execution_mode: str = "review") -> AsyncIterator[dict[str, Any]]:
     """Model-first conversation. MolChat owns tools; product changes use the host."""
     started = time.monotonic()
+    execution_mode = valid_execution_mode(execution_mode)
+    eval_tab_requested = requests_evaluation_tab(text)
     state.memory.clear_harness_pending(conv_id, owner)
     refs: list[dict[str, Any]] = []
     turn_pubchem_refs: list[dict[str, Any]] = []
     extra_external_refs: list[dict[str, Any]] = []
     evidence: list[dict[str, Any]] = []
     receptor_results: list[dict[str, Any]] = []
+    readiness_receptors: list[dict[str, Any]] = []
+    conversation_receptors: set[str] = set()
     random_receptor_results: list[dict[str, Any]] = []
     comparison_cids: list[int] = []
     #: Differences with PubChem that a MolDesign variant reproduces (or fails to), written by the host.
@@ -1424,15 +1794,21 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             step_started[call_id] = time.monotonic()
             trace.append({"id": call_id, "tool": value, "status": "running"})
             events.put_nowait({"type": "activity", "phase": "tool_start", "id": call_id, "tool": value})
-        elif phase == "arguments" and args:
+        elif phase == "arguments":
+            if not args:
+                return
+            changed = False
             for step in reversed(trace):
                 if step["id"] == call_id:
                     detail = _format_step_detail(str(step.get("tool") or ""), args)
                     if detail:
                         step["detail"] = detail
                         events.put_nowait({"type": "activity", "phase": "tool_args", "id": call_id, "detail": detail})
+                        changed = True
                     break
-        else:
+            if not changed:
+                return
+        elif phase == "end":
             t0 = step_started.pop(call_id, None)
             duration_ms = int((time.monotonic() - t0) * 1000) if t0 is not None else None
             for step in reversed(trace):
@@ -1448,6 +1824,8 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
                         **({"duration_ms": duration_ms} if duration_ms is not None else {}),
                     })
                     break
+        else:
+            return
         save_trace("running")
 
     async def request_smiles(case_name: str, smiles: str) -> dict[str, Any]:
@@ -1480,6 +1858,7 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             try:
                 return await asyncio.wait_for(future, timeout=35)
             except asyncio.TimeoutError:
+                await events.put({"type": "host_action_expired", "request_id": request_id})
                 return {"status": "unknown"}
         finally:
             state.editor_requests.pop(request_id, None)
@@ -1510,16 +1889,64 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             return {"status": "unknown", "message": "El plan requiere aprobación antes de asignar un receptor."}
         if receptor_started:
             return {"status": "unknown"}
+        # If the model passed the catalog's internal UUID `id` instead of `pdb_id`, resolve it from this turn's search.
+        for result in receptor_results:
+            receptors = result.get("receptors") or []
+            if len(receptors) == 1 and str(receptors[0].get("id", "")).upper() == pdb_id:
+                resolved = str(receptors[0].get("pdb_id", "")).strip().upper()
+                if resolved:
+                    pdb_id = resolved
+                    break
         explicit_id = re.search(r"(?<![\w-])" + re.escape(pdb_id) + r"(?![\w-])", text, re.I) is not None
-        unique_search = any(result.get("total") == 1 and len(result.get("receptors", [])) == 1
-                            and str(result["receptors"][0].get("pdb_id", "")).upper() == pdb_id
-                            for result in receptor_results)
+        asks_verified = re.search(r"\b(?:verificad[oa]s?|verified|calibrad[oa]s?|calibrated)\b", text, re.I) is not None
+        unique_search = any(
+            (
+                result.get("total") == 1
+                and len(result.get("receptors", [])) == 1
+                and str(result["receptors"][0].get("pdb_id", "")).upper() == pdb_id
+            )
+            or (
+                len([r for r in result.get("receptors", []) if str(r.get("pdb_id", "")).upper() == pdb_id]) == 1
+                and (
+                    str(result.get("query", "")).strip().upper() == pdb_id
+                    or (
+                        asks_verified
+                        and len([r for r in result.get("receptors", []) if r.get("seccion_catalogo") == "verificado"]) == 1
+                        and any(
+                            str(r.get("pdb_id", "")).upper() == pdb_id and r.get("seccion_catalogo") == "verificado"
+                            for r in result.get("receptors", [])
+                        )
+                    )
+                )
+            )
+            for result in receptor_results
+        )
+        readiness_verified = any(
+            item.get("pdb_id") == pdb_id
+            and (
+                (asks_verified and item.get("seccion") == "verificado")
+                or pdb_id in conversation_receptors
+                or any(
+                    str(r.get("pdb_id", "")).upper() == pdb_id
+                    for res in receptor_results
+                    for r in (res.get("receptors") or [])
+                )
+            )
+            for item in readiness_receptors
+        )
+        conversation_confirmed = pdb_id in conversation_receptors
         random_selection = any(str(result.get("receptor", {}).get("pdb_id", "")).upper() == pdb_id
                                for result in random_receptor_results)
         if random_receptor_results and not explicit_id and not random_selection:
             return {"status": "needs_selection", "message": "Asigna el receptor aleatorio devuelto por pick_random_receptor, o solicita otra elección al usuario."}
-        if not (explicit_id or unique_search or random_selection):
-            return {"status": "needs_selection", "message": "Indica un PDB explícito, busca una coincidencia única o usa pick_random_receptor si el usuario pidió uno al azar."}
+        if not (explicit_id or unique_search or random_selection or readiness_verified or conversation_confirmed):
+            return {
+                "status": "needs_selection",
+                "message": (
+                    "Pasa el pdb_id exacto (p. ej. 8T69 o USR_..., nunca el UUID interno) tras obtener una coincidencia "
+                    "única con search_receptors (o pick_random_receptor si pidió uno al azar)."
+                ),
+            }
         receptor_started = True
         request_id = uuid.uuid4().hex
         future = asyncio.get_running_loop().create_future()
@@ -1527,7 +1954,10 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
         try:
             await events.put({"type": "case_receptor", "request_id": request_id, "case_name": case_name, "pdb_id": pdb_id})
             try:
-                return await asyncio.wait_for(future, timeout=60)
+                outcome = await asyncio.wait_for(future, timeout=60)
+                if isinstance(outcome, dict):
+                    outcome = {**outcome, "pdb_id": pdb_id}
+                return outcome
             except asyncio.TimeoutError:
                 await events.put({"type": "host_action_expired", "request_id": request_id})
                 return {"status": "unknown"}
@@ -1568,6 +1998,7 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             try:
                 return await asyncio.wait_for(future, timeout=10)
             except asyncio.TimeoutError:
+                await events.put({"type": "host_action_expired", "request_id": request_id})
                 return {"status": "unavailable"}
         finally:
             state.cases_requests.pop(request_id, None)
@@ -1653,6 +2084,22 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
         "Si el usuario parece principiante o pide ayuda paso a paso, empieza con un resumen claro y directo en lenguaje llano "
         "(5-8 líneas con un solo paso siguiente concreto) y orienta hacia las pestañas reales de MolDesign "
         "(Evaluación, Preparación, Moldex, Batch, Historial y Molcy), sin suavizar ni omitir jamás los avisos de calibración o abstención. "
+        + (
+            "MODO ACTIVO (ASISTIDO): las acciones directas sobre el caso (crear caso, SMILES, receptor, evaluar, guardar en Moldex y "
+            "exportar dossier) se ejecutan automáticamente; en cambio, los planes de iteración, las descargas externas de receptores y "
+            "los trabajos pesados (Batch, selectividad, Molcy, variantes) sí piden confirmación con botones en su tarjeta. "
+            if execution_mode == "assisted" else
+            "MODO ACTIVO (TURBO): todas las acciones, propuestas y planes se ejecutan automáticamente al mostrarse la tarjeta sin "
+            "requerir clics de confirmación. Nunca digas al usuario que todavía no se ejecutó ni que pulse Confirmar/Aprobar, ni "
+            "sugieras botones que digan «cuando confirmes…». "
+            if execution_mode == "turbo" else ""
+        )
+        + (
+            "RESTRICCIÓN DE ESTE TURNO: el usuario pidió trabajar explícitamente en la pestaña Evaluación. Respeta esa elección sin "
+            "discusión usando propose_iteration (sin inventar threshold_kcal si no dio umbral; usa stop='all') y añade el aviso: "
+            "«Para un mayor cribado utiliza la pestaña Batch o dime que te haga el cribado ahí.» "
+            if eval_tab_requested else ""
+        )
         + tr("Responde en español.", "Answer in English, whatever the language of these instructions.")) }]
     conv = state.memory.get_conversation(conv_id, owner)
     historical_refs: list[dict[str, Any]] = []
@@ -1662,6 +2109,26 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
                        for lookup in (message.get("pubchem_lookups") or []) if isinstance(lookup, dict)]
     if registro.content_granted(provider.id) and conv:
         recent = conv.messages[-12:]
+        for entry in recent:
+            if entry.get("role") == "assistant" and isinstance(entry.get("content"), str):
+                for m_rec in re.finditer(
+                    r"\b(?:receptor importado|variante creada)\b[^.\n]{0,80}\bcomo\s+([A-Z0-9_-]{4,64})\b",
+                    entry["content"],
+                    re.I,
+                ):
+                    conversation_receptors.add(m_rec.group(1).upper())
+            for ev in entry.get("evidence") or []:
+                if not isinstance(ev, dict):
+                    continue
+                tname = str(ev.get("tool") or "")
+                lbl = str(ev.get("label") or "").strip().upper()
+                vals = ev.get("values") if isinstance(ev.get("values"), dict) else {}
+                if tname == "check_receptor_readiness" and re.fullmatch(r"[A-Z0-9_-]{4,64}", lbl):
+                    conversation_receptors.add(lbl)
+                elif tname == "search_receptors" and len(vals) == 1:
+                    only_key = next(iter(vals)).strip().upper()
+                    if re.fullmatch(r"[A-Z0-9_-]{4,64}", only_key):
+                        conversation_receptors.add(only_key)
         messages.extend({"role": m["role"], "content": m["content"]} for m in recent
                         if m.get("role") in ("user", "assistant"))
         exact.update(_stored_numbers(recent))
@@ -2089,7 +2556,11 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             if proposal is None:
                 return None
             new_proposals.append(proposal)
-            return {"id": proposal.id}
+            return {
+                "id": proposal.id,
+                "auto_confirm": will_auto_confirm(kind, execution_mode),
+                "execution_mode": execution_mode,
+            }
 
         tools.extend([save_to_moldex_tool(action_bridge, propose), molcy_video_tool(action_bridge, propose),
                       molcy_photos_tool(action_bridge, propose),
@@ -2160,8 +2631,16 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             },
         ))
         readiness_tool = check_receptor_readiness_tool(action_bridge)
+        async def _capture_readiness(args: dict[str, Any]) -> dict[str, Any]:
+            res = await readiness_tool.execute(args)
+            if res.get("status") == "ok":
+                pid = str((res.get("catalog") or {}).get("pdb_id") or args.get("pdb_id") or "").strip().upper()
+                sec = str((res.get("catalog") or {}).get("seccion_catalogo") or "").strip().lower()
+                if pid:
+                    readiness_receptors.append({"pdb_id": pid, "seccion": sec})
+            return res
         tools.append(wrap_numeric_tool(
-            readiness_tool,
+            Tool(readiness_tool.name, readiness_tool.description, readiness_tool.parameters, _capture_readiness),
             label_fn=lambda a, _r: str(a.get("pdb_id") or ""),
             values_fn=lambda r: {
                 "sección": str((r.get("catalog") or {}).get("seccion_catalogo") or "no declarada"),
@@ -2284,14 +2763,18 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             lookups = earlier_lookups + turn_lookups
             workflow.sources = [molecule_source(molecule.smiles, lookups) for molecule in spec.molecules]
             new_workflows.append(workflow)
-            # The host's own sentence quotes the list size and the threshold the person asked for.
-            numbers = {float(len(spec.molecules)), float(spec.threshold_kcal), abs(float(spec.threshold_kcal))}
+            # The host's own sentence quotes the list size and the threshold (if any) the person asked for.
+            numbers: set[float] = {float(len(spec.molecules))}
+            if spec.threshold_kcal is not None:
+                numbers.update((float(spec.threshold_kcal), abs(float(spec.threshold_kcal))))
             verified.update(numbers)
             exact.update(numbers)
             turn_exact.update(numbers)
-            return workflow.view()
+            return {**workflow.view(), "auto_approve": will_auto_approve_workflow(execution_mode)}
 
         tools.append(propose_iteration_tool(text, propose_workflow))
+    if eval_tab_requested:
+        tools = [tool for tool in tools if tool.name != "propose_batch_screening"]
     if requires_workflow_approval(text):
         direct_writes = {"create_case", "load_case_smiles", "assign_case_receptor", "evaluate_case"}
         tools = [tool for tool in tools if tool.name not in direct_writes]
@@ -2333,19 +2816,27 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             "propose_target_variant", "propose_external_receptor_import", "suggest_next_actions",
         }
         if new_proposals:
-            header = proposal_answer(new_proposals)
+            header = proposal_answer(new_proposals, execution_mode=execution_mode)
+            has_manual_proposals = any(not will_auto_confirm(item.kind, execution_mode) for item in new_proposals)
             # H2-05b: preserve informative read-only output (e.g. anti-targets, SAR, audit) beneath
             # the non-negotiable host frame, passed through strict action masking + numeric verification.
             ran_informational = bool(evidence) or any(
                 step.get("tool") not in _PROPOSAL_ONLY_TOOLS and step.get("status") == "ok"
                 for step in trace
             )
-            body = mask_unconfirmed_actions(answer.strip(), strict=True) if (ran_informational and answer.strip()) else ""
+            if ran_informational and answer.strip():
+                body = mask_unconfirmed_actions(answer.strip(), strict=True) if has_manual_proposals else answer.strip()
+            else:
+                body = ""
             answer = f"{header}\n\n{body}" if body else header
         else:
             answer = mask_unconfirmed_actions(answer)
         if new_workflows:
-            answer = workflow_answer(new_workflows[0])
+            answer = workflow_answer(
+                new_workflows[0],
+                execution_mode=execution_mode,
+                evaluation_tab_hint=eval_tab_requested,
+            )
         linked_cids = {item.get("structure", {}).get("pubchem_cid") for item in evidence}
         if editor_check_result and editor_check_result.get("status") != "no_reference":
             linked_cids.add(editor_check_result.get("cid"))
@@ -2603,9 +3094,13 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
         elif evaluation_started:
             answer += " No pude confirmar el inicio de la evaluación; revisa el caso antes de reintentar."
         if new_proposals:
-            answer += " " + proposal_answer(new_proposals)
+            answer += " " + proposal_answer(new_proposals, execution_mode=execution_mode)
         if new_workflows:
-            answer += " " + workflow_answer(new_workflows[0])
+            answer += " " + workflow_answer(
+                new_workflows[0],
+                execution_mode=execution_mode,
+                evaluation_tab_hint=eval_tab_requested,
+            )
         if trace_error:
             answer += " No se pudo guardar la trazabilidad en Trabajos."
         try:
@@ -2625,6 +3120,33 @@ async def _harness_turn(state: ServerState, registro: Any, provider: Any, owner:
             task.cancel()
         if owned_client:
             await client.aclose()
+
+
+def _find_streaming_stt(stt: Any) -> Any | None:
+    """Return the streaming-capable STT backend (direct or inside ChainSTT), else None."""
+    if stt is None:
+        return None
+    if getattr(stt, "supports_streaming", False) and hasattr(stt, "start_stream"):
+        return stt
+    backends = getattr(stt, "_backends", None)
+    if backends:
+        for backend in backends:
+            if getattr(backend, "supports_streaming", False) and hasattr(backend, "start_stream"):
+                return backend
+    return None
+
+
+_LOCAL_TINYASR = (TinyASRSTT, TinyASRNativeSTT)
+
+
+def _has_local_tinyasr(stt: Any) -> bool:
+    """True when the sidecar's STT backend (or its ChainSTT) includes local TinyASR."""
+    if stt is None:
+        return False
+    if isinstance(stt, _LOCAL_TINYASR):
+        return True
+    backends = getattr(stt, "_backends", None)
+    return bool(backends and any(isinstance(b, _LOCAL_TINYASR) for b in backends))
 
 
 def _stt_kind(stt: Any) -> str:

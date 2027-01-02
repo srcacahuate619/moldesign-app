@@ -555,6 +555,16 @@ def validate_molcy_motor(resources: Path) -> None:
         run_checked([str(python), "-B", "-c", sonda], cwd=backend, env=env, timeout=120)
 
 
+def validate_tinyasr_tool(resources: Path) -> None:
+    """TinyASR empaquetado para el dictado offline de MolChat: verifica hashes y pesos."""
+    herramienta = resources / "tools" / "tinyasr"
+    if not herramienta.is_dir():
+        print("  tinyasr ausente en el staged (opcional en runtime): se declara, no se exige.")
+        return
+    script = Path(__file__).resolve().parent / "stage_tinyasr.py"
+    run_checked([sys.executable, str(script), "--check", "--destino", str(herramienta)], cwd=resources, timeout=60)
+
+
 def validate_molchat_sidecar(resources: Path) -> None:
     r"""El sidecar MolChat, comprobado como se usa: lo localiza y lo verifica el BACKEND EMPAQUETADO.
 
@@ -1078,6 +1088,7 @@ def main(root: Path) -> None:
     validate_open_babel(resources)
     validate_molcy_motor(resources)
     validate_molchat_sidecar(resources)
+    validate_tinyasr_tool(resources)
     if ES_WINDOWS:
         validate_vc_runtime(resources)  # DLL de Visual C++ para Blender: sólo Windows
     validate_backend_health(resources)

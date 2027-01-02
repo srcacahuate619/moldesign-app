@@ -60,8 +60,10 @@ def receptor_catalog_tool(bridge: MolDesignBridge) -> Tool:
         if not page_text.isascii() or not page_text.isdigit() or not 1 <= int(page_text) <= 1000:
             return {"status": "invalid", "message": "La página debe ser un entero positivo."}
         section = args.get("section", "all")
+        if section == "privado":
+            section = "propio"
         availability = args.get("availability", "all")
-        if section not in {"all", "verificado", "demostracion"} or availability not in {"all", "available", "unavailable"}:
+        if section not in {"all", "verificado", "demostracion", "propio"} or availability not in {"all", "available", "unavailable"}:
             return {"status": "invalid", "message": "Filtro de catálogo no válido."}
         if not getattr(bridge, "token", None):
             return {"status": "unavailable", "message": "Se necesita una sesión de MolDesign."}
@@ -82,7 +84,10 @@ def receptor_catalog_tool(bridge: MolDesignBridge) -> Tool:
         query = normalize(args["query"].strip())
         fields = ("pdb_id", "name", "organism", "structural_family", "therapeutic_family")
         matched = [row for row in cached if query == "*" or any(query in normalize(str(row.get(k) or "")) for k in fields)]
-        if section != "all":
+        if section == "propio":
+            matched = [row for row in matched if row.get("is_private") is True]
+            matched.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+        elif section != "all":
             matched = [row for row in matched if row.get("seccion_catalogo") == section]
         if availability != "all":
             expected = availability == "available"
@@ -90,7 +95,7 @@ def receptor_catalog_tool(bridge: MolDesignBridge) -> Tool:
         page, size = int(page_text), 10
         selected = matched[(page - 1) * size:page * size]
         keys = ("id", "pdb_id", "name", "organism", "chain", "structural_family", "therapeutic_family",
-                "is_private", "disponible", "motivo_no_disponible", "seccion_catalogo", "calibracion", "avisos_catalogo")
+                "is_private", "created_at", "disponible", "motivo_no_disponible", "seccion_catalogo", "calibracion", "avisos_catalogo")
         return {"status": "ok", "source": "Catálogo de receptores de MolDesign", "query": args["query"],
                 "page": page, "total": len(matched), "has_next": page * size < len(matched),
                 "section": section, "availability": availability,
@@ -100,7 +105,9 @@ def receptor_catalog_tool(bridge: MolDesignBridge) -> Tool:
                "availability": {"type": "string", "maxLength": 20}}, "required": ["query"], "additionalProperties": False}
     return Tool("search_receptors", "Consulta el catálogo de receptores accesible para la cuenta de MolDesign. "
                 "Busca por nombre, PDB, organismo o familia; usa query='*' para listar y page para navegar. "
-                "Filtros opcionales: section=verificado/demostracion y availability=available/unavailable. "
+                "Filtros opcionales: section=propio (tus receptores privados, ordenados del más reciente al más antiguo por created_at), "
+                "section=verificado, section=demostracion, y availability=available/unavailable. "
+                "Si el usuario pide «el último receptor privado» o «tus receptores», llama directamente con query='*', section='propio'. "
                 "Disponible no equivale a verificado ni calibrado. No modifica el caso ni inicia cálculos.", schema, search)
 
 
@@ -214,11 +221,19 @@ def assign_case_receptor_tool(request_assign: Callable[[str, str], Awaitable[dic
         if isinstance(result, dict) and result.get("reason") == "rejected_by_user":
             return {"status": "cancelled", "reason": "rejected_by_user", "case_name": case_name, "pdb_id": pdb_id,
                     "message": "Acción cancelada por el usuario en MolDesign; no se asignó el receptor."}
-        return {"status": status, "case_name": case_name, "pdb_id": pdb_id}
+        resolved_pdb = (
+            str(result.get("pdb_id")).strip().upper()
+            if isinstance(result, dict) and isinstance(result.get("pdb_id"), str) and result.get("pdb_id").strip()
+            else pdb_id
+        )
+        out: dict[str, Any] = {"status": status, "case_name": case_name, "pdb_id": resolved_pdb}
+        if isinstance(result, dict) and isinstance(result.get("message"), str) and result["message"].strip():
+            out["message"] = result["message"].strip()[:300]
+        return out
     schema = {"type": "object", "properties": {"case_name": {"type": "string", "maxLength": 100},
               "pdb_id": {"type": "string", "maxLength": 64}}, "required": ["case_name", "pdb_id"],
               "additionalProperties": False}
-    return Tool("assign_case_receptor", "Asigna al caso indicado un receptor del catálogo por su PDB ID exacto. "
+    return Tool("assign_case_receptor", "Asigna al caso indicado un receptor del catálogo por su pdb_id exacto (p. ej. 8T69 o USR_..., nunca el UUID interno id). "
                 "Úsala solo si el usuario pidió asignarlo y la identidad es inequívoca. Para 'único receptor verificado' "
                 "consulta primero search_receptors y comprueba total=1. No ejecuta docking. Solo confirma si el host responde applied o already_selected.", schema, assign)
 

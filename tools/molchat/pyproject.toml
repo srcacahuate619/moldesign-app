@@ -29,7 +29,12 @@ molchat-agent = "molchat_agent.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-molchat_agent = ["conversation/data/*.json", "providers/catalogo.json"]
+molchat_agent = [
+  "conversation/data/*.json",
+  "providers/catalogo.json",
+  "voice/data/*.json",
+  "voice/tinyasr_worker.mjs",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

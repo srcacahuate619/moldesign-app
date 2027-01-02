@@ -23,7 +23,76 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// Permiso nativo de micrófono concedido explícitamente por la persona desde
+/// MolChat (menú de permiso al pulsar el micrófono o interruptor en Ajustes).
+/// Arranca cerrado (`false`) y nunca se concede por omisión.
+pub(crate) struct EstadoMicrofonoMolChat(Arc<AtomicBool>);
+
+impl EstadoMicrofonoMolChat {
+    pub(crate) fn new() -> Self {
+        Self(Arc::new(AtomicBool::new(false)))
+    }
+
+    pub(crate) fn permitido(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn fijar(&self, enabled: bool) {
+        self.0.store(enabled, Ordering::SeqCst);
+    }
+
+    pub(crate) fn clonar_bandera(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.0)
+    }
+}
+
+/// Orígenes locales confiables desde los que la ventana principal de MolDesign
+/// (o el iframe embebido de MolChat) puede solicitar el micrófono.
+pub(crate) fn es_origen_local_confiable(uri: Option<&str>) -> bool {
+    let Some(cruda) = uri else {
+        return false;
+    };
+    let Ok(url) = tauri::Url::parse(cruda) else {
+        return false;
+    };
+    matches!(
+        (url.scheme(), url.host_str()),
+        ("tauri", Some("localhost"))
+            | ("http" | "https", Some("tauri.localhost"))
+            | ("http", Some("127.0.0.1" | "localhost"))
+    )
+}
+
+/// Qué responder cuando el WebView nativo (WebView2 en Windows, WebKitGTK en
+/// Linux, WKWebView en macOS) pide acceso a dispositivos de medios.
+///
+/// - Micrófono: sólo `Allow` si la persona lo autorizó explícitamente en
+///   MolChat (`microfono_permitido == true`) Y el origen es local confiable;
+///   en cualquier otro caso `Deny`.
+/// - Cámara y captura de pantalla: siempre `Deny` (MolDesign no los usa).
+/// - Resto: `Default`.
+pub(crate) fn decidir_permiso_webview(
+    uri: Option<&str>,
+    kind: tauri::webview::PermissionKind,
+    microfono_permitido: bool,
+) -> tauri::webview::PermissionResponse {
+    use tauri::webview::{PermissionKind, PermissionResponse};
+    match kind {
+        PermissionKind::Microphone => {
+            if microfono_permitido && es_origen_local_confiable(uri) {
+                PermissionResponse::Allow
+            } else {
+                PermissionResponse::Deny
+            }
+        }
+        PermissionKind::Camera | PermissionKind::DisplayCapture => PermissionResponse::Deny,
+        _ => PermissionResponse::Default,
+    }
+}
 
 /// Qué hacer con un evento de WebView2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,12 +234,17 @@ pub(crate) fn inicio_de(url: &tauri::Url) -> tauri::Url {
 pub fn vigilar(ventana: &tauri::WebviewWindow) {
     use std::sync::{Arc, Mutex};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2ProcessFailedEventArgs2,
-        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_REASON,
-        COREWEBVIEW2_WEB_ERROR_STATUS,
+        ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2PermissionRequestedEventArgs3,
+        ICoreWebView2ProcessFailedEventArgs2, ICoreWebView2Profile4, ICoreWebView2_13,
+        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PROCESS_FAILED_KIND,
+        COREWEBVIEW2_PROCESS_FAILED_REASON, COREWEBVIEW2_WEB_ERROR_STATUS,
     };
-    use webview2_com::{take_pwstr, NavigationCompletedEventHandler, ProcessFailedEventHandler};
-    use windows::core::{Interface, BOOL, PWSTR};
+    use webview2_com::{
+        take_pwstr, NavigationCompletedEventHandler, PermissionRequestedEventHandler,
+        ProcessFailedEventHandler,
+    };
+    use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 
     let inicio = match ventana.url() {
         Ok(url) => inicio_de(&url),
@@ -276,11 +350,127 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
         if let Err(error) = registro {
             crate::bootstrap_log(&format!("webview:vigia_navegacion_no_registrado {error}"));
         }
+        // En WebView2 las decisiones de `PermissionRequested` se guardan en el perfil por
+        // defecto (`SavesInProfile == TRUE`). Desactivarlo para el micrófono evita que un
+        // Allow/Deny quede pegado entre sesiones o ignore el interruptor de Ajustes.
+        let registro = webview.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                args.PermissionKind(&mut kind)?;
+                if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+                    if let Ok(args3) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
+                        let _ = args3.SetSavesInProfile(false);
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
+        if let Err(error) = registro {
+            crate::bootstrap_log(&format!("webview:vigia_permisos_no_registrado {error}"));
+        }
+        // Limpiar cualquier permiso de micrófono guardado en el perfil de versiones previas
+        // para que el arranque respete el estado cerrado por omisión hasta que MolChat sincronice.
+        let origen_inicio = inicio.origin().ascii_serialization();
+        if es_origen_local_confiable(Some(&origen_inicio)) {
+            if let Ok(webview13) = webview.cast::<ICoreWebView2_13>() {
+                if let Ok(perfil) = webview13.Profile() {
+                    if let Ok(perfil4) = perfil.cast::<ICoreWebView2Profile4>() {
+                        let _ = perfil4.SetPermissionState(
+                            COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+                            &HSTRING::from(origen_inicio),
+                            COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+                            None,
+                        );
+                    }
+                }
+            }
+        }
         crate::bootstrap_log("webview:vigia_activo");
     });
     if let Err(error) = resultado {
         crate::bootstrap_log(&format!("webview:vigia_no_instalado {error}"));
     }
+}
+
+/// Sincroniza el estado de permiso de micrófono con el perfil de WebView2 en Windows.
+///
+/// Cuando el usuario desactiva el dictado en Ajustes (`enabled == false`), se aplica
+/// `DENY` de forma inmediata en los orígenes locales (ventana principal y el iframe de
+/// MolChat) para revocar cualquier concesión en curso. Cuando lo activa (`enabled == true`),
+/// se devuelve a `DEFAULT` para que WebView2 consulte nuestro `on_permission_request`
+/// (donde `EstadoMicrofonoMolChat` autoriza y `SetSavesInProfile(false)` evita que quede fijo).
+#[cfg(windows)]
+pub(crate) fn sincronizar_permiso_microfono(
+    ventana: &tauri::WebviewWindow,
+    enabled: bool,
+    origen_adicional: Option<&str>,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Profile4, ICoreWebView2_13, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PERMISSION_STATE_DENY,
+    };
+    use windows::core::{Interface, HSTRING};
+
+    let mut origenes: Vec<String> = Vec::new();
+    if let Ok(url) = ventana.url() {
+        let origen = url.origin().ascii_serialization();
+        if es_origen_local_confiable(Some(&origen)) {
+            origenes.push(origen);
+        }
+    }
+    if let Some(cruda) = origen_adicional {
+        if es_origen_local_confiable(Some(cruda)) {
+            if let Ok(url) = tauri::Url::parse(cruda) {
+                let origen = url.origin().ascii_serialization();
+                if !origenes.contains(&origen) {
+                    origenes.push(origen);
+                }
+            }
+        }
+    }
+    if origenes.is_empty() {
+        return;
+    }
+    let estado_wv = if enabled {
+        COREWEBVIEW2_PERMISSION_STATE_DEFAULT
+    } else {
+        COREWEBVIEW2_PERMISSION_STATE_DENY
+    };
+    let resultado = ventana.with_webview(move |plataforma| unsafe {
+        let Ok(webview) = plataforma.controller().CoreWebView2() else {
+            return;
+        };
+        let Ok(webview13) = webview.cast::<ICoreWebView2_13>() else {
+            return;
+        };
+        let Ok(perfil) = webview13.Profile() else {
+            return;
+        };
+        let Ok(perfil4) = perfil.cast::<ICoreWebView2Profile4>() else {
+            return;
+        };
+        for origen in origenes {
+            let _ = perfil4.SetPermissionState(
+                COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+                &HSTRING::from(origen),
+                estado_wv,
+                None,
+            );
+        }
+    });
+    if let Err(error) = resultado {
+        crate::bootstrap_log(&format!("webview:microfono_sync_error {error}"));
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn sincronizar_permiso_microfono(
+    _ventana: &tauri::WebviewWindow,
+    _enabled: bool,
+    _origen_adicional: Option<&str>,
+) {
 }
 
 // Recargar o navegar desde otro hilo y un poco después: el despachador de Tauri lo encola en el bucle de la ventana,
@@ -339,7 +529,7 @@ pub(crate) fn accion_por_carga_fallida_webkit(error: &webkit2gtk::Error) -> Acci
 #[cfg(target_os = "linux")]
 pub fn vigilar(ventana: &tauri::WebviewWindow) {
     use std::sync::{Arc, Mutex};
-    use webkit2gtk::WebViewExt;
+    use webkit2gtk::{SettingsExt, WebViewExt};
 
     let inicio = match ventana.url() {
         Ok(url) => inicio_de(&url),
@@ -357,6 +547,12 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
 
     let resultado = ventana.with_webview(move |plataforma| {
         let webview = plataforma.inner();
+
+        // wry no activa `enable-media-stream` en WebKitGTK; sin esto `getUserMedia`
+        // falla antes de llegar al manejador `on_permission_request` de Tauri.
+        if let Some(ajustes) = webview.settings() {
+            ajustes.set_enable_media_stream(true);
+        }
 
         let p_ventana = para_proceso.clone();
         let p_limitador = limitador_proceso.clone();
@@ -658,6 +854,74 @@ mod tests {
         assert_eq!(
             accion_por_terminacion_webkit(WebProcessTerminationReason::TerminatedByApi),
             Accion::Registrar
+        );
+    }
+
+    #[test]
+    fn el_estado_del_microfono_arranca_cerrado_y_se_puede_revocar() {
+        let estado = EstadoMicrofonoMolChat::new();
+        assert!(!estado.permitido());
+        let bandera = estado.clonar_bandera();
+        assert!(!bandera.load(Ordering::SeqCst));
+        estado.fijar(true);
+        assert!(estado.permitido());
+        assert!(bandera.load(Ordering::SeqCst));
+        estado.fijar(false);
+        assert!(!estado.permitido());
+        assert!(!bandera.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn el_webview_solo_permite_microfono_si_molchat_lo_autorizo_y_nunca_camara() {
+        use tauri::webview::{PermissionKind, PermissionResponse};
+
+        // Cerrado por omisión incluso en orígenes locales confiables.
+        for uri in [
+            Some("tauri://localhost/"),
+            Some("http://tauri.localhost/"),
+            Some("http://127.0.0.1:8771/"),
+            Some("http://localhost:3000/"),
+        ] {
+            assert_eq!(
+                decidir_permiso_webview(uri, PermissionKind::Microphone, false),
+                PermissionResponse::Deny,
+                "con permiso desactivado debe negar {uri:?}"
+            );
+            assert_eq!(
+                decidir_permiso_webview(uri, PermissionKind::Microphone, true),
+                PermissionResponse::Allow,
+                "con permiso activado debe permitir {uri:?}"
+            );
+            assert_eq!(
+                decidir_permiso_webview(uri, PermissionKind::Camera, true),
+                PermissionResponse::Deny
+            );
+            assert_eq!(
+                decidir_permiso_webview(uri, PermissionKind::DisplayCapture, true),
+                PermissionResponse::Deny
+            );
+        }
+
+        // Nunca se concede a orígenes externos o ausentes, aunque esté activado.
+        assert_eq!(
+            decidir_permiso_webview(
+                Some("https://evil.example/"),
+                PermissionKind::Microphone,
+                true
+            ),
+            PermissionResponse::Deny
+        );
+        assert_eq!(
+            decidir_permiso_webview(None, PermissionKind::Microphone, true),
+            PermissionResponse::Deny
+        );
+        assert_eq!(
+            decidir_permiso_webview(
+                Some("http://tauri.localhost/"),
+                PermissionKind::Notifications,
+                false
+            ),
+            PermissionResponse::Default
         );
     }
 }

@@ -385,12 +385,13 @@ async function main() {
     window.__TAURI_INTERNALS__ = {};
     window.__TAURI__ = {
       core: {
-        invoke: async (cmd) => {
+        invoke: async (cmd, args) => {
           if (cmd === "ensure_backend" || cmd === "restart_backend") {
             return { state: "ready", port: puerto, detail: null };
           }
           if (cmd === "backend_status") return { state: "ready", port: puerto, detail: null };
           if (cmd === "backend_launch_token") return launchToken;
+          if (cmd === "molchat_set_microphone_permission") return Boolean(args?.enabled);
           throw new Error(`comando no simulado: ${cmd}`);
         },
       },

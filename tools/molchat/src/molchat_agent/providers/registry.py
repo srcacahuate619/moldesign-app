@@ -443,6 +443,7 @@ def clave_de_entorno(config: MolChatConfig, proveedor: str) -> str | None:
     return {
         "openai": config.openai_api_key,
         "opencode-go": config.opencode_api_key,
+        "vercel-ai-gateway": config.vercel_ai_gateway_api_key,
         "deepseek": config.deepseek_api_key,
         "nvidia": config.nvidia_api_key,
         "anthropic": config.anthropic_api_key,
@@ -453,7 +454,8 @@ def clave_de_entorno(config: MolChatConfig, proveedor: str) -> str | None:
 
 def _modelo_y_url_de_entorno(config: MolChatConfig, proveedor: str) -> tuple[str | None, str | None]:
     """Modelo y URL que el entorno puede cambiar. Las URLs remotas no: las fija el catálogo."""
-    modelos = {"anthropic": config.claude_model, "gemini": config.gemini_model,
+    modelos = {"vercel-ai-gateway": config.vercel_ai_gateway_model,
+               "anthropic": config.claude_model, "gemini": config.gemini_model,
                "meta": config.meta_model, "llama-server": config.llama_server_model,
                "ollama": config.ollama_model}
     urls = {"llama-server": config.llama_server_url, "ollama": config.ollama_url}

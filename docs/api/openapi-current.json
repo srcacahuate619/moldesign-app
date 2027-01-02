@@ -7899,6 +7899,18 @@
             "default": [],
             "title": "Cofactors Whitelist"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "creator_username": {
             "anyOf": [
               {

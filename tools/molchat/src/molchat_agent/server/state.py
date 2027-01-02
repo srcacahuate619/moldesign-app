@@ -38,6 +38,10 @@ class ServerState:
     provider_id: str | None = None
     executions: ExecutionManager | None = None
     stt: SpeechToText | None = None
+    #: Installation settings (dictation on or off). None keeps them in memory (tests).
+    settings: Any | None = None
+    #: Active live-streaming voice sessions (session_id -> (owner_sub, lang, conv_id, last_used_monotonic)).
+    voice_streams: dict[str, tuple[str, str, str | None, float]] = field(default_factory=dict)
     user_id: str | None = None
     revoked: set[str] = field(default_factory=set)
     case_requests: dict[str, tuple[str, asyncio.Future[dict[str, str]]]] = field(default_factory=dict)

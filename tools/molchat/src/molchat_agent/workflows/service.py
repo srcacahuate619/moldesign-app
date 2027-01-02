@@ -143,6 +143,7 @@ class HostRelay:
             try:
                 return await asyncio.wait_for(future, timeout=timeout)
             except asyncio.TimeoutError:
+                await self.queue.put({"type": "host_action_expired", "request_id": request_id})
                 return {"status": "unknown"}
         finally:
             registry.pop(request_id, None)
@@ -279,7 +280,8 @@ class WorkflowProposal:
         steps = ["case", "receptor", "molecules"] + (["moldex"] if spec.save else []) + (["video"] if spec.video else []) \
             + (["preparation"] if spec.preparation else []) + (["deliverable"] if spec.package else [])
         return {"id": self.id, "kind": "iteration", "digest": spec.digest, "title": tr("Iteración de moléculas", "Molecule iteration"),
-                "lines": spec.card_lines(), "molecules": [m.name for m in spec.molecules], "steps": steps}
+                "lines": spec.card_lines(), "molecules": [m.name for m in spec.molecules], "steps": steps,
+                "has_threshold": spec.threshold_kcal is not None}
 
 
 def new_workflow(workflows: dict[str, WorkflowProposal], owner: str, conv_id: str | None,
@@ -294,16 +296,53 @@ def new_workflow(workflows: dict[str, WorkflowProposal], owner: str, conv_id: st
     return proposal
 
 
-def workflow_answer(proposal: WorkflowProposal) -> str:
-    """What the turn says once it left a plan: written by the host, so it cannot claim a done deed."""
+def workflow_answer(
+    proposal: WorkflowProposal,
+    *,
+    execution_mode: str = "review",
+    evaluation_tab_hint: bool = False,
+) -> str:
+    """What the turn says once it left a plan: honest about active execution mode and Evaluation vs Batch."""
     spec = proposal.spec
     count = len(spec.molecules)
-    return tr(f"Dejé preparada una iteración de {count} molécula{'' if count == 1 else 's'} con el umbral de "
-              f"{spec.threshold_kcal:g} kcal/mol; el receptor y las reglas están en la tarjeta. Todavía no se evaluó nada: "
-              "revísala y apruébala para iniciarla; MolDesign pedirá confirmación para cada cambio de caso o docking. Si no la apruebas, caduca.",
-              f"I prepared an iteration over {count} molecule{'' if count == 1 else 's'} with a threshold of "
-              f"{spec.threshold_kcal:g} kcal/mol; the receptor and the rules are on the card. Nothing has been docked yet: "
-              "review and approve it to start; MolDesign will ask confirmation for each case or docking action. If you don't approve it, it expires.")
+    plural = "" if count == 1 else "s"
+    if spec.threshold_kcal is not None:
+        rule_es = f"con el umbral de {spec.threshold_kcal:g} kcal/mol"
+        rule_en = f"with a threshold of {spec.threshold_kcal:g} kcal/mol"
+    else:
+        rule_es = "en la pestaña Evaluación (sin umbral de corte; se evalúan todas)"
+        rule_en = "in the Evaluation tab (no cutoff threshold; all molecules evaluated)"
+
+    if execution_mode == "turbo":
+        body = tr(
+            f"En modo Turbo, la iteración de {count} molécula{plural} {rule_es} se inicia automáticamente en la tarjeta de abajo.",
+            f"In Turbo mode, the iteration over {count} molecule{plural} {rule_en} starts automatically on the card below.",
+        )
+    elif execution_mode == "assisted":
+        body = tr(
+            f"Dejé preparada una iteración de {count} molécula{plural} {rule_es}; el receptor y las reglas están en la tarjeta. "
+            "Todavía no se evaluó nada: revísala y apruébala para iniciarla (al aprobarla, las acciones del caso se ejecutarán "
+            "automáticamente). Si no la apruebas, caduca.",
+            f"I prepared an iteration over {count} molecule{plural} {rule_en}; the receptor and the rules are on the card. "
+            "Nothing has been docked yet: review and approve it to start (once approved, case actions run automatically). "
+            "If you don't approve it, it expires.",
+        )
+    else:
+        body = tr(
+            f"Dejé preparada una iteración de {count} molécula{plural} {rule_es}; el receptor y las reglas están en la tarjeta. "
+            "Todavía no se evaluó nada: revísala y apruébala para iniciarla; MolDesign pedirá confirmación para cada cambio de "
+            "caso o docking. Si no la apruebas, caduca.",
+            f"I prepared an iteration over {count} molecule{plural} {rule_en}; the receptor and the rules are on the card. "
+            "Nothing has been docked yet: review and approve it to start; MolDesign will ask confirmation for each case or "
+            "docking action. If you don't approve it, it expires.",
+        )
+
+    if evaluation_tab_hint or spec.threshold_kcal is None:
+        body += tr(
+            " Para un mayor cribado utiliza la pestaña Batch o dime que te haga el cribado ahí.",
+            " For larger screenings, use the Batch tab or ask me to run the screening there.",
+        )
+    return body
 
 
 def workflow_outcome_text(proposal: WorkflowProposal) -> str:
@@ -315,23 +354,41 @@ def workflow_outcome_text(proposal: WorkflowProposal) -> str:
     parts = [tr(f"Iteración «{proposal.spec.case_name}» terminada: {done} de {total} moléculas evaluadas.",
                 f"Iteration “{proposal.spec.case_name}” finished: {done} of {total} molecules docked.")]
     selected = summary.get("selected")
+    has_threshold = proposal.spec.threshold_kcal is not None
     if selected:
         energy = selected.get("vina_kcal_mol")
         physical = selected.get('physical_status') or tr('no evaluados', 'not evaluated')
-        parts.append(tr(f"Cumplió la regla {selected['name']}: energía de Vina {energy:g} kcal/mol, controles físicos "
-                        f"«{physical}» (tarea {selected['task_id']}).",
-                        f"{selected['name']} met the rule: Vina energy {energy:g} kcal/mol, physical checks "
-                        f"“{physical}” (task {selected['task_id']})."))
+        if has_threshold:
+            parts.append(tr(f"Cumplió la regla {selected['name']}: energía de Vina {energy:g} kcal/mol, controles físicos "
+                            f"«{physical}» (tarea {selected['task_id']}).",
+                            f"{selected['name']} met the rule: Vina energy {energy:g} kcal/mol, physical checks "
+                            f"“{physical}” (task {selected['task_id']})."))
+        else:
+            parts.append(tr(f"Mejor energía de Vina (controles físicos superados): {selected['name']} ({energy:g} kcal/mol, "
+                            f"controles «{physical}», tarea {selected['task_id']}).",
+                            f"Best Vina energy (physical checks passed): {selected['name']} ({energy:g} kcal/mol, "
+                            f"checks “{physical}”, task {selected['task_id']})."))
         for label, key in (("Moldex", "saved"), (tr("vídeo de Molcy", "Molcy video"), "video"),
                            (tr("Preparación", "Preparation"), "preparation")):
             if summary.get(key):
                 parts.append(f"{label}: {summary[key]}.")
     else:
-        parts.append(tr("Ninguna molécula cumplió la regla; no se guardó nada ni se pidió el vídeo.",
-                        "No molecule met the rule; nothing was saved and no video was requested."))
+        if has_threshold:
+            parts.append(tr("Ninguna molécula cumplió la regla; no se guardó nada ni se pidió el vídeo.",
+                            "No molecule met the rule; nothing was saved and no video was requested."))
+        else:
+            parts.append(tr("Ninguna molécula completó la evaluación con controles físicos superados; no se guardó nada ni se pidió el vídeo.",
+                            "No molecule completed docking with passing physical checks; nothing was saved and no video was requested."))
     if "entrega.zip" in (summary.get("files") or {}):
         where = (summary.get("paths") or {}).get("entrega.zip")
         parts.append(tr("Entrega lista", "Delivery ready") + (f": {where}" if where else "."))
+    critical = summary.get("critical_warnings")
+    if not isinstance(critical, list) and proposal.outcome is not None:
+        critical = _critical_warning_notes(proposal.outcome)
+    if isinstance(critical, list):
+        for line in critical:
+            if isinstance(line, str) and line.strip():
+                parts.append(line.strip())
     return " ".join(parts)
 
 
@@ -489,12 +546,77 @@ def _why_no_preparation(outcome: IterationOutcome) -> str:
                                          f"Preparation ended as “{prep.get('status')}”."))
 
 
+def _critical_warning_notes(outcome: IterationOutcome) -> list[str]:
+    """Extract factual, deterministic critical warnings (such as undeclared stereochemistry) across docked runs."""
+    stereo_items: list[str] = []
+    other_critical: list[str] = []
+    for record in outcome.records:
+        if record.status != "evaluated" or not isinstance(record.run, dict):
+            continue
+        run = record.run
+        stereo = run.get("stereo") if isinstance(run.get("stereo"), dict) else {}
+        centers = stereo.get("unassigned_centers")
+        doubles = stereo.get("unassigned_double_bonds")
+        has_stereo_count = (isinstance(centers, int) and centers > 0) or (isinstance(doubles, int) and doubles > 0)
+        warnings = run.get("warnings") if isinstance(run.get("warnings"), list) else []
+        has_stereo_warn = any(
+            isinstance(w, dict) and w.get("code") == "ESTEREOQUIMICA_NO_DECLARADA"
+            for w in warnings
+        )
+        if has_stereo_count or has_stereo_warn:
+            bits: list[str] = []
+            if isinstance(centers, int) and centers > 0:
+                bits.append(
+                    tr(
+                        f"{centers} centro quiral" if centers == 1 else f"{centers} centros quirales",
+                        f"{centers} chiral center" if centers == 1 else f"{centers} chiral centers",
+                    )
+                )
+            if isinstance(doubles, int) and doubles > 0:
+                bits.append(
+                    tr(
+                        f"{doubles} doble enlace E/Z" if doubles == 1 else f"{doubles} dobles enlaces E/Z",
+                        f"{doubles} E/Z double bond" if doubles == 1 else f"{doubles} E/Z double bonds",
+                    )
+                )
+            detail = f" ({', '.join(bits)})" if bits else ""
+            stereo_items.append(f"{record.name}{detail}")
+        for w in warnings:
+            if not isinstance(w, dict):
+                continue
+            if w.get("severity") != "critica" or w.get("code") == "ESTEREOQUIMICA_NO_DECLARADA":
+                continue
+            msg = str(w.get("message") or "").strip()
+            if msg:
+                other_critical.append(f"{record.name}: {msg[:200]}")
+
+    notes: list[str] = []
+    if stereo_items:
+        joined = ", ".join(stereo_items)
+        notes.append(
+            tr(
+                f"Aviso crítico — estereoquímica sin declarar en: {joined}. "
+                "Sólo se acopló un estereoisómero por compuesto; no se evaluaron los demás.",
+                f"Critical warning — undeclared stereochemistry in: {joined}. "
+                "Only a single stereoisomer per compound was docked; the others were not evaluated.",
+            )
+        )
+    for item in other_critical[:4]:
+        notes.append(tr(f"Aviso crítico — {item}", f"Critical warning — {item}"))
+    return notes
+
+
 def summarize(outcome: IterationOutcome, proposal: WorkflowProposal) -> dict[str, Any]:
     """What the interface shows at the end. Plain facts from the record; no model text."""
     selected = next((r for r in outcome.records if r.index == outcome.selected), None)
     counts: dict[str, int] = {}
     for record in outcome.records:
         counts[record.status] = counts.get(record.status, 0) + 1
+    critical_notes = _critical_warning_notes(outcome)
+    all_notes = list(outcome.notes)
+    for note in critical_notes:
+        if note not in all_notes:
+            all_notes.append(note)
     return {"state": outcome.state, "counts": counts,
             "selected": None if selected is None else {"name": selected.name, "task_id": selected.task_id,
                                                        "vina_kcal_mol": selected.affinity_kcal,
@@ -503,4 +625,4 @@ def summarize(outcome: IterationOutcome, proposal: WorkflowProposal) -> dict[str
             "preparation": readiness_label((outcome.preparation or {}).get("readiness")) or (outcome.preparation or {}).get("status"),
             "video_pending": video_pending(outcome), "video_progress": (outcome.video or {}).get("progress"),
             "files": {name: len(data) for name, data in proposal.files.items()}, "paths": dict(proposal.saved_paths),
-            "notes": list(outcome.notes)}
+            "notes": all_notes, "critical_warnings": critical_notes}
