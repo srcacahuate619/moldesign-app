@@ -24,7 +24,7 @@ import * as preflightLib from "../../../lib/preflight";
 
 const getJobStatus = vi.fn();
 const getEvaluationResult = vi.fn();
-const getTargets = vi.fn(async () => []);
+const getTargets = vi.fn<() => Promise<unknown[]>>(async () => []);
 const submitEvaluation = vi.fn();
 const validateSmiles = vi.fn();
 const mensajeDelError = vi.fn((error: unknown) => String(error));
@@ -1257,4 +1257,32 @@ describe("errores sin texto y tope de estancamiento del sondeo", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("invalida y refresca la caché del catálogo si receptorDesdeChat pide un receptor recién importado", async () => {
+  getTargets
+    .mockResolvedValueOnce([
+      { pdb_id: "8T69", name: "VMAT2", disponible: true, seccion_catalogo: "verificado" },
+    ])
+    .mockResolvedValueOnce([
+      { pdb_id: "8T69", name: "VMAT2", disponible: true, seccion_catalogo: "verificado" },
+      { pdb_id: "USR_FBC2B4", name: "HMGCR (3CCZ)", disponible: true, seccion_catalogo: "propio" },
+    ]);
+  const onVisible = vi.fn();
+  const onError = vi.fn();
+  render(
+    <CaseEvaluationRunner
+      caseId="caso-importado"
+      receptorDesdeChat={{
+        requestId: "req-usr-import",
+        pdbId: "USR_FBC2B4",
+        deadline: Date.now() + 10_000,
+        onVisible,
+        onError,
+      }}
+    />,
+  );
+  await waitFor(() => expect(onVisible).toHaveBeenCalledWith(false));
+  expect(onError).not.toHaveBeenCalled();
+  expect(getTargets).toHaveBeenCalledTimes(2);
 });

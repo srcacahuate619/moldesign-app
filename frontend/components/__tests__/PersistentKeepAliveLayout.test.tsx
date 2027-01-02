@@ -89,4 +89,24 @@ describe("pestañas que no se desmontan", () => {
     expect(screen.queryByText("contenido de la ruta")).not.toBeInTheDocument();
     expect(document.querySelectorAll("[data-keep-alive]")).toHaveLength(1);
   });
+
+  it("conserva y restaura el scroll de #moldesign-main-scroll por pestaña al navegar", async () => {
+    const main = document.createElement("main");
+    main.id = "moldesign-main-scroll";
+    document.body.appendChild(main);
+    try {
+      const { rerender } = render(<Arbol />, { container: main });
+      await screen.findByRole("button", { name: "molcy: 0" });
+      main.scrollTop = 340;
+
+      await ir(rerender, "/evaluation");
+      await screen.findByRole("button", { name: "evaluation: 0" });
+      expect(main.scrollTop).toBe(0);
+
+      await ir(rerender, "/molcy");
+      expect(main.scrollTop).toBe(340);
+    } finally {
+      main.remove();
+    }
+  });
 });

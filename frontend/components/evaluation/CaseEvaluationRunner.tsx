@@ -51,6 +51,7 @@ import {
 } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useCatalogoDeReceptoresConEstado } from "../../hooks/useCatalogoDeReceptores";
+import { invalidarCatalogo } from "../../lib/catalogoDeReceptores";
 import type { JobStatus, ValidationResult } from "../../lib/types";
 import { playSound } from "../../lib/sounds";
 import { notifyRunFinished } from "../../lib/activityNotifications";
@@ -1892,14 +1893,31 @@ export default function CaseEvaluationRunner({
 
   }, [structuralSystem, targets, t]);
   const receptorProcesado = useRef<string | null>(null);
+  const receptorRefrescado = useRef<string | null>(null);
   const receptorNotificado = useRef<string | null>(null);
   useEffect(() => {
     const request = receptorDesdeChat;
     if (!request || receptorProcesado.current === request.requestId || loadingTargets || Date.now() >= request.deadline) return;
-    receptorProcesado.current = request.requestId;
-    if (catalogFailed) { receptorNotificado.current = request.requestId; request.onError("unavailable"); return; }
+    if (catalogFailed) {
+      receptorProcesado.current = request.requestId;
+      receptorNotificado.current = request.requestId;
+      request.onError("unavailable");
+      return;
+    }
     const matches = targets.filter(item => item.pdb_id?.toUpperCase() === request.pdbId.toUpperCase());
-    if (!matches.length) { receptorNotificado.current = request.requestId; request.onError("receptor_not_found"); return; }
+    if (!matches.length) {
+      // Un receptor importado externamente o una variante creada por MolChat puede no estar aún en la caché de 5 min.
+      if (receptorRefrescado.current !== request.requestId) {
+        receptorRefrescado.current = request.requestId;
+        invalidarCatalogo();
+        return;
+      }
+      receptorProcesado.current = request.requestId;
+      receptorNotificado.current = request.requestId;
+      request.onError("receptor_not_found");
+      return;
+    }
+    receptorProcesado.current = request.requestId;
     if (matches.length > 1) { receptorNotificado.current = request.requestId; request.onError("receptor_ambiguous"); return; }
     if (matches[0].disponible === false) { receptorNotificado.current = request.requestId; request.onError("unavailable"); return; }
     const already = target.toUpperCase() === matches[0].pdb_id.toUpperCase() && inputs?.receptor?.pdbId?.toUpperCase() === matches[0].pdb_id.toUpperCase();

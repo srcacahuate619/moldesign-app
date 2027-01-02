@@ -7,10 +7,12 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import MolChatHostMount, {
+  cohorteDelChat,
   colocar,
   estadoDelChat,
   esMensajeHost,
   esOrigenLoopback,
+  rutaActivaParaProgreso,
   rutaPara,
 } from "../MolChatHostMount";
 import { progresoDelChat } from "../PilotoAutomatico";
@@ -20,8 +22,12 @@ const push = vi.fn();
 const traeBackend = vi.fn();
 let locale: "es" | "en" = "es";
 let theme: "dark" | "light" = "dark";
+let currentPath = "/evaluation";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => currentPath,
+}));
 vi.mock("@/context/LanguageContext", () => ({
   useLanguage: () => ({ t: (k: string) => k, locale }),
 }));
@@ -75,6 +81,8 @@ const SESION = {
 beforeEach(() => {
   locale = "es";
   theme = "dark";
+  currentPath = "/evaluation";
+  window.localStorage.removeItem("molchat:exec-mode:v1:test-owner");
   push.mockClear();
   traeBackend.mockReset();
   traeBackend.mockImplementation((ruta: string) => {
@@ -85,7 +93,10 @@ beforeEach(() => {
   });
 });
 
-async function abrir(): Promise<void> {
+async function abrir(modo?: "review" | "assisted" | "turbo"): Promise<void> {
+  if (modo) {
+    window.localStorage.setItem("molchat:exec-mode:v1:test-owner", modo);
+  }
   render(<MolChatHostMount />);
   fireEvent.click(screen.getByRole("button", { name: "opt_ai_chat_open" }));
   await waitFor(() =>
@@ -137,7 +148,7 @@ describe("purezas del puente", () => {
 
 describe("ciclo del panel", () => {
   it("acepta una sola solicitud de evaluación desde el iframe y transmite el resultado del host", async () => {
-    await abrir();
+    await abrir("review");
     const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     const listener = vi.fn((event: Event) => { const detail = (event as CustomEvent).detail; detail.handled = true; detail.respond({ status: "started", task_id: "task-123" }); });
@@ -156,7 +167,7 @@ describe("ciclo del panel", () => {
   });
 
   it("rechaza una evaluación solicitada por el iframe si el usuario pulsa Rechazar (A1/A2)", async () => {
-    await abrir();
+    await abrir("review");
     const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     const listener = vi.fn();
@@ -275,7 +286,7 @@ describe("ciclo del panel", () => {
     expect(postea).toHaveBeenCalledWith({ type: "molchat-case-status-result", request_id: "d".repeat(32), status: "unknown" }, SESION.url);
   });
   it("acepta la asignación una sola vez y solo desde el iframe autorizado", async () => {
-    await abrir();
+    await abrir("review");
     const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     const listener = vi.fn((event: Event) => { const detail = (event as CustomEvent).detail; detail.handled = true; detail.respond("locked"); });
@@ -306,7 +317,7 @@ describe("ciclo del panel", () => {
     window.removeEventListener("molchat-read-editor", receptor);
   });
   it("entrega el SMILES sólo desde el iframe autorizado y responde con la confirmación del receptor", async () => {
-    await abrir();
+    await abrir("review");
     const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     const receptor = vi.fn((event: Event) => { const detail = (event as CustomEvent).detail; detail.handled = true; detail.respond("applied"); });
@@ -323,7 +334,7 @@ describe("ciclo del panel", () => {
     window.removeEventListener("molchat-load-smiles", receptor);
   });
   it("transmite una sola solicitud de caso y confirma solo el resultado del receptor", async () => {
-    await abrir();
+    await abrir("review");
     const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     const receptor = vi.fn((event: Event) => {
@@ -367,7 +378,7 @@ describe("ciclo del panel", () => {
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     mensaje(SESION.url, { type: "molchat-ui-ready" });
     await waitFor(() => expect(postea).toHaveBeenCalledWith(
-      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "light", execution_mode: "review" }, SESION.url,
+      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "light", execution_mode: "assisted" }, SESION.url,
     ));
   });
   it("abre perezoso: estado, sesión, iframe", async () => {
@@ -401,7 +412,7 @@ describe("ciclo del panel", () => {
     mensaje("http://127.0.0.1:52368", { type: "molchat-ui-ready" });
     await waitFor(() => expect(postea).toHaveBeenCalledTimes(1));
     expect(postea).toHaveBeenCalledWith(
-      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "dark", execution_mode: "review" },
+      { type: "molchat-host-session", token: SESION.token, locale: "es", theme: "dark", execution_mode: "assisted" },
       SESION.url,
     );
     mensaje("https://evil.example.com", { type: "molchat-ui-ready" });
@@ -415,7 +426,7 @@ describe("ciclo del panel", () => {
     const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
     mensaje(SESION.url, { type: "molchat-ui-ready" });
     await waitFor(() => expect(postea).toHaveBeenCalledWith(
-      { type: "molchat-host-session", token: SESION.token, locale: "en", theme: "dark", execution_mode: "review" }, SESION.url,
+      { type: "molchat-host-session", token: SESION.token, locale: "en", theme: "dark", execution_mode: "assisted" }, SESION.url,
     ));
   });
 
@@ -626,7 +637,7 @@ describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
     window.localStorage.removeItem("molchat-panel-acoplado");
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
     try {
-      await abrir();
+      await abrir("review");
       const dialog = screen.getByRole("dialog");
       expect(dialog.getAttribute("data-docked")).toBe("true");
       expect(dialog.getAttribute("aria-modal")).toBe("false");
@@ -645,7 +656,7 @@ describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
   });
 
   it("retira una tarjeta de confirmación expirada cuando MolChat envía cancel_pending_action", async () => {
-    await abrir();
+    await abrir("review");
     const reqId = "c".repeat(32);
     mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: reqId, case_name: "caso-expirado" });
     expect(screen.getByRole("button", { name: "molchat_confirm_aprobar" })).toBeTruthy();
@@ -655,6 +666,18 @@ describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
     // El iframe sí puede retirarla al expirar el timeout.
     mensaje(SESION.url, { type: "molchat-host-message", kind: "cancel_pending_action", request_id: reqId });
     await waitFor(() => expect(screen.queryByRole("button", { name: "molchat_confirm_aprobar" })).toBeNull());
+    // Un request_id ya cancelado/expirado tampoco se ejecuta si llega tarde.
+    const lateId = "e".repeat(32);
+    const createSpy = vi.fn();
+    window.addEventListener("molchat-create-case", createSpy);
+    try {
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "cancel_pending_action", request_id: lateId });
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "create_case", request_id: lateId, name: "tardio" });
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "molchat_confirm_aprobar" })).toBeNull();
+    } finally {
+      window.removeEventListener("molchat-create-case", createSpy);
+    }
   });
 
   it("DEC-02 y H2-04: confirmación al pie (después del iframe) y modo flotante no-modal cerrable con Escape", async () => {
@@ -662,7 +685,7 @@ describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
     window.localStorage.setItem("molchat-panel-acoplado", "0");
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
     try {
-      await abrir();
+      await abrir("review");
       const dialog = screen.getByRole("dialog");
       expect(dialog.getAttribute("data-docked")).toBe("false");
       expect(dialog.getAttribute("aria-modal")).toBe("false");
@@ -677,6 +700,39 @@ describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: prevWidth });
       window.localStorage.removeItem("molchat-panel-acoplado");
+    }
+  });
+
+  it("arranca en modo Asistido por defecto (acciones del caso automáticas sin activar barra Turbo)", async () => {
+    await abrir();
+    const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+    const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+    const listener = vi.fn((event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      detail.handled = true;
+      detail.respond({ status: "started", task_id: "task-assisted-1" });
+    });
+    window.addEventListener("molchat-evaluate-case", listener);
+    try {
+      expect(screen.queryByTestId("molchat-host-turbo-bar")).toBeNull();
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: "a".repeat(32), case_name: "caso-asistido" });
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId("molchat-host-confirm-card")).toBeNull();
+      expect(postea).toHaveBeenCalledWith(
+        { type: "molchat-evaluation-result", request_id: "a".repeat(32), status: "started", task_id: "task-assisted-1" },
+        SESION.url,
+      );
+      // Cambiar de Asistido a Pedir revisión desde el selector es inmediato y reactiva la confirmación del host.
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "set_execution_mode", mode: "review" });
+      await waitFor(() => expect(postea).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "molchat-host-session", execution_mode: "review" }),
+        SESION.url,
+      ));
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: "b".repeat(32), case_name: "caso-rev" });
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("molchat-host-confirm-card")).toBeTruthy();
+    } finally {
+      window.removeEventListener("molchat-evaluate-case", listener);
     }
   });
 
@@ -723,6 +779,211 @@ describe("modo acoplado (split-pane) y expiración de confirmaciones", () => {
       }
     } finally {
       window.localStorage.removeItem("molchat:exec-mode:v1:test-owner");
+    }
+  });
+
+  it("sincroniza el permiso de micrófono con el comando nativo de Tauri y responde al iframe", async () => {
+    const invokeMock = vi.fn().mockResolvedValue(true);
+    const prevTauri = (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+    (window as unknown as { __TAURI__?: unknown }).__TAURI__ = { core: { invoke: invokeMock } };
+    try {
+      await abrir();
+      invokeMock.mockClear();
+      const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+      const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+
+      const reqAllow = "1".repeat(32);
+      mensaje(SESION.url, {
+        type: "molchat-host-message",
+        kind: "set_voice_permission",
+        request_id: reqAllow,
+        state: "allowed",
+      });
+      await waitFor(() =>
+        expect(invokeMock).toHaveBeenCalledWith("molchat_set_microphone_permission", {
+          enabled: true,
+          origin: SESION.url,
+        }),
+      );
+      await waitFor(() =>
+        expect(postea).toHaveBeenCalledWith(
+          { type: "molchat-voice-permission-result", request_id: reqAllow, enabled: true },
+          SESION.url,
+        ),
+      );
+
+      const reqDeny = "2".repeat(32);
+      mensaje(SESION.url, {
+        type: "molchat-host-message",
+        kind: "set_voice_permission",
+        request_id: reqDeny,
+        state: "denied",
+      });
+      await waitFor(() =>
+        expect(invokeMock).toHaveBeenCalledWith("molchat_set_microphone_permission", {
+          enabled: false,
+          origin: SESION.url,
+        }),
+      );
+      await waitFor(() =>
+        expect(postea).toHaveBeenCalledWith(
+          { type: "molchat-voice-permission-result", request_id: reqDeny, enabled: false },
+          SESION.url,
+        ),
+      );
+
+      // Mensajes de otro origen o con estado inválido se ignoran.
+      const callsBefore = invokeMock.mock.calls.length;
+      mensaje("https://evil.example.com", {
+        type: "molchat-host-message",
+        kind: "set_voice_permission",
+        request_id: "3".repeat(32),
+        state: "allowed",
+      });
+      mensaje(SESION.url, {
+        type: "molchat-host-message",
+        kind: "set_voice_permission",
+        request_id: "4".repeat(32),
+        state: "maybe",
+      });
+      expect(invokeMock).toHaveBeenCalledTimes(callsBefore);
+
+      // Al desconectar, también revoca el permiso nativo.
+      mensaje(SESION.url, { type: "molchat-ui-disconnected" });
+      await waitFor(() =>
+        expect(invokeMock).toHaveBeenLastCalledWith("molchat_set_microphone_permission", {
+          enabled: false,
+          origin: SESION.url,
+        }),
+      );
+    } finally {
+      if (prevTauri === undefined) {
+        delete (window as unknown as { __TAURI__?: unknown }).__TAURI__;
+      } else {
+        (window as unknown as { __TAURI__?: unknown }).__TAURI__ = prevTauri;
+      }
+    }
+  });
+
+  it("coloca el aviso de Turbo arriba del chat y permite cerrarlo con X sin desactivar Turbo", async () => {
+    await abrir("turbo");
+    const iframe = screen.getByTitle("molchat_host_titulo");
+    const turboBar = screen.getByTestId("molchat-host-turbo-bar");
+    // El aviso va ANTES del iframe en el DOM (arriba del chat, no debajo del compositor).
+    expect(Boolean(turboBar.compareDocumentPosition(iframe) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    fireEvent.click(screen.getByTestId("molchat-host-turbo-dismiss"));
+    expect(screen.queryByTestId("molchat-host-turbo-bar")).toBeNull();
+    // Turbo sigue activo (evaluate_case se auto-ejecuta).
+    const listener = vi.fn((event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      detail.handled = true;
+      detail.respond({ status: "started", task_id: "t-dismiss-1" });
+    });
+    window.addEventListener("molchat-evaluate-case", listener);
+    try {
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "evaluate_case", request_id: "9".repeat(32), case_name: "caso-t" });
+      expect(listener).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener("molchat-evaluate-case", listener);
+    }
+  });
+
+  it("oculta el botón flotante en modo acoplado, lo desplaza junto al panel flotante y lo regresa a la esquina al cerrar", async () => {
+    const prevWidth = window.innerWidth;
+    window.localStorage.removeItem("molchat-panel-acoplado");
+    window.localStorage.removeItem("molchat-burbuja-posicion");
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1440 });
+    try {
+      await abrir("assisted");
+      // En modo acoplado (split-pane), el FAB se oculta para no tapar la barra de acciones de <main>.
+      const fabHidden = document.querySelector('button[aria-controls="molchat-host-panel"]') as HTMLButtonElement;
+      expect(fabHidden).not.toBeNull();
+      expect(fabHidden.hidden).toBe(true);
+
+      // Al pasar a modo flotante, el FAB reaparece desplazado a la izquierda del panel (420 + 16 = 436 px).
+      fireEvent.click(screen.getByRole("button", { name: "molchat_host_flotar" }));
+      await waitFor(() => expect(fabHidden.hidden).toBe(false));
+      expect(fabHidden.style.right).toBe("436px");
+
+      // Al cerrar el panel flotante, el FAB regresa a la esquina derecha (16 px).
+      fireEvent.click(fabHidden);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(fabHidden.hidden).toBe(false);
+      expect(fabHidden.style.right).toBe("16px");
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: prevWidth });
+      window.localStorage.removeItem("molchat-panel-acoplado");
+    }
+  });
+
+  it("despacha run_batch_cohort hacia /evaluation/batch y acota el piloto automático a su pestaña activa", async () => {
+    expect(cohorteDelChat("basura")).toBeNull();
+    expect(cohorteDelChat(JSON.stringify({ target_pdb_id: "8T69", name: "Serie", molecules: [{ name: "A", smiles: "CCO" }] }))?.target_pdb_id).toBe("8T69");
+    expect(rutaPara({ kind: "open_batch", batch_id: "run-1" })).toBe("/evaluation/batch");
+
+    const { rerender } = render(<MolChatHostMount />);
+    fireEvent.click(screen.getByRole("button", { name: "opt_ai_chat_open" }));
+    await waitFor(() => expect(screen.queryByTitle("molchat_host_titulo")).not.toBeNull());
+
+    const iframe = screen.getByTitle("molchat_host_titulo") as HTMLIFrameElement;
+    const postea = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => {});
+    const listener = vi.fn((event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      detail.handled = true;
+      detail.respond({ status: "started", run_id: "run_cohort_99", cohort_id: "coh_99" });
+    });
+    window.addEventListener("molchat-run-cohort", listener);
+    try {
+      const payload = JSON.stringify({
+        target_pdb_id: "8T69",
+        name: "Batch VMAT2",
+        molecules: [{ name: "A", smiles: "CCO" }, { name: "B", smiles: "CCN" }],
+      });
+      const reqId = "7".repeat(32);
+      mensaje(SESION.url, { type: "molchat-host-message", kind: "run_batch_cohort", request_id: reqId, payload });
+      expect(push).toHaveBeenCalledWith("/evaluation/batch");
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(postea).toHaveBeenCalledWith(
+        { type: "molchat-batch-result", request_id: reqId, status: "started", run_id: "run_cohort_99", cohort_id: "coh_99" },
+        SESION.url,
+      );
+
+      // En /evaluation (otra pestaña), el marco de Batch NO tapa la pantalla.
+      expect(screen.queryByTestId("molchat-piloto")).toBeNull();
+
+      // Al navegar a /evaluation/batch, el marco y el cartel aparecen inmediatamente.
+      currentPath = "/evaluation/batch";
+      rerender(<MolChatHostMount />);
+      expect(screen.getByTestId("molchat-piloto")).toBeTruthy();
+
+      // Si el usuario sale a /moldex, el marco se oculta; al volver a /evaluation/batch, reaparece.
+      currentPath = "/moldex";
+      rerender(<MolChatHostMount />);
+      expect(screen.queryByTestId("molchat-piloto")).toBeNull();
+
+      currentPath = "/evaluation/batch";
+      rerender(<MolChatHostMount />);
+      expect(screen.getByTestId("molchat-piloto")).toBeTruthy();
+
+      // Cuando la corrida pasa a segundo plano (phase: "rendering"), el marco sigue sin cursor.
+      window.dispatchEvent(new CustomEvent("molchat-batch-progress", {
+        detail: {
+          title: "Batch · 8T69",
+          phase: "rendering",
+          now: "Cribado en curso en Batch (1/2)",
+          steps: [{ label: "Ejecutar", state: "running" }],
+          molecules: [{ name: "A", state: "done", vina: null, meets: false }],
+        },
+      }));
+      await waitFor(() => expect(screen.getByTestId("molchat-piloto").textContent).toContain("Cribado en curso en Batch (1/2)"));
+      expect(document.querySelector(".molchat-piloto-cursor")).toBeNull();
+
+      // Comprobación unitaria del enrutado de Evaluación.
+      expect(rutaActivaParaProgreso({ title: "T", phase: "running", now: "N", steps: [], molecules: [] }, "/evaluation")).toBe(true);
+      expect(rutaActivaParaProgreso({ title: "T", phase: "running", now: "N", steps: [], molecules: [] }, "/evaluation/batch")).toBe(false);
+      expect(rutaActivaParaProgreso({ title: "T", phase: "running", now: "N", steps: [], molecules: [] }, "/moldex")).toBe(false);
+    } finally {
+      window.removeEventListener("molchat-run-cohort", listener);
     }
   });
 });

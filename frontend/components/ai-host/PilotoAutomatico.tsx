@@ -98,14 +98,25 @@ export function TarjetaDelPlan({ progreso }: { progreso: ProgresoDelChat }) {
 }
 
 /** El marco, el cartel y el cursor de MolChat mientras un plan maneja la aplicación. */
-export default function PilotoAutomatico({ progreso }: { progreso: ProgresoDelChat | null }) {
+export default function PilotoAutomatico({
+  progreso,
+  activoEnEstaRuta = true,
+  mostrarCursor = true,
+  respetarTextoEnEspera = false,
+}: {
+  progreso: ProgresoDelChat | null;
+  activoEnEstaRuta?: boolean;
+  mostrarCursor?: boolean;
+  respetarTextoEnEspera?: boolean;
+}) {
   const { t } = useLanguage();
-  const activo = pilotoActivo(progreso);
+  const activo = pilotoActivo(progreso) && activoEnEstaRuta;
+  const cursorActivo = activo && mostrarCursor;
   const [cursor, setCursor] = useState<{ x: number; y: number; clic: number } | null>(null);
   const temporizadores = useRef<number[]>([]);
 
   useEffect(() => {
-    if (!activo) { setCursor(null); return; }
+    if (!cursorActivo) { setCursor(null); return; }
     // Sale de la esquina del botón de MolChat: de ahí viene quien maneja.
     setCursor((c) => c ?? { x: window.innerWidth - 70, y: window.innerHeight - 70, clic: 0 });
     const recibir = (evento: Event) => {
@@ -130,10 +141,13 @@ export default function PilotoAutomatico({ progreso }: { progreso: ProgresoDelCh
       temporizadores.current.forEach((id) => window.clearTimeout(id));
       temporizadores.current = [];
     };
-  }, [activo]);
+  }, [cursorActivo]);
 
   if (!activo || !progreso) return null;
   const pasoActual = progreso.steps.findIndex((s) => s.state === "running");
+  const textoAhora = progreso.phase === "rendering" && !respetarTextoEnEspera
+    ? t("molchat_piloto_render")
+    : progreso.now;
   return (
     <>
       <div aria-hidden="true" className={`molchat-piloto-marco${progreso.phase === "rendering" ? " molchat-piloto-marco--espera" : ""}`} />
@@ -142,10 +156,10 @@ export default function PilotoAutomatico({ progreso }: { progreso: ProgresoDelCh
         <Bot size={16} aria-hidden="true" />
         <strong>{t("molchat_piloto")}</strong>
         <span className="molchat-piloto-sep" aria-hidden="true" />
-        <span className="molchat-piloto-ahora">{progreso.phase === "rendering" ? t("molchat_piloto_render") : progreso.now}</span>
+        <span className="molchat-piloto-ahora">{textoAhora}</span>
         {pasoActual >= 0 && <span className="molchat-piloto-paso">{pasoActual + 1}/{progreso.steps.length} · {progreso.steps[pasoActual].label}</span>}
       </div>
-      {cursor && (
+      {cursorActivo && cursor && (
         <div aria-hidden="true" className="molchat-piloto-cursor" style={{ transform: `translate(${cursor.x}px, ${cursor.y}px)` }}>
           {cursor.clic > 0 && <span key={cursor.clic} className="molchat-piloto-clic" />}
           <svg width="26" height="26" viewBox="0 0 22 22"><path d="M2 2 L2 18 L7 13 L11 21 L14 19.5 L10 12 L17 12 Z" fill="var(--molchat-violeta, #8b5cf6)" stroke="#fff" strokeWidth="1.5" strokeLinejoin="round" /></svg>

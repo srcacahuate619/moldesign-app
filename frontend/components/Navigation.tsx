@@ -60,7 +60,7 @@ export function Navigation() {
 
   return (
     <>
-      <nav inert={showOptions} className="sticky top-0 z-[100] border-b border-[var(--border)] bg-[var(--bg-alt)] font-mono">
+      <nav inert={showOptions} className="sticky top-0 z-[100] shrink-0 border-b border-[var(--border)] bg-[var(--bg-alt)] font-mono">
         <div className="relative mx-auto flex h-14 max-w-[1600px] items-center justify-between px-3 py-3.5 sm:px-6">
 
           {/* Extremo izquierdo: panel utilitario único */}

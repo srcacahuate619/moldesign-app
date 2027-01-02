@@ -806,7 +806,7 @@ export function CaseWorkspace() {
   return (
     <div
       className="flex min-h-0 w-full flex-col overflow-hidden bg-surface-950 text-zinc-200"
-      style={{ height: `calc(100dvh - ${NAV_HEIGHT})` }}
+      style={{ height: `calc(100dvh - ${NAV_HEIGHT})`, maxHeight: "100%" }}
     >
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
       {/* El panel de casos se pliega a un raíl y se redimensiona; las dos

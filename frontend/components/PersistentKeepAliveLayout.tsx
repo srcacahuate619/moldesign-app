@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { KeepAliveContext } from "../context/KeepAliveContext";
@@ -36,6 +36,23 @@ export function PersistentKeepAliveLayout({ children }: { children: React.ReactN
   // Esto preserva el state (SMILES, target, Molstar instance, scroll, etc.)
   // incluso al navegar a sub-rutas (/evaluation/batch) o rutas externas (/comunidad).
   const [booted, setBooted] = useState<Record<string, boolean>>({});
+  const scrollPorRuta = useRef<Map<string, number>>(new Map());
+  const rutaAnterior = useRef<string | null>(null);
+
+  // Al vivir el scroll global dentro de `#moldesign-main-scroll` (a la izquierda de MolChat acoplado),
+  // cada pestaña recuerda su propia posición vertical al cambiar de ruta y volver.
+  useLayoutEffect(() => {
+    const contenedor = typeof document !== "undefined" ? document.getElementById("moldesign-main-scroll") : null;
+    if (!contenedor) {
+      rutaAnterior.current = pathname;
+      return;
+    }
+    if (rutaAnterior.current && rutaAnterior.current !== pathname) {
+      scrollPorRuta.current.set(rutaAnterior.current, contenedor.scrollTop);
+      contenedor.scrollTop = pathname === "/evaluation" ? 0 : (scrollPorRuta.current.get(pathname) ?? 0);
+    }
+    rutaAnterior.current = pathname;
+  }, [pathname]);
 
   // Marcar ruta como booted en el primer render (idempotente)
   if (KEEP_ALIVE_ROUTES.includes(pathname as KeepAliveRoute) && !booted[pathname]) {
@@ -54,8 +71,10 @@ export function PersistentKeepAliveLayout({ children }: { children: React.ReactN
   // el children pero SIN desmontar las páginas keep-alive — quedan display:none.
   const showChildren = !isKeepAliveRoute;
 
+  const esEvaluacion = pathname === "/evaluation";
+
   return (
-    <div className="relative w-full flex-1">
+    <div className={`relative w-full flex-1 ${esEvaluacion ? "h-full" : "min-h-full"}`}>
       {/* Páginas keep-alive: siempre en el DOM, solo alternan display. Nunca se desmontan → preservan state y Molstar
           instance. TODAS reciben `KeepAliveContext`: Moldex e Historial lo leían para recargar al volver, pero no se
           lo daban (sólo Evaluación y Batch) y con el valor por defecto, `true`, la recarga nunca ocurría. */}
@@ -66,7 +85,7 @@ export function PersistentKeepAliveLayout({ children }: { children: React.ReactN
           <div
             key={route}
             data-keep-alive={route}
-            className="w-full flex-1"
+            className={`w-full flex-1 ${route === "/evaluation" ? "h-full" : ""}`}
             style={{ display: isActive(route) ? "block" : "none" }}
             aria-hidden={!isActive(route)}
           >

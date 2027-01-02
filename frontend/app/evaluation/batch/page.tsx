@@ -64,6 +64,8 @@ import { TRANSLATIONS, useLanguage } from "../../../context/LanguageContext";
 import { useAuth } from "../../../lib/auth";
 import { registerNativeJobDestinationResolver } from "../../../lib/nativeJobNotifications";
 import { formatearAfinidad } from "../../../lib/formatoNumerico";
+import { apuntarCursorDelChat } from "@/lib/cursorDelChat";
+import type { ProgresoDelChat } from "@/components/ai-host/PilotoAutomatico";
 
 type Paso = "definir" | "comprobar" | "guardar" | "ejecutar" | "evidencia" | "informe";
 
@@ -261,6 +263,23 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
   const pollEpoch = useRef(0);
   const pollTimer = useRef<number | null>(null);
 
+  // ── Piloto automático desde MolChat ───────────────────────────────
+  const nombreInputRef = useRef<HTMLInputElement | null>(null);
+  const archivoBoxRef = useRef<HTMLSpanElement | null>(null);
+  const pdbInputRef = useRef<HTMLInputElement | null>(null);
+  const botonComprobarRef = useRef<HTMLButtonElement | null>(null);
+  const botonGuardarRef = useRef<HTMLButtonElement | null>(null);
+  const botonLanzarRef = useRef<HTMLButtonElement | null>(null);
+  const targetsRef = useRef<Target[]>([]);
+  targetsRef.current = targets;
+  const molchatBusyRef = useRef(false);
+  const molchatRunRef = useRef<{
+    runId: string;
+    pdbId: string;
+    title: string;
+    molecules: Array<{ name: string; smiles: string }>;
+  } | null>(null);
+
   // ── Informe ───────────────────────────────────────────────────────
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
@@ -315,6 +334,63 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
       objectUrl.current = null;
     };
   }, []);
+
+  const emitirProgresoBatch = useCallback((progreso: ProgresoDelChat | null) => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent<ProgresoDelChat | null>("molchat-batch-progress", { detail: progreso }));
+  }, []);
+
+  const pasosBatch = useCallback(
+    (activoIdx: number, todosHechos = false): ProgresoDelChat["steps"] => {
+      const etiquetas = [
+        t("molchat_piloto_batch_paso_definir"),
+        t("molchat_piloto_batch_paso_comprobar"),
+        t("molchat_piloto_batch_paso_guardar"),
+        t("molchat_piloto_batch_paso_ejecutar"),
+      ];
+      return etiquetas.map((label, idx) => ({
+        label,
+        state: todosHechos
+          ? "done"
+          : idx < activoIdx
+            ? "done"
+            : idx === activoIdx
+              ? "running"
+              : "pending",
+      }));
+    },
+    [t],
+  );
+
+  useEffect(() => {
+    const activo = molchatRunRef.current;
+    if (!activo) return;
+    if (!corrida || corrida.id !== activo.runId) {
+      molchatRunRef.current = null;
+      emitirProgresoBatch(null);
+      return;
+    }
+    if (!isRunActive(corrida.status)) {
+      molchatRunRef.current = null;
+      emitirProgresoBatch(null);
+      return;
+    }
+    const p = corrida.progress;
+    const hechas = p.completed_rows + p.duplicate_reused_rows + p.failed_rows + p.not_evaluated_rows;
+    const total = p.eligible_rows || activo.molecules.length;
+    emitirProgresoBatch({
+      title: activo.title,
+      phase: "rendering",
+      now: t("molchat_piloto_batch_corriendo", { hechas, total }),
+      steps: pasosBatch(3, false),
+      molecules: activo.molecules.slice(0, 12).map((m, idx) => ({
+        name: m.name,
+        state: idx < hechas ? "done" : idx === hechas ? "running" : "pending",
+        vina: null,
+        meets: false,
+      })),
+    });
+  }, [corrida, emitirProgresoBatch, pasosBatch, t]);
 
   const limpiarVistasDeCorrida = useCallback(() => {
     setEvidencia(null);
@@ -473,6 +549,236 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
       // Un fallo del listado no puede tapar el trabajo de la cuenta.
     }
   }, [identidadVigente]);
+
+  // ── Piloto automático de MolChat en Batch (Definir → Comprobar → Guardar → Ejecutar) ──
+  useEffect(() => {
+    const pausa = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+    const resaltarControl = async (el: HTMLElement | null, pulsa: boolean, esperaMs: number) => {
+      if (!el) {
+        await pausa(esperaMs);
+        return;
+      }
+      el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      apuntarCursorDelChat(el, pulsa);
+      const prevOutline = el.style.outline;
+      if (pulsa) el.style.outline = "3px solid var(--color-accent-400, #a78bfa)";
+      await pausa(esperaMs);
+      if (pulsa && el.isConnected) el.style.outline = prevOutline;
+    };
+
+    const alRunCohort = (event: Event) => {
+      const detalle = (event as CustomEvent<{
+        targetPdbId: string;
+        name: string;
+        molecules: Array<{ name: string; smiles: string }>;
+        owner: string;
+        requestId: string;
+        deadline: number;
+        handled: boolean;
+        respond: (result: Record<string, unknown>) => void;
+      }>).detail;
+      if (!detalle || detalle.handled) return;
+      if (!identidadVigente() || !ownerId || detalle.owner !== ownerId) return;
+      if (Date.now() >= detalle.deadline) {
+        detalle.handled = true;
+        detalle.respond({ status: "failed", reason: t("molchat_motivo_plazo_vencido") });
+        return;
+      }
+      detalle.handled = true;
+      const current = nativeBatchState.current;
+      if (
+        molchatBusyRef.current ||
+        current.ocupado ||
+        (current.corrida && isRunActive(current.corrida.status))
+      ) {
+        detalle.respond({ status: "busy", reason: t("molchat_motivo_batch_ocupado") });
+        return;
+      }
+
+      molchatBusyRef.current = true;
+      const revision = ++eleccionCohorte.current;
+      const vigente = () => revision === eleccionCohorte.current && identidadVigente();
+
+      void (async () => {
+        try {
+          const pdbNorm = detalle.targetPdbId.trim().toUpperCase();
+          let listaReceptores = targetsRef.current;
+          if (!listaReceptores.some((item) => item.pdb_id.toUpperCase() === pdbNorm || item.id?.toUpperCase() === pdbNorm)) {
+            try {
+              listaReceptores = [...(await obtenerCatalogo())];
+            } catch { /* sin catálogo: se usa el PDB tal cual */ }
+          }
+          const elegido = listaReceptores.find(
+            (item) => item.pdb_id.toUpperCase() === pdbNorm || item.id?.toUpperCase() === pdbNorm,
+          );
+          const pdbFinal = (elegido?.pdb_id ?? pdbNorm).toUpperCase();
+          const cadenaFinal = elegido?.chain?.trim().toUpperCase() ?? "";
+          const tituloPiloto = t("molchat_piloto_batch_titulo", { pdbId: pdbFinal });
+          const previewMolecules = detalle.molecules.slice(0, 12).map((m) => ({
+            name: m.name,
+            state: "pending" as const,
+            vina: null,
+            meets: false,
+          }));
+          const smiLines =
+            detalle.molecules
+              .map((m) => `${m.smiles}\t${m.name.replace(/[\r\n\t]+/g, " ").trim()}`)
+              .join("\n") + "\n";
+          const archivoGenerado = new File([smiLines], "molchat_batch.smi", { type: "text/plain" });
+
+          // Reiniciar cualquier cohorte previa y volver al paso 1 (Definir).
+          setPreflight(null);
+          setCohorte(null);
+          setCorrida(null);
+          limpiarVistasDeCorrida();
+          setError(null);
+          removeUserItem("moldesign_cohort_run", ownerId);
+          setPaso("definir");
+          emitirProgresoBatch({
+            title: tituloPiloto,
+            phase: "running",
+            now: t("molchat_piloto_batch_definir", { n: detalle.molecules.length, pdbId: pdbFinal }),
+            steps: pasosBatch(0),
+            molecules: previewMolecules,
+          });
+          await pausa(120);
+          if (!vigente()) return;
+
+          await resaltarControl(nombreInputRef.current, false, 350);
+          if (!vigente()) return;
+          setNombre(detalle.name);
+
+          await resaltarControl(archivoBoxRef.current, false, 350);
+          if (!vigente()) return;
+          setArchivo(archivoGenerado);
+
+          await resaltarControl(pdbInputRef.current, false, 350);
+          if (!vigente()) return;
+          setPdbId(pdbFinal);
+          setCadena(cadenaFinal);
+          setExhaustividad(8);
+          setPoses(9);
+          setSemilla("42");
+          setTautomero("entrada");
+
+          const estudioLocal: CohortStudy = {
+            schema_version: 1,
+            name: detalle.name.trim(),
+            receptor: { pdb_id: pdbFinal, ...(cadenaFinal ? { chain: cadenaFinal } : {}) },
+            config: {
+              docking_engine: "vina",
+              exhaustiveness: 8,
+              num_poses: 9,
+              seed: 42,
+              tautomero: "entrada",
+            },
+          };
+
+          // Paso 2 · Comprobar
+          emitirProgresoBatch({
+            title: tituloPiloto,
+            phase: "running",
+            now: t("molchat_piloto_batch_comprobar"),
+            steps: pasosBatch(1),
+            molecules: previewMolecules,
+          });
+          await pausa(100);
+          if (!vigente()) return;
+          await resaltarControl(botonComprobarRef.current, true, 550);
+          if (!vigente()) return;
+          setOcupado("comprobar");
+          const resultado = await preflightCohort(archivoGenerado, estudioLocal);
+          if (!vigente()) return;
+          setPreflight(resultado);
+          setPaso("comprobar");
+          setOcupado(null);
+
+          if (resultado.decision !== "ready") {
+            emitirProgresoBatch(null);
+            detalle.respond({ status: "blocked", reason: t("molchat_motivo_batch_bloqueada") });
+            return;
+          }
+
+          // Paso 3 · Guardar
+          emitirProgresoBatch({
+            title: tituloPiloto,
+            phase: "running",
+            now: t("molchat_piloto_batch_guardar"),
+            steps: pasosBatch(2),
+            molecules: previewMolecules,
+          });
+          await pausa(250);
+          if (!vigente()) return;
+          await resaltarControl(botonGuardarRef.current, true, 550);
+          if (!vigente()) return;
+          setOcupado("guardar");
+          const registro = await createCohort(archivoGenerado, estudioLocal, resultado.cohort_fingerprint);
+          if (!vigente()) return;
+          setCohorte(registro);
+          setPaso("guardar");
+          setOcupado(null);
+          void refrescarLista();
+
+          // Paso 4 · Ejecutar
+          emitirProgresoBatch({
+            title: tituloPiloto,
+            phase: "running",
+            now: t("molchat_piloto_batch_lanzar"),
+            steps: pasosBatch(3),
+            molecules: previewMolecules,
+          });
+          await pausa(250);
+          if (!vigente()) return;
+          await resaltarControl(botonLanzarRef.current, true, 550);
+          if (!vigente()) return;
+          setOcupado("ejecutar");
+          const workersFinal = 2;
+          const aceptada = await openRun(registro.id, workersFinal);
+          if (!vigente()) return;
+          setUserItem("moldesign_cohort_run", aceptada.run_id, ownerId);
+          const iniciada = await getRun(aceptada.run_id);
+          if (!vigente()) return;
+          limpiarVistasDeCorrida();
+          molchatRunRef.current = {
+            runId: iniciada.id,
+            pdbId: pdbFinal,
+            title: tituloPiloto,
+            molecules: detalle.molecules,
+          };
+          setCorrida(iniciada);
+          setPaso("ejecutar");
+          setOcupado(null);
+
+          // Una vez lanzada la corrida, devolvemos el control libre al usuario y dejamos el marco morado en Batch.
+          const total = iniciada.progress.eligible_rows || detalle.molecules.length;
+          emitirProgresoBatch({
+            title: tituloPiloto,
+            phase: "rendering",
+            now: t("molchat_piloto_batch_corriendo", { hechas: 0, total }),
+            steps: pasosBatch(3),
+            molecules: previewMolecules,
+          });
+          detalle.respond({ status: "started", run_id: iniciada.id, cohort_id: registro.id });
+        } catch (fallo) {
+          if (vigente()) {
+            const msg = mensajeDe(fallo, t);
+            setError(msg);
+            setOcupado(null);
+            emitirProgresoBatch(null);
+            detalle.respond({ status: "failed", reason: msg.slice(0, 300) });
+          } else {
+            emitirProgresoBatch(null);
+            detalle.respond({ status: "cancelled" });
+          }
+        } finally {
+          molchatBusyRef.current = false;
+        }
+      })();
+    };
+
+    window.addEventListener("molchat-run-cohort", alRunCohort);
+    return () => window.removeEventListener("molchat-run-cohort", alRunCohort);
+  }, [ownerId, identidadVigente, limpiarVistasDeCorrida, emitirProgresoBatch, pasosBatch, refrescarLista, t]);
 
   useEffect(() => {
     if (!activa) return;
@@ -912,7 +1218,7 @@ function CohortesWorkspace({ ownerId }: { ownerId: string | null }) {
                 <div className="mt-6 grid gap-5 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
                   <label className="block">
                     <span className={ETIQUETA}>{t("c_nombre")}</span>
-                    <input className={`${INPUT} mt-1`} value={nombre} disabled={Boolean(cohorte)}
+                    <input ref={nombreInputRef} className={`${INPUT} mt-1`} value={nombre} disabled={Boolean(cohorte)}
                       onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setNombre(e.target.value); }}
                       placeholder={t("lo_nombre_ejemplo")} aria-label={t("lo_nombre_cohorte")} />
                   </label>
@@ -941,7 +1247,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
 
                   <label className="group block">
                     <span className={ETIQUETA}>{t("lo_archivo_moleculas")}</span>
-                    <span className={`relative mt-2 flex min-h-11 items-center gap-3 border border-dashed border-[var(--border-light)] bg-[var(--bg-secondary)] p-2 text-xs text-[var(--text-secondary)] group-focus-within:outline-2 group-focus-within:outline-[var(--accent-strong)] ${cohorte ? "cursor-not-allowed opacity-60" : ""}`}>
+                    <span ref={archivoBoxRef} className={`relative mt-2 flex min-h-11 items-center gap-3 border border-dashed border-[var(--border-light)] bg-[var(--bg-secondary)] p-2 text-xs text-[var(--text-secondary)] group-focus-within:outline-2 group-focus-within:outline-[var(--accent-strong)] ${cohorte ? "cursor-not-allowed opacity-60" : ""}`}>
                       <input type="file" accept=".csv,.xlsx,.sdf,.smi,.txt" aria-label={t("lo_archivo_moleculas")}
                         aria-describedby="cohort-file-name"
                         disabled={Boolean(cohorte)}
@@ -955,7 +1261,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                     {pdbId && <InsigniaDelCatalogo pdbId={pdbId} />}
                     <label htmlFor="cohort-receptor-pdb" className={ETIQUETA}>{t("lo_receptor_pdb_id")}</label>
                     <div className="mt-1 flex gap-2">
-                      <input id="cohort-receptor-pdb" className={INPUT} value={pdbId} disabled={Boolean(cohorte)}
+                      <input ref={pdbInputRef} id="cohort-receptor-pdb" className={INPUT} value={pdbId} disabled={Boolean(cohorte)}
                         onChange={(e) => { if (cohorte) return; invalidarDefinicion(); setPdbId(e.target.value); }} placeholder="7E2Y"
                         aria-label={t("lo_receptor_pdb_aria")} />
                       <button
@@ -1034,7 +1340,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 </div>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
-                  <button type="button" className={PRIMARIO} onClick={comprobar}
+                  <button ref={botonComprobarRef} type="button" className={PRIMARIO} onClick={comprobar}
                     disabled={Boolean(cohorte) || !archivo || !estudio || ocupado === "comprobar"}>
                     {ocupado === "comprobar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Search className="h-3.5 w-3.5" aria-hidden="true" />}
                     {t("lo_comprobar_cohorte")}
@@ -1133,7 +1439,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                 )}
 
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-5">
-                  <button type="button" className={PRIMARIO} onClick={guardar}
+                  <button ref={botonGuardarRef} type="button" className={PRIMARIO} onClick={guardar}
                     disabled={bloqueada || Boolean(cohorte) || ocupado === "guardar"}>
                     {ocupado === "guardar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Save className="h-3.5 w-3.5" aria-hidden="true" />}
                     {t("auto_bedef67ee5db")}
@@ -1207,7 +1513,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
                           onChange={(e) => setWorkers(e.target.value === "" ? "" : e.target.valueAsNumber)}
                           className="w-16 border border-[var(--border-light)] bg-[var(--bg)] px-2 py-2 text-xs text-[var(--text)] outline-none focus-visible:border-[var(--accent-strong)] focus-visible:ring-1 focus-visible:ring-[var(--accent-strong)]" />
                       </label>
-                      <button type="button" className={PRIMARIO} onClick={lanzar}
+                      <button ref={botonLanzarRef} type="button" className={PRIMARIO} onClick={lanzar}
                         disabled={!workersValidos || motorNoDisponible || ocupado === "ejecutar"}>
                         {ocupado === "ejecutar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
                         {ocupado === "ejecutar" ? t("lo_preparando") : t("lo_ejecutar_cohorte")}
@@ -1616,7 +1922,7 @@ CC(C)Cc1ccc(cc1)C(C)C(=O)O,ibuprofeno,0,none`}</code></pre>
           </div>
 
           {/* ── Lista lateral ─────────────────────────────────────── */}
-          <aside className={`${CAJA} h-fit p-5 xl:sticky xl:top-20`} aria-label={t("lo_cohortes_guardadas")}>
+          <aside className={`${CAJA} h-fit p-5 xl:sticky xl:top-6`} aria-label={t("lo_cohortes_guardadas")}>
             <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
               <div><p className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--accent-strong)]">{t("lo_paso_guardar")}</p><h2 className="mt-2 font-display text-lg font-bold">{t("lo_cohortes_guardadas")}</h2></div>
               <button type="button" onClick={() => void refrescarLista()} className="flex size-9 cursor-pointer items-center justify-center border border-[var(--border-light)] text-[var(--text-muted)] hover:border-[var(--accent)] hover:text-[var(--text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-strong)]" aria-label={t("lo_refrescar_lista")}>

@@ -13,8 +13,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { Minus, PanelRight, SquareArrowOutUpLeft } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Minus, PanelRight, SquareArrowOutUpLeft, X } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
 import { getAuthHeaders, type Target } from "@/lib/api";
@@ -22,7 +22,8 @@ import { fetchBackend } from "@/lib/backendFetch";
 import { emitActivityNotification } from "@/lib/activityNotifications";
 import type { MolcyPresentacion } from "@/lib/molcy";
 import { useAuth } from "@/lib/auth";
-import PilotoAutomatico, { PROGRESO_ENVELOPE, TarjetaDelPlan, progresoDelChat, type ProgresoDelChat } from "./PilotoAutomatico";
+import { invoke, isTauriAvailable } from "@/lib/tauri";
+import PilotoAutomatico, { PROGRESO_ENVELOPE, TarjetaDelPlan, pilotoActivo, progresoDelChat, type ProgresoDelChat } from "./PilotoAutomatico";
 
 const TargetSelectorModal = dynamic(
   () => import("@/components/interfaces/pro/TargetSelectorModal"),
@@ -90,12 +91,15 @@ type HostMessage =
   | { kind: "audit_case_preparation"; request_id: string; case_name: string; task_id: string }
   | { kind: "case_status"; request_id: string; case_name: string }
   | { kind: "molcy_render"; request_id: string; task_id: string; scene: string; format: string; presentation: string }
+  | { kind: "run_batch_cohort"; request_id: string; payload: string }
+  | { kind: "open_batch"; batch_id: string }
   | { kind: "notify_download"; request_id: string; phase: string; name: string }
   | { kind: "read_editor"; request_id: string; case_name: string; operation: string; revision: string }
   | { kind: "list_cases"; request_id: string }
   | { kind: "pick_receptor"; request_id: string; current_pdb_id: string }
   | { kind: "cancel_pending_action"; request_id: string }
   | { kind: "set_execution_mode"; mode: string }
+  | { kind: "set_voice_permission"; request_id: string; state: string }
   | { kind: "open_evaluation"; molecule_id: string }
   | { kind: "open_report"; molecule_id: string }
   | { kind: "open_case"; case_id: string }
@@ -110,12 +114,15 @@ const FORMAS: Record<HostMessage["kind"], string[]> = {
   audit_case_preparation: ["request_id", "case_name", "task_id"],
   case_status: ["request_id", "case_name"],
   molcy_render: ["request_id", "task_id", "scene", "format", "presentation"],
+  run_batch_cohort: ["request_id", "payload"],
+  open_batch: ["batch_id"],
   notify_download: ["request_id", "phase", "name"],
   read_editor: ["request_id", "case_name", "operation", "revision"],
   list_cases: ["request_id"],
   pick_receptor: ["request_id", "current_pdb_id"],
   cancel_pending_action: ["request_id"],
   set_execution_mode: ["mode"],
+  set_voice_permission: ["request_id", "state"],
   open_evaluation: ["molecule_id"],
   open_report: ["molecule_id"],
   open_case: ["case_id"],
@@ -150,6 +157,49 @@ export function presentacionDelChat(raw: string): { presentacion: MolcyPresentac
       contactos: d.contactos as boolean },
     variante: d.ensamble_variante as "lenta" | "detallada" | "referencia",
   };
+}
+
+export type CohorteDelChat = {
+  target_pdb_id: string;
+  name: string;
+  molecules: Array<{ name: string; smiles: string }>;
+};
+
+/** Valida el payload JSON de `run_batch_cohort` campo por campo antes de pasarlo a la pestaña Batch. */
+export function cohorteDelChat(raw: string): CohorteDelChat | null {
+  let dato: unknown;
+  try { dato = JSON.parse(raw); } catch { return null; }
+  if (typeof dato !== "object" || dato === null || Array.isArray(dato)) return null;
+  const d = dato as Record<string, unknown>;
+  const claves = ["target_pdb_id", "name", "molecules"];
+  if (Object.keys(d).length !== claves.length || !claves.every((k) => k in d)) return null;
+  if (typeof d.target_pdb_id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(d.target_pdb_id)) return null;
+  if (typeof d.name !== "string" || d.name.trim().length === 0 || d.name.length > 100 || /[\x00-\x1f]/.test(d.name)) return null;
+  if (!Array.isArray(d.molecules) || d.molecules.length === 0 || d.molecules.length > 100) return null;
+  const molecules: Array<{ name: string; smiles: string }> = [];
+  for (const item of d.molecules) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+    const m = item as Record<string, unknown>;
+    if (Object.keys(m).length !== 2 || !("name" in m) || !("smiles" in m)) return null;
+    if (typeof m.name !== "string" || m.name.trim().length === 0 || m.name.length > 100 || /[\x00-\x1f]/.test(m.name)) return null;
+    if (typeof m.smiles !== "string" || m.smiles.trim().length === 0 || m.smiles.length > 2000 || /[\x00-\x1f\s]/.test(m.smiles)) return null;
+    molecules.push({ name: m.name.trim(), smiles: m.smiles.trim() });
+  }
+  return { target_pdb_id: d.target_pdb_id, name: d.name.trim(), molecules };
+}
+
+/** Decide si el marco de piloto automático de un plan de Evaluación corresponde a la ruta visible. */
+export function rutaActivaParaProgreso(progreso: ProgresoDelChat, pathname: string): boolean {
+  if (!pathname) return true;
+  if (pathname.startsWith("/evaluation/batch")) return false;
+  if (pathname === "/evaluation" || pathname.startsWith("/evaluation/")) return true;
+  if (pathname.startsWith("/preparacion")) {
+    return progreso.steps.some((s) => s.state === "running" && /prepar/i.test(s.label));
+  }
+  if (pathname.startsWith("/molcy")) {
+    return progreso.phase === "rendering" || progreso.steps.some((s) => s.state === "running" && /molcy|v[íi]deo|video/i.test(s.label));
+  }
+  return false;
 }
 
 export function esOrigenLoopback(origin: string): boolean {
@@ -192,13 +242,17 @@ export function rutaPara(mensaje: HostMessage): string | null {
     case "audit_case_preparation":
     case "case_status":
     case "molcy_render":
+    case "run_batch_cohort":
     case "notify_download":
     case "read_editor":
     case "list_cases":
     case "pick_receptor":
     case "cancel_pending_action":
     case "set_execution_mode":
+    case "set_voice_permission":
       return null;
+    case "open_batch":
+      return "/evaluation/batch";
     case "open_molcy":
       return "/molcy";
     case "open_evaluation":
@@ -225,7 +279,7 @@ type AccionMutantePendiente = {
   rechazar: () => void;
 };
 
-type ExecutionMode = "review" | "turbo";
+type ExecutionMode = "review" | "assisted" | "turbo";
 const MODO_EJECUCION_PREFIJO = "molchat:exec-mode:v1:";
 
 export default function MolChatHostMount() {
@@ -235,6 +289,7 @@ export default function MolChatHostMount() {
   const cuenta = useRef(user?.user_id);
   cuenta.current = user?.user_id;
   const router = useRouter();
+  const pathname = usePathname() ?? "";
   const [abierto, setAbierto] = useState(false);
   const [acoplado, setAcoplado] = useState<boolean>(true);
   const [ancho, setAncho] = useState(0);
@@ -246,25 +301,37 @@ export default function MolChatHostMount() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [accionesPendientes, setAccionesPendientes] = useState<AccionMutantePendiente[]>([]);
   // DEC-03: modo de ejecución propiedad del host (nunca auto-escalable por el iframe/LLM).
-  const [executionMode, setExecutionMode] = useState<ExecutionMode>("review");
+  const [executionMode, setExecutionMode] = useState<ExecutionMode>("assisted");
   const [confirmandoTurbo, setConfirmandoTurbo] = useState(false);
-  const executionModeRef = useRef<ExecutionMode>("review");
+  const [avisoTurboOculto, setAvisoTurboOculto] = useState(false);
+  const executionModeRef = useRef<ExecutionMode>("assisted");
   executionModeRef.current = executionMode;
   useEffect(() => {
     setConfirmandoTurbo(false);
+    setAvisoTurboOculto(false);
+    // Al cambiar o cerrar cuenta, cerrar también el permiso nativo de micrófono del WebView.
+    if (isTauriAvailable()) {
+      void invoke("molchat_set_microphone_permission", { enabled: false }).catch(() => {});
+    }
     if (!user?.user_id) {
       setExecutionMode("review");
       return;
     }
     try {
       const saved = window.localStorage.getItem(`${MODO_EJECUCION_PREFIJO}${user.user_id}`);
-      setExecutionMode(saved === "turbo" ? "turbo" : "review");
+      setExecutionMode(saved === "turbo" ? "turbo" : saved === "review" ? "review" : "assisted");
     } catch {
-      setExecutionMode("review");
+      setExecutionMode("assisted");
     }
   }, [user?.user_id]);
+  useEffect(() => () => {
+    if (isTauriAvailable()) {
+      void invoke("molchat_set_microphone_permission", { enabled: false }).catch(() => {});
+    }
+  }, []);
   const fijarModoEjecucion = useCallback((next: ExecutionMode) => {
     setConfirmandoTurbo(false);
+    setAvisoTurboOculto(false);
     setExecutionMode(next);
     executionModeRef.current = next;
     try {
@@ -277,7 +344,17 @@ export default function MolChatHostMount() {
   const [estadoChat, setEstadoChat] = useState<EstadoChat | null>(null);
   // El plan que maneja la aplicación, si hay uno: lo enseñan el piloto automático y la burbuja.
   const [progreso, setProgreso] = useState<ProgresoDelChat | null>(null);
+  // Progreso de una cohorte en la pestaña Batch iniciada por MolChat (acotado a /evaluation/batch).
+  const [progresoBatch, setProgresoBatch] = useState<ProgresoDelChat | null>(null);
   const [visto, setVisto] = useState("");
+  useEffect(() => {
+    const alProgresoBatch = (event: Event) => {
+      const detail = (event as CustomEvent<ProgresoDelChat | null>).detail;
+      setProgresoBatch(detail ?? null);
+    };
+    window.addEventListener("molchat-batch-progress", alProgresoBatch);
+    return () => window.removeEventListener("molchat-batch-progress", alProgresoBatch);
+  }, []);
   // Selector de receptor del catálogo real de MolDesign abierto a petición de Planes en MolChat.
   const [pickerReceptor, setPickerReceptor] = useState<{
     requestId: string;
@@ -410,6 +487,12 @@ export default function MolChatHostMount() {
       if (dato.type === DESCONECTADO_ENVELOPE) {
         if (sesion.current) sesion.current = { ...sesion.current, token: "" };
         setEstadoChat(null);
+        if (isTauriAvailable()) {
+          void invoke("molchat_set_microphone_permission", {
+            enabled: false,
+            origin: origenEsperado,
+          }).catch(() => {});
+        }
         return;
       }
       if (dato.type === RECONECTAR_ENVELOPE) {
@@ -543,7 +626,7 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
-        if (executionModeRef.current === "turbo") {
+        if (executionModeRef.current === "turbo" || executionModeRef.current === "assisted") {
           ejecutar();
           return;
         }
@@ -656,6 +739,72 @@ export default function MolChatHostMount() {
         }
         return;
       }
+      if (resto.kind === "run_batch_cohort") {
+        // El asistente lanza una cohorte confirmada en la pestaña Batch a la vista, con piloto automático y cursor.
+        const cohorte = cohorteDelChat(resto.payload);
+        if (!cohorte || !/^[a-f0-9]{32}$/.test(resto.request_id) ||
+            peticiones.current.has(resto.request_id) || cuenta.current !== actual.owner) return;
+        peticiones.current.add(resto.request_id);
+        let terminado = false;
+        const permitidos = ["started", "blocked", "busy", "failed", "cancelled", "unknown", "unsupported"];
+        const responder = (result: Record<string, unknown>) => {
+          if (terminado) return;
+          terminado = true;
+          const status = typeof result.status === "string" && permitidos.includes(result.status) ? result.status : "unknown";
+          const cuerpo: Record<string, unknown> = { status };
+          if (status === "started" && typeof result.run_id === "string" && /^[A-Za-z0-9_-]{6,80}$/.test(result.run_id)) {
+            cuerpo.run_id = result.run_id;
+            if (typeof result.cohort_id === "string" && /^[A-Za-z0-9_-]{6,80}$/.test(result.cohort_id)) {
+              cuerpo.cohort_id = result.cohort_id;
+            }
+          } else {
+            setProgresoBatch(null);
+            if (typeof result.reason === "string") cuerpo.reason = result.reason.slice(0, 300);
+          }
+          ventana.postMessage({ type: "molchat-batch-result", request_id: resto.request_id, ...cuerpo }, origenEsperado);
+        };
+        setProgresoBatch({
+          title: t("molchat_piloto_batch_titulo", { pdbId: cohorte.target_pdb_id }),
+          phase: "running",
+          now: t("molchat_piloto_batch_definir", { n: cohorte.molecules.length, pdbId: cohorte.target_pdb_id }),
+          steps: [
+            { label: t("molchat_piloto_batch_paso_definir"), state: "running" },
+            { label: t("molchat_piloto_batch_paso_comprobar"), state: "pending" },
+            { label: t("molchat_piloto_batch_paso_guardar"), state: "pending" },
+            { label: t("molchat_piloto_batch_paso_ejecutar"), state: "pending" },
+          ],
+          molecules: cohorte.molecules.slice(0, 12).map((m) => ({
+            name: m.name,
+            state: "pending" as const,
+            vina: null,
+            meets: false,
+          })),
+        });
+        const detalle = {
+          targetPdbId: cohorte.target_pdb_id,
+          name: cohorte.name,
+          molecules: cohorte.molecules,
+          owner: actual.owner,
+          requestId: resto.request_id,
+          deadline: Date.now() + 90000,
+          handled: false,
+          respond: responder,
+        };
+        router.push("/evaluation/batch");
+        window.dispatchEvent(new CustomEvent("molchat-run-cohort", { detail: detalle }));
+        if (!detalle.handled) {
+          const espera = window.setInterval(() => {
+            if (terminado || Date.now() >= detalle.deadline) {
+              window.clearInterval(espera);
+              if (!terminado) responder({ status: "failed", reason: t("molchat_motivo_batch_no_contesta") });
+              return;
+            }
+            window.dispatchEvent(new CustomEvent("molchat-run-cohort", { detail: detalle }));
+            if (detalle.handled) window.clearInterval(espera);
+          }, 250);
+        }
+        return;
+      }
       if (resto.kind === "case_status") {
         // Sólo lectura: el asistente pregunta si el caso puede recibir otra molécula (la corrida anterior ya cerró)
         // en vez de adivinarlo probando a cargar. No navega ni cambia nada.
@@ -710,7 +859,7 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
-        if (executionModeRef.current === "turbo") {
+        if (executionModeRef.current === "turbo" || executionModeRef.current === "assisted") {
           ejecutar();
           return;
         }
@@ -757,7 +906,7 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
-        if (executionModeRef.current === "turbo") {
+        if (executionModeRef.current === "turbo" || executionModeRef.current === "assisted") {
           ejecutar();
           return;
         }
@@ -775,8 +924,8 @@ export default function MolChatHostMount() {
       }
       if (resto.kind === "set_execution_mode") {
         if (cuenta.current !== actual.owner) return;
-        if (resto.mode === "review") {
-          fijarModoEjecucion("review");
+        if (resto.mode === "review" || resto.mode === "assisted") {
+          fijarModoEjecucion(resto.mode);
         } else if (resto.mode === "turbo") {
           if (executionModeRef.current !== "turbo") {
             setAbierto(true);
@@ -785,8 +934,38 @@ export default function MolChatHostMount() {
         }
         return;
       }
+      if (resto.kind === "set_voice_permission") {
+        if (
+          !/^[a-f0-9]{32}$/.test(resto.request_id) ||
+          (resto.state !== "allowed" && resto.state !== "denied") ||
+          peticiones.current.has(resto.request_id) ||
+          cuenta.current !== actual.owner
+        ) {
+          return;
+        }
+        peticiones.current.add(resto.request_id);
+        const enabled = resto.state === "allowed";
+        const aplicar = isTauriAvailable()
+          ? invoke("molchat_set_microphone_permission", {
+              enabled,
+              origin: origenEsperado,
+            }).catch(() => {})
+          : Promise.resolve();
+        void aplicar.finally(() => {
+          ventana.postMessage(
+            {
+              type: "molchat-voice-permission-result",
+              request_id: resto.request_id,
+              enabled,
+            },
+            origenEsperado,
+          );
+        });
+        return;
+      }
       if (resto.kind === "cancel_pending_action") {
         if (/^[a-f0-9]{32}$/.test(resto.request_id)) {
+          peticiones.current.add(resto.request_id);
           setAccionesPendientes((prev) => prev.filter((item) => item.id !== resto.request_id));
         }
         return;
@@ -819,7 +998,7 @@ export default function MolChatHostMount() {
             }, 250);
           }
         };
-        if (executionModeRef.current === "turbo") {
+        if (executionModeRef.current === "turbo" || executionModeRef.current === "assisted") {
           ejecutar();
           return;
         }
@@ -893,12 +1072,13 @@ export default function MolChatHostMount() {
       event.preventDefault();
       cerrar();
       const restaurarFoco = () => {
-        if (botonChat.current?.isConnected) {
+        if (botonChat.current?.isConnected && !botonChat.current.hidden) {
           botonChat.current.focus({ preventScroll: true });
         }
       };
       restaurarFoco();
       queueMicrotask(restaurarFoco);
+      window.requestAnimationFrame(restaurarFoco);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -934,17 +1114,40 @@ export default function MolChatHostMount() {
   // Un resultado ya visto con el panel abierto no se repite; lo que está en marcha o espera a la persona, sí.
   const burbuja = !abierto && estadoChat && !(estadoChat.state === "done" && claveEstado === visto) ? estadoChat : null;
   const lugar: { right: number; bottom: number | null } = posicion ?? { right: 16, bottom: null };
+  // En modo flotante abierto, el botón se desplaza a la izquierda del panel (420 px) y vuelve a su esquina al cerrar.
+  // En modo acoplado (split-pane), el panel ya tiene su botón de minimizar y el FAB se oculta para no tapar la barra de acciones.
+  const rightBoton = abierto && !esAcoplado
+    ? Math.min(Math.max(lugar.right, ANCHO_PANEL_MOLCHAT + 16), Math.max(16, (ancho || 1280) - 68))
+    : lugar.right;
+  const bottomBoton = lugar.bottom === null
+    ? "calc(16px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px))"
+    : `max(${lugar.bottom}px, calc(16px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px)))`;
   // La burbuja se abre hacia el lado con más sitio.
   const aLaIzquierda = lugar.right < ancho / 2;
+  const enBatch = pathname.startsWith("/evaluation/batch");
+  const progresoBatchActivo = pilotoActivo(progresoBatch);
+  const progresoEvalActivo = pilotoActivo(progreso);
+  const pilotoProgreso = enBatch
+    ? (progresoBatchActivo ? progresoBatch : null)
+    : (progresoEvalActivo && rutaActivaParaProgreso(progreso!, pathname) ? progreso : null);
+  const pilotoMostrarCursor = enBatch
+    ? Boolean(progresoBatch && progresoBatch.phase === "running")
+    : true;
+  const progresoParaBurbuja = progreso ?? progresoBatch;
 
   return (
     <>
-      <PilotoAutomatico progreso={progreso} />
+      <PilotoAutomatico
+        progreso={pilotoProgreso}
+        activoEnEstaRuta={pilotoProgreso !== null}
+        mostrarCursor={pilotoMostrarCursor}
+        respetarTextoEnEspera={enBatch}
+      />
       {burbuja && (
         <button
           type="button"
           onClick={abrir}
-          className={`molchat-burbuja molchat-burbuja--${burbuja.state}${progreso ? " molchat-burbuja--plan" : ""}`}
+          className={`molchat-burbuja molchat-burbuja--${burbuja.state}${progresoParaBurbuja ? " molchat-burbuja--plan" : ""}`}
           aria-label={`${t("opt_ai_chat_open")}: ${burbuja.text}`}
           style={{
             position: "fixed", zIndex: 50,
@@ -952,8 +1155,8 @@ export default function MolChatHostMount() {
             ...(aLaIzquierda ? { right: lugar.right + 64 } : { left: ancho - lugar.right + 12 }),
           }}
         >
-          {progreso ? <TarjetaDelPlan progreso={progreso} /> : <span role="status" aria-live="polite">{burbuja.text}</span>}
-          {!progreso && (burbuja.state === "working" || burbuja.state === "thinking") && (
+          {progresoParaBurbuja ? <TarjetaDelPlan progreso={progresoParaBurbuja} /> : <span role="status" aria-live="polite">{burbuja.text}</span>}
+          {!progresoParaBurbuja && (burbuja.state === "working" || burbuja.state === "thinking") && (
             <span className="molchat-burbuja-puntos" aria-hidden="true"><i /><i /><i /></span>
           )}
         </button>
@@ -961,6 +1164,7 @@ export default function MolChatHostMount() {
       <button
         ref={botonChat}
         type="button"
+        hidden={esAcoplado}
         onClick={() => {
           if (soloArrastre.current) { soloArrastre.current = false; return; }
           if (abierto) cerrar(); else abrir();
@@ -976,8 +1180,9 @@ export default function MolChatHostMount() {
         className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         style={{
           position: "fixed",
-          bottom: lugar.bottom === null ? "calc(16px + var(--evaluation-actions-height, 0px) + env(safe-area-inset-bottom, 0px))" : lugar.bottom,
-          right: lugar.right,
+          bottom: bottomBoton,
+          right: rightBoton,
+          transition: arrastre.current?.movido ? "none" : "right 180ms ease-out",
           touchAction: "none",
           zIndex: 50,
           width: 52,
@@ -986,7 +1191,7 @@ export default function MolChatHostMount() {
           background: "var(--molchat-violeta, #7c3aed)",
           color: "#fff",
           border: "none",
-          display: "flex",
+          display: esAcoplado ? "none" : "flex",
           alignItems: "center",
           justifyContent: "center",
           cursor: "pointer",
@@ -1018,62 +1223,123 @@ export default function MolChatHostMount() {
             }}
           >
             <h2 id="molchat-host-title" className="sr-only">{t("molchat_host_titulo")}</h2>
-            {ancho >= ANCHO_MIN_ACOPLADO && (
-              <button
-                type="button"
-                onClick={alternarAcoplado}
-                aria-pressed={esAcoplado}
-                aria-label={t(esAcoplado ? "molchat_host_flotar" : "molchat_host_acoplar")}
-                title={t(esAcoplado ? "molchat_host_flotar_ayuda" : "molchat_host_acoplar_ayuda")}
-                className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                style={{ position: "absolute", top: 9, right: 48, zIndex: 1, width: 34, height: 34,
-                  display: "grid", placeItems: "center", border: 0, borderRadius: 8,
-                  background: "var(--bg-secondary)", color: esAcoplado ? "var(--accent-strong, #a78bfa)" : "var(--text-secondary)", cursor: "pointer" }}
-              >{esAcoplado ? <SquareArrowOutUpLeft size={15} aria-hidden="true" /> : <PanelRight size={16} aria-hidden="true" />}</button>
-            )}
-            <button
-              ref={botonMinimizar}
-              type="button"
-              onClick={cerrar}
-              aria-label={t("molchat_host_minimizar")}
-              title={t("molchat_host_minimizar_ayuda")}
-              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-              style={{ position: "absolute", top: 9, right: 10, zIndex: 1, width: 34, height: 34,
-                display: "grid", placeItems: "center", border: 0, borderRadius: 8,
-                background: "var(--bg-secondary)", color: "var(--text-secondary)", cursor: "pointer" }}
-            ><Minus size={18} aria-hidden="true" /></button>
-            {aviso && (
-              <div role="status" style={{ padding: "8px 16px", fontSize: 13 }}>
-                {aviso}{" "}
-                <button type="button" onClick={() => setAviso(null)}>×</button>
-              </div>
-            )}
-            {fase === "cargando" && (
-              <p style={{ padding: 16 }}>{t("molchat_host_cargando")}</p>
-            )}
-            {fase === "ausente" && (
-              <p style={{ padding: 16 }}>
-                {t("molchat_host_ausente")}
-                {motivo ? ` (${motivo})` : ""}
-              </p>
-            )}
-            {fase === "error" && (
-              <div style={{ padding: 16 }}>
-                <p>{t("molchat_host_error")}{motivo ? `: ${motivo}` : ""}</p>
-                <button type="button" onClick={() => void iniciar()}>
-                  {t("molchat_host_reintentar")}
+            {/* DEC-03: aviso de Turbo arriba del chat, descartable con X clara y revocable en 1 clic */}
+            {executionMode === "turbo" && !confirmandoTurbo && !avisoTurboOculto && (
+              <div
+                role="status"
+                data-testid="molchat-host-turbo-bar"
+                style={{
+                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 6,
+                  padding: "5px 10px",
+                  borderBottom: "1px solid var(--border)",
+                  background: "var(--status-warning-bg, rgba(245,158,11,0.12))",
+                  color: "var(--status-warning-text, #f59e0b)",
+                  fontSize: 11,
+                }}
+              >
+                <span style={{ minWidth: 0, flex: 1 }}>⚡ {t("molchat_turbo_activo")}</span>
+                <button
+                  type="button"
+                  onClick={() => fijarModoEjecucion("review")}
+                  style={{
+                    flexShrink: 0,
+                    padding: "2px 7px",
+                    borderRadius: 6,
+                    border: "1px solid currentColor",
+                    background: "transparent",
+                    color: "inherit",
+                    cursor: "pointer",
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  {t("molchat_turbo_detener")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAvisoTurboOculto(true)}
+                  aria-label={t("molchat_turbo_cerrar_aviso")}
+                  title={t("molchat_turbo_cerrar_aviso")}
+                  data-testid="molchat-host-turbo-dismiss"
+                  style={{
+                    flexShrink: 0,
+                    width: 22,
+                    height: 22,
+                    display: "grid",
+                    placeItems: "center",
+                    borderRadius: 6,
+                    border: "none",
+                    background: "transparent",
+                    color: "inherit",
+                    cursor: "pointer",
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
                 </button>
               </div>
             )}
-            {fase === "listo" && sesion.current && (
-              <iframe
-                ref={marco}
-                title={t("molchat_host_titulo")}
-                src={sesion.current.url}
-                allow="microphone"
-                style={{ flex: 1, minHeight: 0, width: "100%", border: "none" }}
-              />
-            )}
+            <div style={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+              {ancho >= ANCHO_MIN_ACOPLADO && (
+                <button
+                  type="button"
+                  onClick={alternarAcoplado}
+                  aria-pressed={esAcoplado}
+                  aria-label={t(esAcoplado ? "molchat_host_flotar" : "molchat_host_acoplar")}
+                  title={t(esAcoplado ? "molchat_host_flotar_ayuda" : "molchat_host_acoplar_ayuda")}
+                  className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                  style={{ position: "absolute", top: 9, right: 48, zIndex: 1, width: 34, height: 34,
+                    display: "grid", placeItems: "center", border: 0, borderRadius: 8,
+                    background: "var(--bg-secondary)", color: esAcoplado ? "var(--accent-strong, #a78bfa)" : "var(--text-secondary)", cursor: "pointer" }}
+                >{esAcoplado ? <SquareArrowOutUpLeft size={15} aria-hidden="true" /> : <PanelRight size={16} aria-hidden="true" />}</button>
+              )}
+              <button
+                ref={botonMinimizar}
+                type="button"
+                onClick={cerrar}
+                aria-label={t("molchat_host_minimizar")}
+                title={t("molchat_host_minimizar_ayuda")}
+                className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                style={{ position: "absolute", top: 9, right: 10, zIndex: 1, width: 34, height: 34,
+                  display: "grid", placeItems: "center", border: 0, borderRadius: 8,
+                  background: "var(--bg-secondary)", color: "var(--text-secondary)", cursor: "pointer" }}
+              ><Minus size={18} aria-hidden="true" /></button>
+              {aviso && (
+                <div role="status" style={{ padding: "8px 16px", fontSize: 13 }}>
+                  {aviso}{" "}
+                  <button type="button" onClick={() => setAviso(null)}>×</button>
+                </div>
+              )}
+              {fase === "cargando" && (
+                <p style={{ padding: 16 }}>{t("molchat_host_cargando")}</p>
+              )}
+              {fase === "ausente" && (
+                <p style={{ padding: 16 }}>
+                  {t("molchat_host_ausente")}
+                  {motivo ? ` (${motivo})` : ""}
+                </p>
+              )}
+              {fase === "error" && (
+                <div style={{ padding: 16 }}>
+                  <p>{t("molchat_host_error")}{motivo ? `: ${motivo}` : ""}</p>
+                  <button type="button" onClick={() => void iniciar()}>
+                    {t("molchat_host_reintentar")}
+                  </button>
+                </div>
+              )}
+              {fase === "listo" && sesion.current && (
+                <iframe
+                  ref={marco}
+                  title={t("molchat_host_titulo")}
+                  src={sesion.current.url}
+                  allow="microphone"
+                  style={{ flex: 1, minHeight: 0, width: "100%", border: "none" }}
+                />
+              )}
+            </div>
             {/* DEC-03: confirmación en el host (fuera del iframe) para activar Turbo */}
             {confirmandoTurbo && (
               <div
@@ -1126,44 +1392,6 @@ export default function MolChatHostMount() {
                     {t("molchat_turbo_confirm_cancelar")}
                   </button>
                 </div>
-              </div>
-            )}
-            {/* DEC-03: franja fija del host mientras Turbo está activo (revocable en 1 clic) */}
-            {executionMode === "turbo" && !confirmandoTurbo && (
-              <div
-                role="status"
-                data-testid="molchat-host-turbo-bar"
-                style={{
-                  flexShrink: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  padding: "6px 12px",
-                  borderTop: "1px solid var(--border)",
-                  background: "var(--status-warning-bg, rgba(245,158,11,0.1))",
-                  color: "var(--status-warning-text, #f59e0b)",
-                  fontSize: 11.5,
-                }}
-              >
-                <span>⚡ {t("molchat_turbo_activo")}</span>
-                <button
-                  type="button"
-                  onClick={() => fijarModoEjecucion("review")}
-                  style={{
-                    flexShrink: 0,
-                    padding: "3px 8px",
-                    borderRadius: 6,
-                    border: "1px solid currentColor",
-                    background: "transparent",
-                    color: "inherit",
-                    cursor: "pointer",
-                    fontSize: 11,
-                    fontWeight: 600,
-                  }}
-                >
-                  {t("molchat_turbo_detener")}
-                </button>
               </div>
             )}
             {/* DEC-02: tarjeta de confirmación del host anclada al pie del chat, fuera del iframe */}

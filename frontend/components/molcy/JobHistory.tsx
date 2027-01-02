@@ -56,7 +56,12 @@ export function JobHistory({ userId, current, onSelect, onRemoved, onActive, onE
     pagerTop.current = null;
     const after = pagerRef.current?.getBoundingClientRect().top;
     if (before === null || after === undefined || after === before) return;
-    window.scrollBy({ top: after - before, behavior: "instant" as ScrollBehavior });
+    const mainScroll = document.getElementById("moldesign-main-scroll");
+    if (mainScroll && mainScroll.scrollHeight > mainScroll.clientHeight && typeof mainScroll.scrollBy === "function") {
+      mainScroll.scrollBy({ top: after - before, behavior: "instant" as ScrollBehavior });
+    } else {
+      window.scrollBy({ top: after - before, behavior: "instant" as ScrollBehavior });
+    }
   }, [page]);
   const [preview, setPreview] = useState<MolcyJob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);

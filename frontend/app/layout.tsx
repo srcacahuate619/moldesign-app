@@ -101,7 +101,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           }}
         />
       </head>
-      <body className="antialiased font-sans min-h-[100dvh] flex flex-col selection:bg-[var(--accent)] selection:text-white" style={{ backgroundColor: "var(--bg)", color: "var(--text)" }}>
+      <body className="antialiased font-sans h-[100dvh] overflow-hidden flex flex-col selection:bg-[var(--accent)] selection:text-white" style={{ backgroundColor: "var(--bg)", color: "var(--text)" }}>
         {/* Los PROVIDERS también dentro de una frontera.
             Antes sólo estaban protegidos `main` y el chat: una excepción en
             wallet, auth, tema, idioma, descargas, IA o `Navigation` escapaba
@@ -123,8 +123,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                       <TraspasoInvitado />
                     </ErrorBoundary>
                     <main
-                      className="min-h-0 flex-1 w-full transition-[padding-right] duration-150 ease-out"
-                      style={{ paddingRight: "var(--molchat-dock-width, 0px)" }}
+                      id="moldesign-main-scroll"
+                      className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden transition-[width] duration-150 ease-out"
+                      style={{ width: "calc(100% - var(--molchat-dock-width, 0px))" }}
                     >
                       <ErrorBoundary>
                         <PersistentKeepAliveLayout>

@@ -1448,4 +1448,54 @@ describe("Cohortes", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cerrar ayuda" }));
     expect(screen.queryByRole("dialog", { name: "Semilla" })).not.toBeInTheDocument();
   });
+
+  it("molchat-run-cohort recorre Definir → Comprobar → Guardar → Ejecutar con cursor y progreso persistente", async () => {
+    const corridaActiva = { ...CORRIDA, id: "run-molchat-1", status: "running" };
+    enrutar([
+      [/cohorts\/preflight$/, () => json(PREFLIGHT_OK)],
+      [LISTA, "POST", () => json(COHORTE)],
+      [/cohorts\/coh-1\/runs/, "POST", () => json({ run_id: "run-molchat-1", cohort_id: "coh-1", status: "queued", run_fingerprint: "x", eligible_rows: 2, workers: 2 }, 202)],
+      [/cohort-runs\/run-molchat-1$/, () => json(corridaActiva)],
+      ...RUTAS_BASE,
+    ]);
+    const eventosCursor: boolean[] = [];
+    const eventosProgreso: unknown[] = [];
+    const onCursor = (e: Event) => eventosCursor.push(Boolean((e as CustomEvent).detail?.pulsa));
+    const onProg = (e: Event) => eventosProgreso.push((e as CustomEvent).detail);
+    window.addEventListener("molchat-cursor", onCursor);
+    window.addEventListener("molchat-batch-progress", onProg);
+    try {
+      render(<AuthProvider><CohortesPage /></AuthProvider>);
+      await screen.findByLabelText("Nombre de la cohorte");
+      const respond = vi.fn();
+      const detalle = {
+        targetPdbId: "8T69",
+        name: "Serie MolChat",
+        molecules: [
+          { name: "Ibuprofeno", smiles: "CC(C)Cc1ccc(C(C)C(=O)O)cc1" },
+          { name: "Fluoxetina", smiles: "CNCCC(Oc1ccc(C(F)(F)F)cc1)c1ccccc1" },
+        ],
+        owner: "test-user",
+        requestId: "a".repeat(32),
+        deadline: Date.now() + 60000,
+        handled: false,
+        respond,
+      };
+      window.dispatchEvent(new CustomEvent("molchat-run-cohort", { detail: detalle }));
+      expect(detalle.handled).toBe(true);
+      await waitFor(
+        () => expect(respond).toHaveBeenCalledWith({ status: "started", run_id: "run-molchat-1", cohort_id: "coh-1" }),
+        { timeout: 10000 },
+      );
+      // Apuntó el cursor y pulsó Comprobar, Guardar y Ejecutar.
+      expect(eventosCursor.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+      // Emitió progreso en fase "rendering" para conservar el marco morado en Batch tras devolver control al usuario.
+      expect(
+        eventosProgreso.some((p) => Boolean(p && typeof p === "object" && (p as { phase?: string }).phase === "rendering")),
+      ).toBe(true);
+    } finally {
+      window.removeEventListener("molchat-cursor", onCursor);
+      window.removeEventListener("molchat-batch-progress", onProg);
+    }
+  });
 });

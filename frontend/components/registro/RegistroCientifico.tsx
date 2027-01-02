@@ -498,6 +498,10 @@ export function RegistroCientifico() {
     if (id) u.searchParams.set("exp", id);
     else u.searchParams.delete("exp");
     window.history.replaceState(null, "", u.toString());
+    const mainScroll = document.getElementById("moldesign-main-scroll");
+    if (mainScroll && typeof mainScroll.scrollTo === "function") {
+      mainScroll.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
 
