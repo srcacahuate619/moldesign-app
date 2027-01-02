@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 /** Lo que le falta a la hoja de estilos para que los desplegables se lean en WebKitGTK sin cambiar en Chromium. */
 function loQueFalta(css: string): string[] {
-  const limpio = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const limpio = css.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "");
   const inicio = limpio.indexOf("@supports (-webkit-nbsp-mode: space)");
   const falta: string[] = [];
   if (inicio < 0) return ["la condición que sólo cumple WebKit"];
@@ -26,11 +26,16 @@ function loQueFalta(css: string): string[] {
 describe("los desplegables en Linux", () => {
   const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
 
-  it("la hoja de estilos lleva la regla, y sólo para WebKit", () => expect(loQueFalta(css)).toEqual([]));
+  it("la hoja de estilos lleva la regla, y sólo para WebKit", () => {
+    expect(loQueFalta(css)).toEqual([]);
+    expect(loQueFalta(css.replace(/\r?\n/g, "\r\n"))).toEqual([]);
+  });
 
   it("el guardián ve si se pierde", () => {
+    const crlf = css.replace(/\r?\n/g, "\r\n");
     expect(loQueFalta("select { color: red; }")).toHaveLength(1);
-    expect(loQueFalta(css.replace("    appearance: none;\n", ""))).toEqual(["quitar el aspecto nativo"]);
+    expect(loQueFalta(css.replace(/ {4}appearance: none;\r?\n/, ""))).toEqual(["quitar el aspecto nativo"]);
+    expect(loQueFalta(crlf.replace(/ {4}appearance: none;\r?\n/, ""))).toEqual(["quitar el aspecto nativo"]);
     expect(loQueFalta(css.replace(/background-image: url\(.*\) !important;/, ""))).toEqual(["la flecha"]);
     expect(loQueFalta(`${css}\nselect { appearance: none; }`)).toHaveLength(1);
   });

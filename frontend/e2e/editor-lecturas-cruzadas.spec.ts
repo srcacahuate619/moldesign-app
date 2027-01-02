@@ -73,7 +73,10 @@ async function preparar(page: Page, casos: ReturnType<typeof caso>[]) {
         if (cuando && cuando.paso === paso) {
           w.__cuando = undefined;
           if (cuando.al === "enviar") setTimeout(cuando.hacer, 0);
-          else this.addEventListener("message", () => setTimeout(cuando.hacer, 0), { once: true });
+          // Sin `setTimeout(..., 0)`: en Linux CI el `MessageChannel` de React (`setReady(true)` → segunda lectura del
+          // SMILES) se adelanta a un macrotask `setTimeout(0)` y dejaba el `molfile` al final. Invocarlo en el propio
+          // evento `message` (antes de que resuelvan las microtareas de `handleInit`) encola el `molfile` entre ambas.
+          else this.addEventListener("message", () => cuando.hacer(), { once: true });
         }
       }
       // Una molécula grande tarda segundos en cargarse; el worker, mientras, no contesta a nadie. Se imita reteniendo la
