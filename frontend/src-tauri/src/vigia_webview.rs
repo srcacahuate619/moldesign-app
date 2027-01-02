@@ -67,6 +67,33 @@ pub(crate) fn es_origen_local_confiable(uri: Option<&str>) -> bool {
     )
 }
 
+/// Orígenes locales confiables (sin duplicados) sobre los que sincronizar el permiso
+/// de micrófono del WebView: el origen de la ventana principal y, si aplica, el del
+/// sidecar local de MolChat. Rechaza cualquier origen externo o URL inválida.
+pub(crate) fn origenes_locales_para_sincronizar(
+    url_ventana: Option<&tauri::Url>,
+    origen_adicional: Option<&str>,
+) -> Vec<String> {
+    let mut origenes = Vec::new();
+    if let Some(url) = url_ventana {
+        let origen = url.origin().ascii_serialization();
+        if es_origen_local_confiable(Some(&origen)) {
+            origenes.push(origen);
+        }
+    }
+    if let Some(cruda) = origen_adicional {
+        if es_origen_local_confiable(Some(cruda)) {
+            if let Ok(url) = tauri::Url::parse(cruda) {
+                let origen = url.origin().ascii_serialization();
+                if !origenes.contains(&origen) {
+                    origenes.push(origen);
+                }
+            }
+        }
+    }
+    origenes
+}
+
 /// Qué responder cuando el WebView nativo (WebView2 en Windows, WebKitGTK en
 /// Linux, WKWebView en macOS) pide acceso a dispositivos de medios.
 ///
@@ -231,20 +258,55 @@ pub(crate) fn inicio_de(url: &tauri::Url) -> tauri::Url {
 }
 
 #[cfg(windows)]
+fn aplicar_estado_microfono_webview2(
+    webview: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    origenes: &[String],
+    estado_wv: webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PERMISSION_STATE,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Profile4, ICoreWebView2_13, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+    };
+    use windows::core::{Interface, HSTRING};
+
+    if origenes.is_empty() {
+        return;
+    }
+    unsafe {
+        let Ok(webview13) = webview.cast::<ICoreWebView2_13>() else {
+            return;
+        };
+        let Ok(perfil) = webview13.Profile() else {
+            return;
+        };
+        let Ok(perfil4) = perfil.cast::<ICoreWebView2Profile4>() else {
+            return;
+        };
+        for origen in origenes {
+            let _ = perfil4.SetPermissionState(
+                COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+                &HSTRING::from(origen.as_str()),
+                estado_wv,
+                None,
+            );
+        }
+    }
+}
+
+#[cfg(windows)]
 pub fn vigilar(ventana: &tauri::WebviewWindow) {
     use std::sync::{Arc, Mutex};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2PermissionRequestedEventArgs3,
-        ICoreWebView2ProcessFailedEventArgs2, ICoreWebView2Profile4, ICoreWebView2_13,
-        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-        COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PROCESS_FAILED_KIND,
-        COREWEBVIEW2_PROCESS_FAILED_REASON, COREWEBVIEW2_WEB_ERROR_STATUS,
+        ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PERMISSION_KIND,
+        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_REASON,
+        COREWEBVIEW2_WEB_ERROR_STATUS,
     };
     use webview2_com::{
         take_pwstr, NavigationCompletedEventHandler, PermissionRequestedEventHandler,
         ProcessFailedEventHandler,
     };
-    use windows::core::{Interface, BOOL, HSTRING, PWSTR};
+    use windows::core::{Interface, BOOL, PWSTR};
 
     let inicio = match ventana.url() {
         Ok(url) => inicio_de(&url),
@@ -258,6 +320,7 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
     let para_navegacion = ventana.clone();
     let limitador_navegacion = limitador.clone();
 
+    let origenes_inicio = origenes_locales_para_sincronizar(Some(&inicio), None);
     let inicio_proceso = inicio.clone();
     let resultado = ventana.with_webview(move |plataforma| unsafe {
         let Ok(webview) = plataforma.controller().CoreWebView2() else {
@@ -372,21 +435,11 @@ pub fn vigilar(ventana: &tauri::WebviewWindow) {
         }
         // Limpiar cualquier permiso de micrófono guardado en el perfil de versiones previas
         // para que el arranque respete el estado cerrado por omisión hasta que MolChat sincronice.
-        let origen_inicio = inicio.origin().ascii_serialization();
-        if es_origen_local_confiable(Some(&origen_inicio)) {
-            if let Ok(webview13) = webview.cast::<ICoreWebView2_13>() {
-                if let Ok(perfil) = webview13.Profile() {
-                    if let Ok(perfil4) = perfil.cast::<ICoreWebView2Profile4>() {
-                        let _ = perfil4.SetPermissionState(
-                            COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-                            &HSTRING::from(origen_inicio),
-                            COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
-                            None,
-                        );
-                    }
-                }
-            }
-        }
+        aplicar_estado_microfono_webview2(
+            &webview,
+            &origenes_inicio,
+            COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+        );
         crate::bootstrap_log("webview:vigia_activo");
     });
     if let Err(error) = resultado {
@@ -408,28 +461,11 @@ pub(crate) fn sincronizar_permiso_microfono(
     origen_adicional: Option<&str>,
 ) {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2Profile4, ICoreWebView2_13, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
         COREWEBVIEW2_PERMISSION_STATE_DEFAULT, COREWEBVIEW2_PERMISSION_STATE_DENY,
     };
-    use windows::core::{Interface, HSTRING};
 
-    let mut origenes: Vec<String> = Vec::new();
-    if let Ok(url) = ventana.url() {
-        let origen = url.origin().ascii_serialization();
-        if es_origen_local_confiable(Some(&origen)) {
-            origenes.push(origen);
-        }
-    }
-    if let Some(cruda) = origen_adicional {
-        if es_origen_local_confiable(Some(cruda)) {
-            if let Ok(url) = tauri::Url::parse(cruda) {
-                let origen = url.origin().ascii_serialization();
-                if !origenes.contains(&origen) {
-                    origenes.push(origen);
-                }
-            }
-        }
-    }
+    let url_ventana = ventana.url().ok();
+    let origenes = origenes_locales_para_sincronizar(url_ventana.as_ref(), origen_adicional);
     if origenes.is_empty() {
         return;
     }
@@ -442,23 +478,7 @@ pub(crate) fn sincronizar_permiso_microfono(
         let Ok(webview) = plataforma.controller().CoreWebView2() else {
             return;
         };
-        let Ok(webview13) = webview.cast::<ICoreWebView2_13>() else {
-            return;
-        };
-        let Ok(perfil) = webview13.Profile() else {
-            return;
-        };
-        let Ok(perfil4) = perfil.cast::<ICoreWebView2Profile4>() else {
-            return;
-        };
-        for origen in origenes {
-            let _ = perfil4.SetPermissionState(
-                COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-                &HSTRING::from(origen),
-                estado_wv,
-                None,
-            );
-        }
+        aplicar_estado_microfono_webview2(&webview, &origenes, estado_wv);
     });
     if let Err(error) = resultado {
         crate::bootstrap_log(&format!("webview:microfono_sync_error {error}"));
@@ -923,5 +943,31 @@ mod tests {
             ),
             PermissionResponse::Default
         );
+    }
+
+    #[test]
+    fn origenes_locales_para_sincronizar_deduplica_y_rechaza_externos() {
+        let ventana = tauri::Url::parse("http://tauri.localhost/evaluation").unwrap();
+        assert_eq!(
+            origenes_locales_para_sincronizar(Some(&ventana), Some("http://127.0.0.1:8771/chat")),
+            vec![
+                "http://tauri.localhost".to_string(),
+                "http://127.0.0.1:8771".to_string(),
+            ]
+        );
+        // Rutas distintas del mismo origen no se duplican.
+        assert_eq!(
+            origenes_locales_para_sincronizar(
+                Some(&ventana),
+                Some("http://tauri.localhost/moldex")
+            ),
+            vec!["http://tauri.localhost".to_string()]
+        );
+        // Orígenes externos o inválidos nunca entran en la lista de sincronización.
+        assert_eq!(
+            origenes_locales_para_sincronizar(Some(&ventana), Some("https://evil.example/")),
+            vec!["http://tauri.localhost".to_string()]
+        );
+        assert!(origenes_locales_para_sincronizar(None, Some("no-es-una-url")).is_empty());
     }
 }
